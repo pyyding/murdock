@@ -2,7 +2,7 @@
 
 # Murdock
 
-Murdock is a PR workbench for Bitbucket, GitHub and GitLab. It focuses on artifacts, PR stacking and digesting PRs nicely, not on the code part.
+Murdock is a PR workbench for Bitbucket, GitHub and GitLab. Its focus is Bitbucket and modern forge DX: PR stacking, inline artifacts and usability on mobile.
 
 It has no AI dependencies or features, and no code reading helpers. Your agents review the code and you don't read it anyways. You can tho, it has excellent code support.
 
@@ -10,6 +10,14 @@ It has no AI dependencies or features, and no code reading helpers. Your agents 
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/wide-dark.png">
   <img src="docs/media/wide.png" alt="A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording">
 </picture>
+
+## How it's built
+
+It was initially built to bring PR stacking to Bitbucket, and Bitbucket is the part I use daily. GitHub and GitLab work too and are tested against real sandbox repos, but I don't use them daily.
+
+It started with PR tours, agent reviewers and so on. But because we don't read code anymore, all of this agent mambojambo got ripped out.
+
+Claude wrote the whole thing. The UI is still rough and could be much better. I clean it up daily, but it's early and I'm trying to figure out how devs will review PRs in 2027. Soon we probably won't even do that.
 
 ## Why another one
 
@@ -20,7 +28,7 @@ There are lots of similar tools with different focuses:
 | [GitButler](https://gitbutler.com) | Changing git history, by hand or by agent |
 | [nit](https://nit.sidwebworks.com) | Reviewing code in the browser |
 | [px0](https://px0.ai) | Reading and reviewing code with your agent beside it |
-| **Murdock** | Artifacts, PR stacking and digesting PRs nicely. Not the code part |
+| **Murdock** | Bitbucket, artifacts, PR stacking and digesting PRs nicely. Not the code part |
 
 ## What it focuses on
 
@@ -49,14 +57,6 @@ Say an API contract changes in one repo. Ask for its reach, and the usages in yo
 ## With T3 Code
 
 I use it together with [T3 Code](https://github.com/pingdotgg/t3code). It works nicely if you make a custom frontend that can open Murdock links. Without one it's kinda hard to like using Murdock, because it's hard to navigate between the two. The other way works out of the box: a PR links to the T3 threads that built it.
-
-## How it got here
-
-It was initially built to bring PR stacking to Bitbucket. Then it got PR tours, agent reviewers and so on. But because we don't read code anymore, all of this agent mambojambo got ripped out.
-
-Claude wrote the whole thing. I've been using it mainly with Bitbucket. GitHub and GitLab are tested against real sandbox repos.
-
-The UI is still rough and could be much better. I clean it up daily, but it's early and I'm trying to figure out how devs will review PRs in 2027. Soon we probably won't even do that.
 
 ## Install
 
