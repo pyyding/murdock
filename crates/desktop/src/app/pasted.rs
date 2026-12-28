@@ -12,7 +12,7 @@ use crate::{
 };
 use gpui::prelude::*;
 use gpui::{ClickEvent, ClipboardEntry, Context, Div, Entity, PathPromptOptions, StyleRefinement, div, px};
-use murdock_core::media::goes::{self, Goes};
+use murdock_core::artifact_files::goes::{self, Goes};
 use murdock_core::review::{assets, attachments::Store};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

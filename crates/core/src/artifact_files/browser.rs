@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::protocol::Identity;
 use super::transport::Transport;
-use super::{Adapter, MediaConfig};
+use super::{Adapter, AdapterConfig};
 use crate::brand::{CLI, ID, NAME};
 
 pub const EXTENSION_ID: &str = "ladfbmeeghkmdjnfkbfojmlmecmdkood";
@@ -99,8 +99,8 @@ pub(super) fn not_running(e: anyhow::Error) -> anyhow::Error {
     }
 }
 
-pub fn takes_browser(media: Option<&MediaConfig>) -> bool {
-    media.is_none() || matches!(media, Some(MediaConfig::Named(n)) if n == "browser")
+pub fn takes_browser(artifacts: Option<&AdapterConfig>) -> bool {
+    artifacts.is_none() || matches!(artifacts, Some(AdapterConfig::Named(n)) if n == "browser")
 }
 
 pub struct Installed {

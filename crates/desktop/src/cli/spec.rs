@@ -366,7 +366,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .notes(&[
                 "The parent is trunk when none is given. Run on a tracked branch, it moves it onto another parent.",
                 "`pr conventions` says how titles and descriptions are written here.",
-                "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the host's media path, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.",
+                "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.",
                 "Run in a T3 Code thread (`T3CODE_THREAD_ID`), it notes that the thread made the branch, for its link on the pull request.",
             ])
             .eg(&[("track main --title \"Cache rows\" --description-file pr.md", "a local pull request onto main")]),
@@ -564,7 +564,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .after()
                     .words()
                     .forms(&["[TEXT | --file FILE | -]"])
-                    .notes(&["A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the host's media path, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."]),
+                    .notes(&["A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."]),
                 s(&["approve"], Asks, "Approve it, optionally requiring the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),
                 s(&["unapprove"], Shown, "Take your approval back").after(),
                 s(&["request-changes"], Asks, "Ask for changes on the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),
@@ -670,7 +670,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         s(&["artifact", "artifacts"], Shown, "Documents on the pull request for its reviewers: Markdown or HTML")
             .forms(&["[list] [PR]"])
             .notes(&[
-                "GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the media adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.",
+                "GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.",
             ])
             .subs(&[
                 s(&["list"], Reads, "The pull request's artifacts and the commit each describes").forms(&["[PR]"]),
@@ -686,6 +686,28 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 s(&["setup"], Reads, "How HTML ones open in the app on this system, and the command that would open them inside it")
                     .forms(&[""]),
                 s(&["remove"], Asks, "Take one off the pull request").forms(&["NAME [PR] [--dry-run] [--yes]"]).flags(&[DRY, YES]),
+                s(&["storage"], Reads, "Where a connection's pictures and artifacts go").forms(&["[status]"]).subs(&[
+                    s(&["setup"], Reads, "The steps for your agent to set one up, change it or take it away")
+                        .forms(&["[CONNECTION]"])
+                        .notes(&["Copy the prompt from Settings › Artifacts and paste it into your agent in any folder."]),
+                    s(&["set"], Asks, "Have a connection upload with a program")
+                        .forms(&["CONNECTION PROGRAM [--yes]"])
+                        .flags(&[YES])
+                        .notes(&["PROGRAM is a command line, in quotes. It is started once first, and nothing is set if it does not answer."])
+                        .eg(&[("artifact storage set work '~/bin/upload-to-s3'", "pictures for `work` go through that program")]),
+                    s(&["clear"], Asks, "Take a connection's adapter away")
+                        .forms(&["CONNECTION [--yes]"])
+                        .flags(&[YES])
+                        .notes(&["A program that `artifact storage setup` had written for it is deleted as well."]),
+                    s(&["status"], Reads, "Where they go or why nowhere, and what its program can do").forms(&["[--connection NAME]"]).flags(&[ADAPTER_OF]),
+                    s(&["downloads"], Here, "Put them in the repository's Downloads, or not (Bitbucket)")
+                        .forms(&["CONNECTION on|off"])
+                        .notes(&["On unless said otherwise, where no program of your own is set. Files already there stay."]),
+                    s(&["put"], Shown, "Upload a file").forms(&["FILE [--connection NAME]"]).flags(&[ADAPTER_OF]),
+                    s(&["fetch"], Here, "Fetch one, or a pull request's attachment").forms(&["URL", "NAME PR"]),
+                    s(&["attachments"], Reads, "A pull request's attachments, and which are yours").forms(&["PR"]),
+                    s(&["allow"], Here, "Let the adapter reach what it needs to attach files"),
+                ]),
             ]),
     ),
     (
@@ -933,31 +955,6 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             s(&["reload"], Here, "Have the extension read its files again"),
             s(&["fetch"], Here, "Fetch one picture").forms(&["URL"]),
         ]).hidden(),
-    ),
-    (
-        Group::Setup,
-        s(&["media"], Reads, "Where a connection's pictures and artifacts go").forms(&["[status]"]).subs(&[
-            s(&["setup"], Reads, "The steps for your agent to set one up, change it or take it away")
-                .forms(&["[CONNECTION]"])
-                .notes(&["Copy the prompt from Settings › Media and paste it into your agent in any folder."]),
-            s(&["set"], Asks, "Have a connection upload with a program")
-                .forms(&["CONNECTION PROGRAM [--yes]"])
-                .flags(&[YES])
-                .notes(&["PROGRAM is a command line, in quotes. It is started once first, and nothing is set if it does not answer."])
-                .eg(&[("media set work '~/bin/upload-to-s3'", "pictures for `work` go through that program")]),
-            s(&["clear"], Asks, "Take a connection's adapter away")
-                .forms(&["CONNECTION [--yes]"])
-                .flags(&[YES])
-                .notes(&["A program that `media setup` had written for it is deleted as well."]),
-            s(&["status"], Reads, "Where they go or why nowhere, and what its program can do").forms(&["[--connection NAME]"]).flags(&[ADAPTER_OF]),
-            s(&["downloads"], Here, "Put them in the repository's Downloads, or not (Bitbucket)")
-                .forms(&["CONNECTION on|off"])
-                .notes(&["On unless said otherwise, where no program of your own is set. Files already there stay."]),
-            s(&["put"], Shown, "Upload a file").forms(&["FILE [--connection NAME]"]).flags(&[ADAPTER_OF]),
-            s(&["fetch"], Here, "Fetch one, or a pull request's attachment").forms(&["URL", "NAME PR"]),
-            s(&["attachments"], Reads, "A pull request's attachments, and which are yours").forms(&["PR"]),
-            s(&["allow"], Here, "Let the adapter reach what it needs to attach files"),
-        ]),
     ),
     (
         Group::Setup,

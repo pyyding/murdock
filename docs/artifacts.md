@@ -49,7 +49,7 @@ An HTML artifact's comment says where its page is, `[Open the page](…)`, with 
 Where the page is an attachment of the pull request, which on Bitbucket has no address, that line is plain
 words instead: ``Page: `NAME-hash.html` (in Attachments)``. Murdock finds the file by that name. The page's text
 is in the comment only where no file could go up. No page text, chart text or link ever goes in the description.
-The page goes up as `NAME.html` the first way that takes it (`docs/media-adapters.md`). If none does,
+The page goes up as `NAME.html` the first way that takes it (`docs/artifact-adapters.md`). If none does,
 the comment holds the text alone and `artifact add` says so. A
 teammate without Murdock reads the comment as it is, and the link opens the page. Murdock reads
 artifacts out of the comments it has already fetched, so they cost no extra request. A page link is
@@ -65,7 +65,7 @@ Downloads. An attachment goes first, so where the adapter cannot be reached noth
 **Nothing is left behind.** After `artifact add`, and with `artifact remove`, this account's attachments are read,
 and those made of an artifact of this name that no comment of this account's names are taken off: a page whose
 comment never came, or one a failed replace left. `artifact remove` and a replace name them in their plan.
-`murdock media attachments PR` lists what is attached, and whose it is. One the host names no uploader of is
+`murdock artifact storage attachments PR` lists what is attached, and whose it is. One the host names no uploader of is
 never taken off.
 
 Names follow GitHub's rule on every host: letters, digits, spaces, `.`, `-` and `_`, starting with a
@@ -84,7 +84,7 @@ murdock artifact setup                           # how pages open in the app on 
 
 - **Pictures beside a page** (`<img src="shot.png">`) go inside it as `data:` addresses, so the page
   needs nothing else wherever it opens.
-- **Pictures beside a Markdown file** go up first, where any picture of the connection goes (`docs/media-adapters.md`).
+- **Pictures beside a Markdown file** go up first, where any picture of the connection goes (`docs/artifact-adapters.md`).
   If one does not, nothing is sent: make it a page instead, which carries its pictures inside.
 - Publishing a name again replaces it. On GitHub that adds a version. Elsewhere it edits the same
   comment, which keeps no earlier version, so `artifact add` prints its plan and waits for a yes
@@ -108,7 +108,7 @@ narrow for one the artifact fills it.
 - **Linux, with WPE WebKit 2.54 or later installed:** the page runs inside the panel too, drawn by a
   program of its own ("Inside the window on Linux", below). While it has the keyboard every key is its
   own but Escape.
-- **Linux without it:** the panel shows the page's text, and **See Settings** opens Settings › HTML artifacts.
+- **Linux without it:** the panel shows the page's text, and **See Settings** opens Settings › Artifacts.
   The page runs in a window of its own, in a separate program, `murdock-page` (`crates/page`), started
   only then: WebKitGTK cannot draw into another program's window on Wayland, and in the app's own process
   it would have no sandbox of its own.
@@ -172,14 +172,14 @@ or processes that forked away from it, are ended with the limit set low, and a p
 shows, as the app does, and fails if the page does not outlive it.
 
 A page kept in a comment (Bitbucket, GitLab) is read from the cache where this machine put it up,
-else from the pull request's attachments through the media adapter, else from the repository's Downloads with the token, else through the media adapter by its address, and runs the
+else from the pull request's attachments through the artifact adapter, else from the repository's Downloads with the token, else through the artifact adapter by its address, and runs the
 same way on Linux and macOS. One over 8 MB, or one the adapter does not serve, shows its text with
 the reason. Where the page cannot start, the panel says
 why and shows the text, with everything that runs taken out (`artifacts::reading`). Elements side by side are
 read apart, and a table with no rows, which a script fills, is left out. The text is
 read once, when the artifacts arrive or with the page where the comment only names it, never while drawing.
 Where the page itself cannot be read there is no text either, and the panel says why. Where the person has not
-allowed the media adapter to reach it, the panel says so in amber with **Allow**, and shows the page once that is
+allowed the artifact adapter to reach it, the panel says so in amber with **Allow**, and shows the page once that is
 pressed in the browser. **Open in browser** opens the page's address in
 the system's browser, or where it has none a copy with the same policy written into it.
 
@@ -209,7 +209,7 @@ says why and shows the text.
 | Ubuntu | `libwpewebkit-*` | no: the last is 2.36, in 22.04 | `libwebkit2gtk-4.1-0` |
 | Fedora | none of Fedora's own | no: it was dropped; a COPR builds it | `webkit2gtk4.1` |
 
-**Settings › HTML artifacts** and `murdock artifact setup` say how pages open on this system and why, with the one
+**Settings › Artifacts** and `murdock artifact setup` say how pages open on this system and why, with the one
 command that would open them in a better way (`app/artifact_page/setup.rs`), and of each package what it is, why
 the app needs it and a link to its home. It is never run for the person, and
 only the panel leads there: somebody who opens no page never hears of it, from `install.sh` neither. The answer is the page
@@ -269,7 +269,7 @@ and is resized peaked at 0.76 GB.
 
 **The graphics card or the processor.** The page is drawn on the graphics card, which takes a fraction of the
 processor while a page scrolls, above all at 2 pixels per point. With `[ui] pages_on_graphics_card = false`
-(Settings › HTML artifacts) it is drawn on the processor. There OpenGL gets six threads at most:
+(Settings › Artifacts) it is drawn on the processor. There OpenGL gets six threads at most:
 one for each the machine has cost much more for the same picture. The card puts its render node
 (`/dev/dri/renderD…`) inside the sandbox with what `/sys` says of that card, and with NVIDIA's own driver also
 `/dev/nvidiactl` and the card's `/dev/nvidia…`: code that breaks out of WebKit's web process could then talk to

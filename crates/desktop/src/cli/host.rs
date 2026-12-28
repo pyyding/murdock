@@ -1058,7 +1058,7 @@ fn pr_conventions(s: &crate::session::Session) -> String {
 }
 
 /// A description written to host pull request `pr`, its pictures and recordings named by file or
-/// `asset:N` filed as the branch's assets and sent up through the host's media path, each where
+/// `asset:N` filed as the branch's assets and sent up through the connection's artifact storage, each where
 /// it stands (`put_description`). Each file is printed as it goes up: an upload cannot be taken
 /// back, even when a later one fails.
 fn media_up(

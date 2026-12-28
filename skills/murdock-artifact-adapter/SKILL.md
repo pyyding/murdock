@@ -1,15 +1,15 @@
 ---
-name: murdock-media-adapter
-description: Set up, change or take away where Murdock uploads the pictures of a person's pull requests, on Amazon S3, a store like it (Cloudflare R2), an image host or a server of their own. Works on one connection at a time. It asks a few questions, shows a plan, then writes a small program, sets it in Murdock and tries it with a picture. Use when the user pastes the prompt from Murdock's Settings › Media, asks for pictures to show in their pull requests, or says where Murdock should upload them.
+name: murdock-artifact-adapter
+description: Set up, change or take away where Murdock uploads the pictures of a person's pull requests, on Amazon S3, a store like it (Cloudflare R2), an image host or a server of their own. Works on one connection at a time. It asks a few questions, shows a plan, then writes a small program, sets it in Murdock and tries it with a picture. Use when the user pastes the prompt from Murdock's Settings › Artifacts, asks for pictures to show in their pull requests, or says where Murdock should upload them.
 ---
 
 # Where pull request pictures go
 
-Murdock gives each picture to a small program, a media adapter. The program uploads it and answers with
+Murdock gives each picture to a small program, an artifact adapter. The program uploads it and answers with
 its address, and Murdock writes the address into the pull request. You ask this person a few questions,
 write the program, and try it. Change nothing before they say yes to your plan.
 
-Start with `murdock media setup CONNECTION`. It prints what the connection uses now, where the program
+Start with `murdock artifact storage setup CONNECTION`. It prints what the connection uses now, where the program
 goes, and these steps. If it says there is nothing to set up, say so and stop.
 
 ## 1. Look
@@ -43,7 +43,7 @@ One question at a time, in plain words, with your suggestion first. Skip what th
 
 Run this. It prints what it would change, changes nothing and exits with 3:
 
-    murdock media set CONNECTION 'PROGRAM'
+    murdock artifact storage set CONNECTION 'PROGRAM'
 
 Then show the plan on one screen, without the `--yes` line: where pictures go, who can see them and for how
 long, which sign-in is used, the program's path, the line in Murdock's settings, and that you will upload one
@@ -56,7 +56,7 @@ small picture to try it. Wait for a yes. If the plan changes, show it again.
    the program does not answer.
 3. Try it with a real picture, a small PNG: one they name, or one you make.
 
-       murdock media put FILE --connection CONNECTION
+       murdock artifact storage put FILE --connection CONNECTION
 
 4. Open the address it printed the way a teammate would, with no sign-in:
 
@@ -84,7 +84,7 @@ import base64, json, mimetypes, re, secrets, subprocess, sys
 from urllib.parse import quote, unquote
 
 AWS = ["aws", "--profile", "default", "--region", "eu-west-1"]
-BUCKET = "acme-pr-media"
+BUCKET = "acme-pr-artifacts"
 FOLDER = "pull-requests"
 ADDRESS = f"https://{BUCKET}.s3.eu-west-1.amazonaws.com"  # "" signs each address instead
 SIGNED_DAYS = 7
@@ -145,7 +145,7 @@ print(json.dumps(said))
 - **A store like S3:** add `"--endpoint-url", "https://…"` to AWS, and make ADDRESS the store's public address.
 - **Another place:** keep `answer` and write `put` and `get` anew. `put` gets a file's name, type and bytes and answers
   with its address; `get` reads one back. `signed_out` as the kind of a failure has Murdock say so over its list. A key, if they need one, comes from the system's secret store as they run.
-- The whole protocol is at https://getmurdock.com/docs/media-adapters.md.
+- The whole protocol is at https://getmurdock.com/docs/artifact-adapters.md.
 
 ## When it does not work
 
@@ -164,5 +164,5 @@ Say what happened in plain words and ask. Never work around it by yourself.
 
 - **Change:** show what would differ, get a yes, edit the program, and try it again as in step 4. If the settings name
   a program that is not at PROGRAM, somebody wrote it themselves: leave that file alone and write a new one.
-- **Take away:** `murdock media clear CONNECTION` prints its plan and changes nothing. Show it, and after a yes run it
+- **Take away:** `murdock artifact storage clear CONNECTION` prints its plan and changes nothing. Show it, and after a yes run it
   with its `--yes=CODE`. Pictures already uploaded stay where they are, and pull requests keep their addresses.

@@ -29,7 +29,7 @@ mod workspace;
 pub(crate) use change::{ChangeAt, change_of, wants};
 pub(crate) use packs::flag;
 
-use assets::{asset_cmd, media_cmd};
+use assets::asset_cmd;
 use browser::browser_cmd;
 use change::{browse_cmd, check_cmd, diff, highlight_cmd};
 use doctor::doctor_cmd;
@@ -50,6 +50,8 @@ enum Writes {
     /// By what follows the pull request: a form of it that only prints writes nothing.
     Pr,
     Unless(&'static str),
+    /// `artifact`, whose `storage` writes the settings.
+    Artifact,
     On(&'static str, &'static [&'static str]),
 }
 
@@ -73,6 +75,11 @@ impl Writes {
             Writes::Unless(what) => {
                 (!matches!(sub, None | Some("list" | "show" | "--json" | "--print"))).then_some(what)
             }
+            Writes::Artifact => match (sub, args.get(1).map(String::as_str)) {
+                (Some("storage"), Some("set" | "clear" | "downloads")) => Some("config"),
+                (Some("add" | "remove"), _) => Some("artifacts"),
+                _ => None,
+            },
             Writes::On(what, subs) => sub.filter(|s| subs.contains(s)).map(|_| what),
         }
     }
@@ -137,9 +144,8 @@ static COMMANDS: &[Command] = &[
     moves("push", submit, STACK),
     cmd("pr", pr_cmd, Writes::Pr),
     cmd("browser", browser_cmd, Writes::Never),
-    cmd("media", media_cmd, Writes::On("config", &["set", "clear", "downloads"])),
     cmd("asset", asset_cmd, Writes::Unless("assets")),
-    cmd("artifact", artifacts::artifact_cmd, Writes::Unless("artifacts")),
+    cmd("artifact", artifacts::artifact_cmd, Writes::Artifact),
     moves("decline", decline, STACK),
     cmd("status", status, Writes::Never),
     cmd("branches", branches, Writes::Never),

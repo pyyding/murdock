@@ -19,12 +19,12 @@ use crate::{
 use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, Entity, FocusHandle, SharedString, Subscription, Task, Window, div};
 use murdock_core::{
-    diagram::kept,
-    forge::{AsOf, Before, Comment, InlineAnchor, NewComment, PrState, ProviderKind, ReadAt, Unsure},
-    media::{
+    artifact_files::{
         goes::{Goes, Why},
         scan,
     },
+    diagram::kept,
+    forge::{AsOf, Before, Comment, InlineAnchor, NewComment, PrState, ProviderKind, ReadAt, Unsure},
     review::{Scope, assets::PictureStayed, drafts::Place, pending},
     stack::{PrField, refuse_open, set_pr_text},
     text::plural,
@@ -72,7 +72,7 @@ pub(super) struct PrEdit {
     pub(super) input: Entity<TextField>,
     pub(super) pictures: Vec<EditPicture>,
     /// How this host writes a caption the editor sets.
-    pub(super) style: murdock_core::media::caption::Style,
+    pub(super) style: murdock_core::artifact_files::caption::Style,
     pub(super) focused: usize,
     pub(super) start: String,
     pub(super) asking: bool,
@@ -93,8 +93,8 @@ pub(super) struct EditPicture {
 
 impl EditPicture {
     fn new(line: String, text: Entity<TextField>, cx: &mut Context<Main>) -> Self {
-        let was = murdock_core::media::caption::source_of_chunk(&line)
-            .map(|c| murdock_core::media::caption::normal(&c))
+        let was = murdock_core::artifact_files::caption::source_of_chunk(&line)
+            .map(|c| murdock_core::artifact_files::caption::normal(&c))
             .unwrap_or_default();
         let caption = cx.new(|cx| {
             let mut f = TextField::new("Add a caption…", cx).bare().submit_on_enter();
@@ -104,8 +104,8 @@ impl EditPicture {
         Self { line, caption, was, text }
     }
 
-    fn line(&self, style: murdock_core::media::caption::Style, cx: &App) -> String {
-        use murdock_core::media::caption;
+    fn line(&self, style: murdock_core::artifact_files::caption::Style, cx: &App) -> String {
+        use murdock_core::artifact_files::caption;
         let typed = caption::normal(&self.caption.read(cx).text(cx));
         match typed == self.was {
             true => self.line.clone(),
@@ -630,8 +630,9 @@ impl Main {
             Some(_) => self.detail_session().map(|s| s.forge.kind()),
             None => None,
         };
-        let style =
-            murdock_core::media::caption::Style::of(kind.unwrap_or(murdock_core::forge::ProviderKind::Local));
+        let style = murdock_core::artifact_files::caption::Style::of(
+            kind.unwrap_or(murdock_core::forge::ProviderKind::Local),
+        );
         // Out, not blur: the keyboard sits in gpui-base's field inside this handle, so the handle
         // itself is never the one that loses it.
         if field == PrField::Title {
@@ -1249,7 +1250,7 @@ impl Main {
                 let of = (0..row).rev().find(head).and_then(|head| c.comment_at(head));
                 if act == RowAct::Picture {
                     self.view_picture(&url, of, cx);
-                } else if let Some(path) = murdock_core::media::cached(&url) {
+                } else if let Some(path) = murdock_core::artifact_files::cached(&url) {
                     // by hand: the pointer has just pressed the picture.
                     self.picture_menu(path, window.mouse_position(), window, cx);
                 }

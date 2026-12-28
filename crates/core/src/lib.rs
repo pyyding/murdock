@@ -1,4 +1,5 @@
 pub mod about;
+pub mod artifact_files;
 pub mod brand;
 pub mod check;
 pub mod config;
@@ -15,7 +16,6 @@ pub mod intel;
 pub mod link;
 pub mod logfile;
 pub mod login_path;
-pub mod media;
 pub mod notice;
 pub mod order;
 mod pipe;

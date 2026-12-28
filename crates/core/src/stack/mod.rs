@@ -2746,7 +2746,10 @@ fn create_pr(
     let mut store = Store::load(git)?;
     let (msg, _) = pr_text(git, &store, branch, Some(destination))?;
     // A local PR writes captions in Bitbucket's form; they go up in the one this host shows.
-    let body = crate::media::caption::restyle(&msg.body, crate::media::caption::Style::of(forge.kind()));
+    let body = crate::artifact_files::caption::restyle(
+        &msg.body,
+        crate::artifact_files::caption::Style::of(forge.kind()),
+    );
     let sent = crate::review::assets::send_local(git, forge, branch, &body, &mut |f| {
         if f.new {
             tracing::info!(target: "murdock::stack", "{branch}: sent {} to the host: {}", f.name, f.url);

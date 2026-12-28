@@ -1,13 +1,13 @@
 pub(crate) mod agent_prompt;
 pub(crate) mod appearance;
+mod artifacts;
 mod asks;
 mod connection;
 mod developer;
 mod editor;
 mod feedback;
-mod html;
+pub(crate) mod html;
 pub(crate) mod languages;
-mod media;
 pub(crate) mod package;
 mod page;
 pub(crate) mod remote;
@@ -19,8 +19,8 @@ mod t3;
 mod updates;
 pub(crate) mod widgets;
 
+pub(crate) use artifacts::PUT_IN_DOWNLOADS;
 pub(crate) use languages::{CLICK, exact_click};
-pub(crate) use media::{PUT_IN_DOWNLOADS, media_id};
 pub(crate) use repos::names_key;
 pub use repos::{Picker, Wrong};
 pub(crate) use search::Entry;
@@ -57,20 +57,18 @@ pub enum Section {
     Agents,
     T3,
     Languages,
-    Media,
-    HtmlArtifacts,
+    Artifacts,
     Requests,
     Developer,
     Updates,
     Feedback,
 }
 
-pub const LINKED: [Section; 16] = [
+pub const LINKED: [Section; 15] = [
     Section::Connection,
     Section::Repositories,
     Section::Languages,
-    Section::Media,
-    Section::HtmlArtifacts,
+    Section::Artifacts,
     Section::Agents,
     Section::T3,
     Section::Appearance,
@@ -97,8 +95,7 @@ impl Section {
             Section::Agents => "agents",
             Section::T3 => "t3-code",
             Section::Languages => "languages",
-            Section::Media => "media",
-            Section::HtmlArtifacts => "html-artifacts",
+            Section::Artifacts => "artifacts",
             Section::Requests => "requests",
             Section::Developer => "developer",
             Section::Updates => "updates",
@@ -133,8 +130,7 @@ impl Section {
             Section::Agents => "Agents",
             Section::T3 => "T3 Code",
             Section::Languages => "Languages",
-            Section::Media => "Media",
-            Section::HtmlArtifacts => "HTML artifacts",
+            Section::Artifacts => "Artifacts",
             Section::Requests => "Host requests",
             Section::Developer => "Developer",
             Section::Updates => "Updates",
@@ -157,8 +153,10 @@ impl Section {
             Section::Repositories => "Repositories you can open, local or on a host",
             Section::Usage => "What got done, in this checkout's repositories",
             Section::Requests => "What Murdock asked each host, by hour, against what each allows",
-            Section::Media => "Where the pictures and artifacts of your pull requests go",
-            Section::HtmlArtifacts => "How the HTML pages on a pull request open here",
+            Section::Artifacts if html::MAY_NEED_SETUP => {
+                "Where the artifacts of your pull requests go, and how HTML ones open here"
+            }
+            Section::Artifacts => "Where the artifacts of your pull requests go",
             Section::Developer => "What Murdock was used for on this machine and every paired one",
             Section::Appearance => "",
             Section::Updates => "Which version this is, and how the next one comes",
@@ -195,9 +193,9 @@ pub struct Settings {
     pub config_error: Option<String>,
     pub keychain: Option<String>,
     pub languages: languages::State,
-    browser_link: Option<murdock_core::media::browser::Link>,
-    /// The connection whose media prompt was copied last.
-    media_copied: Option<String>,
+    browser_link: Option<murdock_core::artifact_files::browser::Link>,
+    /// The connection whose setup prompt was copied last.
+    prompt_copied: Option<String>,
     /// The workspaces of the repositories read through each connection.
     workspaces_of: std::collections::HashMap<String, Vec<String>>,
     pages_on_card: bool,
@@ -355,8 +353,8 @@ impl Settings {
             config_error,
             keychain: murdock_core::secrets::refused(),
             languages: languages::State::default(),
-            browser_link: murdock_core::media::browser::linked(),
-            media_copied: None,
+            browser_link: murdock_core::artifact_files::browser::linked(),
+            prompt_copied: None,
             workspaces_of: workspaces_of(&cfg),
             pages_on_card: cfg.ui.pages_on_graphics_card(),
             pages: Default::default(),
@@ -417,7 +415,7 @@ impl Settings {
         self.configured = cfg.configured();
         self.from_env = from_env(&cfg);
         self.workspaces_of = workspaces_of(&cfg);
-        self.browser_link = murdock_core::media::browser::linked();
+        self.browser_link = murdock_core::artifact_files::browser::linked();
         self.pages_on_card = cfg.ui.pages_on_graphics_card();
         self.t3 = cfg.t3.clone();
         self.review = cfg.review.clone();
@@ -487,7 +485,7 @@ impl Settings {
             },
             root: self.field_text(&self.root, cx).map(std::path::PathBuf::from),
             workspaces: was.map(|c| c.workspaces.clone()).unwrap_or_default(),
-            media: was.and_then(|c| c.media.clone()),
+            artifacts: was.and_then(|c| c.artifacts.clone()),
             downloads: was.and_then(|c| c.downloads),
             tracker: self.tracker.map(|provider| TrackerConfig {
                 provider,
@@ -565,14 +563,9 @@ impl Settings {
         for (section, value) in [
             (Section::Repositories, plural(repos, "repository", "repositories")),
             (Section::Languages, plural(languages, "language", "languages")),
-            (Section::Media, self.media_value().to_string()),
+            (Section::Artifacts, self.artifacts_value().to_string()),
         ] {
             column = column.child(self.nav_row(t, section, Some(value.into()), cx));
-        }
-
-        // A Mac needs nothing for them.
-        if cfg!(target_os = "linux") {
-            column = column.child(self.nav_row(t, Section::HtmlArtifacts, None, cx));
         }
 
         column = column.child(group_label(t, "Agents"));
@@ -655,8 +648,7 @@ impl Settings {
             Section::Languages => self.languages_pane(t, cx),
             Section::Updates => self.updates_pane(t, cx),
             Section::Feedback => self.feedback_pane(t, cx),
-            Section::Media => self.media_pane(t, cx),
-            Section::HtmlArtifacts => self.html_pane(t, cx),
+            Section::Artifacts => self.artifacts_pane(t, cx),
         };
         lend_lit(self.lit.clone().map(|id| (id, self.anchor.clone())));
         let broken = self.config_error.clone().map(|e| {
@@ -703,7 +695,7 @@ impl Settings {
 
 fn workspaces_of(cfg: &murdock_core::config::Config) -> std::collections::HashMap<String, Vec<String>> {
     let all = cfg.connections();
-    all.iter().map(|c| (c.id(), murdock_core::media::goes::workspaces(cfg, c))).collect()
+    all.iter().map(|c| (c.id(), murdock_core::artifact_files::goes::workspaces(cfg, c))).collect()
 }
 
 /// The connections a token in the environment stands as for this run.
@@ -744,7 +736,6 @@ mod tests {
                 m.settings.as_ref().unwrap().index().iter().filter(|e| e.head).map(|e| e.section).collect();
             for s in LINKED {
                 let is_here = match s {
-                    Section::HtmlArtifacts => cfg!(target_os = "linux"),
                     Section::Feedback => crate::reports::issues().is_some(),
                     _ => true,
                 };

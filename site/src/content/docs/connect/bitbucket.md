@@ -35,7 +35,7 @@ Atlassian's own steps are in [Create an API token](https://support.atlassian.com
 | `read:pullrequest:bitbucket` | no pull requests, comments, build results or merge checks |
 | `write:pullrequest:bitbucket` | you can read but cannot comment, approve, open or merge |
 | `read:pipeline:bitbucket` | no steps, log or failed tests of a build |
-| `write:repository:bitbucket` | pictures stay on your computer and an HTML artifact goes up as its text, unless you [choose your own place](/docs/media-adapters); a stack merge waits for a new build where a branch requires passing builds ([Merge a stack](/docs/bitbucket/merge-a-stack)) |
+| `write:repository:bitbucket` | pictures stay on your computer and an HTML artifact goes up as its text, unless you [choose your own place](/docs/artifact-adapters); a stack merge waits for a new build where a branch requires passing builds ([Merge a stack](/docs/bitbucket/merge-a-stack)) |
 
 `write:repository` also allows pushing code. Murdock never does that with a token: Git pushes the way it does in your terminal, by SSH or with its own credentials.
 

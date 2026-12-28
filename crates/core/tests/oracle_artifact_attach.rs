@@ -1,5 +1,5 @@
 //! Laws of the way a picture, or an artifact's page on a host without its own artifacts, goes up
-//! (`media::route`).
+//! (`artifact_files::route`).
 //!
 //! a. The ways are tried in one order: the adapter's `attach`, then its `put`, then Downloads,
 //!    each only where the adapter says it does it, or where Downloads is on.
@@ -18,13 +18,13 @@
 //! with an address or any refusal kind or a plain error.
 //! Held apart: the adapter's own transport, the host's Downloads call.
 //! Reference: `expected` below.
-//! Production path: `media::route::send`.
+//! Production path: `artifact_files::route::send`.
 //! Prove it rejects: `the_reference_never_tries_downloads_after_a_signed_out_browser`.
 
 mod oracle;
 
-use murdock_core::media::route::{Way, send};
-use murdock_core::media::{Hello, Kind, Refused};
+use murdock_core::artifact_files::route::{Way, send};
+use murdock_core::artifact_files::{Hello, Kind, Refused};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq)]

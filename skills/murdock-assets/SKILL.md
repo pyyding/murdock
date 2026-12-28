@@ -45,7 +45,7 @@ murdock pr BRANCH description --file pr.md     # or: track main --title … --de
   `![after](<shots/after one.png>)`. A title after the path is kept.
 - Pictures (png, jpg, gif, webp) and recordings (mp4, mov, webm) go in, and the file's bytes must
   be what its name says; any other file is refused. Names inside code are left alone.
-- Each named file becomes an asset of the branch and goes up through the host's media path where
+- Each named file becomes an asset of the branch and goes up through the connection's artifact storage where
   it stands: at once for a pull request on the host, at `murdock push` for a local PR. The command
   prints each file as it goes up, so if one fails part way you know which are on the host already;
   run it again and those are not sent twice. Only the branch's own assets are ever sent.
@@ -71,9 +71,9 @@ murdock pr BRANCH description --file pr.md     # or: track main --title … --de
 - If the pull request is not on the host yet (a local PR), a `--describe` asset is **queued** and
   goes up when `murdock push` creates the pull request. Say so to the user; do not push to get it
   there unless they asked you to push.
-- On Bitbucket a picture goes to the repository's Downloads, or through the media adapter the user chose, as
-  on GitHub (`murdock media` says which). If it does not go up, the asset stays queued: tell the user what
-  `murdock media` says, and do not retry in a loop. Only where `murdock media` says nothing takes it, leave `--describe` off: the asset still shows on the change's page,
+- On Bitbucket a picture goes to the repository's Downloads, or through the artifact adapter the user chose, as
+  on GitHub (`murdock artifact storage` says which). If it does not go up, the asset stays queued: tell the user what
+  `murdock artifact storage` says, and do not retry in a loop. Only where `murdock artifact storage` says nothing takes it, leave `--describe` off: the asset still shows on the change's page,
   and a local PR whose description shows a picture is refused at `murdock push`.
 - No pull request is needed, local or on the host: an asset is filed by branch and shows on the
   change's page (the branch's draft page included) at once, ready to pick up later.

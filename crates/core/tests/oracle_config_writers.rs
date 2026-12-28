@@ -325,7 +325,7 @@ fn run(w: &Write) {
             root: at.map(root),
             workspaces: Vec::new(),
             tracker: None,
-            media: None,
+            artifacts: None,
             downloads: None,
         })
         .map(drop),

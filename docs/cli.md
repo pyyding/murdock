@@ -326,7 +326,7 @@ The parent is trunk when none is given. Run on a tracked branch, it moves it ont
 
 `pr conventions` says how titles and descriptions are written here.
 
-A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the host's media path, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.
+A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.
 
 Run in a T3 Code thread (`T3CODE_THREAD_ID`), it notes that the thread made the branch, for its link on the pull request.
 
@@ -735,7 +735,7 @@ Documents on the pull request for its reviewers: Markdown or HTML.
 murdock artifact [list] [PR]
 ```
 
-GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the media adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.
+GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.
 
 | | | Safety |
 |---|---|---|
@@ -744,6 +744,16 @@ GitHub keeps them itself, with every version; on Bitbucket and GitLab each is on
 | `murdock artifact add FILE [--name NAME] [--commit REV] [PR] [--dry-run] [--yes]` | Put a .md or .html file up as an artifact, or a new version of one | asks first |
 | `murdock artifact setup` | How HTML ones open in the app on this system, and the command that would open them inside it | reads |
 | `murdock artifact remove NAME [PR] [--dry-run] [--yes]` | Take one off the pull request | asks first |
+| `murdock artifact storage [status]` | Where a connection's pictures and artifacts go | reads |
+| `murdock artifact storage setup [CONNECTION]` | The steps for your agent to set one up, change it or take it away | reads |
+| `murdock artifact storage set CONNECTION PROGRAM [--yes]` | Have a connection upload with a program | asks first |
+| `murdock artifact storage clear CONNECTION [--yes]` | Take a connection's adapter away | asks first |
+| `murdock artifact storage status [--connection NAME]` | Where they go or why nowhere, and what its program can do | reads |
+| `murdock artifact storage downloads CONNECTION on\|off` | Put them in the repository's Downloads, or not (Bitbucket) | local |
+| `murdock artifact storage put FILE [--connection NAME]` | Upload a file | on the host |
+| `murdock artifact storage fetch URL`<br>`murdock artifact storage fetch NAME PR` | Fetch one, or a pull request's attachment | local |
+| `murdock artifact storage attachments PR` | A pull request's attachments, and which are yours | reads |
+| `murdock artifact storage allow` | Let the adapter reach what it needs to attach files | local |
 
 ### murdock t3
 
@@ -881,7 +891,6 @@ murdock packs [list]
 | [`repos`](#murdock-repos) | The repositories you added, and what each still needs | reads |
 | [`clone`](#murdock-clone) | Clone a repository and add it | local |
 | [`theme`](#murdock-theme) | Themes, and which is on | reads |
-| [`media`](#murdock-media) | Where a connection's pictures and artifacts go | reads |
 | [`serve`](#murdock-serve) | Let paired machines read this one | local |
 | [`machines`](#murdock-machines) | This machine, and which may reach it | reads |
 | [`remote`](#murdock-remote) | Machines this one is paired with, and working on them | reads |
@@ -997,26 +1006,6 @@ murdock theme [show]
 | `murdock theme new ID [--dark\|--light]` | Start a theme file | local |
 | `murdock theme roles` | The colours a theme can set | reads |
 | `murdock theme check [ID]` | Code colours too faint to read | reads |
-
-### murdock media
-
-Where a connection's pictures and artifacts go.
-
-```
-murdock media [status]
-```
-
-| | | Safety |
-|---|---|---|
-| `murdock media setup [CONNECTION]` | The steps for your agent to set one up, change it or take it away | reads |
-| `murdock media set CONNECTION PROGRAM [--yes]` | Have a connection upload with a program | asks first |
-| `murdock media clear CONNECTION [--yes]` | Take a connection's adapter away | asks first |
-| `murdock media status [--connection NAME]` | Where they go or why nowhere, and what its program can do | reads |
-| `murdock media downloads CONNECTION on\|off` | Put them in the repository's Downloads, or not (Bitbucket) | local |
-| `murdock media put FILE [--connection NAME]` | Upload a file | on the host |
-| `murdock media fetch URL`<br>`murdock media fetch NAME PR` | Fetch one, or a pull request's attachment | local |
-| `murdock media attachments PR` | A pull request's attachments, and which are yours | reads |
-| `murdock media allow` | Let the adapter reach what it needs to attach files | local |
 
 ### murdock serve
 

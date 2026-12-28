@@ -1,5 +1,5 @@
 //! Laws of an artifact's page kept among a pull request's attachments, on a host that gives an
-//! attachment no address (`media::attached`, `forge::artifacts`).
+//! attachment no address (`artifact_files::attached`, `forge::artifacts`).
 //!
 //! a. Whatever is added, replaced and removed, in any order: once a step on an artifact has answered, the
 //!    files this account has attached for it are the page its comment names, or none. What an earlier
@@ -37,11 +37,11 @@ use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use murdock_core::artifact_files::attached;
 use murdock_core::config::RepoRef;
 use murdock_core::forge::cache::Cached;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{CreatePr, Forge, ProviderKind, artifacts};
-use murdock_core::media::attached;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -202,7 +202,7 @@ fn home() -> &'static PathBuf {
         std::fs::write(
             &path,
             format!(
-                "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\nmedia = {{ socket = \"{}\", identity = \"me\" }}\n",
+                "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\nartifacts = {{ socket = \"{}\", identity = \"me\" }}\n",
                 socket.display()
             ),
         )
@@ -366,7 +366,7 @@ fn run(ops: &[Op], lies: bool) -> Result<(), TestCaseError> {
             }
         }
         for place in named.intersection(&names_now).map(|n| attached::place(n)) {
-            std::fs::remove_file(murdock_core::media::cache_path(&place).unwrap()).ok();
+            std::fs::remove_file(murdock_core::artifact_files::cache_path(&place).unwrap()).ok();
             let read = artifacts::page_file(&forge, Some(conn()), pr, &place, Some("me"));
             let read = read.map(|f| std::fs::read(f).unwrap());
             prop_assert!(

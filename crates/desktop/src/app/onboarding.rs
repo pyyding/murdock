@@ -165,7 +165,7 @@ impl Main {
             root: None,
             workspaces: Vec::new(),
             tracker: None,
-            media: None,
+            artifacts: None,
             downloads: None,
         };
         cx.spawn(async move |this, cx| {

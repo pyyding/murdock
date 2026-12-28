@@ -1,5 +1,5 @@
 //! A Bitbucket Cloud repository's Downloads: where pictures and artifacts go when the connection names no
-//! other place (`media::goes`). They belong to the repository, not the pull request: everyone who can read
+//! other place (`artifact_files::goes`). They belong to the repository, not the pull request: everyone who can read
 //! the repository reads them.
 //!
 //! A file goes up under a name made of its own name and its contents, and an artifact's page of its pull
@@ -14,7 +14,7 @@ pub const A_PAGE: std::time::Duration = std::time::Duration::from_secs(60);
 /// The name `file_name`, with `bytes` in it, goes up as: with the number of the pull request `pr` whose own it
 /// is. A picture has none, as it may go up before its pull request is there.
 pub fn name(pr: Option<u64>, file_name: &str, bytes: &[u8]) -> String {
-    let name = crate::media::attached::name(file_name, bytes);
+    let name = crate::artifact_files::attached::name(file_name, bytes);
     pr.map_or(name.clone(), |pr| format!("pr{pr}-{name}"))
 }
 

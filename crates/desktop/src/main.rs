@@ -231,7 +231,7 @@ fn main() {
         }
         // The browser starts us as its native-messaging host, naming the extension that asked.
         Some(origin) if origin.starts_with("chrome-extension://") => {
-            if let Err(e) = murdock_core::media::browser::run_host() {
+            if let Err(e) = murdock_core::artifact_files::browser::run_host() {
                 tracing::error!(target: "murdock::browser", "browser link: {e:#}");
                 std::process::exit(1);
             }

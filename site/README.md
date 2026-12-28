@@ -127,6 +127,7 @@ Only the owner can do these, and nothing here has been run against a real accoun
 | `src/lib/markdown.ts` | What the docs' Markdown does beyond Markdown |
 | `/docs/reference/cli`, `/changelog` | Made from `docs/cli.md` and `release/notes/` at build time |
 | `public/_headers`, `wrangler.jsonc` | The headers of each answer, and how an address finds its file |
+| `public/_redirects` | Where an address that a page once had leads now |
 | `scripts/covers.ts`, `checked.txt` | Docs and the code they describe, and what each page was read against |
 | `scripts/built.ts` | What is checked on the built site |
 

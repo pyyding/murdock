@@ -675,7 +675,7 @@ fn account(cfg: &Config, kind: ProviderKind, name: Option<&str>) -> Result<Conne
         root: None,
         workspaces: Vec::new(),
         tracker: None,
-        media: None,
+        artifacts: None,
         downloads: None,
     })
 }

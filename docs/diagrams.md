@@ -39,8 +39,8 @@ as it is.
 - One Murdock cannot draw goes up as a text file, `NAME.diagram-hash.mmd`.
 - In a merge's message and in a title a diagram is left out, with nothing in its place, and so is a heading that
   had nothing else under it. The message Murdock proposes has none on any host.
-- It goes through the connection's media adapter, which needs `attach` and `attachment`
-  (`docs/media-adapters.md`). Downloads is not used.
+- It goes through the connection's artifact adapter, which needs `attach` and `attachment`
+  (`docs/artifact-adapters.md`). Downloads is not used.
 - **When it cannot go up**, the text is saved all the same, the line says `(could not be attached)`, and the app
   still shows the diagram, with "Only on this computer" and why. The next save of that text tries again.
 - A diagram written here stays in `charts/` in the app's data folder. Nothing takes it away, not even its upload.

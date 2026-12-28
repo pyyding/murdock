@@ -1,19 +1,19 @@
 ---
-title: "Media adapters: where a pull request's pictures go"
-nav: Media adapters
-description: Upload pull request pictures to S3 or anywhere else. Your coding agent sets it up from one prompt, or you write the small program yourself.
+title: "Artifact adapters: where a pull request's files go"
+nav: Artifact adapters
+description: Upload pull request pictures and artifacts to S3 or anywhere else. Your coding agent sets it up from one prompt, or you write the small program yourself.
 section: setup
 order: 4
 covers:
-  - "docs/media-adapters.md#the-protocol-version-1"
-  - "docs/media-adapters.md#choosing-one-by-hand"
-  - crates/core/src/media/protocol.rs
-  - skills/murdock-media-adapter/SKILL.md
+  - "docs/artifact-adapters.md#the-protocol-version-1"
+  - "docs/artifact-adapters.md#choosing-one-by-hand"
+  - crates/core/src/artifact_files/protocol.rs
+  - skills/murdock-artifact-adapter/SKILL.md
 ---
 
-Murdock puts pictures in your pull requests. On Bitbucket they go to the repository's Downloads, with nothing to set up. GitLab takes pictures itself. On GitHub, pictures stay on your computer until you choose a place.
+Murdock puts pictures, recordings and HTML pages on your pull requests. On Bitbucket they go to the repository's Downloads, with nothing to set up. GitLab takes them itself. On GitHub, pictures stay on your computer until you choose a place.
 
-You can choose your own place instead: S3, another store like it, an image host or your own server. A small program, the media adapter, uploads each picture and answers with its address. Your coding agent can write it for you.
+You can choose your own place instead: S3, another store like it, an image host or your own server. A small program, the artifact adapter, uploads each file and answers with its address. Your coding agent can write it for you.
 
 ## The repository's Downloads
 
@@ -21,20 +21,20 @@ Whoever can read the repository can open the pictures and artifacts there, and a
 
 - **The token** needs `write:repository:bitbucket`. If yours lacks it, make a new one with [all seven scopes](/docs/connect/bitbucket#the-scopes).
 - **The Free plan** has no Downloads for files. In such a workspace pictures stay on your computer until you choose your own place.
-- **To turn it off**, use the tick in Settings › Media or the command. Pictures then stay on your computer.
+- **To turn it off**, use the tick in Settings › Artifacts or the command. Pictures then stay on your computer.
 
 ```sh
-murdock media downloads work off
+murdock artifact storage downloads work off
 ```
 
 Your own place, once set, is used instead of Downloads. To send there only what your own place cannot take, turn Downloads on again.
 
 ## Have your agent set it up
 
-Copy this prompt into Claude Code, Codex or another agent, with the name of your connection. Settings › Media has it ready for each one.
+Copy this prompt into Claude Code, Codex or another agent, with the name of your connection. Settings › Artifacts has it ready for each one.
 
 ```prompt Set up my pictures
-Set up where Murdock uploads pictures for my connection work. Run `murdock media setup work` and follow the steps. Show me the plan and wait for my yes.
+Set up where Murdock uploads pictures for my connection work. Run `murdock artifact storage setup work` and follow the steps. Show me the plan and wait for my yes.
 ```
 
 Your agent asks you up to three questions, one at a time:
@@ -66,8 +66,8 @@ The program uses a sign-in your own tools already have, such as an AWS profile. 
 ## Set it by hand
 
 ```sh
-murdock media set work '~/bin/upload-to-s3'
-murdock media clear work
+murdock artifact storage set work '~/bin/upload-to-s3'
+murdock artifact storage clear work
 ```
 
 Each shows its plan first. `set` starts the program once and changes nothing if it does not answer. The setting is a line on the connection in `~/.config/murdock/config.toml`:
@@ -76,7 +76,7 @@ Each shows its plan first. `set` starts the program once and changes nothing if 
 [[connections]]
 name = "work"
 provider = "bitbucket"
-media = { run = "~/bin/upload-to-s3" }
+artifacts = { run = "~/bin/upload-to-s3" }
 ```
 
 | Value | Means |
@@ -100,7 +100,7 @@ Every request has `v` and `op`:
 Every reply has `ok`:
 
 ```json
-{"ok":true,"href":"https://acme-pr-media.s3.amazonaws.com/1797199955-after.png"}
+{"ok":true,"href":"https://acme-pr-artifacts.s3.amazonaws.com/1797199955-after.png"}
 ```
 
 | `op` | The request has | The reply has |
@@ -140,7 +140,7 @@ import base64, json, mimetypes, re, secrets, subprocess, sys
 from urllib.parse import quote, unquote
 
 AWS = ["aws", "--profile", "default", "--region", "eu-west-1"]
-BUCKET = "acme-pr-media"
+BUCKET = "acme-pr-artifacts"
 FOLDER = "pull-requests"
 ADDRESS = f"https://{BUCKET}.s3.eu-west-1.amazonaws.com"  # "" signs each address instead
 SIGNED_DAYS = 7
@@ -207,20 +207,20 @@ A new bucket is private. For an address anyone can open, allow everyone to read 
 ## Try it by hand
 
 ```sh
-murdock media status --connection work
-murdock media put after.png --connection work
-murdock media fetch URL
-murdock media attachments 1
-murdock media fetch NAME 1
+murdock artifact storage status --connection work
+murdock artifact storage put after.png --connection work
+murdock artifact storage fetch URL
+murdock artifact storage attachments 1
+murdock artifact storage fetch NAME 1
 ```
 
 Without `--connection`, they use the repository you are in. The last two list what is attached to pull request 1 and read one attachment by its name.
 
-`murdock media status` says where pictures go, then what the program said in `hello`:
+`murdock artifact storage status` says where pictures go, then what the program said in `hello`:
 
 ```text
 `work`: Your own place: `~/bin/upload-to-s3`.
 name     s3
 ops      put get
-serves   https://acme-pr-media.s3.eu-west-1.amazonaws.com/pull-requests/*/*
+serves   https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
 ```

@@ -19,7 +19,7 @@ One page per area. A page not named here is what its name says, and `docs/cli.md
 | A change page's settings, analysers | `review.md` |
 | T3 Code: which thread built a change, and what is handed to it | `ui-flow.md`, "T3 Code" |
 | Mermaid diagrams, and what Bitbucket gets of them | `diagrams.md` |
-| Where a pull request's pictures and files go | `media-adapters.md` |
+| Where a pull request's pictures and files go | `artifact-adapters.md` |
 | Language packs, libraries, Reach | `code-intelligence.md` |
 | The languages in the app, how they are made and taken out, and the signed list | `packs.md` |
 | Releases: building, version, keys, how an installed app updates itself | `release.md` |

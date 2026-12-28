@@ -125,21 +125,19 @@ impl Settings {
         ));
 
         out.push(pane(
-            Section::Media,
-            "media pictures images screenshots files uploads attachments adapter s3 r2 bucket cdn storage agent prompt",
+            Section::Artifacts,
+            "pictures images screenshots files uploads attachments adapter s3 r2 bucket cdn storage agent prompt",
         ));
         for id in self.connections.iter().map(murdock_core::config::Connection::id) {
-            let row = Some(super::media::media_id(&id).into());
-            let words = "media pictures artifacts html pages upload downloads free plan own place adapter s3 bucket \
+            let row = Some(super::artifacts::files_row(&id).into());
+            let words = "pictures artifacts pages upload downloads free plan own place adapter s3 bucket \
                          storage agent prompt";
-            out.push(entry(Section::Media, row, format!("Pictures and artifacts: {id}"), words));
+            out.push(entry(Section::Artifacts, row, format!("Pictures and artifacts: {id}"), words));
         }
-        if cfg!(target_os = "linux") {
-            let s = Section::HtmlArtifacts;
-            out.push(pane(
-                s,
-                "html artifacts pages wpe webkit webkitgtk bubblewrap install package window inside",
-            ));
+        if super::html::MAY_NEED_SETUP {
+            let s = Section::Artifacts;
+            let words = "pages wpe webkit webkitgtk bubblewrap install package window inside";
+            out.push(entry(s, id(super::html::OPENS.into()), "How HTML artifacts open", words));
             let card = super::html::PAGES_ON_CARD;
             let words = "artifact html page graphics card gpu processor";
             out.push(entry(s, id(card.into()), super::html::PAGES_ON_CARD_NAME, words));

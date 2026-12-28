@@ -950,7 +950,7 @@ impl Main {
             // On a Mac it is read when the app starts and never followed: somebody who changed it comes back.
             murdock_kit::apply_system_reduce_motion(cx);
             self.on_focus(cx);
-            self.look_at_pages_again(cx);
+            self.look_at_pages_where_wanted(cx);
             self.fold_looks_again(cx);
         }
     }

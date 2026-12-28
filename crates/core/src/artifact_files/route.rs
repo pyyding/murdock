@@ -40,7 +40,7 @@ pub fn send(
 ) -> Result<String> {
     let hello = adapter.transpose().map_err(|e| match Refused::about_the_file(&e) {
         true => {
-            Refused::new(Kind::Other, format!("the media adapter did not say what it does: {e:#}")).into()
+            Refused::new(Kind::Other, format!("the artifact adapter did not say what it does: {e:#}")).into()
         }
         false => e,
     })?;

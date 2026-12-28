@@ -206,10 +206,10 @@ mod tests {
     /// description shows must go up as one of those.
     #[test]
     fn every_picture_and_recording_goes_up_as_a_picture_or_video_type() {
-        use crate::review::attachments::{Media, PICTURES, RECORDINGS};
+        use crate::review::attachments::{FileKind, PICTURES, RECORDINGS};
         for ext in PICTURES.iter().chain(RECORDINGS) {
             let name = format!("a.{ext}");
-            assert!(matches!(Media::of(&name), Some(Media::Image | Media::Video)), "{name}");
+            assert!(matches!(FileKind::of(&name), Some(FileKind::Image | FileKind::Video)), "{name}");
             let t = mime(&name);
             assert!(t.starts_with("image/") || t.starts_with("video/"), "{name} goes up as {t}");
         }

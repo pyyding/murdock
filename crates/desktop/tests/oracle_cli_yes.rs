@@ -431,8 +431,8 @@ impl World {
         let file = self.home().join(".config").join(ID).join("config.toml");
         let text = std::fs::read_to_string(&file).unwrap();
         let rest = text.split(ENTRY).next().unwrap();
-        let media = run.map(|r| format!("media = {{ run = \"{r}\" }}\n")).unwrap_or_default();
-        std::fs::write(&file, format!("{rest}{ENTRY}provider = \"bitbucket\"\n{media}")).unwrap();
+        let artifacts = run.map(|r| format!("artifacts = {{ run = \"{r}\" }}\n")).unwrap_or_default();
+        std::fs::write(&file, format!("{rest}{ENTRY}provider = \"bitbucket\"\n{artifacts}")).unwrap();
     }
 
     fn artifact_file(&self) -> PathBuf {
@@ -560,8 +560,16 @@ const ASKS: [Asks; 36] = [
     },
     Asks { command: "setup share", typed: "setup share", ready: |_| {} },
     Asks { command: "setup unshare", typed: "setup unshare", ready: |w| w.yes(&["setup", "share"]) },
-    Asks { command: "media set", typed: "media set pics UPLOADS", ready: |w| w.uploads(None) },
-    Asks { command: "media clear", typed: "media clear pics", ready: |w| w.uploads(Some("~/bin/up")) },
+    Asks {
+        command: "artifact storage set",
+        typed: "artifact storage set pics UPLOADS",
+        ready: |w| w.uploads(None),
+    },
+    Asks {
+        command: "artifact storage clear",
+        typed: "artifact storage clear pics",
+        ready: |w| w.uploads(Some("~/bin/up")),
+    },
     Asks {
         command: "artifact remove",
         typed: "artifact remove Perf 1",
@@ -1107,8 +1115,8 @@ const CHANGES: [(&str, &[Between]); 36] = [
     ("setup clear", &[SetUp]),
     ("setup share", &[TeamClaude]),
     ("setup unshare", &[TeamGone]),
-    ("media set pics UPLOADS", &[Uploads]),
-    ("media clear pics", &[Uploads]),
+    ("artifact storage set pics UPLOADS", &[Uploads]),
+    ("artifact storage clear pics", &[Uploads]),
     ("artifact remove Perf 1", &[Republished]),
     ("artifact add ARTIFACT --name Perf 1", &[Republished, Refiled]),
     ("artifact add ARTIFACT --name Notes 1", &[Revised, Refiled]),

@@ -276,11 +276,17 @@ impl Main {
         crate::frames::notify(cx);
     }
 
-    pub(crate) fn open_media(&mut self, connection: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Settings at the row `at` of Artifacts.
+    pub(crate) fn open_artifact_settings(
+        &mut self,
+        at: gpui::ElementId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_settings(None, window, cx);
-        self.show_settings(Section::Media, cx);
+        self.show_settings(Section::Artifacts, cx);
         if let Some(s) = &mut self.settings {
-            s.lit = Some(crate::settings::media_id(connection).into());
+            s.lit = Some(at);
             s.autofocus = None;
             s.scroll_pending = true;
         }
@@ -578,11 +584,9 @@ impl Main {
         if matches!(section, Section::Languages | Section::Repositories) {
             self.read_languages(cx);
         }
-        if section == Section::Media {
+        if section == Section::Artifacts {
             self.look_where_files_go(cx);
-        }
-        if section == Section::HtmlArtifacts {
-            self.look_at_pages(cx);
+            self.look_at_pages_where_wanted(cx);
         }
         crate::frames::notify(cx);
     }

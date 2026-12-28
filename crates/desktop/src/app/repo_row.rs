@@ -574,7 +574,7 @@ mod tests {
             auth: ProviderAuth { token: Some("made-up".into()), email: None, host: None },
             root: None,
             workspaces: Vec::new(),
-            media: None,
+            artifacts: None,
             downloads: None,
             tracker: None,
         };

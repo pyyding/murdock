@@ -1226,7 +1226,7 @@ pub(super) fn comment_picture(
 ) -> Div {
     let alone =
         |el: AnyElement| div().py_1().child(div().flex().child(div().min_w_0().max_w_full().child(el)));
-    use murdock_core::media::{Found, found};
+    use murdock_core::artifact_files::{Found, found};
     let film = found(url) == Some(Found::Recording);
     let picture = if film { None } else { crate::ui::hosted_picture(t, url, None) };
     let Some(framed) = framed else { return picture.map_or_else(|| line(fallback), alone) };

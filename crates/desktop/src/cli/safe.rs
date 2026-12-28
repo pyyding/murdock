@@ -70,9 +70,9 @@ pub(crate) fn report(e: &anyhow::Error) -> i32 {
         return WAITS;
     }
     eprintln!("error: {e:#}");
-    use murdock_core::media::{Kind, Refused};
+    use murdock_core::artifact_files::{Kind, Refused};
     if Refused::kind_of(e) == Kind::NotAllowed {
-        eprintln!("to allow it: `{} media allow`", murdock_core::brand::CLI);
+        eprintln!("to allow it: `{} artifact storage allow`", murdock_core::brand::CLI);
     }
     match e.downcast_ref::<Misuse>().is_some() || e.to_string().starts_with("usage: ") {
         true => MISUSED,

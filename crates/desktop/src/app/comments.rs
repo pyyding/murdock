@@ -479,8 +479,8 @@ mod tests {
             let answer = r#"{"ok":true,"name":"t","ops":["get"],"serves":["https://pictures.example/*"]}"#;
             let says = format!("read -r l\necho asked >> '{}'\necho '{answer}'\n", log.display());
             std::fs::write(&script, says).unwrap();
-            let media = serde_json::json!({ "run": format!("sh {}", script.display()) });
-            let work = serde_json::json!({ "name": "work", "provider": "bitbucket", "email": "e", "token": "t", "media": media });
+            let artifacts = serde_json::json!({ "run": format!("sh {}", script.display()) });
+            let work = serde_json::json!({ "name": "work", "provider": "bitbucket", "email": "e", "token": "t", "artifacts": artifacts });
             main.update_in(cx, |m, window, cx| {
                 m.settings = None;
                 let s = m.repos.session(0).unwrap();

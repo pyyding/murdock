@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::post::{Before, post};
 use super::{Comment, Forge, NewComment};
-use crate::media::{self, Refused, attached, scan};
+use crate::artifact_files::{self, Refused, attached, scan};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -355,7 +355,7 @@ pub fn publish(
                     format!("{written} did not go up, and there is no artifact; {before}. An HTML page carries its pictures inside")
                 })?;
                 sent.push(format!("{written} at {href}"));
-                crate::media::keep(&href, path);
+                crate::artifact_files::keep(&href, path);
                 went.insert(written, href);
             }
             let mut body = text.clone();
@@ -383,10 +383,13 @@ pub fn publish(
         Kind::Markdown => (None, None),
         Kind::Html => match put_page(forge, pr, &new) {
             Ok(href) => (Some(href), None),
-            Err(e) if crate::media::Refused::about_the_file(&e) => (None, Some(format!("{e:#}"))),
+            Err(e) if crate::artifact_files::Refused::about_the_file(&e) => (None, Some(format!("{e:#}"))),
             Err(e) => {
                 // It may be up all the same, where only the answer was lost.
-                if matches!(Refused::kind_of(&e), media::Kind::Other | media::Kind::Unreachable) {
+                if matches!(
+                    Refused::kind_of(&e),
+                    artifact_files::Kind::Other | artifact_files::Kind::Unreachable
+                ) {
                     let _ = take_off(forge, pr, name, &[], &[], None);
                 }
                 return Err(e.context("putting the page up"));
@@ -582,13 +585,13 @@ fn put_page(forge: &dyn Forge, pr: u64, a: &NewArtifact) -> Result<String> {
     std::fs::write(&file, &a.body)?;
     let sent = forge.attach_file(pr, &file);
     if let Ok(href) = &sent {
-        crate::media::keep(href, &file);
+        crate::artifact_files::keep(href, &file);
     }
     sent
 }
 
 /// The file of pull request `pr`'s page kept at `page`, on this machine: from the cache, else read from
-/// the pull request's attachments or through its address, with the connection's media adapter, or
+/// the pull request's attachments or through its address, with the connection's artifact adapter, or
 /// from the host's Downloads with the connection's token. `by` is the host's id of the account whose
 /// artifact names it.
 pub fn page_file(
@@ -601,30 +604,33 @@ pub fn page_file(
     if !on_the_web(page) && attached::named(page).is_none() {
         bail!("its address is not one of the web's");
     }
-    if let Some(file) = crate::media::cached(page) {
+    if let Some(file) = crate::artifact_files::cached(page) {
         return Ok(file);
     }
     let read = match attached::named(page) {
         Some(name) => {
-            let scope = forge.media_scope().context("this host has no attachments to read")?;
-            let scope = crate::media::Scope { pr: Some(pr), ..scope };
+            let scope = forge.file_scope().context("this host has no attachments to read")?;
+            let scope = crate::artifact_files::Scope { pr: Some(pr), ..scope };
             let conn = conn.context("no connection to read the attachment through")?;
-            Some(crate::media::attachment(conn, &scope, name, by).context("reading the page's attachment")?)
+            Some(
+                crate::artifact_files::attachment(conn, &scope, name, by)
+                    .context("reading the page's attachment")?,
+            )
         }
         None => {
             forge.read_download(page, super::downloads::A_PAGE).context("reading the page from Downloads")?
         }
     };
     if let Some(bytes) = read {
-        let to = crate::media::cache_path(page).context("no cache folder")?;
+        let to = crate::artifact_files::cache_path(page).context("no cache folder")?;
         crate::disk::write_whole(&to, &bytes)?;
         return Ok(to);
     }
     if let Some(conn) = conn {
-        crate::media::fetch_all(forge, conn, [page.to_string()]);
+        crate::artifact_files::fetch_all(forge, conn, [page.to_string()]);
     }
-    crate::media::cached(page)
-        .context("the page did not come: the media adapter does not serve it, or is not set up")
+    crate::artifact_files::cached(page)
+        .context("the page did not come: the artifact adapter does not serve it, or is not set up")
 }
 
 /// What `a` says, where it is kept in a page its comment only names.
@@ -720,7 +726,7 @@ pub fn inline_pictures(html: &str, dir: &Path) -> String {
         };
         let src = &from[1..1 + end];
         let path = dir.join(src);
-        let mime = crate::media::protocol::mime(src);
+        let mime = crate::artifact_files::protocol::mime(src);
         let data = (is_local(src) && mime.starts_with("image/"))
             .then(|| std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= INLINE_MAX))
             .flatten()

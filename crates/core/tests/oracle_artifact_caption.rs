@@ -18,15 +18,15 @@
 //! quotes, backslashes, letters past ASCII and runs of spaces; every host's style.
 //! Held apart: how a host's page draws its form (docs/hosts.md, "Captions").
 //! Reference: `normal`, written here from the law (one line, spaces run together, empty is none).
-//! Production path: `media::caption::{set, read, source, restyle}` over `media::scan::scan`.
+//! Production path: `artifact_files::caption::{set, read, source, restyle}` over `artifact_files::scan::scan`.
 //! The readers of core, the desktop and the phone agree on `testdata/captions/corpus.json`.
 //! Prove it rejects: `the_reference_runs_spaces_together_and_calls_empty_none`.
 
 mod oracle;
 
+use murdock_core::artifact_files::caption::{self, Form, Style};
+use murdock_core::artifact_files::scan::{Shown, scan};
 use murdock_core::forge::ProviderKind;
-use murdock_core::media::caption::{self, Form, Style};
-use murdock_core::media::scan::{Shown, scan};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -167,7 +167,7 @@ fn sources(text: &str) -> Vec<Option<String>> {
 }
 
 /// The form a caption set on `s` must take for `style` (the module's rule, stated here).
-fn form(text: &str, s: &murdock_core::media::scan::Shown, style: Style) -> Form {
+fn form(text: &str, s: &murdock_core::artifact_files::scan::Shown, style: Style) -> Form {
     let picture = &text[s.whole.clone()];
     let gitlab = picture.ends_with('}') && !picture.contains("{:");
     match (style, picture.starts_with("![") && !gitlab) {

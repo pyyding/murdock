@@ -11,10 +11,12 @@ use crate::settings::widgets::*;
 use crate::theme::Theme;
 use crate::ui::*;
 
+/// A Mac needs nothing for them.
+pub(super) const MAY_NEED_SETUP: bool = cfg!(target_os = "linux");
 pub(super) const PAGES_ON_CARD: &str = "artifact-pages-card";
-pub(super) const PAGES_ON_CARD_NAME: &str = "Draw them on the graphics card";
+pub(super) const PAGES_ON_CARD_NAME: &str = "Draw HTML artifacts on the graphics card";
 const PAGES_ON_CARD_ABOUT: &str = "Scrolling a page takes far less of the processor. What the page runs can then reach the graphics driver.";
-pub(super) const OPENS: &str = "html-artifacts-open";
+pub(crate) const OPENS: &str = "html-artifacts-open";
 
 #[derive(Default)]
 pub struct Pages {
@@ -25,8 +27,8 @@ pub struct Pages {
 }
 
 impl Settings {
-    pub(super) fn html_pane(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
-        let s = Section::HtmlArtifacts;
+    /// How HTML artifacts open here, under where all of them go.
+    pub(super) fn html_part(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
         let (opens, why) = match &self.pages.found {
             Some(found) => (found.opens.says(), found.why.clone()),
             None => ("Looking…", "Trying an empty page".into()),
@@ -44,20 +46,19 @@ impl Settings {
             ))
         });
         let packages = self.pages.found.as_ref().filter(|f| !f.packages.is_empty()).map(|f| {
-            let heading = if f.add.is_some() { "What it installs" } else { "What is used" };
+            let heading = if f.add.is_some() { "What it installs" } else { "What draws them" };
             let rows = f.packages.iter().map(|p| row(t, p.name, false).child(p.line(t)));
             rows.fold(card().heading(heading), |card, row| card.row(row)).draw(t)
         });
         let on = self.pages_on_card;
         // It does nothing to a page in a window of its own.
         let inside = self.pages.found.as_ref().is_some_and(|f| f.opens == Opens::Inside);
-        let switch = (inside && cfg!(target_os = "linux")).then(|| {
+        let switch = (inside && MAY_NEED_SETUP).then(|| {
             let row = switch_row(t, PAGES_ON_CARD, on, PAGES_ON_CARD_NAME, PAGES_ON_CARD_ABOUT)
                 .on_click(cx.listener(move |this, _, _, cx| this.pick_pages_on_card(!on, cx)));
             card().heading("Inside the app").row(row).draw(t)
         });
         pane()
-            .child(pane_header(t, s.title(), s.about()))
             .child(card().row(row(t, OPENS, false).child(titled(t, opens, why))).draw(t))
             .children(add)
             .children(switch)
@@ -73,7 +74,7 @@ impl Main {
         self.reload_prefs(cx);
     }
 
-    pub(crate) fn look_at_pages(&mut self, cx: &mut Context<Self>) {
+    fn look_at_pages(&mut self, cx: &mut Context<Self>) {
         let look = cx.background_executor().off(look);
         let looking = cx.spawn(async move |this, cx| {
             let found = look.await;
@@ -86,10 +87,11 @@ impl Main {
         self.with_settings(|s| s.pages.looking = Some(looking));
     }
 
-    /// Back at the window, perhaps from the terminal.
-    pub(crate) fn look_at_pages_again(&mut self, cx: &mut Context<Self>) {
+    /// On opening the place and on coming back to the window, perhaps from the terminal, until they open inside.
+    pub(crate) fn look_at_pages_where_wanted(&mut self, cx: &mut Context<Self>) {
         let waits = self.settings.as_ref().is_some_and(|s| {
-            s.section == Section::HtmlArtifacts
+            MAY_NEED_SETUP
+                && s.section == Section::Artifacts
                 && s.pages.found.as_ref().is_none_or(|f| f.opens != Opens::Inside)
         });
         if waits {

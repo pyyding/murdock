@@ -272,12 +272,14 @@ fn a_write_tells_the_window_and_a_read_does_not() {
         assert_eq!(says("pr", prints), None, "{prints:?}");
     }
     assert_eq!(says("assets", &["add", "a.png"]), Some("assets"));
+    assert_eq!(says("artifact", &["storage"]), None);
+    assert_eq!(says("artifact", &["add", "a.md"]), Some("artifacts"));
     assert_eq!(says("packs", &["remove", "angular"]), Some("packs"));
     assert_eq!(says("packs", &[]), None);
     assert_eq!(says("prs", &[]), None);
     assert_eq!(says("threads", &["reply", "12", "3", "Yes"]), Some("pr"));
-    assert_eq!(says("media", &["downloads", "work", "off"]), Some("config"));
-    assert_eq!(says("media", &["status"]), None);
+    assert_eq!(says("artifact", &["storage", "downloads", "work", "off"]), Some("config"));
+    assert_eq!(says("artifact", &["storage", "status"]), None);
 }
 
 #[test]
@@ -343,7 +345,7 @@ fn files_under(mut dirs: Vec<std::path::PathBuf>) -> Vec<std::path::PathBuf> {
 #[test]
 fn nothing_a_person_or_their_agent_reads_tells_of_the_browser_adapter() {
     const MAY: [&str; 5] = [
-        "crates/core/src/media/browser.rs",
+        "crates/core/src/artifact_files/browser.rs",
         "crates/desktop/src/cli/browser.rs",
         "crates/desktop/src/cli/spec.rs",
         "crates/desktop/src/cli/tests.rs",

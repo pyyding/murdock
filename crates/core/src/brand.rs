@@ -37,7 +37,7 @@ pub const ENV_PREFIX: &str = env_var!("");
 pub const SITE_URL: &str = env!("BUILT_SITE_URL");
 
 pub enum Guide {
-    Media,
+    Artifacts,
     Stacks(crate::forge::ProviderKind),
 }
 
@@ -45,7 +45,7 @@ impl Guide {
     pub fn url(self) -> String {
         use crate::forge::ProviderKind;
         let path = match self {
-            Self::Media => env!("BUILT_MEDIA"),
+            Self::Artifacts => env!("BUILT_ARTIFACTS"),
             Self::Stacks(ProviderKind::GitHub) => env!("BUILT_STACKS_GITHUB"),
             Self::Stacks(ProviderKind::GitLab) => env!("BUILT_STACKS_GITLAB"),
             Self::Stacks(ProviderKind::Bitbucket) => env!("BUILT_STACKS_BITBUCKET"),

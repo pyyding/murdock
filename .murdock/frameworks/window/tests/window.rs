@@ -25,7 +25,7 @@ impl Main {
 }
 
 impl Settings {
-    fn media_pane(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
+    fn artifacts_pane(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
         div()
     }
 }

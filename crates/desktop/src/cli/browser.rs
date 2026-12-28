@@ -1,8 +1,8 @@
 use anyhow::{Context as _, Result, bail};
+use murdock_core::artifact_files::browser;
 use murdock_core::brand::CLI;
-use murdock_core::media::browser;
 
-use super::assets::media_cmd;
+use super::assets::storage_cmd;
 
 pub(super) fn browser_cmd(args: &[String]) -> Result<()> {
     match args.first().map(String::as_str) {
@@ -38,8 +38,11 @@ pub(super) fn browser_cmd(args: &[String]) -> Result<()> {
                     continue;
                 };
                 if browser::token_account(email, token).as_deref() == Some(who.id.as_str()) {
-                    if !browser::takes_browser(c.media.as_ref()) {
-                        bail!("the connection `{}` names another media adapter in its `media`", c.id());
+                    if !browser::takes_browser(c.artifacts.as_ref()) {
+                        bail!(
+                            "the connection `{}` names another artifact adapter in its `artifacts`",
+                            c.id()
+                        );
                     }
                     matched = Some(c.id());
                     break;
@@ -68,7 +71,7 @@ pub(super) fn browser_cmd(args: &[String]) -> Result<()> {
             browser::reload()?;
             println!("the extension is reading its files again");
         }
-        Some("fetch") => return media_cmd(args),
+        Some("fetch") => return storage_cmd(args),
         _ => bail!("usage: {CLI} browser install DIR | link | status | reload | fetch URL"),
     }
     Ok(())

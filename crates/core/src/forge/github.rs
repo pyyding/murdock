@@ -1123,7 +1123,7 @@ impl Forge for GitHub {
     /// be taken back. A refusal is none of the connection's: which tokens it takes is not written down, so
     /// one that comments well may still be refused here.
     fn upload_picture(&self, file: &std::path::Path) -> Result<String> {
-        use crate::media::{Kind, Refused, protocol::mime};
+        use crate::artifact_files::{Kind, Refused, protocol::mime};
         let refuse = |kind, says: String| anyhow::Error::from(Refused::new(kind, says));
         if !self.tries_pictures() {
             return Err(refuse(Kind::Unsupported, "a GitHub server of your own takes no pictures".into()));
@@ -1207,9 +1207,9 @@ impl Forge for GitHub {
             _ => Err(HttpError { status, message: message.into() }.into()),
         }
     }
-    fn media_scope(&self) -> Option<crate::media::Scope> {
+    fn file_scope(&self) -> Option<crate::artifact_files::Scope> {
         let enterprise = self.web != "https://github.com";
-        Some(crate::media::Scope {
+        Some(crate::artifact_files::Scope {
             forge: if enterprise { "github-enterprise" } else { "github" }.into(),
             workspace: self.repo.workspace.clone(),
             repo: self.repo.repo.clone(),

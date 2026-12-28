@@ -1295,7 +1295,7 @@ fn unsupported<T>(kind: ProviderKind, what: &str) -> Result<T> {
 /// Said so that the caller can send text instead of a file.
 fn no_place<T>(kind: ProviderKind, says: &str) -> Result<T> {
     let says = format!("{} {says}", kind.label());
-    Err(crate::media::Refused::new(crate::media::Kind::Unsupported, says).into())
+    Err(crate::artifact_files::Refused::new(crate::artifact_files::Kind::Unsupported, says).into())
 }
 
 /// The host was not asked.
@@ -1703,7 +1703,7 @@ pub trait Forge: Send + Sync {
         unsupported(self.kind(), "merging a stack")
     }
     fn upload_picture(&self, _file: &std::path::Path) -> Result<String> {
-        anyhow::bail!("{} cannot put a picture in a pull request without a media adapter", self.kind())
+        anyhow::bail!("{} cannot put a picture in a pull request without an artifact adapter", self.kind())
     }
     /// Whether the host takes them itself, with nothing set up.
     fn takes_pictures(&self) -> bool {
@@ -1716,25 +1716,25 @@ pub trait Forge: Send + Sync {
     /// Asks the host what `files_go` needs and nobody knows yet, so that it is right before a file is sent.
     fn ask_where_files_go(&self) {}
     /// Where a picture or an artifact of this repository goes, or why nowhere.
-    fn files_go(&self) -> crate::media::goes::Goes {
-        use crate::media::goes::{Goes, Why};
+    fn files_go(&self) -> crate::artifact_files::goes::Goes {
+        use crate::artifact_files::goes::{Goes, Why};
         match self.takes_pictures() {
             true => Goes::Host(self.kind()),
             false => Goes::Nowhere(Why::NoPlace { tries: self.tries_pictures() }),
         }
     }
     /// Put `file` on pull request `pr` as a file of its own (an artifact's page), answering its
-    /// address, or its place among the attachments (`media::attached`). A host that takes no file
+    /// address, or its place among the attachments (`artifact_files::attached`). A host that takes no file
     /// refuses with `Refused` `unsupported`, so the caller can send text instead.
     fn attach_file(&self, _pr: u64, file: &std::path::Path) -> Result<String> {
         if !self.takes_pictures() {
-            return no_place(self.kind(), "takes no files here: no media adapter");
+            return no_place(self.kind(), "takes no files here: no artifact adapter");
         }
         self.upload_picture(file)
     }
     /// Every attachment of pull request `pr`. Refuses with `Refused` `unsupported` where none can be listed.
-    fn attached_files(&self, _pr: u64) -> Result<Vec<crate::media::attached::File>> {
-        no_place(self.kind(), "lists no attachments here: no media adapter")
+    fn attached_files(&self, _pr: u64) -> Result<Vec<crate::artifact_files::attached::File>> {
+        no_place(self.kind(), "lists no attachments here: no artifact adapter")
     }
     /// Asks whether the charts this pull request's texts show are still attached to it, for `charts::stays` to say.
     /// True when the answer is another than before.
@@ -1745,18 +1745,18 @@ pub trait Forge: Send + Sync {
     fn planned_text(&self, text: &str) -> String {
         text.to_string()
     }
-    /// Attach `bytes` to pull request `pr` as `name`, which was made of them (`media::attached`), and nowhere
+    /// Attach `bytes` to pull request `pr` as `name`, which was made of them (`artifact_files::attached`), and nowhere
     /// else: no other place will do.
     fn put_attachment(&self, _pr: u64, _name: &str, _bytes: &[u8]) -> Result<()> {
-        no_place(self.kind(), "takes no attachments here: no media adapter")
+        no_place(self.kind(), "takes no attachments here: no artifact adapter")
     }
     /// The bytes of the attachment `name` of pull request `pr`.
     fn read_attachment(&self, _pr: u64, _name: &str) -> Result<Vec<u8>> {
-        no_place(self.kind(), "reads no attachments here: no media adapter")
+        no_place(self.kind(), "reads no attachments here: no artifact adapter")
     }
     /// Take the attachment `name`, the signed-in account's own, off pull request `pr`.
     fn detach_file(&self, _pr: u64, name: &str) -> Result<()> {
-        anyhow::bail!("{} cannot take {name} off here: no media adapter", self.kind().label())
+        anyhow::bail!("{} cannot take {name} off here: no artifact adapter", self.kind().label())
     }
     /// Put `file` in the repository's Downloads (`downloads`), as one of pull request `pr`'s own where it is.
     fn put_download(&self, _pr: Option<u64>, _file: &std::path::Path) -> Result<String> {
@@ -1779,7 +1779,7 @@ pub trait Forge: Send + Sync {
     fn read_download(&self, _url: &str, _within: std::time::Duration) -> Result<Option<Vec<u8>>> {
         Ok(None)
     }
-    fn media_scope(&self) -> Option<crate::media::Scope> {
+    fn file_scope(&self) -> Option<crate::artifact_files::Scope> {
         None
     }
     /// Whether the host keeps a pull request's artifacts itself (GitHub). Elsewhere an artifact is

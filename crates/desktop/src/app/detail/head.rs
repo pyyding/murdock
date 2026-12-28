@@ -608,7 +608,7 @@ impl Main {
         t: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let film = murdock_core::media::is_recording(alt, url);
+        let film = murdock_core::artifact_files::is_recording(alt, url);
         film.then(|| {
             let (el, plays) = self.recording((name, n).into(), Spot::Text, url, alt, t, cx);
             if plays { el } else { el.on_click(Self::plays(Spot::Text, url, alt, cx.entity())) }
@@ -737,7 +737,7 @@ impl Main {
             move |ev: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
                 // The file is looked for on the click, never while drawing.
-                let Some(path) = murdock_core::media::cached(&url) else { return };
+                let Some(path) = murdock_core::artifact_files::cached(&url) else { return };
                 me.update(cx, |this, cx| this.picture_menu(path, ev.position, window, cx))
             }
         })

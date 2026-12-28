@@ -16,7 +16,7 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 # A release's flags differ from a working build's, so it is built apart and neither undoes the other.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO/target/rehearse}"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-export MURDOCK_SIGN_PASSWORD=rehearsal
+export MURDOCK_SIGN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
 cargo run -q -p murdock-release -- keygen "$WORK/keys" >/dev/null
 export MURDOCK_SIGN_KEY_FILE="$WORK/keys/murdock.key"
 export MURDOCK_PUBLIC_KEY="$(sed -n 2p "$WORK/keys/murdock.pub")"

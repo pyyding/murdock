@@ -14,8 +14,8 @@ pub use murdock_host_text::{Chart, HostText, found};
 use murdock_host_text::{Read, read, replaced};
 
 use super::Forge;
+use crate::artifact_files::{self, Refused, attached};
 use crate::diagram::{MOST_TEXT, picture};
-use crate::media::{self, Refused, attached};
 
 /// A chart that could not be drawn goes up as its text in a file of this kind.
 const TEXT: &str = "mmd";
@@ -284,7 +284,7 @@ fn is_kept(name: &str) -> bool {
 }
 
 fn file_here(name: &str) -> Option<PathBuf> {
-    let cached = || media::cached(&attached::place(name));
+    let cached = || artifact_files::cached(&attached::place(name));
     kept_file(name).filter(|_| is_kept(name)).or_else(cached)
 }
 
@@ -422,7 +422,7 @@ pub fn fetch<'a>(forge: &dyn Forge, pr: u64, texts: impl Iterator<Item = &'a str
             None => forge.read_attachment(pr, &name).and_then(|bytes| {
                 ensure_whole(&name, &bytes)?;
                 text_of(&name, &bytes, false).context("it holds no diagram this version can read")?;
-                let to = media::cache_path(&attached::place(&name)).context("no cache folder")?;
+                let to = artifact_files::cache_path(&attached::place(&name)).context("no cache folder")?;
                 crate::disk::write_whole(&to, &bytes)
             }),
         };

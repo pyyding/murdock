@@ -107,15 +107,19 @@ impl Session {
         if !readme.is_markdown() {
             return Some(readme.text.clone());
         }
-        let mut text = crate::media::tags::read(&readme.text).into_owned();
+        let mut text = crate::artifact_files::tags::read(&readme.text).into_owned();
         let git = self.trunk_git().ok()?;
-        let shown = crate::media::scan::scan_drawn(&text);
+        let shown = crate::artifact_files::scan::scan_drawn(&text);
         // From the last on, so that the places of those before it stand.
         for shown in shown.into_iter().take(PICTURES_MOST).rev().filter(|s| s.alone) {
             let path = linked_file(&readme.path, shown.target(&text));
             let copy = path.and_then(|path| copied(&git, &read.at.sha, &path));
             if let Some(copy) = copy {
-                crate::media::scan::put_href(&mut text, shown.href, &format!("file://{}", copy.display()));
+                crate::artifact_files::scan::put_href(
+                    &mut text,
+                    shown.href,
+                    &format!("file://{}", copy.display()),
+                );
             }
         }
         Some(text)

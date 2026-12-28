@@ -3081,8 +3081,8 @@ fn an_artifact_written_anew_is_another_one() {
 #[test]
 fn a_page_that_cannot_be_read_says_where_it_is() {
     let w = World::new(false);
-    let name = murdock_core::media::attached::name("ui.html", b"a page nobody here has");
-    let at = murdock_core::media::attached::place(&name);
+    let name = murdock_core::artifact_files::attached::name("ui.html", b"a page nobody here has");
+    let at = murdock_core::artifact_files::attached::place(&name);
     let ui = artifact("ui", artifacts::Kind::Html, "", "abc1234");
     w.forge.comment_as("Ann", 1, &artifacts::comment_text(&ui, Some(&at)), None);
     let (row, read) = opened_artifacts(&w).remove(0);
@@ -3437,7 +3437,7 @@ fn sends(route: &str) -> Vec<fn(&World) -> Value> {
         "/v1/review/add" | "/v1/review/edit" | "/v1/review/move" | "/v1/viewed" | "/v1/pair" | "/v1/push" => {
             vec![]
         }
-        // A picture in a description goes up by the adapter, which `forge_artifacts` and `media_attach` hold.
+        // A picture in a description goes up by the adapter, which `forge_artifacts` and `artifact_attach` hold.
         "/v1/asset/add" | "/v1/asset/remove" => vec![],
         "/v1/comment" => vec![|_| json!({ "pr": 1, "body": "Why?" })],
         "/v1/resolve" => vec![|w| json!({ "pr": 1, "thread": my_comment(w), "resolved": true })],

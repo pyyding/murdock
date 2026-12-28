@@ -25,7 +25,7 @@ Install Murdock on macOS or Linux, sign in with a token and pick the repositorie
 ./install.sh
 ```
 
-It puts the app in `~/.local/opt/murdock` and the command at `~/.local/bin/murdock`. Add `~/.local/bin` to your `PATH` if the installer asks. Murdock needs glibc 2.35 or later, which Ubuntu has had since 22.04. HTML pages that agents attach to pull requests open inside the app if your system has the parts for it. **Settings › HTML artifacts** says whether it does, and gives the command that installs what is missing.
+It puts the app in `~/.local/opt/murdock` and the command at `~/.local/bin/murdock`. Add `~/.local/bin` to your `PATH` if the installer asks. Murdock needs glibc 2.35 or later, which Ubuntu has had since 22.04. HTML pages that agents attach to pull requests open inside the app if your system has the parts for it. **Settings › Artifacts** says whether it does, and gives the command that installs what is missing.
 
 ## Connect
 
@@ -49,7 +49,7 @@ Murdock stores the token in Keychain on macOS or the Secret Service on Linux. Wi
 
 Murdock shows the repositories you worked in lately, then the ones cloned on this computer, then the rest your account can see. Tick as many as you want, or type part of a name to find another, and press **Add**. Your pull requests are there at once. A repository that takes longer comes in by itself, and Murdock says so if one could not be read.
 
-With Bitbucket connected, a line under the list says where the pictures you add will go. Press **Change** to turn that off or choose [your own place](/docs/media-adapters).
+With Bitbucket connected, a line under the list says where the pictures you add will go. Press **Change** to turn that off or choose [your own place](/docs/artifact-adapters).
 
 Is a clone somewhere Murdock did not look? Press **Look in another folder**. To add more repositories later, open Settings › Repositories.
 

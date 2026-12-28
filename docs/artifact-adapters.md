@@ -1,4 +1,4 @@
-# Media adapters
+# Artifact adapters
 
 A pull request's pictures and files go wherever you like. Where they go with nothing set up:
 
@@ -8,22 +8,22 @@ A pull request's pictures and files go wherever you like. Where they go with not
 | GitLab | GitLab takes them itself, always |
 | GitHub | nowhere yet that is certain: sending text with a local picture tries the host's own upload (`hosts.md`) |
 
-A connection can name a **media adapter**, a program of your choice: it puts a file up (answering the
+A connection can name an **artifact adapter**, a program of your choice: it puts a file up (answering the
 address to write in markdown) and reads back the addresses it claims. It goes first, and where it fails nothing
-is sent elsewhere. One answer, `media/goes.rs`, says where a connection's files go or why nowhere; Settings, the
-picture button, the first run, `murdock media` and the upload all read it. The code is `crates/core/src/media/`.
+is sent elsewhere. One answer, `artifact_files/goes.rs`, says where a connection's files go or why nowhere; Settings, the
+picture button, the first run, `murdock artifact storage` and the upload all read it. The code is `crates/core/src/artifact_files/`.
 
 ## Your agent sets one up
 
-Settings, under Media, has a prompt per connection to paste into a coding agent. It has the agent run
-`murdock media setup CONNECTION`, which prints how the connection stands and the steps: what to ask, the plan
-to show, a program for S3, and how to try it. The steps are the text of `skills/murdock-media-adapter/SKILL.md`,
-so an agent with no skill installed follows the same ones; `media/setup.rs` fills in the names.
+Settings, under Artifacts, has a prompt per connection to paste into a coding agent. It has the agent run
+`murdock artifact storage setup CONNECTION`, which prints how the connection stands and the steps: what to ask, the plan
+to show, a program for S3, and how to try it. The steps are the text of `skills/murdock-artifact-adapter/SKILL.md`,
+so an agent with no skill installed follows the same ones; `artifact_files/setup.rs` fills in the names.
 
-- The program goes to `~/.config/murdock/media/CONNECTION`. Keys stay out of it: it uses a sign-in the person's own
+- The program goes to `~/.config/murdock/artifacts/CONNECTION`. Keys stay out of it: it uses a sign-in the person's own
   tools have.
-- `murdock media set CONNECTION PROGRAM` writes the `media` line, and `murdock media clear CONNECTION` takes it out again,
-  with the program if it is the one at that path and no other connection runs it. Both print a plan and wait for its
+- `murdock artifact storage set CONNECTION PROGRAM` writes the `artifacts` line, and `murdock artifact storage clear CONNECTION`
+  takes it out again, with the program if it is the one at that path and no other connection runs it. Both print a plan and wait for its
   code. `set` starts the program first, and writes nothing if it does not answer `hello` with a `put`.
 - A picture shows on the host only if the reader's browser can open its address: a public address, one signed for
   at most 7 days, or one on a network the reader is on.
@@ -34,16 +34,16 @@ so an agent with no skill installed follows the same ones; `media/setup.rs` fill
 [[connections]]
 name = "work"
 provider = "bitbucket"
-media = { run = "~/bin/upload-to-s3 shots" }       # a program murdock starts per request
-# media = { socket = "/run/user/1000/up.sock" }    # one already listening
-# media = { run = "…", identity = "{account-id}" } # refuse answers made as anyone else
-# media = "none"                                   # no adapter, and no Downloads unless `downloads = true`
+artifacts = { run = "~/bin/upload-to-s3 shots" }       # a program murdock starts per request
+# artifacts = { socket = "/run/user/1000/up.sock" }    # one already listening
+# artifacts = { run = "…", identity = "{account-id}" } # refuse answers made as anyone else
+# artifacts = "none"                                   # no adapter, and no Downloads unless `downloads = true`
 ```
 
-`murdock media` prints where the files of the current repository's connection go, and what its adapter said in
-`hello`; `murdock media put FILE` and `murdock media fetch URL` try it by hand, and
-`murdock media fetch NAME PR` reads an attachment as the host has it now. With `--connection NAME`,
-`media status` and `media put` run from any folder. A program is started with the `PATH` of the login shell, but with nothing
+`murdock artifact storage` prints where the files of the current repository's connection go, and what its adapter said in
+`hello`; `murdock artifact storage put FILE` and `murdock artifact storage fetch URL` try it by hand, and
+`murdock artifact storage fetch NAME PR` reads an attachment as the host has it now. With `--connection NAME`,
+`artifact storage status` and `artifact storage put` run from any folder. A program is started with the `PATH` of the login shell, but with nothing
 else a terminal exports.
 
 ## The protocol (version 1)
@@ -70,7 +70,7 @@ nothing). Every request has `v` and `op`. Every answer has `ok`; a refusal has `
 `put` is for a file shown inside text: a description's picture or recording. `attach` is for a
 file of the pull request's own, an artifact's page or a diagram's picture (`docs/diagrams.md`): the host's attachment, where it has one. On
 Bitbucket an attachment has no address, as it opens in a panel on the pull request's own page. So
-Murdock gives the file a name made of its contents (`Chart-0a1b2c3d4e5f60718293a4b5c6d7e8f9.html`, `media/attached.rs`),
+Murdock gives the file a name made of its contents (`Chart-0a1b2c3d4e5f60718293a4b5c6d7e8f9.html`, `artifact_files/attached.rs`),
 `attach` answers no `href`, and `attachment` and `detach` go by that name. The same name is the same
 file, so an `attach` sent again after an answer that never came puts up nothing twice. `detach` takes off only
 what the host says this account put up; under a name with a file of no known uploader it takes off nothing.
@@ -95,7 +95,7 @@ What Murdock guarantees on its side:
   **How to sign in** shows the `error` it gave, so name the command to run in it. **Later** hides the line
   until the problem is solved and comes back, or the app starts again; an upload still says it failed.
   With no identity expected, a program that does `whoami` is asked whether it is over; without it, the next `put` tells.
-  `not_allowed` raises none: the person is asked where they tried, in the artifacts panel or by `murdock media allow`,
+  `not_allowed` raises none: the person is asked where they tried, in the artifacts panel or by `murdock artifact storage allow`,
   and both send `allow`.
 - An artifact's page goes the first way that takes it: the adapter's `attach`, then its `put`, then
   the repository's Downloads where the connection uses them. A picture goes the same way from `put` on. A refusal of the file
@@ -117,7 +117,7 @@ who put them up.
 [[connections]]
 name = "work"
 provider = "bitbucket"
-downloads = false     # `murdock media downloads work off`, or the tick in Settings → Media
+downloads = false     # `murdock artifact storage downloads work off`, or the tick in Settings → Artifacts
 ```
 
 On Bitbucket Cloud pictures and artifacts go to the repository's Downloads with the connection's token, which needs

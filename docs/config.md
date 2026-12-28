@@ -25,7 +25,7 @@ email = "you@example.com"
 root = "~/acme"
 workspaces = ["acme-labs"]
 tracker = { provider = "jira", site = "acme.atlassian.net" }
-media = { run = "~/bin/upload-to-s3" }
+artifacts = { run = "~/bin/upload-to-s3" }
 
 [[connections]]
 name = "personal"
@@ -84,10 +84,10 @@ each with its own root. Settings writes them.
   stand. `{ provider = "jira", site, email }`. Absent `email`: the connection's own. Bitbucket and Jira are
   one Atlassian account, so a connection on another host saves the email its Bitbucket connections agree on;
   where they name two, it is asked for.
-- `media`: where the pull requests' pictures and files go (`media-adapters.md`; `murdock media set` writes it). Absent: the
+- `artifacts`: where the pull requests' pictures and files go (`artifact-adapters.md`; `murdock artifact storage set` writes it). Absent: the
   repository's Downloads on Bitbucket Cloud, and GitLab takes them itself.
-- `downloads` (Bitbucket Cloud; the tick in Settings → Media, `murdock media downloads`): whether pictures and artifacts go in
-  the repository's Downloads, with the token, which needs `write:repository`. Absent: `true` where the connection has no `media`,
+- `downloads` (Bitbucket Cloud; the tick in Settings → Artifacts, `murdock artifact storage downloads`): whether pictures and artifacts go in
+  the repository's Downloads, with the token, which needs `write:repository`. Absent: `true` where the connection has no `artifacts`,
   `false` where it has. Everyone who can read the repository reads those files, and on a public repository anyone.
 
 There is no `token`. Settings keeps it in the system's secret store (`permissions.md`), and the tracker's

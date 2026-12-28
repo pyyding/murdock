@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 pub const MAX_BYTES: u64 = 200 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Media {
+pub enum FileKind {
     Image,
     Video,
     Table,
@@ -23,41 +23,41 @@ fn clean_ext(ext: &str) -> Option<String> {
 pub const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 pub const RECORDINGS: &[&str] = &["mp4", "webm", "mov", "m4v"];
 
-impl Media {
-    pub fn of(path: &str) -> Option<Media> {
+impl FileKind {
+    pub fn of(path: &str) -> Option<FileKind> {
         let ext = clean_ext(Path::new(path).extension()?.to_str()?)?;
         Some(match ext.as_str() {
-            e if PICTURES.contains(&e) => Media::Image,
-            e if RECORDINGS.contains(&e) => Media::Video,
-            "csv" | "tsv" => Media::Table,
-            _ => Media::File,
+            e if PICTURES.contains(&e) => FileKind::Image,
+            e if RECORDINGS.contains(&e) => FileKind::Video,
+            "csv" | "tsv" => FileKind::Table,
+            _ => FileKind::File,
         })
     }
 
     /// What the file holds, by its first bytes: a picture (PNG, JPEG, GIF, WebP) or a recording
     /// (MP4, QuickTime, WebM); `None` for anything else or a file that cannot be read.
-    pub fn sniffed(path: &Path) -> Option<Media> {
+    pub fn sniffed(path: &Path) -> Option<FileKind> {
         let mut head = [0u8; 16];
         let mut file = std::fs::File::open(path).ok()?;
         let n = file.read(&mut head).ok()?;
         let h = &head[..n];
         Some(match h {
             [0x89, b'P', b'N', b'G', ..] | [0xff, 0xd8, 0xff, ..] | [b'G', b'I', b'F', b'8', ..] => {
-                Media::Image
+                FileKind::Image
             }
-            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Media::Image,
-            [_, _, _, _, b'f', b't', b'y', b'p', ..] => Media::Video,
-            [0x1a, 0x45, 0xdf, 0xa3, ..] => Media::Video,
+            [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => FileKind::Image,
+            [_, _, _, _, b'f', b't', b'y', b'p', ..] => FileKind::Video,
+            [0x1a, 0x45, 0xdf, 0xa3, ..] => FileKind::Video,
             _ => return None,
         })
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Media::Image => "picture",
-            Media::Video => "recording",
-            Media::Table => "table",
-            Media::File => "file",
+            FileKind::Image => "picture",
+            FileKind::Video => "recording",
+            FileKind::Table => "table",
+            FileKind::File => "file",
         }
     }
 }
@@ -79,7 +79,7 @@ impl Store {
     /// Each file of the store `text` shows by a `file://` address, with the range of the address,
     /// in reading order; code shows none.
     pub fn shown(&self, text: &str) -> Vec<(std::ops::Range<usize>, PathBuf)> {
-        crate::media::scan::scan(text)
+        crate::artifact_files::scan::scan(text)
             .into_iter()
             .filter_map(|s| {
                 let path = PathBuf::from(s.target(text).strip_prefix("file://")?);
@@ -97,7 +97,7 @@ impl Store {
     /// Every address of `text` that leads into the store, by its path as written or followed.
     pub fn addressed(&self, text: &str) -> Vec<PathBuf> {
         let dir = self.dir.canonicalize().unwrap_or_else(|_| self.dir.clone());
-        crate::media::scan::scan(text)
+        crate::artifact_files::scan::scan(text)
             .into_iter()
             .filter_map(|s| s.target(text).strip_prefix("file://").map(PathBuf::from))
             .filter(|p| p.starts_with(&self.dir) || p.canonicalize().is_ok_and(|r| r.starts_with(&dir)))
@@ -118,7 +118,7 @@ impl Store {
 
     pub fn is_ref(name: &str) -> bool {
         let Some((hash, _)) = name.split_once('.') else { return false };
-        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && Media::of(name).is_some()
+        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && FileKind::of(name).is_some()
     }
 
     pub fn path(&self, name: &str) -> Option<PathBuf> {
@@ -216,8 +216,8 @@ mod tests {
         let bare = tmp.path().join("Makefile");
         std::fs::write(&bare, "y").unwrap();
         assert!(store.ingest(&bare).unwrap().ends_with(".bin"), "no extension is kept as bin");
-        assert_eq!(Media::of("rows.CSV"), Some(Media::Table));
-        assert_eq!(Media::of("report.html"), Some(Media::File));
+        assert_eq!(FileKind::of("rows.CSV"), Some(FileKind::Table));
+        assert_eq!(FileKind::of("report.html"), Some(FileKind::File));
         let empty = tmp.path().join("empty.png");
         std::fs::write(&empty, "").unwrap();
         assert!(store.ingest(&empty).unwrap_err().to_string().contains("empty"));
@@ -232,7 +232,7 @@ mod tests {
         assert!(!Store::is_ref(&format!("{}.t/x", "a".repeat(64))));
         assert!(!Store::is_ref(&format!("{}/x.png", "a".repeat(63))));
         assert!(Store::is_ref(&format!("{}.webm", "0".repeat(64))));
-        assert_eq!(Media::of("clip.MOV"), Some(Media::Video));
-        assert_eq!(Media::of("shot.webp"), Some(Media::Image));
+        assert_eq!(FileKind::of("clip.MOV"), Some(FileKind::Video));
+        assert_eq!(FileKind::of("shot.webp"), Some(FileKind::Image));
     }
 }

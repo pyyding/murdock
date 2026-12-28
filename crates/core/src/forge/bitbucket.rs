@@ -917,8 +917,8 @@ impl Forge for Bitbucket {
     fn put_download(&self, pr: Option<u64>, file: &std::path::Path) -> Result<String> {
         let bytes = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
         if bytes.len() as u64 > super::downloads::MOST {
-            return Err(crate::media::Refused::new(
-                crate::media::Kind::TooBig,
+            return Err(crate::artifact_files::Refused::new(
+                crate::artifact_files::Kind::TooBig,
                 format!("Downloads takes files here up to {} MB", super::downloads::MOST >> 20),
             )
             .into());
@@ -952,8 +952,8 @@ impl Forge for Bitbucket {
         self.client.get_bytes(&path, super::downloads::MOST, within).map(Some)
     }
 
-    fn media_scope(&self) -> Option<crate::media::Scope> {
-        Some(crate::media::Scope {
+    fn file_scope(&self) -> Option<crate::artifact_files::Scope> {
+        Some(crate::artifact_files::Scope {
             forge: if self.client.is_cloud() { "bitbucket" } else { "bitbucket-server" }.into(),
             workspace: self.repo.workspace.clone(),
             repo: self.repo.repo.clone(),

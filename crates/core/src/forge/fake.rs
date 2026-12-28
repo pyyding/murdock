@@ -147,7 +147,7 @@ pub const REVIEWERS_ENV: &str = crate::env_var!("FAKE_REVIEWERS");
 pub const KEEP_ENV: &str = crate::env_var!("FAKE_KEEP");
 
 /// Set to `itself`: a Bitbucket takes pictures itself, which the real one does not: there files go through
-/// the connection's media adapter and Downloads, as they do here where nothing is set. `adapter`: so on
+/// the connection's artifact adapter and Downloads, as they do here where nothing is set. `adapter`: so on
 /// every host. `attachments`: it keeps a pull request's attachments itself, with no adapter.
 pub const PICTURES_ENV: &str = crate::env_var!("FAKE_PICTURES");
 
@@ -1124,7 +1124,7 @@ impl FakeForge {
         Self { kind, state, slow: std::sync::atomic::AtomicBool::new(true), making: false }
     }
 
-    /// Takes no file itself, as Bitbucket Cloud: files go through the connection's media adapter.
+    /// Takes no file itself, as Bitbucket Cloud: files go through the connection's artifact adapter.
     pub fn through_adapter(self) -> Self {
         self.state.lock().unwrap().through_adapter = true;
         self
@@ -1230,8 +1230,10 @@ impl FakeForge {
     fn attachments(&self, call: &'static str) -> Result<Turn<'_>> {
         let s = self.tick(call)?;
         if !s.attaches {
-            let says = "no media adapter";
-            return Err(crate::media::Refused::new(crate::media::Kind::Unsupported, says).into());
+            let says = "no artifact adapter";
+            return Err(
+                crate::artifact_files::Refused::new(crate::artifact_files::Kind::Unsupported, says).into()
+            );
         }
         Ok(s)
     }
@@ -1851,10 +1853,10 @@ impl Forge for FakeForge {
         who.unwrap_or_else(|| crate::review::private::Owner::made_up("me"))
     }
 
-    fn media_scope(&self) -> Option<crate::media::Scope> {
+    fn file_scope(&self) -> Option<crate::artifact_files::Scope> {
         let s = self.state.lock().unwrap();
         let (workspace, repo) = s.place();
-        (!s.attaches).then(|| crate::media::Scope {
+        (!s.attaches).then(|| crate::artifact_files::Scope {
             forge: self.kind.to_string(),
             workspace,
             repo,
@@ -2329,9 +2331,10 @@ impl Forge for FakeForge {
         Ok(found.context("no such attachment")?.bytes.clone())
     }
 
-    fn attached_files(&self, pr: u64) -> Result<Vec<crate::media::attached::File>> {
+    fn attached_files(&self, pr: u64) -> Result<Vec<crate::artifact_files::attached::File>> {
         let s = self.attachments("attached_files")?;
-        let file = |a: &Attached| crate::media::attached::File { name: Some(a.name.clone()), mine: a.mine };
+        let file =
+            |a: &Attached| crate::artifact_files::attached::File { name: Some(a.name.clone()), mine: a.mine };
         Ok(s.attached.iter().filter(|a| a.pr == pr).map(file).collect())
     }
 

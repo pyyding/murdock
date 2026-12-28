@@ -25,7 +25,7 @@ fn main() {
         other => other,
     };
     println!("cargo:rustc-env=BUILT_SITE_URL={}", site.trim_end_matches('/'));
-    println!("cargo:rustc-env=BUILT_MEDIA={}", links["media"].as_str().expect("media guide"));
+    println!("cargo:rustc-env=BUILT_ARTIFACTS={}", links["artifacts"].as_str().expect("artifacts guide"));
     for (host, path) in links["stacks"].as_object().expect("stack guides") {
         println!(
             "cargo:rustc-env=BUILT_STACKS_{}={}",

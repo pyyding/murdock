@@ -61,8 +61,8 @@ impl Shown {
 }
 
 fn a_picture(path: &Path) -> bool {
-    murdock_core::review::attachments::Media::of(&path.to_string_lossy())
-        == Some(murdock_core::review::attachments::Media::Image)
+    murdock_core::review::attachments::FileKind::of(&path.to_string_lossy())
+        == Some(murdock_core::review::attachments::FileKind::Image)
 }
 
 /// What a recording's face is known to be. It is found off the drawing thread: drawing only reads
@@ -119,7 +119,7 @@ fn frame_path(file: &Path, width: u32) -> Option<PathBuf> {
 /// Finds the file behind a source and cuts its first frame at the width. Off the drawing thread.
 fn find_face(source: &str, width: u32) -> Face {
     let file = if source.contains("://") {
-        murdock_core::media::cached(source)
+        murdock_core::artifact_files::cached(source)
     } else {
         Some(PathBuf::from(source)).filter(|p| p.is_file())
     };
@@ -224,12 +224,12 @@ pub(super) fn is_shown_by(a: &Shown, b: &crate::markdown::Block) -> bool {
 }
 
 fn kind_of(path: &Path) -> Kind {
-    use murdock_core::review::attachments::Media;
-    match Media::of(&path.to_string_lossy()).unwrap_or(Media::File) {
-        Media::Video => Kind::Video,
-        Media::Image => Kind::Picture,
-        Media::Table => Kind::Table,
-        Media::File => Kind::File,
+    use murdock_core::review::attachments::FileKind;
+    match FileKind::of(&path.to_string_lossy()).unwrap_or(FileKind::File) {
+        FileKind::Video => Kind::Video,
+        FileKind::Image => Kind::Picture,
+        FileKind::Table => Kind::Table,
+        FileKind::File => Kind::File,
     }
 }
 
@@ -444,8 +444,7 @@ impl Main {
                         .small()
                         .tooltip("How HTML artifacts open on this system, and what would open them inside the app")
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.open_settings(None, window, cx);
-                            this.show_settings(crate::settings::Section::HtmlArtifacts, cx);
+                            this.open_artifact_settings(crate::settings::html::OPENS.into(), window, cx);
                         })),
                 )
             })
@@ -467,7 +466,7 @@ impl Main {
         Some(div().flex().flex_none().flex_col().gap_1().child(line).children(unread).into_any_element())
     }
 
-    /// Asks for what the browser keeps the media adapter from, where the person wanted the page.
+    /// Asks for what the browser keeps the artifact adapter from, where the person wanted the page.
     fn allow_strip(
         &self,
         s: &crate::change::ShownArtifact,
@@ -504,7 +503,8 @@ impl Main {
 
     /// Has the adapter ask in the browser, and shows `s`'s page once that is allowed there.
     fn allow_page(&mut self, s: &crate::change::ShownArtifact, cx: &mut Context<Self>) {
-        let Some(adapter) = self.page_through().conn.as_ref().and_then(murdock_core::media::for_connection)
+        let Some(adapter) =
+            self.page_through().conn.as_ref().and_then(murdock_core::artifact_files::for_connection)
         else {
             return;
         };

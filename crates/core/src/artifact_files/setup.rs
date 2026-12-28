@@ -1,4 +1,4 @@
-//! A connection's media adapter set up by the person's own agent: the prompt they copy, the steps
+//! A connection's artifact adapter set up by the person's own agent: the prompt they copy, the steps
 //! it leads to (the skill's own text), and the two changes to the settings those steps make.
 
 use std::path::{Path, PathBuf};
@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use super::browser::Link;
-use super::{MediaConfig, for_connection, goes};
+use super::{AdapterConfig, for_connection, goes};
 use crate::brand::{CLI, NAME};
 use crate::config::home_short;
 use crate::config::{Config, Connection};
 use crate::forge::ProviderKind;
 use crate::text::shell_arg;
 
-const SKILL: &str = include_str!("../../../../skills/murdock-media-adapter/SKILL.md");
+const SKILL: &str = include_str!("../../../../skills/murdock-artifact-adapter/SKILL.md");
 
 /// Where the files of `conn` go now, in words.
 fn now(cfg: &Config, conn: &Connection, link: Option<&Link>) -> String {
@@ -28,7 +28,7 @@ pub fn takes_one(conn: &Connection, from_env: bool) -> bool {
 
 pub fn prompt(command: &str, connection: &str) -> String {
     format!(
-        "Set up where {NAME} uploads pictures for my connection {connection}. Run `{command} media setup {}` \
+        "Set up where {NAME} uploads pictures for my connection {connection}. Run `{command} artifact storage setup {}` \
          and follow the steps. Show me the plan and wait for my yes.",
         shell_arg(connection)
     )
@@ -47,7 +47,7 @@ pub fn connection(cfg: &Config, id: Option<&str>) -> Result<Connection> {
         let mut could = all.iter().filter(|c| takes_one(c, cfg.from_env(c)));
         return match (could.next(), could.next()) {
             (Some(one), None) => Ok(one.clone()),
-            _ => bail!("name the connection, as in `{CLI} media setup NAME`: {}", names()),
+            _ => bail!("name the connection, as in `{CLI} artifact storage setup NAME`: {}", names()),
         };
     };
     all.iter()
@@ -57,7 +57,7 @@ pub fn connection(cfg: &Config, id: Option<&str>) -> Result<Connection> {
 }
 
 fn programs() -> Result<PathBuf> {
-    Ok(crate::brand::config_dir().with_context(crate::brand::no_home)?.join("media"))
+    Ok(crate::brand::config_dir().with_context(crate::brand::no_home)?.join("artifacts"))
 }
 
 /// Where in `dir` the program an agent writes for `conn` goes: where it is now, else under a name no
@@ -73,7 +73,7 @@ fn program(dir: &Path, cfg: &Config, conn: &Connection) -> PathBuf {
 
 /// The program in `dir` that `conn` runs, where its line is that path and nothing more.
 fn written(dir: &Path, conn: &Connection) -> Option<PathBuf> {
-    let Some(MediaConfig::Run { run, .. }) = &conn.media else { return None };
+    let Some(AdapterConfig::Run { run, .. }) = &conn.artifacts else { return None };
     let name = [home_short(dir), dir.display().to_string()]
         .iter()
         .find_map(|d| run.strip_prefix(d.as_str())?.strip_prefix('/').map(str::to_string))?;
@@ -90,9 +90,9 @@ fn others_run(cfg: &Config, conn: &Connection, program: &Path) -> bool {
         run.match_indices(&tail)
             .any(|(at, _)| run[at + tail.len()..].chars().next().is_none_or(|c| !in_a_name(c)))
     };
-    cfg.connections
-        .iter()
-        .any(|c| c.id() != conn.id() && matches!(&c.media, Some(MediaConfig::Run { run, .. }) if names(run)))
+    cfg.connections.iter().any(|c| {
+        c.id() != conn.id() && matches!(&c.artifacts, Some(AdapterConfig::Run { run, .. }) if names(run))
+    })
 }
 
 fn in_a_name(c: char) -> bool {
@@ -121,7 +121,7 @@ fn skill_for(id: &str, program: &str, command: &str) -> String {
     let body = SKILL.splitn(3, "---\n").nth(2).unwrap_or(SKILL).trim_start();
     body.replace("CONNECTION", &shell_arg(id))
         .replace("PROGRAM", program)
-        .replace(&format!("{CLI} media"), &format!("{command} media"))
+        .replace(&format!("{CLI} artifact storage"), &format!("{command} artifact storage"))
         .replace(&format!("{CLI} pr "), &format!("{command} pr "))
 }
 
@@ -149,21 +149,23 @@ pub struct Change {
 
 pub fn set(cfg: &Config, conn: &Connection, link: Option<&Link>, run: &str) -> Result<Option<Change>> {
     can_be_set(cfg, conn)?;
-    if matches!(&conn.media, Some(MediaConfig::Run { run: now, identity: None }) if now == run) {
+    if matches!(&conn.artifacts, Some(AdapterConfig::Run { run: now, identity: None }) if now == run) {
         return Ok(None);
     }
     let line = toml_edit::Value::from(run);
-    let then =
-        Connection { media: Some(MediaConfig::Run { run: run.into(), identity: None }), ..conn.clone() };
+    let then = Connection {
+        artifacts: Some(AdapterConfig::Run { run: run.into(), identity: None }),
+        ..conn.clone()
+    };
     let mut says = vec![
         format!("{}, in {}", conn.id(), settings_file()),
         format!("  now   {}", now(cfg, conn, link)),
-        format!("  then  media = {{ run = {line} }}"),
+        format!("  then  artifacts = {{ run = {line} }}"),
         format!("        {}", now(cfg, &then, link)),
     ];
     if goes::has_downloads(conn) && !goes::puts_in_downloads(&then, link) {
         says.push(format!(
-            "An HTML artifact it does not take goes up as text. `{CLI} media downloads {} on` puts it in Downloads.",
+            "An HTML artifact it does not take goes up as text. `{CLI} artifact storage downloads {} on` puts it in Downloads.",
             shell_arg(&conn.id())
         ));
     }
@@ -174,7 +176,8 @@ pub fn set(cfg: &Config, conn: &Connection, link: Option<&Link>, run: &str) -> R
 
 /// What goes with the line `conn` has now, beside where pictures go.
 fn check_lost(conn: &Connection) -> Option<String> {
-    let (MediaConfig::Run { identity, .. } | MediaConfig::Socket { identity, .. }) = conn.media.as_ref()?
+    let (AdapterConfig::Run { identity, .. } | AdapterConfig::Socket { identity, .. }) =
+        conn.artifacts.as_ref()?
     else {
         return None;
     };
@@ -185,12 +188,12 @@ fn check_lost(conn: &Connection) -> Option<String> {
 }
 
 pub fn clear(cfg: &Config, conn: &Connection, link: Option<&Link>) -> Result<Option<Change>> {
-    let Some(had) = &conn.media else { return Ok(None) };
+    let Some(had) = &conn.artifacts else { return Ok(None) };
     let deletes = match had {
-        MediaConfig::Run { .. } => ours(&programs()?, cfg, conn),
+        AdapterConfig::Run { .. } => ours(&programs()?, cfg, conn),
         _ => None,
     };
-    let then = Connection { media: None, ..conn.clone() };
+    let then = Connection { artifacts: None, ..conn.clone() };
     let mut says = vec![
         format!("{}, in {}", conn.id(), settings_file()),
         format!("  now   {}", now(cfg, conn, link)),
@@ -198,7 +201,7 @@ pub fn clear(cfg: &Config, conn: &Connection, link: Option<&Link>) -> Result<Opt
     ];
     match (&deletes, had) {
         (Some(p), _) => says.push(format!("Deletes the program {}.", home_short(p))),
-        (None, MediaConfig::Run { .. }) => says.push("The program itself is left alone.".into()),
+        (None, AdapterConfig::Run { .. }) => says.push("The program itself is left alone.".into()),
         _ => {}
     }
     says.push(
@@ -219,8 +222,8 @@ fn ours(dir: &Path, cfg: &Config, conn: &Connection) -> Option<PathBuf> {
 impl Change {
     pub fn make(&self) -> Result<()> {
         if let Some(run) = &self.run {
-            let media = Some(MediaConfig::Run { run: run.clone(), identity: None });
-            let new = Connection { media, ..self.conn.clone() };
+            let artifacts = Some(AdapterConfig::Run { run: run.clone(), identity: None });
+            let new = Connection { artifacts, ..self.conn.clone() };
             let adapter = for_connection(&new).context("no adapter")?;
             let hello = adapter.hello().context("nothing was set, as the program did not answer")?;
             if !hello.can("put") {
@@ -229,7 +232,7 @@ impl Change {
                 );
             }
         }
-        Config::write_media(&self.conn.id(), self.run.as_deref())?;
+        Config::write_artifacts(&self.conn.id(), self.run.as_deref())?;
         if let Some(program) = &self.deletes {
             std::fs::remove_file(program).with_context(|| format!("deleting {}", program.display()))?;
         }
@@ -246,10 +249,10 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn conn(provider: &str, media: serde_json::Value) -> Connection {
+    fn conn(provider: &str, artifacts: serde_json::Value) -> Connection {
         let mut conn = json!({"name": "work", "provider": provider});
-        if !media.is_null() {
-            conn["media"] = media;
+        if !artifacts.is_null() {
+            conn["artifacts"] = artifacts;
         }
         serde_json::from_value(conn).unwrap()
     }
@@ -270,15 +273,15 @@ mod tests {
 
     #[test]
     fn a_connection_says_where_its_files_go() {
-        let says = |provider, media, link: Option<Link>| {
-            now(&Config::default(), &conn(provider, media), link.as_ref())
+        let says = |provider, artifacts, link: Option<Link>| {
+            now(&Config::default(), &conn(provider, artifacts), link.as_ref())
         };
         for elsewhere in [None, Some(link("home"))] {
             assert!(says("bitbucket", json!(null), elsewhere.clone()).contains("repository's Downloads"));
             assert_eq!(says("github", json!(null), elsewhere), "No place set up yet.");
         }
         assert!(says("gitlab", json!(null), None).contains("GitLab takes"));
-        let work = |media| says("bitbucket", media, Some(link("work")));
+        let work = |artifacts| says("bitbucket", artifacts, Some(link("work")));
         let browser = "Your own place: the browser, signed in as Astrid Holm.";
         assert_eq!((work(json!(null)).as_str(), work(json!("browser")).as_str()), (browser, browser));
         assert_eq!(work(json!({"run": "up shots"})), "Your own place: `up shots`.");
@@ -294,7 +297,8 @@ mod tests {
         let work = connection(&cfg, Some("work")).unwrap();
         let said = plan(&work);
         assert!(
-            said.contains("go to the repository's Downloads.") && said.contains("media downloads work on"),
+            said.contains("go to the repository's Downloads.")
+                && said.contains("artifact storage downloads work on"),
             "{said}"
         );
         let both = plan(&Connection { downloads: Some(true), ..work });
@@ -318,8 +322,8 @@ mod tests {
     #[test]
     fn the_steps_are_the_skills_with_every_name_filled_in() {
         let said = skill_for("my work", "~/up", "/opt/app");
-        assert!(said.contains("/opt/app media set 'my work' '~/up'"), "{said}");
-        for left in ["CONNECTION", "PROGRAM", "`murdock media", "name: murdock"] {
+        assert!(said.contains("/opt/app artifact storage set 'my work' '~/up'"), "{said}");
+        for left in ["CONNECTION", "PROGRAM", "`murdock artifact storage", "name: murdock"] {
             assert!(!said.contains(left), "{left}");
         }
         assert!(said.contains(script()), "the program is whole");
@@ -356,9 +360,9 @@ mod tests {
 
     fn runs(lines: &[(&str, &str)]) -> Config {
         let of = |(name, run): &(&str, &str)| {
-            let media =
-                if run.is_empty() { String::new() } else { format!("media = {{ run = '''{run}''' }}\n") };
-            format!("[[connections]]\nname = \"{name}\"\nprovider = \"bitbucket\"\n{media}")
+            let artifacts =
+                if run.is_empty() { String::new() } else { format!("artifacts = {{ run = '''{run}''' }}\n") };
+            format!("[[connections]]\nname = \"{name}\"\nprovider = \"bitbucket\"\n{artifacts}")
         };
         cfg(&lines.iter().map(of).collect::<String>())
     }
@@ -366,28 +370,28 @@ mod tests {
     /// Each connection's program is its own, also where two names come to one or one was renamed.
     #[test]
     fn no_connection_is_given_a_program_another_one_runs() {
-        let dir = Path::new("/d/app/media");
+        let dir = Path::new("/d/app/artifacts");
         let at = |lines: &[(&str, &str)], i: usize| {
             let cfg = runs(lines);
             let path = program(dir, &cfg, &cfg.connections[i]);
             path.strip_prefix(dir).unwrap().display().to_string()
         };
         assert_eq!(at(&[("my work", "")], 0), "my-work");
-        assert_eq!(at(&[("my work", "/d/app/media/my-work"), ("my-work", "")], 1), "my-work-2");
-        assert_eq!(at(&[("acme", "/d/app/media/work"), ("work", "")], 1), "work-2");
+        assert_eq!(at(&[("my work", "/d/app/artifacts/my-work"), ("my-work", "")], 1), "my-work-2");
+        assert_eq!(at(&[("acme", "/d/app/artifacts/work"), ("work", "")], 1), "work-2");
         assert_eq!(
-            at(&[("acme", "/d/app/media/work"), ("work", "")], 0),
+            at(&[("acme", "/d/app/artifacts/work"), ("work", "")], 0),
             "work",
             "renamed, it keeps its own"
         );
-        assert_eq!(at(&[("a", "/d/app/media/work-old"), ("work", "")], 1), "work");
+        assert_eq!(at(&[("a", "/d/app/artifacts/work-old"), ("work", "")], 1), "work");
         assert_eq!(at(&[("work", "~/bin/up")], 0), "work", "somebody's own program is not written over");
     }
 
     #[test]
     fn a_program_is_deleted_only_where_no_other_line_names_it() {
         let home = tempfile::tempdir().unwrap();
-        let dir = home.path().join("app/media");
+        let dir = home.path().join("app/artifacts");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("work");
         std::fs::write(&file, "").unwrap();
@@ -399,7 +403,7 @@ mod tests {
         assert_eq!(goes(&own, ""), Some(file.clone()));
         assert_eq!(goes(&own, "~/bin/up"), Some(file.clone()));
         let others =
-            [own.clone(), format!("{own} shots"), format!("'{own}'"), "\"$X\"/app/media/work a".into()];
+            [own.clone(), format!("{own} shots"), format!("'{own}'"), "\"$X\"/app/artifacts/work a".into()];
         for other in others {
             assert_eq!(goes(&own, &other), None, "{other}");
         }
@@ -412,7 +416,7 @@ mod tests {
 
     #[test]
     fn the_plan_says_that_the_check_of_who_uploads_goes() {
-        let lost = |media| check_lost(&conn("bitbucket", media));
+        let lost = |artifacts| check_lost(&conn("bitbucket", artifacts));
         assert!(lost(json!({"run": "up", "identity": "{a1}"})).unwrap().contains("`{a1}`"));
         assert!(lost(json!({"socket": "/run/up", "identity": "{a1}"})).is_some());
         assert_eq!(lost(json!({"run": "up"})), None);
@@ -421,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_line_on_a_gitlab_connection_is_taken_away_like_any_other() {
-        let cfg = cfg(&TWO.replace("\"gitlab\"\n", "\"gitlab\"\nmedia = \"none\"\n"));
+        let cfg = cfg(&TWO.replace("\"gitlab\"\n", "\"gitlab\"\nartifacts = \"none\"\n"));
         let gitlab = connection(&cfg, Some("my tools")).unwrap();
         assert!(clear(&cfg, &gitlab, None).unwrap().is_some());
     }
@@ -432,7 +436,7 @@ mod tests {
 
     #[test]
     fn the_public_pages_have_the_skills_program_and_the_prompt() {
-        let page = include_str!("../../../../site/src/content/docs/media-adapters.md");
+        let page = include_str!("../../../../site/src/content/docs/artifact-adapters.md");
         assert!(page.contains(script()));
         assert!(page.contains(&format!("\n{}\n```", prompt(CLI, "work"))), "{}", prompt(CLI, "work"));
         let page = include_str!("../../../../site/src/content/docs/bitbucket/images-in-pull-requests.md");
@@ -487,7 +491,10 @@ mod tests {
             assert!(hello.can("put") && hello.can("get"));
             let [a, b] = ["After one.png", "After one.png"].map(|n| here.put(n, "image/png").unwrap());
             assert_ne!(a, b);
-            assert!(a.starts_with("https://acme-pr-media.s3.eu-west-1.amazonaws.com/pull-requests/"), "{a}");
+            assert!(
+                a.starts_with("https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/"),
+                "{a}"
+            );
             assert!(a.ends_with("/After%20one.png"), "{a}");
             assert_eq!(std::fs::read(here.0.path().join("kept")).unwrap(), b"\x89PNG\n\0bytes");
             assert!(std::fs::read_to_string(here.0.path().join("asked")).unwrap().contains("image/png"));

@@ -1588,7 +1588,7 @@ pub fn coming_picture(t: &Theme, url: &str, room: Option<u32>) -> Option<AnyElem
 }
 
 pub fn coming_height(url: &str, room: u32) -> Option<f32> {
-    murdock_core::media::coming(url).then(|| film_height(room))
+    murdock_core::artifact_files::coming(url).then(|| film_height(room))
 }
 
 /// The same as large as it is asked to be, and never larger than it would be unasked.
@@ -1615,7 +1615,7 @@ fn picture_key(url: &str, ground: Ground) -> String {
 fn picture_file(url: &str, ground: Ground) -> Option<PathBuf> {
     match url.starts_with(kept::ADDRESS) {
         true => kept::at(url, kept::Place::Comment, ground),
-        false => murdock_core::media::cached(url),
+        false => murdock_core::artifact_files::cached(url),
     }
 }
 
@@ -1655,7 +1655,7 @@ fn picture_size(key: &str, find: impl FnOnce() -> Option<PathBuf>) -> Option<(Ar
             return Some(hit.clone());
         }
         let path = find()?;
-        let (w, h) = murdock_core::media::picture_size(&path)?;
+        let (w, h) = murdock_core::artifact_files::picture_size(&path)?;
         let chart = key.starts_with(kept::ADDRESS);
         let scale = if chart || w >= HIDPI_SHOT_W { 0.5 } else { 1.0 };
         let most = if chart { CHART_MAX_H } else { PICTURE_MAX_H };

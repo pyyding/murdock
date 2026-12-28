@@ -156,7 +156,7 @@ fn media_an_agent_names_in_the_middle_goes_up_where_it_stands() {
     assert_eq!(taken, again, "taking the same text in twice files nothing twice");
     assert_eq!(assets::list(&git, "feat/inline").unwrap().len(), 2);
     let outside = |t: &str| {
-        let shown = murdock_core::media::scan::scan(t);
+        let shown = murdock_core::artifact_files::scan::scan(t);
         let mut out = String::new();
         let mut at = 0;
         for s in shown {
@@ -172,7 +172,7 @@ fn media_an_agent_names_in_the_middle_goes_up_where_it_stands() {
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     let sent = assets::send_local(&git, &forge, "feat/inline", &taken, &mut |_| {}).unwrap();
     assert_eq!(outside(&sent.text), outside(&captioned));
-    let hrefs: Vec<String> = murdock_core::media::scan::scan(&sent.text)
+    let hrefs: Vec<String> = murdock_core::artifact_files::scan::scan(&sent.text)
         .iter()
         .map(|s| s.target(&sent.text).to_string())
         .collect();
@@ -352,8 +352,11 @@ fn a_caption_goes_up_in_the_form_its_host_draws() {
         })
         .unwrap();
         assert!(written.ends_with(form), "{kind:?}: {written}");
-        let s = &murdock_core::media::scan::scan(&written)[0];
-        assert_eq!(murdock_core::media::caption::read(&written, s).as_deref(), Some("The list, after"));
+        let s = &murdock_core::artifact_files::scan::scan(&written)[0];
+        assert_eq!(
+            murdock_core::artifact_files::caption::read(&written, s).as_deref(),
+            Some("The list, after")
+        );
     }
 }
 
@@ -361,7 +364,7 @@ fn a_caption_goes_up_in_the_form_its_host_draws() {
 /// request was still local, its line written at once and sent at push, or already on the host.
 #[test]
 fn a_described_asset_s_caption_reaches_the_host_from_a_local_pull_request_too() {
-    use murdock_core::media::{caption, scan::scan};
+    use murdock_core::artifact_files::{caption, scan::scan};
     let read = |t: &str| scan(t).iter().map(|s| caption::read(t, s)).collect::<Vec<_>>();
     for kind in [ProviderKind::Bitbucket, ProviderKind::GitHub, ProviderKind::GitLab] {
         let (_t, work, git) = repo();

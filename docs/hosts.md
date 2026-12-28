@@ -56,7 +56,7 @@ and what a token may do is in `permissions.md`.
 - A picture's caption is `data-caption='…'` in the `{: … }` after it. As its own editor writes it,
   `& < > "` are the entities `&amp; &lt; &gt; &quot;`, and `'` and markdown punctuation are `&#N;`
   (read from that editor's markdown transformer, not yet from a live page). The value is markdown,
-  and moves to another host's form as markdown: a link stays a link. That block never goes to another host. `crates/core/src/media/caption.rs`.
+  and moves to another host's form as markdown: a link stays a link. That block never goes to another host. `crates/core/src/artifact_files/caption.rs`.
 - Its pages draw no Mermaid: a fence of it is shown as code. `docs/diagrams.md` says what is sent instead.
 
 ## Words that skip CI

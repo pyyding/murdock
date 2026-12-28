@@ -5,5 +5,5 @@ key    6     window key copy_selection          verb=- path=copy_selection  (win
 dialog 14    window dialog merge_modal        merge_modal  verb=- path=-  (window)
 clock  22    window clock keep_asked          keep_asked  verb=- path=-  (window)
 link   24    link open_link                   open_link  verb=- path=-  (window)
-settings 28    settings media_pane              media_pane  verb=- path=-  (window)
+settings 28    settings artifacts_pane          artifacts_pane  verb=- path=-  (window)
 start  33    the window, as it starts         main  verb=- path=-  (window)

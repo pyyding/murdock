@@ -256,7 +256,7 @@ impl Looked {
 /// How large a picture is on the screen at its own size. One as long as a window was taken at two pixels a
 /// point, and a tall one is a phone's.
 fn points(file: &std::path::Path) -> Option<(f32, f32)> {
-    let (w, h) = murdock_core::media::picture_size(file)?;
+    let (w, h) = murdock_core::artifact_files::picture_size(file)?;
     let k = if w.max(h) >= 1600 { 0.5 } else { 1. };
     (w > 0 && h > 0).then_some((w as f32 * k, h as f32 * k))
 }
@@ -276,7 +276,7 @@ fn seen_of(Ask { source, what, all }: &Ask, file: &Path) -> anyhow::Result<Seen>
         // A host's word: never the way to a file of this computer's.
         As::Page if !artifacts::on_the_web(source) => Seen::Nothing,
         As::Page => {
-            let copy = murdock_core::media::cached(source);
+            let copy = murdock_core::artifact_files::cached(source);
             let Some(text) = copy.and_then(|copy| artifacts::page::of_file(&copy).ok()) else {
                 return Ok(Seen::Nothing);
             };
@@ -302,7 +302,7 @@ fn seen_of(Ask { source, what, all }: &Ask, file: &Path) -> anyhow::Result<Seen>
         },
         As::Picture | As::Rows => {
             let here = match source.contains("://") {
-                true => murdock_core::media::cached(source),
+                true => murdock_core::artifact_files::cached(source),
                 false => Some(file.to_path_buf()).filter(|p| p.is_file()),
             };
             let found = here.and_then(|here| match what {

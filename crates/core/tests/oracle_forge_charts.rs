@@ -23,7 +23,7 @@
 //! Domain: texts of words, lists, quotes, code and up to three charts, each fenced with either mark, in a
 //! quote, a list or neither, named in any case, with or without an end; the adapter refusing a file, failing or
 //! signed out; the host refusing the write; a computer that has read nothing yet.
-//! Held apart: the picture (`diagram::picture`), the adapter's protocol (`tests/media_attach.rs`).
+//! Held apart: the picture (`diagram::picture`), the adapter's protocol (`tests/artifact_attach.rs`).
 //! Reference: the text as it was put together, part by part, and the fake's attachments.
 //! Production path: `Cached` over a fake that keeps attachments and draws no charts.
 //! Prove it rejects: `a_chart_sent_as_it_is_is_seen`.
@@ -278,7 +278,7 @@ fn run(first: Vec<Part>, ops: Vec<(Op, Trouble)>) -> Result<(), String> {
     let theirs = [(Some(false), "theirs"), (None, "nobody's")];
     for (mine, words) in theirs {
         let bytes = words.as_bytes().to_vec();
-        let name = murdock_core::media::attached::diagram("Diagram", "png", &bytes);
+        let name = murdock_core::artifact_files::attached::diagram("Diagram", "png", &bytes);
         fake.attach(Attached { pr, name, mine, bytes });
     }
     let theirs = others(&fake);
@@ -599,7 +599,7 @@ fn a_host_that_takes_no_file_is_sent_a_line_and_the_chart_stays_here() {
     let stays = "[a diagram: stays on this computer, as nothing here can attach it]";
     assert_eq!(charts::planned(&shown, false), format!("Why.\n\n{stays}\n\nHow."));
     let left = charts::left_here(&shown);
-    assert!(left.len() == 1 && left[0].ends_with("stays on this computer: no media adapter"), "{left:?}");
+    assert!(left.len() == 1 && left[0].ends_with("stays on this computer: no artifact adapter"), "{left:?}");
     // The app was closed meanwhile.
     charts::forget_for_a_test();
     assert_eq!(forge.get_pr(pr).unwrap().description, shown);
@@ -802,7 +802,7 @@ fn a_chart_put_back_is_never_many_times_its_size() {
     let (fake, forge) = hosts();
     let pr = open(&forge, "Before.".into()).unwrap();
     let bytes = "%%\n".repeat(10_000).into_bytes();
-    let name = murdock_core::media::attached::diagram("Diagram", "mmd", &bytes);
+    let name = murdock_core::artifact_files::attached::diagram("Diagram", "mmd", &bytes);
     let line = format!("Diagram: `{name}` (in Attachments)");
     fake.attach(Attached { pr, name, mine: Some(true), bytes });
     charts::fetch(&forge, pr, [line.as_str()].into_iter());

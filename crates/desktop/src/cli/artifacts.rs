@@ -15,10 +15,10 @@ use murdock_core::{
 const USAGE: &str = concat!(
     "usage: ",
     cli!(),
-    " artifact [list] [PR] | show NAME [PR] | add FILE [--name NAME] [--commit SHA] [PR] | remove NAME [PR] | setup"
+    " artifact [list] [PR] | show NAME [PR] | add FILE [--name NAME] [--commit SHA] [PR] | remove NAME [PR] | setup | storage"
 );
 
-/// How HTML artifacts open here, as Settings › HTML artifacts says it.
+/// How HTML artifacts open here, as Settings › Artifacts says it.
 fn setup() -> Result<()> {
     let found = crate::app::artifact_page::setup::look();
     println!("{}. {}", found.opens.says(), found.why);
@@ -32,6 +32,9 @@ fn setup() -> Result<()> {
 }
 
 pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
+    if args.first().is_some_and(|a| a == "storage") {
+        return super::assets::storage_cmd(&args[1..]);
+    }
     let flag = |name: &str| flag(args, name).map(str::to_string);
     let positional = plain(args, &["--name", "--commit"]);
     if positional == ["setup"] {
@@ -221,7 +224,7 @@ fn find(forge: &dyn Forge, pr: u64, name: &str) -> Result<Artifact> {
 /// hash of what it says.
 fn said_now(a: &Artifact) -> String {
     if let Some(page) = a.page.as_deref().filter(|_| a.body.is_empty()) {
-        let page = murdock_core::media::attached::named(page).unwrap_or(page);
+        let page = murdock_core::artifact_files::attached::named(page).unwrap_or(page);
         return format!("  as it is now: the page {page}");
     }
     format!(

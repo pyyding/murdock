@@ -83,8 +83,9 @@ fn round(id: &'static str, size: f32, i: Icon) -> gpui::Stateful<gpui::Div> {
 
 /// The room of the whole window, and the picture in its middle.
 fn frame(path: &std::path::Path, vw: f32, vh: f32) -> Frame {
-    let (w, h) =
-        murdock_core::media::picture_size(path).map(|(w, h)| (w as f32, h as f32)).unwrap_or((800., 600.));
+    let (w, h) = murdock_core::artifact_files::picture_size(path)
+        .map(|(w, h)| (w as f32, h as f32))
+        .unwrap_or((800., 600.));
     let scale = if w >= HIDPI_WIDTH { 0.5 } else { 1. };
     let (w, h) = (w * scale, h * scale);
     let fit = ((vw - 2. * SIDE).max(80.) / w).min((vh - 2. * ENDS).max(80.) / h).min(1.);
@@ -100,7 +101,7 @@ fn frame_of_chart(d: &Drawing, vw: f32, vh: f32) -> Frame {
 impl Main {
     /// The picture at `url` among those of the text it stands in: the comment `of`, or the description.
     pub(super) fn view_picture(&mut self, url: &str, of: Option<u64>, cx: &mut Context<Self>) {
-        use murdock_core::media::{Found, cached, found};
+        use murdock_core::artifact_files::{Found, cached, found};
         let Some(path) = cached(url) else { return };
         let all = match (of, self.reading.detail()) {
             (Some(id), Some(Load::Ready(c))) => {
@@ -424,7 +425,7 @@ impl super::state::OnScreen {
             .iter()
             .filter_map(|b| match b {
                 crate::markdown::Block::Picture { url, .. } => {
-                    murdock_core::media::cached(url).map(|p| (url.clone(), p))
+                    murdock_core::artifact_files::cached(url).map(|p| (url.clone(), p))
                 }
                 _ => None,
             })

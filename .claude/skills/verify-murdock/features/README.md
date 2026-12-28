@@ -90,7 +90,7 @@ Window:
 - [Comment and verdict](./comment-verdict.md): writing a comment and approving in the window.
 - [Stack and its primary action](./stack.md): the stack card, Merge, landing a stack in one go.
 - [Settings](./settings.md): every section a `murdock://settings/` link names.
-- [Where pictures go](./media-adapter.md): Settings › Media, `media setup`, `set` and `clear`, against a local S3 stand-in.
+- [Where pictures go](./artifact-adapter.md): Settings › Artifacts, `artifact storage setup`, `set` and `clear`, against a local S3 stand-in.
 - [First run](./first-run.md): the window with no configuration.
 - [Pictures and files of a change](./assets.md): a description's pictures and the asset viewer.
 - [Failures as toasts](./toasts.md): what a host refusal looks like.
@@ -106,7 +106,7 @@ Command line:
 - [Artifacts and agents](./cli-agents.md): `artifact`, `asset`, `t3`, `rules`, `setup`.
 - [What a change reaches](./cli-intel.md): `intel`, `reach`, `frameworks`, `packs`.
 - [Setup and this machine](./cli-machine.md): `doctor`, `auth`, `secrets`, `repos`, `clone`, `theme`,
-  `browser`, `media`, `usage`, `refresh`, `lab`, `completions`, `update`, `feedback`, `version`,
+  `browser`, `usage`, `refresh`, `lab`, `completions`, `update`, `feedback`, `version`,
   `help`.
 
 Other machines:

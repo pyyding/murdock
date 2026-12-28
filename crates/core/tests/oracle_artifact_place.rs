@@ -15,7 +15,7 @@
 //! Reference: `expected`, written from the law: the text cut at each address, the pieces outside
 //! the addresses compared byte for byte, the addresses compared by the bytes of their files.
 //! Production path: `assets::take_in` then `assets::send_local`, what `pr … description`
-//! and `track --description-file` call, then `media::scan::scan` to read it back.
+//! and `track --description-file` call, then `artifact_files::scan::scan` to read it back.
 //! Prove it rejects: `the_reference_refuses_a_moved_picture_and_a_lost_byte`.
 
 mod oracle;
@@ -23,9 +23,9 @@ mod support;
 
 use std::path::PathBuf;
 
+use murdock_core::artifact_files::scan::scan;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::media::scan::scan;
 use murdock_core::review::assets;
 use proptest::prelude::*;
 use support::*;

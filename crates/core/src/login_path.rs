@@ -79,7 +79,7 @@ fn between_marks(out: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::media::setup::program;
+    use crate::artifact_files::setup::program;
 
     #[test]
     fn the_path_is_read_past_rc_file_noise() {

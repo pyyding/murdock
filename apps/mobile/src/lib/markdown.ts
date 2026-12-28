@@ -42,7 +42,7 @@ function entityOf(name: string): string | undefined {
   return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : undefined;
 }
 
-// A caption as plain words, read the way the desktop reads it (crates/core/src/media/caption.rs):
+// A caption as plain words, read the way the desktop reads it (crates/core/src/artifact_files/caption.rs):
 // `\` escapes and entities become their characters, a link its words, and markup they did not escape goes.
 export function captionWords(raw: string): string {
   let out = '';

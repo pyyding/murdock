@@ -1,5 +1,5 @@
 //! An artifact's page on a Bitbucket-like host (the fake, taking no file itself) goes up through
-//! the connection's media adapter, a command here, and falls back to Downloads only where
+//! the connection's artifact adapter, a command here, and falls back to Downloads only where
 //! `downloads = true` says so and the adapter cannot take the file. Read back from Downloads on a
 //! machine that did not put it up.
 
@@ -69,13 +69,13 @@ fn config(run: &str, downloads: bool) {
     write_config(&format!("{{ run = \"{run}\" }}"), downloads);
 }
 
-fn write_config(media: &str, downloads: bool) {
+fn write_config(artifacts: &str, downloads: bool) {
     let path = murdock_core::config::default_path().unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
         format!(
-            "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\nmedia = {media}\ndownloads = {downloads}\n"
+            "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\nartifacts = {artifacts}\ndownloads = {downloads}\n"
         ),
     )
     .unwrap();
@@ -106,7 +106,7 @@ fn a_page_is_attached_else_put_in_downloads_only_where_that_is_on() {
     // Turned off, the error says so and how to choose a place.
     write_config("\"none\"", false);
     let e = format!("{:#}", forge.upload_picture(&page).unwrap_err());
-    assert!(e.contains("Downloads is off") && e.contains("media setup bb"), "{e}");
+    assert!(e.contains("Downloads is off") && e.contains("artifact storage setup bb"), "{e}");
 
     // The adapter attaches: the page is a pull request attachment, and Downloads is left alone.
     config(&adapter(&home, "attaches", r#"["put","attach"]"#, NOT_A_PICTURE, TOOK), true);
@@ -139,7 +139,7 @@ fn a_page_is_attached_else_put_in_downloads_only_where_that_is_on() {
     assert_eq!(fake.downloads().len(), 1);
 
     // Another machine, without the cache, reads it back from Downloads with the token.
-    std::fs::remove_file(murdock_core::media::cache_path(&url).unwrap()).unwrap();
+    std::fs::remove_file(murdock_core::artifact_files::cache_path(&url).unwrap()).unwrap();
     let file = artifacts::page_file(&forge, None, pr, &url, None).unwrap();
     assert_eq!(std::fs::read_to_string(file).unwrap(), "<h1>Chart</h1><p>Bars</p>");
 
@@ -148,7 +148,7 @@ fn a_page_is_attached_else_put_in_downloads_only_where_that_is_on() {
     let before = forge.comments(pr).unwrap();
     config("sh -c 'exit 1'", true);
     let e = artifacts::publish(&forge, pr, &page, "Chart", None).unwrap_err();
-    assert!(!murdock_core::media::Refused::about_the_file(&e), "{e:#}");
+    assert!(!murdock_core::artifact_files::Refused::about_the_file(&e), "{e:#}");
     assert_eq!(fake.downloads().len(), 1);
     forge.invalidate_pr(pr);
     assert_eq!(forge.comments(pr).unwrap(), before);
@@ -253,7 +253,7 @@ fn charts_go_up_and_come_back(home: &Path, fake: &FakeForge, forge: &Cached) {
 /// On a host whose attachments have no address the comment says in words where the page is, and it is
 /// read back through the adapter, as the file its name says or not at all.
 fn among_the_attachments(home: &Path, forge: &Cached, pr: u64, page: &Path) {
-    use murdock_core::media::{self, attached};
+    use murdock_core::artifact_files::{self, attached};
     let text = "<h1>Attached</h1><p>Bars</p>";
     std::fs::write(page, text).unwrap();
     let all = r#"["put","attach","attachment","detach","whoami"]"#;
@@ -282,7 +282,7 @@ fn among_the_attachments(home: &Path, forge: &Cached, pr: u64, page: &Path) {
     // Another machine, without the cache: the adapter's bytes, once they are what the name says.
     let conn = || murdock_core::config::Config::load().unwrap().connection("bb").unwrap();
     let read = |said: &str| {
-        std::fs::remove_file(media::cache_path(&place).unwrap()).ok();
+        std::fs::remove_file(artifact_files::cache_path(&place).unwrap()).ok();
         let script = format!("{}/reads", home.display());
         std::fs::write(
             &script,
@@ -335,9 +335,9 @@ esac
     )
     .unwrap();
     write_config(&format!("{{ run = \"sh {}\", identity = \"me\" }}", script.display()), false);
-    media::check();
-    assert_eq!(media::problem(), None, "only who tries is asked");
-    let adapter = media::for_connection(&conn()).unwrap();
+    artifact_files::check();
+    assert_eq!(artifact_files::problem(), None, "only who tries is asked");
+    let adapter = artifact_files::for_connection(&conn()).unwrap();
     assert_eq!(adapter.blocked().unwrap(), ["files.test"]);
     adapter.allow().unwrap();
     assert!(std::fs::read_to_string(&asked).unwrap().contains(r#""op":"allow""#));
@@ -348,7 +348,7 @@ esac
 
 /// A program whose connection expects nobody, signed out until `in` is there.
 fn a_sign_in_ends_what_was_said(home: &Path) {
-    use murdock_core::media;
+    use murdock_core::artifact_files;
     let (script, signed_in) = (home.join("s3"), home.join("in"));
     let said = |ops: &str| {
         let text = format!(
@@ -364,28 +364,28 @@ esac
         std::fs::write(&script, text).unwrap();
     };
     let page = home.join("Chart.html");
-    let put = || media::upload("bb", &Default::default(), &page, || panic!("Downloads is off"));
+    let put = || artifact_files::upload("bb", &Default::default(), &page, || panic!("Downloads is off"));
     for (ops, asks) in [(r#"["put"]"#, false), (r#"["put","whoami","signin"]"#, true)] {
         said(ops);
         // Another command line each time, or the `hello` kept is the one before.
         config(&format!("sh {} {asks}", script.display()), false);
         assert!(format!("{:#}", put().unwrap_err()).contains("aws sso login"), "who tries is told");
-        let p = media::problem().unwrap();
+        let p = artifact_files::problem().unwrap();
         assert!(p.says.starts_with("bb: signed out") && !p.says.contains("aws"), "{}", p.says);
         assert_eq!((p.detail.as_str(), p.signs_in), ("run aws sso login", asks));
         let since = p.since;
-        media::later("bb");
+        artifact_files::later("bb");
         assert!(put().is_err(), "put off, who tries is still told");
-        assert_eq!(media::problem(), None);
+        assert_eq!(artifact_files::problem(), None);
         std::fs::write(&signed_in, "").unwrap();
-        assert_eq!(media::check(), asks, "only a program that knows who it is can be asked");
+        assert_eq!(artifact_files::check(), asks, "only a program that knows who it is can be asked");
         put().unwrap();
         std::fs::remove_file(&signed_in).unwrap();
         put().unwrap_err();
-        assert!(media::problem().is_some_and(|p| p.since != since), "solved, and back");
+        assert!(artifact_files::problem().is_some_and(|p| p.since != since), "solved, and back");
         std::fs::write(&signed_in, "").unwrap();
         put().unwrap();
-        assert_eq!(media::problem(), None);
+        assert_eq!(artifact_files::problem(), None);
         std::fs::remove_file(&signed_in).unwrap();
     }
 }

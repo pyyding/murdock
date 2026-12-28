@@ -561,7 +561,7 @@ impl Cached {
         Self::telling(says, || self.host(action, call))
     }
 
-    /// `tell`, where `call` itself asks the host or a media adapter.
+    /// `tell`, where `call` itself asks the host or an artifact adapter.
     fn telling<T>(says: impl Fn(Option<&T>) -> Option<Told>, call: impl FnOnce() -> Result<T>) -> Result<T> {
         let noted = says(None);
         if let Some(Told { what, by_hand }) = &noted {
@@ -570,7 +570,9 @@ impl Cached {
         let out = call();
         match &out {
             _ if noted.is_none() => {}
-            Err(e) if ErrorKind::refused(e) || e.is::<crate::media::Refused>() => journal::told(None),
+            Err(e) if ErrorKind::refused(e) || e.is::<crate::artifact_files::Refused>() => {
+                journal::told(None)
+            }
             Err(_) => {}
             Ok(it) => {
                 let told = says(Some(it));
@@ -1206,7 +1208,7 @@ impl Cached {
     }
 
     fn plan_is(&self, has: Option<bool>) {
-        if let (Some(c), Some(scope), Some(has)) = (self.connection.as_deref(), self.inner.media_scope(), has)
+        if let (Some(c), Some(scope), Some(has)) = (self.connection.as_deref(), self.inner.file_scope(), has)
         {
             super::access::downloads(c, &scope.workspace, has);
         }
@@ -1215,8 +1217,8 @@ impl Cached {
     /// Asks whether the workspace's plan has Downloads, where files go there and nobody knows yet, so that a
     /// page can say why it takes no picture before one is written.
     fn look_at_the_plan(&self) {
-        use crate::media::goes::Goes;
-        let (Some(c), Some(scope)) = (self.connection.as_deref(), self.inner.media_scope()) else { return };
+        use crate::artifact_files::goes::Goes;
+        let (Some(c), Some(scope)) = (self.connection.as_deref(), self.inner.file_scope()) else { return };
         let goes = matches!(self.files_go(), Goes::Downloads { .. } | Goes::Own { rest: Ok(()), .. });
         if goes
             && super::access::of(c).downloads_in(&scope.workspace).is_none()
@@ -1234,8 +1236,8 @@ impl Cached {
 
     /// False where it is known without asking that nothing here attaches a file.
     fn attaches(&self) -> bool {
-        match (self.inner.media_scope(), self.connection.as_deref()) {
-            (Some(_), Some(connection)) => crate::media::for_connection_id(connection).is_some(),
+        match (self.inner.file_scope(), self.connection.as_deref()) {
+            (Some(_), Some(connection)) => crate::artifact_files::for_connection_id(connection).is_some(),
             _ => true,
         }
     }
@@ -1253,12 +1255,12 @@ impl Cached {
     fn on_adapter<T>(
         &self,
         pr: u64,
-        there: impl FnOnce(&str, &crate::media::Scope) -> Result<T>,
+        there: impl FnOnce(&str, &crate::artifact_files::Scope) -> Result<T>,
         here: impl FnOnce(&dyn Forge) -> Result<T>,
     ) -> Result<T> {
-        match (self.inner.media_scope(), self.connection.as_deref()) {
+        match (self.inner.file_scope(), self.connection.as_deref()) {
             (Some(scope), Some(connection)) => {
-                there(connection, &crate::media::Scope { pr: Some(pr), ..scope })
+                there(connection, &crate::artifact_files::Scope { pr: Some(pr), ..scope })
             }
             _ => here(self.inner.as_ref()),
         }
@@ -1781,9 +1783,9 @@ impl Forge for Cached {
             said(format!("uploaded {}", name_of(file)), by_hand)
         };
         let connection = self.connection.as_deref();
-        let way = self.inner.media_scope().zip(connection).filter(|_| !self.inner.takes_pictures());
+        let way = self.inner.file_scope().zip(connection).filter(|_| !self.inner.takes_pictures());
         let Some((scope, connection)) = way.filter(|_| !self.only_the_host_may()) else {
-            use crate::media::{Refused, choose_a_place};
+            use crate::artifact_files::{Refused, choose_a_place};
             return self.tell(Action::Comment, says, |f| f.upload_picture(file)).map_err(
                 |e| match connection.filter(|_| Refused::about_the_file(&e)) {
                     Some(c) => {
@@ -1796,7 +1798,7 @@ impl Forge for Cached {
         refuse_unasked()?;
         Self::telling(says, || {
             super::expiry::through(Some(connection), || Ok(()))?;
-            crate::media::upload(connection, &scope, file, || self.put_download(None, file))
+            crate::artifact_files::upload(connection, &scope, file, || self.put_download(None, file))
         })
     }
 
@@ -1815,10 +1817,10 @@ impl Forge for Cached {
         self.look_at_the_plan();
     }
 
-    fn files_go(&self) -> crate::media::goes::Goes {
+    fn files_go(&self) -> crate::artifact_files::goes::Goes {
         let conn = || crate::config::Config::load().ok()?.connection(self.connection.as_deref()?);
-        match self.inner.media_scope().filter(|_| !self.inner.takes_pictures()).zip(conn()) {
-            Some((scope, conn)) => crate::media::goes_of(&conn, &scope),
+        match self.inner.file_scope().filter(|_| !self.inner.takes_pictures()).zip(conn()) {
+            Some((scope, conn)) => crate::artifact_files::goes_of(&conn, &scope),
             None => self.inner.files_go(),
         }
     }
@@ -1830,26 +1832,30 @@ impl Forge for Cached {
         Ok(has)
     }
 
-    fn media_scope(&self) -> Option<crate::media::Scope> {
-        self.inner.media_scope()
+    fn file_scope(&self) -> Option<crate::artifact_files::Scope> {
+        self.inner.file_scope()
     }
 
     fn attach_file(&self, pr: u64, file: &std::path::Path) -> Result<String> {
-        match (self.inner.media_scope(), self.connection.as_deref()) {
+        match (self.inner.file_scope(), self.connection.as_deref()) {
             (Some(scope), Some(connection)) if !self.inner.takes_pictures() => {
-                let scope = crate::media::Scope { pr: Some(pr), ..scope };
-                crate::media::attach(connection, &scope, file, || self.put_download(Some(pr), file))
+                let scope = crate::artifact_files::Scope { pr: Some(pr), ..scope };
+                crate::artifact_files::attach(connection, &scope, file, || self.put_download(Some(pr), file))
             }
             _ => self.inner.attach_file(pr, file),
         }
     }
 
-    fn attached_files(&self, pr: u64) -> Result<Vec<crate::media::attached::File>> {
-        self.on_adapter(pr, crate::media::attachments, |f| f.attached_files(pr))
+    fn attached_files(&self, pr: u64) -> Result<Vec<crate::artifact_files::attached::File>> {
+        self.on_adapter(pr, crate::artifact_files::attachments, |f| f.attached_files(pr))
     }
 
     fn detach_file(&self, pr: u64, name: &str) -> Result<()> {
-        self.on_adapter(pr, |c, scope| crate::media::detach(c, scope, name), |f| f.detach_file(pr, name))
+        self.on_adapter(
+            pr,
+            |c, scope| crate::artifact_files::detach(c, scope, name),
+            |f| f.detach_file(pr, name),
+        )
     }
 
     fn look_for_charts(&self, pr: u64) -> Result<bool> {
@@ -1866,13 +1872,16 @@ impl Forge for Cached {
     }
 
     fn put_attachment(&self, pr: u64, name: &str, bytes: &[u8]) -> Result<()> {
-        let there =
-            |c: &str, scope: &crate::media::Scope| crate::media::put_attachment(c, scope, name, bytes);
+        let there = |c: &str, scope: &crate::artifact_files::Scope| {
+            crate::artifact_files::put_attachment(c, scope, name, bytes)
+        };
         self.on_adapter(pr, there, |f| f.put_attachment(pr, name, bytes))
     }
 
     fn read_attachment(&self, pr: u64, name: &str) -> Result<Vec<u8>> {
-        let there = |c: &str, scope: &crate::media::Scope| crate::media::read_attachment(c, scope, name);
+        let there = |c: &str, scope: &crate::artifact_files::Scope| {
+            crate::artifact_files::read_attachment(c, scope, name)
+        };
         self.on_adapter(pr, there, |f| f.read_attachment(pr, name))
     }
 
@@ -1890,7 +1899,7 @@ impl Forge for Cached {
         // What is known now says why, and an artifact's page can still go up as text.
         let why = self.files_go();
         let says = why.not_in_downloads().map_or_else(|| format!("{e:#}"), |why| why.to_string());
-        Err(crate::media::Refused::new(crate::media::Kind::Unsupported, says).into())
+        Err(crate::artifact_files::Refused::new(crate::artifact_files::Kind::Unsupported, says).into())
     }
 
     fn download_of(&self, url: &str) -> Option<String> {

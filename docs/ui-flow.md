@@ -257,7 +257,7 @@ files by name, and last the search of every file, with how many lines have it. B
 - Only reading: no comment, no edit. A file opens on the page with what the code page has, and Ctrl+Shift+F
   searches every file of it. On this page the name box opens inside the repository.
 - In flight has the list's own order and words, with what waits for the person first. A group with none is not there.
-- The README's harmless HTML is read as the Markdown it means (`core/src/media/tags.rs`): `details` stand open, and a
+- The README's harmless HTML is read as the Markdown it means (`core/src/artifact_files/tags.rs`): `details` stand open, and a
   tag the app does not know stays as written. A picture that is a file of the repository is read from the same commit, and
   is as wide as the README asks, never wider than it is. A link that leads nowhere in the app is only its words.
 - With no README the pull requests merged last stand in its place.

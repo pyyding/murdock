@@ -389,7 +389,7 @@ fn closing(src: &str, from: usize, name: &str) -> Option<(usize, usize)> {
     last
 }
 
-// recursion: one call a tag deep, `MAX_NEST` at most; cycle: media::tags::inline, media::tags::read_tag; deep test: tags_past_any_reason_read_as_text
+// recursion: one call a tag deep, `MAX_NEST` at most; cycle: artifact_files::tags::inline, artifact_files::tags::read_tag; deep test: tags_past_any_reason_read_as_text
 fn inline(src: &str, at: At, out: &mut Out) {
     let b = src.as_bytes();
     // The names that nothing closes from here on: each is looked for once.

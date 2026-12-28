@@ -8,14 +8,14 @@ use super::wire::{
     AssetAnswer, AssetKind, AssetRequest, AssetRow, Done, LineView, PictureRow, ShownView, Side,
 };
 use super::{artifact, no, text};
+use crate::artifact_files;
 use crate::diagram::kept;
 use crate::diagram::picture::Ground;
 use crate::forge::{PrState, charts};
 use crate::git::journal::{self, By, Recording};
 use crate::highlight;
-use crate::media;
 use crate::review::assets;
-use crate::review::attachments::{Media, Store};
+use crate::review::attachments::{FileKind, Store};
 use crate::review::drawn::{self, Drawn};
 use crate::session::Session;
 
@@ -54,23 +54,23 @@ fn store(s: &Session) -> Option<Store> {
 
 pub(super) fn fetch(s: &Session, r: &Reading) {
     texts(r).for_each(|text| kept::make(text, kept::Place::Phone));
-    let urls: Vec<String> = texts(r).skip(1).flat_map(media::picture_urls).collect();
+    let urls: Vec<String> = texts(r).skip(1).flat_map(artifact_files::picture_urls).collect();
     if !urls.is_empty()
         && let Ok(conn) = s.config.connection_of(&s.repo)
     {
-        media::fetch_all(s.forge.as_ref(), &conn, urls);
+        artifact_files::fetch_all(s.forge.as_ref(), &conn, urls);
     }
 }
 
 fn written(store: Option<&Store>, href: &str) -> Option<PathBuf> {
     match href.strip_prefix("file://") {
         Some(path) => store?.holds(Path::new(path)).then(|| PathBuf::from(path)),
-        None => media::cached(href).filter(|_| href.starts_with("https://")),
+        None => artifact_files::cached(href).filter(|_| href.starts_with("https://")),
     }
 }
 
 fn hrefs(text: &str) -> Vec<String> {
-    let mut out = media::picture_urls(text);
+    let mut out = artifact_files::picture_urls(text);
     for (at, _) in text.match_indices("](file://") {
         let rest = &text[at + 2..];
         let href = rest[..rest.find(')').unwrap_or(rest.len())].split_whitespace().next().unwrap_or_default();
@@ -123,7 +123,7 @@ pub(super) fn rows(s: &Session, r: &Reading) -> Vec<PictureRow> {
     in_texts(s, r)
         .into_iter()
         .filter_map(|x| {
-            let (width, height) = media::picture_size(&x.file)?;
+            let (width, height) = artifact_files::picture_size(&x.file)?;
             // A chart's picture has two points for each of the screen's.
             let by = if x.named.starts_with(MERMAID) { 2 } else { 1 };
             let dark = x.dark.map(|(key, _)| key);
@@ -289,12 +289,12 @@ pub(super) fn shown(s: &Session, r: &Reading, key: &str) -> Result<ShownView> {
 }
 
 fn measured(file: &Path) -> (AssetKind, u32, u32) {
-    match Media::of(&file.to_string_lossy()) {
-        Some(Media::Image) => match media::picture_size(file) {
+    match FileKind::of(&file.to_string_lossy()) {
+        Some(FileKind::Image) => match artifact_files::picture_size(file) {
             Some((w, h)) => (AssetKind::Picture, w, h),
             None => (AssetKind::File, 0, 0),
         },
-        Some(Media::Video) => (AssetKind::Recording, 0, 0),
+        Some(FileKind::Video) => (AssetKind::Recording, 0, 0),
         _ => (AssetKind::File, 0, 0),
     }
 }
@@ -302,7 +302,7 @@ fn measured(file: &Path) -> (AssetKind, u32, u32) {
 pub(super) fn find(s: &Session, r: &Reading, key: &str) -> Result<(PathBuf, &'static str)> {
     let file = in_texts(s, r)
         .into_iter()
-        .filter(|x| media::picture_size(&x.file).is_some())
+        .filter(|x| artifact_files::picture_size(&x.file).is_some())
         .chain(kept(s, r))
         .flat_map(|x| [Some((x.key, x.file)), x.dark])
         .flatten()
@@ -315,7 +315,7 @@ pub(super) fn find(s: &Session, r: &Reading, key: &str) -> Result<(PathBuf, &'st
         Ok(imagesize::ImageType::Jpeg) => "image/jpeg",
         Ok(imagesize::ImageType::Gif) => "image/gif",
         Ok(imagesize::ImageType::Webp) => "image/webp",
-        _ => media::protocol::mime(&file.to_string_lossy()),
+        _ => artifact_files::protocol::mime(&file.to_string_lossy()),
     };
     Ok((file, mime))
 }

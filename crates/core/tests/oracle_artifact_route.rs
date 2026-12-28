@@ -22,9 +22,9 @@ mod support;
 
 use std::path::PathBuf;
 
+use murdock_core::artifact_files::scan::scan;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::media::scan::scan;
 use murdock_core::review::assets;
 use proptest::prelude::*;
 use support::*;

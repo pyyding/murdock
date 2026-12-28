@@ -74,7 +74,7 @@ pub(super) enum Shown {
     Running(Page),
     /// It could not start: the reason.
     Refused(String),
-    /// The browser has not let the media adapter reach where the page is kept: what it says. The
+    /// The browser has not let the artifact adapter reach where the page is kept: what it says. The
     /// person is asked for that where it stands.
     NotAllowed(String),
     /// It ran and stopped: the reason.

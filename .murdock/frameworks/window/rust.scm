@@ -17,7 +17,7 @@
     (call_expression
       arguments: (arguments (scoped_identifier name: (identifier) @path))) @door.key))
 
-; fn media_pane(&self, t: &Theme, …) -> Div
+; fn artifacts_pane(&self, t: &Theme, …) -> Div
 (function_item
   name: (identifier) @name (#match? @name "_pane$")
   parameters: (parameters

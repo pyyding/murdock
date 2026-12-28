@@ -104,7 +104,11 @@ impl Owner {
         let mine = Store::of(git_dir, self);
         for (range, there) in Store::new(git_dir).shown(text).into_iter().rev() {
             let kept = mine.ingest(&there)?;
-            crate::media::scan::put_href(text, range, &format!("file://{}", mine.dir().join(kept).display()));
+            crate::artifact_files::scan::put_href(
+                text,
+                range,
+                &format!("file://{}", mine.dir().join(kept).display()),
+            );
         }
         Ok(())
     }

@@ -20,6 +20,7 @@ import json
 import os
 import re
 import runpy
+import secrets
 import shutil
 import subprocess
 import sys
@@ -226,7 +227,7 @@ CLICKS = [
     ("csharp-no-lock", "SerializeObject", "A.cs", 2, "JsonConvert.cs:"),
     ("go-kept", "Println", "a.go", 5, "src/fmt/print.go:"),
 ]
-LOGIN = ("clerk", "made-up-word")
+LOGIN = ("clerk", secrets.token_hex(8))
 
 
 def coin():

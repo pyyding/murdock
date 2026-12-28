@@ -14,7 +14,7 @@ const fileOf = (path: string) =>
 
 const broken: string[] = [];
 const appOrigin = (process.env.MURDOCK_SITE_URL?.trim() || links.url).replace(/\/+$/, '');
-for (const path of [links.media, ...Object.values(links.stacks)]) {
+for (const path of [links.artifacts, ...Object.values(links.stacks)]) {
   const url = new URL(path, links.url);
   const target = fileOf(url.pathname);
   if (target && !pages.get(target)?.includes(`<link rel="canonical" href="${appOrigin}${url.pathname}">`)) {
@@ -24,6 +24,11 @@ for (const path of [links.media, ...Object.values(links.stacks)]) {
   if (!path.startsWith('/docs/') || !target || !pages.has(target) || (id && !pages.get(target)?.includes(`<h2 id="${id}"`))) {
     broken.push(`Broken help link ${path}`);
   }
+}
+for (const line of readFileSync(join(dist, '_redirects'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'))) {
+  const [from, to] = line.split(' ');
+  if (fileOf(from!)) broken.push(`_redirects: ${from} is a page, so nobody is led on`);
+  if (!to || !fileOf(to)) broken.push(`_redirects: ${to} is not there`);
 }
 const cards = new Set<string>();
 for (const [file, html] of pages) {

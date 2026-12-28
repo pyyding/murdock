@@ -15,14 +15,14 @@ use crate::typo::{Role, Size, Typeset};
 use crate::ui::{Button, Tips as _, Tone, button, empty_state, fade, repo_mark, tick_box};
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Context, Div, Entity, SharedString, Subscription, Task, Window, div, px};
+use murdock_core::artifact_files::browser;
+use murdock_core::artifact_files::goes::{self, Fix, Goes, Why};
 use murdock_core::config::{Config, PickedRepo, RepoRef, home_short};
 use murdock_core::forge::directory::{self, Found, RepoSummary};
 use murdock_core::forge::lately::{self, Lately};
 use murdock_core::forge::{ErrorKind, ProviderKind};
 use murdock_core::git::Checkout;
 use murdock_core::intel::ready::Pace;
-use murdock_core::media::browser;
-use murdock_core::media::goes::{self, Fix, Goes, Why};
 use murdock_core::session::offers::{self, Offer, Offers, Source};
 use murdock_core::session::{open_unsaved, repositories};
 use std::sync::Arc;
@@ -700,11 +700,10 @@ impl Main {
         });
         let id = files.connection.clone();
         let own = "S3, your server, or anywhere else. Your coding agent sets it up.";
-        let copy = button("files-copy", "Copy prompt")
-            .small()
-            .outlined()
-            .icon(Icon::Copy)
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.copy_media_prompt(&id, cx)));
+        let copy =
+            button("files-copy", "Copy prompt").small().outlined().icon(Icon::Copy).on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.copy_artifacts_prompt(&id, cx)),
+            );
         div().w(px(PLACE_W)).p_3().flex().flex_col().gap_4().children(tick).child(
             div()
                 .flex()

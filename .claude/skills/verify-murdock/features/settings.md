@@ -6,7 +6,7 @@ value, a search box, and each section's page. Changes save to the config at once
 ## Sub-features
 
 - `links`: every `murdock://settings/NAME` opens its section. NAME is connection, repositories,
-  languages, media, agents, t3-code, appearance, editor,
+  languages, artifacts, agents, t3-code, appearance, editor,
   pull-request-page, suggestions, updates, feedback, usage, requests, developer.
 - `change`: picking a theme repaints at once and writes `ui = { theme = "…" }` to the config.
 - `search`: `/` then a word filters the nav.

@@ -1,6 +1,6 @@
 {
   "url": "https://getmurdock.com",
-  "media": "/docs/media-adapters",
+  "artifacts": "/docs/artifact-adapters",
   "stacks": {
     "github": "/docs/stacks#github",
     "gitlab": "/docs/stacks#gitlab",

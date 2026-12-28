@@ -1256,7 +1256,7 @@ impl Main {
     /// The rows themselves. Only those in sight are drawn, each where `groups::Tops` says it starts: a
     /// heading is not as tall as a row.
     fn render_rows(&self, t: &Theme, rows: &Arc<Vec<Row>>, cx: &mut Context<Self>) -> AnyElement {
-        let signed_out = murdock_core::media::problem().map(|p| self.signed_out_line(t, p, cx));
+        let signed_out = murdock_core::artifact_files::problem().map(|p| self.signed_out_line(t, p, cx));
         let metas = self.repo_metas();
         let alone = self.nav.place.one().is_some();
         // As a page the list is as wide as the window, and a row stands in the middle of it.
@@ -1472,7 +1472,12 @@ impl Main {
     }
 
     /// A connection's pictures cannot be uploaded. As wide as a lit row, with its words where a row's begin.
-    fn signed_out_line(&self, t: &Theme, p: murdock_core::media::Problem, cx: &mut Context<Self>) -> Div {
+    fn signed_out_line(
+        &self,
+        t: &Theme,
+        p: murdock_core::artifact_files::Problem,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let how = self.home.how_to_sign_in.as_ref().filter(|(of, _)| *of == p.since);
         let detail = Some(p.detail).filter(|d| !d.is_empty());
         let words = div().id("signed-out").flex_1().min_w_0().child(select::read(p.says));
@@ -1489,7 +1494,7 @@ impl Main {
             .small()
             .tooltip("Hide this until it is solved and comes back")
             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                murdock_core::media::later(&of);
+                murdock_core::artifact_files::later(&of);
                 crate::frames::notify(cx);
             }));
         let (of, since, open) = (p.connection, p.since, how.is_some());
@@ -1526,7 +1531,7 @@ impl Main {
     /// Where the adapter cannot open its sign-in, its own words say why.
     fn sign_in(&mut self, connection: String, since: std::time::Instant, cx: &mut Context<Self>) {
         self.home.how_to_sign_in = None;
-        let opens = cx.background_executor().off(move || murdock_core::media::sign_in(&connection));
+        let opens = cx.background_executor().off(move || murdock_core::artifact_files::sign_in(&connection));
         cx.spawn(async move |this, cx| {
             let Err(e) = opens.await else { return };
             let _ = this.update(cx, |this, cx| {

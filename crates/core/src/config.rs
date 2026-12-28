@@ -162,9 +162,9 @@ pub struct Connection {
     #[serde(default)]
     pub workspaces: Vec<String>,
     pub tracker: Option<TrackerConfig>,
-    pub media: Option<crate::media::MediaConfig>,
+    pub artifacts: Option<crate::artifact_files::AdapterConfig>,
     /// Whether pictures and artifacts go to the repository's Downloads on Bitbucket, which everyone who can
-    /// read the repository reads (`docs/media-adapters.md`). Not said, `media::goes` decides.
+    /// read the repository reads (`docs/artifact-adapters.md`). Not said, `artifact_files::goes` decides.
     pub downloads: Option<bool>,
 }
 
@@ -664,7 +664,7 @@ impl Config {
                 root: self.clone_dir.clone(),
                 workspaces: Vec::new(),
                 tracker: None,
-                media: None,
+                artifacts: None,
                 downloads: None,
             });
         }
@@ -896,8 +896,8 @@ impl Config {
     }
 
     /// Have connection `id` upload through the program `run`, or through nothing it names.
-    pub fn write_media(id: &str, run: Option<&str>) -> Result<PathBuf> {
-        at_home(|path| write_media_to(path, id, run))
+    pub fn write_artifacts(id: &str, run: Option<&str>) -> Result<PathBuf> {
+        at_home(|path| write_artifacts_to(path, id, run))
     }
 
     pub fn write_t3(on: bool) -> Result<PathBuf> {
@@ -1111,10 +1111,10 @@ fn write_downloads_to(path: &std::path::Path, id: &str, on: bool) -> Result<()> 
     })
 }
 
-fn write_media_to(path: &std::path::Path, id: &str, run: Option<&str>) -> Result<()> {
+fn write_artifacts_to(path: &std::path::Path, id: &str, run: Option<&str>) -> Result<()> {
     edit_config(path, |doc| {
-        let media = run.map(|run| toml_edit::InlineTable::from_iter([("run", Value::from(run))]).into());
-        field(connection_entry(doc, id)?, "media", media);
+        let artifacts = run.map(|run| toml_edit::InlineTable::from_iter([("run", Value::from(run))]).into());
+        field(connection_entry(doc, id)?, "artifacts", artifacts);
         Ok(())
     })
 }
@@ -1964,7 +1964,7 @@ mod tests {
             auth: ProviderAuth { token: None, email: email.map(Into::into), host: None },
             root: None,
             workspaces: Vec::new(),
-            media: None,
+            artifacts: None,
             downloads: None,
             tracker: None,
         }
@@ -1989,23 +1989,26 @@ mod tests {
     }
 
     #[test]
-    fn the_media_line_is_written_for_its_connection_alone_and_taken_out_again() {
+    fn the_artifacts_line_is_written_for_its_connection_alone_and_taken_out_again() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         let text = "[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\nemail = \"e\" # mine\n\n\
-                    [[connections]]\nprovider = \"github\"\nmedia = \"none\"\n";
+                    [[connections]]\nprovider = \"github\"\nartifacts = \"none\"\n";
         std::fs::write(&path, text).unwrap();
-        let media = |id: &str| {
+        let artifacts = |id: &str| {
             let cfg = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            cfg.connections.into_iter().find(|c| c.id() == id).unwrap().media
+            cfg.connections.into_iter().find(|c| c.id() == id).unwrap().artifacts
         };
         let run = "'/a b/up' \"it's\" \\ $1";
-        write_media_to(&path, "work", Some(run)).unwrap();
-        assert_eq!(media("work"), Some(crate::media::MediaConfig::Run { run: run.into(), identity: None }));
-        assert_eq!(media("github"), Some(crate::media::MediaConfig::Named("none".into())));
-        write_media_to(&path, "work", None).unwrap();
+        write_artifacts_to(&path, "work", Some(run)).unwrap();
+        assert_eq!(
+            artifacts("work"),
+            Some(crate::artifact_files::AdapterConfig::Run { run: run.into(), identity: None })
+        );
+        assert_eq!(artifacts("github"), Some(crate::artifact_files::AdapterConfig::Named("none".into())));
+        write_artifacts_to(&path, "work", None).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
-        assert!(write_media_to(&path, "gone", Some(run)).is_err());
+        assert!(write_artifacts_to(&path, "gone", Some(run)).is_err());
     }
 
     fn ids_in(path: &std::path::Path) -> Vec<String> {
@@ -2162,7 +2165,7 @@ mod tests {
             auth: ProviderAuth { token: Some("bb".into()), email: Some("k@example.com".into()), host: None },
             root: None,
             workspaces: Vec::new(),
-            media: None,
+            artifacts: None,
             downloads: None,
             tracker: Some(TrackerConfig {
                 provider: crate::tracker::TrackerKind::Jira,
@@ -2208,7 +2211,7 @@ mod tests {
             root: root.map(PathBuf::from),
             workspaces: Vec::new(),
             tracker: None,
-            media: None,
+            artifacts: None,
             downloads: None,
         };
         let keep = |_: &str, _: &str| Ok(());
@@ -2280,7 +2283,7 @@ mod tests {
         assert_eq!((work.id().as_str(), work.provider), ("work", ProviderKind::Bitbucket));
         assert_eq!(work.workspaces, ["acme-labs"]);
         assert_eq!(work.tracker.as_ref().and_then(|t| t.site.as_deref()), Some("acme.atlassian.net"));
-        assert!(matches!(work.media, Some(crate::media::MediaConfig::Run { .. })));
+        assert!(matches!(work.artifacts, Some(crate::artifact_files::AdapterConfig::Run { .. })));
         assert_eq!(cfg.connections[1].auth.host.as_deref(), Some("github.example.com"));
         assert_eq!((cfg.ui.theme.as_deref(), cfg.ui.editor_width), (Some("paper"), Some(1400)));
         assert!(!cfg.ui.auto_packs() && cfg.ui.auto_update());

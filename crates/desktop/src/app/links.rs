@@ -600,7 +600,7 @@ impl Main {
     pub(super) fn watch_browser(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                let changed = cx.background_executor().off(murdock_core::media::check).await;
+                let changed = cx.background_executor().off(murdock_core::artifact_files::check).await;
                 if this
                     .update(cx, |_, cx| {
                         if changed {
@@ -611,7 +611,7 @@ impl Main {
                 {
                     break;
                 }
-                let every = if murdock_core::media::problem().is_some() { 4 } else { 60 };
+                let every = if murdock_core::artifact_files::problem().is_some() { 4 } else { 60 };
                 cx.background_executor().timer(std::time::Duration::from_secs(every)).await;
             }
         })

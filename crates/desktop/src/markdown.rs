@@ -1,8 +1,8 @@
 use crate::inline::{self, Prose};
 use crate::select::{Said, Tie, list_mark};
 use gpui::SharedString;
+use murdock_core::artifact_files::caption;
 use murdock_core::forge::charts::{self, Chart};
-use murdock_core::media::caption;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
@@ -519,7 +519,7 @@ const STAND_IN: char = '\u{e000}';
 /// The blocks of one part of a comment, where a picture among words is a block of its own between them. Those in a
 /// table stand under it.
 fn with_pictures(src: &str) -> Vec<Block> {
-    use murdock_core::media::{Found, films, found, scan};
+    use murdock_core::artifact_files::{Found, films, found, scan};
     let from = src.len() - src.trim_start().len();
     let text = &src[from..];
     if is_upload(text.trim_end()) && found(text.trim_end()) != Some(Found::Neither) {
@@ -623,7 +623,7 @@ fn picture_of(alt: &str, url: &str, caption: Option<String>, asked: Option<Asked
 
 /// What a picture or a recording without words is called in a text.
 pub fn unnamed(url: &str) -> &'static str {
-    if murdock_core::media::is_recording("", url) { "recording" } else { "picture" }
+    if murdock_core::artifact_files::is_recording("", url) { "recording" } else { "picture" }
 }
 
 /// An address of GitHub's own uploads. GitHub writes a recording as nothing but its address on a line, and plays it.
@@ -673,7 +673,7 @@ pub fn pictures_in(comments: &[murdock_core::forge::Comment]) -> (Vec<String>, V
 
 /// Whether what a comment shows is a recording, as far as is known.
 pub fn is_film(alt: &str, url: &str) -> bool {
-    use murdock_core::media::{films, found};
+    use murdock_core::artifact_files::{films, found};
     films(alt, url) || found(url).is_none() && alt == UPLOAD && is_upload(url)
 }
 
@@ -1039,7 +1039,7 @@ pub fn move_chunk(src: &str, from: usize, to: usize) -> String {
 }
 
 pub fn picture_line(line: &str) -> Option<(&str, &str)> {
-    use murdock_core::media::scan::{Syntax, scan};
+    use murdock_core::artifact_files::scan::{Syntax, scan};
     let shown = scan(line);
     let [s] = shown.as_slice() else { return None };
     let url = s.target(line);
@@ -1342,7 +1342,7 @@ mod picture_tests {
                 ),
             ), 0..6)
         ) {
-            use murdock_core::media::scan;
+            use murdock_core::artifact_files::scan;
             let src = lines.iter().map(|(mark, of)| format!("{mark}{}", of.join(" "))).collect::<Vec<_>>().join("\n");
             let all = comment(&src);
             let urls: Vec<&str> =
@@ -1413,7 +1413,7 @@ mod tests {
                    <h1 align=\"center\">Ledger</h1>\n<p>Books, <b>closed</b>\n<a href=\"docs/a.md\">each month</a>.</p>\n\
                    <details><summary>Run it</summary>\n\n    ledger run <file>\n\n- See [the plans].\n</details>\n\n\
                    [the plans]: docs/plans.md\n";
-        let page = Described::of_file(&murdock_core::media::tags::read(src), |link| {
+        let page = Described::of_file(&murdock_core::artifact_files::tags::read(src), |link| {
             Goes::To(format!("here:{link}"))
         });
         let [picture, title, says, summary, code, item] = page.blocks() else {
@@ -1621,7 +1621,7 @@ mod tests {
         let split = (vec!["https://h/a.png".to_string()], vec!["https://h/run.mp4".to_string(), up.into()]);
         assert_eq!(pictures_in(&all), split);
         assert!(matches!(&comment(up)[..], [(_, Block::Picture { .. })]));
-        murdock_core::media::asked_for(&[up.to_string()]);
+        murdock_core::artifact_files::asked_for(&[up.to_string()]);
         assert!(matches!(&comment(up)[..], [(_, Block::Paragraph(p))] if p.text == up));
         assert_eq!(picture_urls(up), [up], "it is asked for again");
     }
@@ -1739,7 +1739,7 @@ mod tests {
     #[test]
     fn a_dropped_recording_is_put_in_like_a_picture() {
         let src = "One.\n\nTwo.\n\n```\ncode\n\nmore\n```";
-        let rec = murdock_core::media::description_line(
+        let rec = murdock_core::artifact_files::description_line(
             murdock_core::forge::ProviderKind::Local,
             std::path::Path::new("/s/run.mp4"),
             "file:///s/run.mp4",

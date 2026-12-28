@@ -24,7 +24,7 @@ use transport::Transport;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(untagged)]
-pub enum MediaConfig {
+pub enum AdapterConfig {
     Named(String),
     Run {
         run: String,
@@ -53,16 +53,16 @@ pub fn for_connection_id(id: &str) -> Option<Adapter> {
 pub fn for_connection(conn: &Connection) -> Option<Adapter> {
     let id = conn.id();
     let identity = |i: &Option<String>| i.clone().map(|id| Identity { id, name: None });
-    match &conn.media {
-        media if browser::takes_browser(media.as_ref()) => browser::adapter().filter(|a| a.connection == id),
-        None | Some(MediaConfig::Named(_)) => None,
-        Some(MediaConfig::Run { run, identity: i }) => Some(Adapter {
+    match &conn.artifacts {
+        named if browser::takes_browser(named.as_ref()) => browser::adapter().filter(|a| a.connection == id),
+        None | Some(AdapterConfig::Named(_)) => None,
+        Some(AdapterConfig::Run { run, identity: i }) => Some(Adapter {
             label: format!("`{run}`"),
             connection: id,
             transport: Transport::Command(run.clone()),
             expect: identity(i),
         }),
-        Some(MediaConfig::Socket { socket, identity: i }) => Some(Adapter {
+        Some(AdapterConfig::Socket { socket, identity: i }) => Some(Adapter {
             label: socket.display().to_string(),
             connection: id,
             transport: Transport::Socket(crate::config::expand_home(socket)),
@@ -405,7 +405,7 @@ pub fn sign_in(connection: &str) -> Result<()> {
 /// Where to have another place set up, for whoever reads a refusal.
 pub fn choose_a_place(connection: &str) -> String {
     format!(
-        "Settings, under Media, has a prompt for your agent that sets a place up, as `{CLI} media setup {}` does",
+        "Settings, under Artifacts, has a prompt for your agent that sets a place up, as `{CLI} artifact storage setup {}` does",
         crate::text::shell_arg(connection),
         CLI = crate::brand::CLI
     )
@@ -416,9 +416,9 @@ pub fn no_adapter(conn: &Connection) -> String {
     let id = conn.id();
     match conn.provider {
         crate::forge::ProviderKind::GitLab => {
-            format!("`{id}` has no media adapter and needs none: GitLab takes pictures and files itself")
+            format!("`{id}` has no artifact adapter and needs none: GitLab takes pictures and files itself")
         }
-        _ => format!("`{id}` has no media adapter. {}", choose_a_place(&id)),
+        _ => format!("`{id}` has no artifact adapter. {}", choose_a_place(&id)),
     }
 }
 
@@ -487,13 +487,13 @@ fn send(
         (route::Way::Attach, Some(a)) => a.attach(scope, file),
         (route::Way::Put, Some(a)) => a.put(scope, file),
         (route::Way::Downloads, _) => downloads.take().context("Downloads tried twice")?(),
-        (_, None) => Err(Refused::new(Kind::Unsupported, "no media adapter").into()),
+        (_, None) => Err(Refused::new(Kind::Unsupported, "no artifact adapter").into()),
     })
 }
 
 /// Refuses as `Unsupported` where `conn` has no adapter, so the caller can do without.
 fn adapter_of(conn: Option<Adapter>) -> Result<Adapter> {
-    conn.ok_or_else(|| Refused::new(Kind::Unsupported, "this connection has no media adapter").into())
+    conn.ok_or_else(|| Refused::new(Kind::Unsupported, "this connection has no artifact adapter").into())
 }
 
 /// The file of the attachment `name` that `by` put on pull request `scope.pr`, read through `conn`'s adapter.
@@ -556,7 +556,7 @@ fn fetch_downloads(forge: &dyn crate::forge::Forge, urls: Vec<String>, budget: I
             let read = forge.read_download(&url, left).and_then(|b| b.context("not in Downloads"));
             match read.and_then(|bytes| crate::disk::write_whole(&path, &bytes)) {
                 Ok(()) => got += 1,
-                Err(e) => tracing::debug!(target: "murdock::http", "media {url} not fetched: {e:#}"),
+                Err(e) => tracing::debug!(target: "murdock::http", "{url} not fetched: {e:#}"),
             }
         }
         got
@@ -600,7 +600,7 @@ fn fetch_through_adapter(conn: &Connection, urls: Vec<String>, budget: Instant) 
         match a.get(&url, left).and_then(|bytes| crate::disk::write_whole(&path, &bytes)) {
             Ok(()) => got += 1,
             Err(e) => {
-                tracing::debug!(target: "murdock::http", "media {url} not fetched: {e:#}");
+                tracing::debug!(target: "murdock::http", "{url} not fetched: {e:#}");
                 if Refused::kind_of(&e) == Kind::Unreachable {
                     break;
                 }
@@ -620,7 +620,7 @@ pub fn picture_markdown(href: &str, alt: &str, width_px: Option<u32>) -> String 
 /// The line a host's description shows `file`, put up at `href`, with: Bitbucket's sized picture
 /// (a local pull request's too, as its pictures go to Bitbucket's shape until pushed), else plain
 /// markdown, and `caption` under it in the form the host shows (`caption.rs`). A recording is
-/// named by its file, so it is known for one wherever it is read. Every media line a description
+/// named by its file, so it is known for one wherever it is read. Every line of a file a description
 /// is given is written here.
 pub fn description_line(
     host: crate::forge::ProviderKind,
@@ -639,9 +639,9 @@ pub fn description_line(
 fn media_line(host: crate::forge::ProviderKind, file: &Path, href: &str, alt: &str) -> String {
     use crate::forge::ProviderKind;
     let bracketed = scan::bare(href);
-    use crate::review::attachments::Media;
-    match (host, Media::of(&file.to_string_lossy())) {
-        (_, Some(Media::Video)) => {
+    use crate::review::attachments::FileKind;
+    match (host, FileKind::of(&file.to_string_lossy())) {
+        (_, Some(FileKind::Video)) => {
             format!("![{}]({bracketed})", clean(&file.file_name().unwrap_or_default().to_string_lossy()))
         }
         (ProviderKind::Bitbucket | ProviderKind::Local, _) => {
@@ -656,11 +656,11 @@ fn clean(words: &str) -> String {
     words.chars().filter(|c| !matches!(c, '[' | ']' | '\n' | '\r')).collect()
 }
 
-/// Whether a description's media line is a recording: its address or its words name a video file.
+/// Whether a description's line of a file is a recording: its address or its words name a video file.
 pub fn is_recording(alt: &str, href: &str) -> bool {
-    use crate::review::attachments::Media;
+    use crate::review::attachments::FileKind;
     let path = href.split(['?', '#']).next().unwrap_or(href);
-    Media::of(path) == Some(Media::Video) || Media::of(alt) == Some(Media::Video)
+    FileKind::of(path) == Some(FileKind::Video) || FileKind::of(alt) == Some(FileKind::Video)
 }
 
 fn width_pct(width_px: Option<u32>) -> u32 {
@@ -714,10 +714,10 @@ pub enum Found {
 static FOUND: Mutex<BTreeMap<String, Found>> = Mutex::new(BTreeMap::new());
 
 fn look(url: &str) -> Found {
-    use crate::review::attachments::Media;
+    use crate::review::attachments::FileKind;
     match cached(url) {
         Some(file) if picture_size(&file).is_some() => Found::Picture,
-        Some(file) if Media::sniffed(&file) == Some(Media::Video) => Found::Recording,
+        Some(file) if FileKind::sniffed(&file) == Some(FileKind::Video) => Found::Recording,
         _ => Found::Neither,
     }
 }
@@ -803,9 +803,12 @@ mod tests {
         };
         for provider in ["bitbucket", "github"] {
             let says = says(provider);
-            assert!(says.contains("has no media adapter") && says.contains("media setup work"), "{says}");
+            assert!(
+                says.contains("has no artifact adapter") && says.contains("artifact storage setup work"),
+                "{says}"
+            );
         }
-        assert!(says("gitlab").contains("needs none") && !says("gitlab").contains("media setup"));
+        assert!(says("gitlab").contains("needs none") && !says("gitlab").contains("artifact storage setup"));
     }
 
     /// Called by the one test here that notes problems: they are the program's.

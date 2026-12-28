@@ -1,7 +1,7 @@
 //! Where the pictures and artifacts of a connection go, or why they go nowhere: the one answer that the
-//! window, the command line and the upload itself (`media::upload`, `media::attach`) read.
+//! window, the command line and the upload itself (`artifact_files::upload`, `artifact_files::attach`) read.
 
-use super::MediaConfig;
+use super::AdapterConfig;
 use super::browser::Link;
 use crate::config::{Connection, RepoRef};
 use crate::forge::ProviderKind;
@@ -12,7 +12,7 @@ use crate::text;
 pub enum Goes {
     /// The host takes them itself.
     Host(ProviderKind),
-    /// The place its media adapter puts them. What that cannot take goes to Downloads, or stays for the reason.
+    /// The place its artifact adapter puts them. What that cannot take goes to Downloads, or stays for the reason.
     Own {
         place: String,
         rest: Result<(), Why>,
@@ -61,15 +61,15 @@ pub const STAY: &str = "pictures stay on this computer, where only you see them"
 pub const WHO: &str = "Whoever can read the repository can open them, and anyone if it is public. They stay there \
                        after the pull request closes. To take one back, delete it on Bitbucket, under Downloads.";
 
-/// The place `conn` has of its own: what its `media` names, or the browser linked to it.
+/// The place `conn` has of its own: what its `artifacts` names, or the browser linked to it.
 fn own(conn: &Connection, link: Option<&Link>) -> Option<String> {
-    match &conn.media {
-        media if super::browser::takes_browser(media.as_ref()) => link
+    match &conn.artifacts {
+        named if super::browser::takes_browser(named.as_ref()) => link
             .filter(|l| l.connection == conn.id())
             .map(|l| format!("the browser, signed in as {}", l.account.label())),
-        None | Some(MediaConfig::Named(_)) => None,
-        Some(MediaConfig::Run { run, .. }) => Some(format!("`{run}`")),
-        Some(MediaConfig::Socket { socket, .. }) => Some(format!("`{}`", socket.display())),
+        None | Some(AdapterConfig::Named(_)) => None,
+        Some(AdapterConfig::Run { run, .. }) => Some(format!("`{run}`")),
+        Some(AdapterConfig::Socket { socket, .. }) => Some(format!("`{}`", socket.display())),
     }
 }
 
@@ -79,7 +79,7 @@ pub fn puts_in_downloads(conn: &Connection, link: Option<&Link>) -> bool {
     has_downloads(conn)
         && conn
             .downloads
-            .unwrap_or_else(|| conn.media.is_none() && link.is_none_or(|l| l.connection != conn.id()))
+            .unwrap_or_else(|| conn.artifacts.is_none() && link.is_none_or(|l| l.connection != conn.id()))
 }
 
 fn is_public(conn: &Connection) -> bool {
@@ -370,10 +370,10 @@ mod tests {
         let puts = |more| puts_in_downloads(&conn("goes-default", more), None);
         assert!(puts(json!({})));
         assert!(!puts(json!({"downloads": false})));
-        assert!(!puts(json!({"media": {"run": "up"}})), "a page the own place refuses is not made wider");
-        assert!(puts(json!({"media": {"run": "up"}, "downloads": true})));
-        assert!(!puts(json!({"media": "none"})));
-        assert!(!puts(json!({"media": "browser"})));
+        assert!(!puts(json!({"artifacts": {"run": "up"}})), "a page the own place refuses is not made wider");
+        assert!(puts(json!({"artifacts": {"run": "up"}, "downloads": true})));
+        assert!(!puts(json!({"artifacts": "none"})));
+        assert!(!puts(json!({"artifacts": "browser"})));
         assert!(!puts(json!({"provider": "github", "downloads": true})));
         assert!(!puts(json!({"host": "git.acme.test"})), "a Bitbucket server is not Bitbucket Cloud");
         assert!(puts(json!({"host": "api.bitbucket.org"})), "named, it is the same host");
@@ -431,8 +431,8 @@ mod tests {
         let id = "goes-own";
         access::forget(id);
         let says = |more| at(&conn(id, more)).says();
-        assert_eq!(says(json!({"media": {"run": "up shots"}})), "Your own place: `up shots`.");
-        let both = json!({"media": {"run": "up shots"}, "downloads": true});
+        assert_eq!(says(json!({"artifacts": {"run": "up shots"}})), "Your own place: `up shots`.");
+        let both = json!({"artifacts": {"run": "up shots"}, "downloads": true});
         assert_eq!(says(both.clone()), "Your own place: `up shots`. Files it cannot take go to Downloads.");
         access::downloads(id, "acme", false);
         assert!(says(both).contains("do not go to Downloads. acme is on Bitbucket's Free plan"));

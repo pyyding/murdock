@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::attachments::{Media, Store};
+use super::attachments::{FileKind, Store};
 use crate::forge::Forge;
 use crate::git::Git;
 
@@ -184,7 +184,7 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
             // The kind is the name's; a stored file gone only loses the picture's width.
             let file = path(git, &all[i]).unwrap_or_else(|_| PathBuf::from(&all[i].name));
             let caption = all[i].caption.as_deref().unwrap_or("");
-            lines.push(crate::media::description_line(forge.kind(), &file, &href, caption, caption));
+            lines.push(crate::artifact_files::description_line(forge.kind(), &file, &href, caption, caption));
             out.sent.push(href);
         }
     }
@@ -214,25 +214,32 @@ pub fn attach_local(git: &Git, branch: &str, src: &Path, caption: Option<&str>) 
     let href = local_href(git, &asset)?;
     let file = path(git, &asset)?;
     let caption = caption.unwrap_or("");
-    let line =
-        crate::media::description_line(crate::forge::ProviderKind::Local, &file, &href, caption, caption);
+    let line = crate::artifact_files::description_line(
+        crate::forge::ProviderKind::Local,
+        &file,
+        &href,
+        caption,
+        caption,
+    );
     Ok((asset, line))
 }
 
 /// A description takes pictures and recordings, by what the file holds and not by its name
 /// alone; a comment, pictures alone (`only_pictures`).
 pub fn description_media(src: &Path) -> Result<()> {
-    let named = Media::of(&src.to_string_lossy());
-    let held = Media::sniffed(src);
+    let named = FileKind::of(&src.to_string_lossy());
+    let held = FileKind::sniffed(src);
     match (named, held) {
-        (Some(Media::Image), Some(Media::Image)) | (Some(Media::Video), Some(Media::Video)) => Ok(()),
-        (Some(m @ (Media::Image | Media::Video)), _) => {
+        (Some(FileKind::Image), Some(FileKind::Image)) | (Some(FileKind::Video), Some(FileKind::Video)) => {
+            Ok(())
+        }
+        (Some(m @ (FileKind::Image | FileKind::Video)), _) => {
             anyhow::bail!("{} is named a {} and holds none", src.display(), m.label())
         }
         (other, _) => anyhow::bail!(
             "only a picture or a recording can go in a description; {} is a {}",
             src.display(),
-            other.unwrap_or(Media::File).label()
+            other.unwrap_or(FileKind::File).label()
         ),
     }
 }
@@ -281,7 +288,7 @@ pub enum Named {
 /// `file://` address. A web address, a page anchor, GitLab's `/uploads/…` and any address
 /// `before` already holds are left alone.
 pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, String, Named)> {
-    use crate::media::scan::scan;
+    use crate::artifact_files::scan::scan;
     let kept: std::collections::HashSet<&str> =
         before.map(|b| scan(b).into_iter().map(|s| s.target(b)).collect()).unwrap_or_default();
     let mut out = Vec::new();
@@ -394,17 +401,17 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
     }
     let mut out = text.to_string();
     for ((range, _, _), (href, caption)) in names.iter().zip(hrefs).rev() {
-        crate::media::scan::put_href(&mut out, range.clone(), &href);
+        crate::artifact_files::scan::put_href(&mut out, range.clone(), &href);
         // `asset:N` written with no caption takes the asset's own, in a local PR's form; it moves
         // to the host's on the way up.
         let Some(caption) = caption else { continue };
-        let shown = crate::media::scan::scan(&out).into_iter().find(|s| s.href.start == range.start);
-        if let Some(s) = shown.filter(|s| crate::media::caption::find(&out, s).is_none()) {
-            out = crate::media::caption::set(
+        let shown = crate::artifact_files::scan::scan(&out).into_iter().find(|s| s.href.start == range.start);
+        if let Some(s) = shown.filter(|s| crate::artifact_files::caption::find(&out, s).is_none()) {
+            out = crate::artifact_files::caption::set(
                 &out,
                 &s,
-                crate::media::caption::Style::Attr,
-                &crate::media::caption::words(&caption),
+                crate::artifact_files::caption::Style::Attr,
+                &crate::artifact_files::caption::words(&caption),
             );
         }
     }
@@ -488,7 +495,7 @@ impl std::fmt::Display for SentPart {
 
 impl std::error::Error for SentPart {}
 
-/// `text` with every asset of `branch` it shows sent up through the host's media path and its
+/// `text` with every asset of `branch` it shows sent up through the connection's artifact storage and its
 /// address swapped for the host's, each where it stands; `on_sent` hears of each as it goes, as an
 /// upload cannot be taken back. A file sent before is not sent again. An address into the store
 /// that is no asset of `branch` refuses the text before anything is sent; a file that fails stops
@@ -527,7 +534,7 @@ pub fn send_local(
     for (range, file) in shown.iter().rev() {
         let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if let Some(f) = files.iter().find(|f| f.stored == stored) {
-            crate::media::scan::put_href(&mut out, range.clone(), &f.url);
+            crate::artifact_files::scan::put_href(&mut out, range.clone(), &f.url);
         }
     }
     Ok(Sent { text: out, files })
@@ -546,8 +553,8 @@ pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result
         let name = list_all_names(git, &stored).unwrap_or_else(|| stored.clone());
         let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(PictureStayed)?);
         let (url, new) = sent_once(git, &stored, upload)?;
-        if !new && crate::media::cached(&url).is_none() {
-            crate::media::keep(&url, file);
+        if !new && crate::artifact_files::cached(&url).is_none() {
+            crate::artifact_files::keep(&url, file);
         }
         urls.push((stored, url));
     }
@@ -555,7 +562,7 @@ pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result
     for (range, file) in shown.iter().rev() {
         let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if let Some((_, url)) = urls.iter().find(|(s, _)| s == stored) {
-            crate::media::scan::put_href(&mut out, range.clone(), url);
+            crate::artifact_files::scan::put_href(&mut out, range.clone(), url);
         }
     }
     Ok(out)
@@ -592,7 +599,7 @@ pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> 
     let why = goes.why_not().filter(|_| !shown.is_empty() && !goes.may_take());
     Ok(why.map(|why| {
         format!(
-            "the description shows {} that cannot go up. {why} (Settings, under Media, sets a place up)",
+            "the description shows {} that cannot go up. {why} (Settings, under Artifacts, sets a place up)",
             match shown.len() {
                 1 => "a picture or recording".to_string(),
                 n => format!("{n} pictures or recordings"),
@@ -616,7 +623,10 @@ pub fn put_description(
     write: impl FnOnce(&str) -> Result<()>,
 ) -> Result<Sent> {
     let taken = take_in(git, branch, text, takes)?;
-    let taken = crate::media::caption::restyle(&taken, crate::media::caption::Style::of(forge.kind()));
+    let taken = crate::artifact_files::caption::restyle(
+        &taken,
+        crate::artifact_files::caption::Style::of(forge.kind()),
+    );
     if let Some(why) = media_refused(git, forge, branch, &taken)? {
         anyhow::bail!("{why}; nothing was written");
     }
@@ -631,7 +641,7 @@ fn upload_named(forge: &dyn Forge, file: &Path, name: &str, what: &str) -> Resul
     let named = dir.join(name);
     std::fs::copy(file, &named).with_context(|| format!("reading {}", file.display()))?;
     let sent = forge.upload_picture(&named)?;
-    crate::media::keep(&sent, &named);
+    crate::artifact_files::keep(&sent, &named);
     Ok(sent)
 }
 
@@ -690,12 +700,12 @@ fn list_all_names(git: &Git, stored: &str) -> Option<String> {
 }
 
 fn only_pictures(src: &Path) -> Result<()> {
-    match Media::of(&src.to_string_lossy()) {
-        Some(Media::Image) => Ok(()),
+    match FileKind::of(&src.to_string_lossy()) {
+        Some(FileKind::Image) => Ok(()),
         other => anyhow::bail!(
             "only a picture can go in a description or a comment; {} is a {}",
             src.display(),
-            other.unwrap_or(Media::File).label()
+            other.unwrap_or(FileKind::File).label()
         ),
     }
 }

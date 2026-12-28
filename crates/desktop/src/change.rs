@@ -435,7 +435,7 @@ pub struct Source {
     pub people: Arc<Vec<murdock_core::forge::Member>>,
     pub drafts: Vec<Draft>,
     /// Where a picture added to it goes.
-    pub files_go: murdock_core::media::goes::Goes,
+    pub files_go: murdock_core::artifact_files::goes::Goes,
     pub writing: Option<Writing>,
     pub rev: Option<String>,
     pub ahead: Option<Arc<Ahead>>,
@@ -1602,9 +1602,9 @@ impl Change {
                 unseen: HashSet::new(),
                 people: Arc::default(),
                 drafts: Vec::new(),
-                files_go: murdock_core::media::goes::Goes::Nowhere(murdock_core::media::goes::Why::NoPlace {
-                    tries: false,
-                }),
+                files_go: murdock_core::artifact_files::goes::Goes::Nowhere(
+                    murdock_core::artifact_files::goes::Why::NoPlace { tries: false },
+                ),
                 writing: None,
                 ahead: None,
                 read_at: None,
@@ -1966,7 +1966,7 @@ fn place_at<'a>(diff: &'a Diff, ahead: Option<&Ahead>, a: &InlineAnchor) -> Opti
 }
 
 fn body_lines(text: &str, fit: &Measure) -> Vec<BodyRow> {
-    use murdock_core::media::{Found, found};
+    use murdock_core::artifact_files::{Found, found};
     let mut out: Vec<BodyRow> = Vec::new();
     for (at, (apart, block)) in markdown::comment(text).into_iter().enumerate() {
         if apart && !out.is_empty() {
@@ -2165,7 +2165,7 @@ pub fn first_line(body: &str) -> SharedString {
     let mut words = body
         .lines()
         .filter(|l| {
-            let caption = murdock_core::media::caption::is_caption_line(above.trim(), l.trim());
+            let caption = murdock_core::artifact_files::caption::is_caption_line(above.trim(), l.trim());
             above = l;
             !caption
         })
@@ -3560,9 +3560,9 @@ pub(crate) mod tests {
             uncommitted: 0,
             summary: String::new(),
             drafts: Vec::new(),
-            files_go: murdock_core::media::goes::Goes::Nowhere(murdock_core::media::goes::Why::NoPlace {
-                tries: false,
-            }),
+            files_go: murdock_core::artifact_files::goes::Goes::Nowhere(
+                murdock_core::artifact_files::goes::Why::NoPlace { tries: false },
+            ),
             unknown: false,
             comments,
             comments_as_of: AsOf::asked(),

@@ -1627,7 +1627,7 @@ fn a_picture_goes_up_as_an_attachment_of_the_person() {
 /// would put the whole connection away.
 #[test]
 fn a_refused_upload_says_what_it_needs_and_leaves_the_connection_alone() {
-    use murdock_core::media::{Kind, Refused};
+    use murdock_core::artifact_files::{Kind, Refused};
     let dir = tempfile::tempdir().unwrap();
     let file = shot(dir.path(), "Shot 1.png");
     for (status, body, says) in [

@@ -5,8 +5,8 @@ description: Bitbucket Cloud has no API for pictures in a pull request. How Murd
 section: bitbucket
 order: 7
 covers:
-  - "docs/media-adapters.md#the-protocol-version-1"
-  - crates/core/src/media/protocol.rs
+  - "docs/artifact-adapters.md#the-protocol-version-1"
+  - crates/core/src/artifact_files/protocol.rs
 ---
 
 Bitbucket Cloud has no API for uploading a picture to a pull request. Murdock puts the picture in the repository's Downloads, which has one, and adds its URL to the pull request description. You can choose your own place instead, such as S3.
@@ -37,31 +37,31 @@ Whoever can read the repository can open the picture, and anyone if it is public
 
 ## Have your agent set up your own place
 
-A workspace on Bitbucket's Free plan has no Downloads for files, and you may want to keep pictures somewhere else. Copy this prompt into Claude Code, Codex or another agent, with the name of your connection. Settings › Media has it ready for each one.
+A workspace on Bitbucket's Free plan has no Downloads for files, and you may want to keep pictures somewhere else. Copy this prompt into Claude Code, Codex or another agent, with the name of your connection. Settings › Artifacts has it ready for each one.
 
 ```prompt Set up my pictures
-Set up where Murdock uploads pictures for my connection work. Run `murdock media setup work` and follow the steps. Show me the plan and wait for my yes.
+Set up where Murdock uploads pictures for my connection work. Run `murdock artifact storage setup work` and follow the steps. Show me the plan and wait for my yes.
 ```
 
 Your agent asks where pictures should go and who may see them, shows you a plan and waits for your yes. Then it writes the adapter, tries it with a small picture and shows you the address. It uses a sign-in your own tools already have, so no key goes in the chat.
 
 A picture shows in the pull request only if your teammate's browser can open its address. Keep screenshots with customer data somewhere your reviewers have to sign in.
 
-To write the program yourself, start from the one for S3 in [Media adapters](/docs/media-adapters#a-program-for-s3).
+To write the program yourself, start from the one for S3 in [Artifact adapters](/docs/artifact-adapters#a-program-for-s3).
 
 ## Check the adapter
 
 ```sh
-murdock media status --connection work
-murdock media put after.png --connection work
+murdock artifact storage status --connection work
+murdock artifact storage put after.png --connection work
 ```
 
 ```text
-`work`: Your own place: `~/.config/murdock/media/work`.
+`work`: Your own place: `~/.config/murdock/artifacts/work`.
 name     s3
 ops      put get
-serves   https://acme-pr-media.s3.eu-west-1.amazonaws.com/pull-requests/*/*
-https://acme-pr-media.s3.eu-west-1.amazonaws.com/pull-requests/Vq3nXh0Jm2cT8sLwYb1KdA/after.png
+serves   https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
+https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/Vq3nXh0Jm2cT8sLwYb1KdA/after.png
 ```
 
 ## Limits
@@ -69,4 +69,4 @@ https://acme-pr-media.s3.eu-west-1.amazonaws.com/pull-requests/Vq3nXh0Jm2cT8sLwY
 - Murdock has no storage of its own. With Downloads off or on the Free plan, and no place of your own, pictures stay with the branch on your computer.
 - `attach` writes to the description, not to a comment.
 
-GitLab accepts uploads through its API, so it needs no adapter. [Media adapters](/docs/media-adapters) has the whole protocol, and [the command line guide](/docs/bitbucket/cli) the other commands.
+GitLab accepts uploads through its API, so it needs no adapter. [Artifact adapters](/docs/artifact-adapters) has the whole protocol, and [the command line guide](/docs/bitbucket/cli) the other commands.

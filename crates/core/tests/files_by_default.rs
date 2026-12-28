@@ -1,4 +1,4 @@
-//! Laws of where a picture and an artifact's page end up on Bitbucket (`media::goes` with `media::route`),
+//! Laws of where a picture and an artifact's page end up on Bitbucket (`artifact_files::goes` with `artifact_files::route`),
 //! every case of them: an adapter that takes it, refuses the file, is signed out or does not run, or none;
 //! `downloads` on, off or not said; a host that takes files, is on the Free plan, or refuses the token.
 //!
@@ -18,11 +18,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use murdock_core::artifact_files::{Refused, goes};
 use murdock_core::config::RepoRef;
 use murdock_core::forge::cache::Cached;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, ProviderKind, access};
-use murdock_core::media::{Refused, goes};
 
 mod support;
 
@@ -93,10 +93,10 @@ fn script(home: &Path, adapter: Adapter) -> Option<String> {
 fn write_config(run: Option<&str>, downloads: Option<bool>) {
     let path = murdock_core::config::default_path().unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let media = run.map(|r| format!("media = {{ run = \"{r}\" }}\n")).unwrap_or_default();
+    let artifacts = run.map(|r| format!("artifacts = {{ run = \"{r}\" }}\n")).unwrap_or_default();
     let downloads = downloads.map(|on| format!("downloads = {on}\n")).unwrap_or_default();
     let text = format!(
-        "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\n{media}{downloads}"
+        "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\n{artifacts}{downloads}"
     );
     std::fs::write(path, text).unwrap();
 }
@@ -180,11 +180,11 @@ fn a_refused_token_is_not_sent_for_the_next_picture(repo: &RepoRef, picture: &Pa
     let fake = Arc::new(FakeForge::new(ProviderKind::Bitbucket).through_adapter());
     let forge = Cached::new(fake.clone()).for_connection("bb".into(), repo);
     let at = forge.upload_picture(picture).unwrap();
-    let _ = std::fs::remove_file(murdock_core::media::cache_path(&at).unwrap());
+    let _ = std::fs::remove_file(murdock_core::artifact_files::cache_path(&at).unwrap());
     let conn = murdock_core::config::Config::load().unwrap().connection("bb").unwrap();
     fake.refuse_next("read_download", 1, "401 token expired");
     for _ in 0..2 {
-        assert_eq!(murdock_core::media::fetch_all(&forge, &conn, [at.clone()]), 0);
+        assert_eq!(murdock_core::artifact_files::fetch_all(&forge, &conn, [at.clone()]), 0);
         assert_eq!(fake.calls("read_download"), 1);
     }
     murdock_core::forge::expiry::clear("bb");
@@ -202,12 +202,12 @@ fn pictures_are_read_side_by_side(repo: &RepoRef, home: &Path) {
         let file = home.join(format!("Side {n}.png"));
         std::fs::write(&file, format!("picture {n}")).unwrap();
         let at = forge.upload_picture(&file).unwrap();
-        let _ = std::fs::remove_file(murdock_core::media::cache_path(&at).unwrap());
+        let _ = std::fs::remove_file(murdock_core::artifact_files::cache_path(&at).unwrap());
         at
     };
     let once: Vec<String> = (0..12).map(put).collect();
     let twice = || once.iter().chain(&once).cloned();
-    let fetch = || murdock_core::media::fetch_all(&forge, &conn, twice());
+    let fetch = || murdock_core::artifact_files::fetch_all(&forge, &conn, twice());
     assert_eq!(murdock_core::forge::cache::unasked(fetch), 0);
     assert_eq!(fake.calls("read_download"), 0, "nobody is there");
 
@@ -266,10 +266,10 @@ fn a_push_whose_pictures_stay_pushes_nothing(repo: &RepoRef, picture: &Path) {
 
 /// By a reader whose computer did not put it up, with their own token and no adapter.
 fn read_back(forge: &Cached, at: &str, file: &Path) {
-    let cache = murdock_core::media::cache_path(at).unwrap();
+    let cache = murdock_core::artifact_files::cache_path(at).unwrap();
     let _ = std::fs::remove_file(&cache);
     let conn = murdock_core::config::Config::load().unwrap().connection("bb").unwrap();
-    assert_eq!(murdock_core::media::fetch_all(forge, &conn, [at.to_string()]), 1, "{at}");
+    assert_eq!(murdock_core::artifact_files::fetch_all(forge, &conn, [at.to_string()]), 1, "{at}");
     assert_eq!(std::fs::read(&cache).unwrap(), std::fs::read(file).unwrap());
     std::fs::remove_file(cache).unwrap();
 }
@@ -280,7 +280,7 @@ fn another_repositorys_file_is_not_read(repo: &RepoRef) {
     let forge = Cached::new(fake.clone()).for_connection("bb".into(), repo);
     let conn = murdock_core::config::Config::load().unwrap().connection("bb").unwrap();
     let theirs = "https://bitbucket.org/acme/secrets/downloads/a.png".to_string();
-    assert_eq!(murdock_core::media::fetch_all(&forge, &conn, [theirs]), 0);
+    assert_eq!(murdock_core::artifact_files::fetch_all(&forge, &conn, [theirs]), 0);
     assert_eq!(fake.calls("read_download"), 0, "a comment names it, and the token is not sent for it");
 }
 

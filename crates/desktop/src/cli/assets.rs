@@ -104,8 +104,8 @@ pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
             let description =
                 Store::load(&git).ok().and_then(|st| st.branches.get(&branch)?.description.clone());
             for (n, a) in all.iter().enumerate() {
-                let kind = murdock_core::review::attachments::Media::of(&a.file)
-                    .unwrap_or(murdock_core::review::attachments::Media::File)
+                let kind = murdock_core::review::attachments::FileKind::of(&a.file)
+                    .unwrap_or(murdock_core::review::attachments::FileKind::File)
                     .label();
                 let used: Vec<String> =
                     assets::uses(&git, a, description.as_deref()).iter().map(|u| u.says()).collect();
@@ -143,22 +143,22 @@ fn fetch_attachment(
     pr: u64,
     name: &str,
 ) -> Result<std::path::PathBuf> {
-    use murdock_core::media;
-    let place = media::attached::place(name);
-    if let Some(kept) = media::cached(&place) {
+    use murdock_core::artifact_files;
+    let place = artifact_files::attached::place(name);
+    if let Some(kept) = artifact_files::cached(&place) {
         std::fs::remove_file(kept)?;
     }
     murdock_core::forge::artifacts::page_file(forge, Some(conn), pr, &place, None)
 }
 
-/// What Settings › Media says of `conn`, then what its program says, then what changes it.
+/// What Settings › Artifacts says of `conn`, then what its program says, then what changes it.
 fn files_say(
     conn: &murdock_core::config::Connection,
-    goes: &murdock_core::media::goes::Goes,
-    adapter: Option<murdock_core::media::Adapter>,
+    goes: &murdock_core::artifact_files::goes::Goes,
+    adapter: Option<murdock_core::artifact_files::Adapter>,
     from_env: bool,
 ) {
-    use murdock_core::media::{browser, goes, setup};
+    use murdock_core::artifact_files::{browser, goes, setup};
     let id = conn.id();
     let on = goes::puts_in_downloads(conn, browser::linked().as_ref());
     println!("`{id}`: {}", goes.says());
@@ -170,14 +170,14 @@ fn files_say(
         return;
     }
     let arg = murdock_core::text::shell_arg(&id);
-    println!("\nyour own place: `{CLI} media setup {arg}`");
+    println!("\nyour own place: `{CLI} artifact storage setup {arg}`");
     if goes::has_downloads(conn) {
         let turn = if on { "off" } else { "on" };
-        println!("Downloads {turn}: `{CLI} media downloads {arg} {turn}`");
+        println!("Downloads {turn}: `{CLI} artifact storage downloads {arg} {turn}`");
     }
 }
 
-fn adapter_says(a: &murdock_core::media::Adapter) {
+fn adapter_says(a: &murdock_core::artifact_files::Adapter) {
     match a.hello() {
         Ok(h) => {
             println!("name     {}", h.name);
@@ -195,7 +195,9 @@ fn adapter_says(a: &murdock_core::media::Adapter) {
                     Err(e) => println!("acts as  ? ({e:#})"),
                 }
                 for site in a.blocked().unwrap_or_default() {
-                    println!("blocked  {site}: files cannot be attached or read (`{CLI} media allow`)");
+                    println!(
+                        "blocked  {site}: files cannot be attached or read (`{CLI} artifact storage allow`)"
+                    );
                 }
             }
         }
@@ -203,13 +205,13 @@ fn adapter_says(a: &murdock_core::media::Adapter) {
     }
 }
 
-/// `media downloads CONNECTION on|off`: the tick of Settings › Media.
+/// `artifact storage downloads CONNECTION on|off`: the tick of Settings › Artifacts.
 fn turn_downloads(args: &[String]) -> Result<()> {
-    use murdock_core::media::{browser, goes, setup};
+    use murdock_core::artifact_files::{browser, goes, setup};
     let (id, on) = match args {
         [id, turn] if turn == "on" => (id, true),
         [id, turn] if turn == "off" => (id, false),
-        _ => bail!("usage: {CLI} media downloads CONNECTION on|off"),
+        _ => bail!("usage: {CLI} artifact storage downloads CONNECTION on|off"),
     };
     let cfg = murdock_core::config::Config::load()?;
     let conn = setup::connection(&cfg, Some(id))?;
@@ -227,8 +229,8 @@ fn turn_downloads(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn setup_media(args: &[String]) -> Result<()> {
-    use murdock_core::media::{browser, setup};
+fn setup_storage(args: &[String]) -> Result<()> {
+    use murdock_core::artifact_files::{browser, setup};
     safe::a_code_with_yes(args)?;
     let cfg = murdock_core::config::Config::load()?;
     let named: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
@@ -244,7 +246,9 @@ fn setup_media(args: &[String]) -> Result<()> {
             setup::set(&cfg, &setup::connection(&cfg, Some(id))?, link.as_ref(), run.trim())?
         }
         ("clear", [id]) => setup::clear(&cfg, &setup::connection(&cfg, Some(id))?, link.as_ref())?,
-        _ => bail!("usage: {CLI} media setup [CONNECTION] | set CONNECTION PROGRAM | clear CONNECTION"),
+        _ => bail!(
+            "usage: {CLI} artifact storage setup [CONNECTION] | set CONNECTION PROGRAM | clear CONNECTION"
+        ),
     };
     let Some(change) = change else {
         println!("{}: nothing to change", named[0]);
@@ -280,10 +284,10 @@ fn forge_on(
     Ok(murdock_core::forge::registry::connect_with(conn, &repo)?)
 }
 
-pub(super) fn media_cmd(args: &[String]) -> Result<()> {
-    use murdock_core::{config::Config, media};
+pub(super) fn storage_cmd(args: &[String]) -> Result<()> {
+    use murdock_core::{artifact_files, config::Config};
     if matches!(args.first().map(String::as_str), Some("setup" | "set" | "clear")) {
-        return setup_media(args);
+        return setup_storage(args);
     }
     if args.first().is_some_and(|a| a == "downloads") {
         return turn_downloads(&args[1..]);
@@ -301,9 +305,9 @@ pub(super) fn media_cmd(args: &[String]) -> Result<()> {
     let cfg = Config::load()?;
     let conn = match &here {
         Some(s) => s.config.connection_of(&s.repo).map_err(|e| anyhow::anyhow!("{}", e.says(&s.repo)))?,
-        None => media::setup::connection(&cfg, named.as_deref())?,
+        None => artifact_files::setup::connection(&cfg, named.as_deref())?,
     };
-    let adapter = media::for_connection(&conn);
+    let adapter = artifact_files::for_connection(&conn);
     let forge = || here.as_ref().map(|s| s.forge.as_ref()).context("run this in the repository's folder");
     let any_forge = || here.as_ref().map_or_else(|| forge_on(&cfg, &conn), |s| Ok(s.forge.clone()));
     match args.first().map(String::as_str) {
@@ -314,31 +318,33 @@ pub(super) fn media_cmd(args: &[String]) -> Result<()> {
                     s.forge.files_go()
                 }
                 None => {
-                    let repos = media::goes::repositories(&cfg, &conn);
-                    media::goes::look(&conn, media::browser::linked().as_ref(), &repos)
+                    let repos = artifact_files::goes::repositories(&cfg, &conn);
+                    artifact_files::goes::look(&conn, artifact_files::browser::linked().as_ref(), &repos)
                 }
             };
             files_say(&conn, &goes, adapter, cfg.from_env(&conn));
         }
         Some("put") => {
-            let file = args.get(1).context("usage: media put FILE")?;
+            let file = args.get(1).context("usage: artifact storage put FILE")?;
             println!("{}", any_forge()?.upload_picture(std::path::Path::new(file))?);
         }
         Some("fetch") => {
-            let url = args.get(1).context("usage: media fetch URL | NAME PR")?;
-            if media::attached::is_name(url) {
+            let url = args.get(1).context("usage: artifact storage fetch URL | NAME PR")?;
+            if artifact_files::attached::is_name(url) {
                 let pr = args.get(2).map(|n| n.trim_start_matches('#').parse());
-                let pr = pr.context("an attachment is read from its pull request: media fetch NAME PR")??;
+                let pr = pr.context(
+                    "an attachment is read from its pull request: artifact storage fetch NAME PR",
+                )??;
                 println!("{}", fetch_attachment(forge()?, &conn, pr, url)?.display());
                 return Ok(());
             }
-            let n = media::fetch_all(any_forge()?.as_ref(), &conn, [url.clone()]);
-            let path = media::cached(url).context("it did not come")?;
+            let n = artifact_files::fetch_all(any_forge()?.as_ref(), &conn, [url.clone()]);
+            let path = artifact_files::cached(url).context("it did not come")?;
             println!("{} ({} new)", path.display(), n);
         }
         Some("attachments") => {
             let pr = args.get(1).map(|n| n.trim_start_matches('#').parse::<u64>());
-            let pr = pr.context("usage: media attachments PR")??;
+            let pr = pr.context("usage: artifact storage attachments PR")??;
             let all = forge()?.attached_files(pr)?;
             if all.is_empty() {
                 println!("#{pr}: no attachments");
@@ -353,7 +359,7 @@ pub(super) fn media_cmd(args: &[String]) -> Result<()> {
             }
         }
         Some("allow") => {
-            let a = adapter.with_context(|| media::no_adapter(&conn))?;
+            let a = adapter.with_context(|| artifact_files::no_adapter(&conn))?;
             match a.blocked()?.is_empty() {
                 true => println!("nothing to allow"),
                 false => {
@@ -363,7 +369,7 @@ pub(super) fn media_cmd(args: &[String]) -> Result<()> {
             }
         }
         _ => bail!(
-            "usage: {CLI} media [status] | put FILE | fetch URL | fetch NAME PR | attachments PR | allow | setup | set | clear | downloads"
+            "usage: {CLI} artifact storage [status] | put FILE | fetch URL | fetch NAME PR | attachments PR | allow | setup | set | clear | downloads"
         ),
     }
     Ok(())

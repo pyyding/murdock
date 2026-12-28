@@ -31,7 +31,7 @@ pub struct PrDetail {
     pub summary: String,
     pub drafts: Vec<crate::review::drafts::Draft>,
     /// Where a picture added here goes, or why nowhere.
-    pub files_go: crate::media::goes::Goes,
+    pub files_go: crate::artifact_files::goes::Goes,
     /// Of its newest commit alone while it is open.
     pub builds: Vec<Build>,
     /// Why that commit has none, where one before it was built.
@@ -447,28 +447,29 @@ impl Session {
     }
 
     pub fn fetch_pictures<'a>(&self, texts: impl Iterator<Item = &'a str>) {
-        let urls: Vec<String> = texts.flat_map(crate::media::picture_urls).collect();
+        let urls: Vec<String> = texts.flat_map(crate::artifact_files::picture_urls).collect();
         if !urls.is_empty()
             && let Ok(conn) = self.config.connection_of(&self.repo)
         {
-            crate::media::fetch_all(self.forge.as_ref(), &conn, urls);
+            crate::artifact_files::fetch_all(self.forge.as_ref(), &conn, urls);
         }
     }
 
     /// Reads the pictures at `urls` that are not here, none of them where the host is not to be asked, and notes
     /// which of all cannot be drawn.
     pub fn read_pictures(&self, urls: &[String], ask: bool) {
-        let is_missing = |url: &String| url.starts_with("https://") && crate::media::cached(url).is_none();
+        let is_missing =
+            |url: &String| url.starts_with("https://") && crate::artifact_files::cached(url).is_none();
         let mut missing: Vec<String> = urls.iter().filter(|url| is_missing(url)).cloned().collect();
         if ask && let Ok(conn) = self.config.connection_of(&self.repo) {
             // One round has a time to end by: as long as some come, those it did not get to are asked for again.
             while !missing.is_empty()
-                && crate::media::fetch_all(self.forge.as_ref(), &conn, missing.clone()) > 0
+                && crate::artifact_files::fetch_all(self.forge.as_ref(), &conn, missing.clone()) > 0
             {
                 missing.retain(is_missing);
             }
         }
-        crate::media::asked_for(urls);
+        crate::artifact_files::asked_for(urls);
     }
 
     /// Reads the charts the comments of pull request `id` show and makes them into pictures. Their pictures are read

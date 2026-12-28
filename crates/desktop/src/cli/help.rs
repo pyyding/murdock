@@ -235,15 +235,22 @@ fn details(out: &mut String, path: &[&'static Spec]) {
     }
     if !s.subs.is_empty() {
         out.push_str("\n| | | Safety |\n|---|---|---|\n");
-        let cell = |t: &str| t.replace('|', "\\|");
-        for sub in s.subs {
-            let mut p = path.to_vec();
-            p.push(sub);
-            let name = super::spec::called(&p);
-            let forms: Vec<String> =
-                sub.forms.iter().map(|f| format!("`{}`", cell(format!("{name} {f}").trim_end()))).collect();
-            let _ = writeln!(out, "| {} | {} | {} |", forms.join("<br>"), cell(sub.what), sub.safety.tag());
-        }
+        rows(out, path);
+    }
+}
+
+// recursion: as deep as `spec.rs` nests its commands, three levels; deep test:
+// help_json_on_the_smallest_stack
+fn rows(out: &mut String, path: &[&'static Spec]) {
+    let cell = |t: &str| t.replace('|', "\\|");
+    for sub in path[path.len() - 1].subs {
+        let mut p = path.to_vec();
+        p.push(sub);
+        let name = super::spec::called(&p);
+        let forms: Vec<String> =
+            sub.forms.iter().map(|f| format!("`{}`", cell(format!("{name} {f}").trim_end()))).collect();
+        let _ = writeln!(out, "| {} | {} | {} |", forms.join("<br>"), cell(sub.what), sub.safety.tag());
+        rows(out, &p);
     }
 }
 
@@ -326,6 +333,7 @@ mod deep {
                 assert!(super::command_json(&[s]).to_string().contains(s.names[0]));
             }
             assert!(super::json().to_string().len() > 1000);
+            assert!(super::markdown().contains("storage set CONNECTION"));
         });
     }
 }

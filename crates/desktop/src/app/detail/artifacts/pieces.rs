@@ -54,7 +54,7 @@ impl Piece {
 fn pieces(blocks: &[Block], own: Vec<Shown>, sent: bool) -> Vec<Piece> {
     let in_text = blocks.iter().enumerate().filter_map(|(block, b)| {
         let Block::Picture { url, fallback, caption, .. } = b else { return None };
-        let film = murdock_core::media::is_recording(&fallback.text, url);
+        let film = murdock_core::artifact_files::is_recording(&fallback.text, url);
         let says = caption.clone().map_or(fallback.text.clone(), SharedString::from);
         // What a picture without words is called in a text.
         let name = match says.trim().is_empty() || says == crate::markdown::unnamed(url) {

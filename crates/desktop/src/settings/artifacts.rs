@@ -1,11 +1,10 @@
 use gpui::{Context, Div, SharedString, div, prelude::*, px};
+use murdock_core::artifact_files::goes::{self, Fix, Goes, Why};
+use murdock_core::artifact_files::setup;
 use murdock_core::brand::Guide;
 use murdock_core::config::Connection;
-use murdock_core::media::goes::{self, Fix, Goes, Why};
-use murdock_core::media::setup;
 
-use super::Section;
-use super::Settings;
+use super::{Section, Settings, html};
 use crate::app::Main;
 use crate::icon::Icon;
 use crate::off::Off;
@@ -23,15 +22,15 @@ const WHAT_IT_DOES: [&str; 3] = [
 
 pub(crate) const PUT_IN_DOWNLOADS: &str = "Put them in the repository's Downloads";
 
-pub(crate) fn media_id(connection: &str) -> SharedString {
-    format!("media-{connection}").into()
+pub(crate) fn files_row(connection: &str) -> SharedString {
+    format!("artifacts-{connection}").into()
 }
 
 impl Main {
-    pub(crate) fn copy_media_prompt(&mut self, connection: &str, cx: &mut Context<Self>) {
+    pub(crate) fn copy_artifacts_prompt(&mut self, connection: &str, cx: &mut Context<Self>) {
         let command = match self.settings.as_mut() {
             Some(s) => {
-                s.media_copied = Some(connection.to_string());
+                s.prompt_copied = Some(connection.to_string());
                 s.agent_prompt.command().to_string()
             }
             None => murdock_core::setup::command(),
@@ -53,7 +52,7 @@ impl Main {
         let open = self.detail_session();
         let look = cx.background_executor().off(move || {
             let cfg = murdock_core::config::Config::load().unwrap_or_default();
-            let link = murdock_core::media::browser::linked();
+            let link = murdock_core::artifact_files::browser::linked();
             for conn in cfg.connections() {
                 goes::look(&conn, link.as_ref(), &goes::repositories(&cfg, &conn));
             }
@@ -72,7 +71,7 @@ impl Main {
         .detach();
     }
 
-    /// What helps where nothing takes files: the token's field, or the connection's row in Media.
+    /// What helps where nothing takes files: the token's field, or the connection's row in Artifacts.
     pub(crate) fn fix_button(
         id: &'static str,
         connection: String,
@@ -81,12 +80,12 @@ impl Main {
     ) -> Button {
         let (says, tip) = match fix {
             Fix::NewToken => ("New token", "Open this connection's token"),
-            Fix::ChoosePlace => ("Choose a place", "Open Settings, under Media"),
+            Fix::ChoosePlace => ("Choose a place", "Open Settings, under Artifacts"),
         };
         button(id, says).small().outlined().tooltip(tip).on_click(cx.listener(move |this, _, window, cx| {
             match fix {
                 Fix::NewToken => this.update_token(connection.clone(), window, cx),
-                Fix::ChoosePlace => this.open_media(&connection, window, cx),
+                Fix::ChoosePlace => this.open_artifact_settings(files_row(&connection).into(), window, cx),
             }
         }))
     }
@@ -99,7 +98,7 @@ impl Settings {
         goes::of(conn, self.browser_link.as_ref(), goes::At::Workspaces(workspaces))
     }
 
-    pub(super) fn media_value(&self) -> SharedString {
+    pub(super) fn artifacts_value(&self) -> SharedString {
         let set = self.connections.iter().filter(|c| self.goes(c).takes()).count();
         match (set, self.connections.len()) {
             (0, _) => "off".into(),
@@ -108,16 +107,23 @@ impl Settings {
         }
     }
 
-    pub(super) fn media_pane(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
-        let docs = Guide::Media.url();
+    pub(super) fn artifacts_pane(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
+        let html = html::MAY_NEED_SETUP.then(|| self.html_part(t, cx));
+        self.places(t, cx).children(html)
+    }
+
+    fn places(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
+        let docs = Guide::Artifacts.url();
         let mut pane = pane().child(
             div()
                 .flex()
                 .items_start()
                 .gap_3()
-                .child(pane_header(t, Section::Media.title(), Section::Media.about()).flex_1().min_w_0())
                 .child(
-                    button("media-docs", "How it works")
+                    pane_header(t, Section::Artifacts.title(), Section::Artifacts.about()).flex_1().min_w_0(),
+                )
+                .child(
+                    button("artifacts-docs", "How it works")
                         .small()
                         .tone(Tone::Accent)
                         .tooltip(docs.clone())
@@ -140,8 +146,8 @@ impl Settings {
             });
             let brand = conn.provider.to_string();
             let says = titled_marked(t, Some(&brand), id.clone(), self.goes(conn).says());
-            let row = row(t, media_id(&id), false).children(lead).child(says);
-            set = set.row(row.children(self.media_button(conn, cx)));
+            let row = row(t, files_row(&id), false).children(lead).child(says);
+            set = set.row(row.children(self.place_button(conn, cx)));
         }
         let who = ticks
             .then(|| note(t, format!("The tick puts files in the repository's Downloads. {}", goes::WHO)));
@@ -172,7 +178,7 @@ impl Settings {
                             ))
                             .children(steps)
                             .when(
-                                self.connections.iter().any(|c| self.takes_one(c) && c.media.is_some()),
+                                self.connections.iter().any(|c| self.takes_one(c) && c.artifacts.is_some()),
                                 |d| {
                                     d.child(div().pt_1().child(select::read(
                                         "Paste it again to change where pictures go, or to stop.",
@@ -202,33 +208,33 @@ impl Settings {
     ) -> impl IntoElement + use<> {
         let id = conn.id();
         let on = goes::puts_in_downloads(conn, self.browser_link.as_ref());
-        let el = div().id(SharedString::from(format!("media-downloads-{id}"))).flex_none().rounded_sm();
+        let el = div().id(SharedString::from(format!("artifacts-downloads-{id}"))).flex_none().rounded_sm();
         tick_box(t, el.tip(PUT_IN_DOWNLOADS), on, format!("{PUT_IN_DOWNLOADS}: {id}"))
             .on_click(cx.listener(move |this, _, _, cx| this.pick_downloads(&id, !on, cx)))
     }
 
     /// The one button of a connection's row: a new token where that helps, else the prompt for an own place.
-    fn media_button(&self, conn: &Connection, cx: &mut Context<Main>) -> Option<Button> {
+    fn place_button(&self, conn: &Connection, cx: &mut Context<Main>) -> Option<Button> {
         if !self.takes_one(conn) {
             return None;
         }
         let (id, goes) = (conn.id(), self.goes(conn));
         if goes.fix() == Some(Fix::NewToken) {
-            return Some(Main::fix_button("media-new-token", id, Fix::NewToken, cx).primary());
+            return Some(Main::fix_button("artifacts-new-token", id, Fix::NewToken, cx).primary());
         }
-        let copied = self.media_copied.as_ref() == Some(&id);
-        let copy = button(SharedString::from(format!("media-copy-{id}")), "Copy setup prompt")
+        let copied = self.prompt_copied.as_ref() == Some(&id);
+        let copy = button(SharedString::from(format!("artifacts-copy-{id}")), "Copy setup prompt")
             .small()
             .icon(if copied { Icon::Check } else { Icon::Copy })
             .spoken(format!("Copy setup prompt for {id}"))
             .tooltip(setup::prompt(self.agent_prompt.command(), &id))
-            .on_click(cx.listener(move |this, _, _, cx| this.copy_media_prompt(&id, cx)));
+            .on_click(cx.listener(move |this, _, _, cx| this.copy_artifacts_prompt(&id, cx)));
         // Off is what they chose, so nothing is urged there.
         let settled = goes.takes() || goes.why_not() == Some(&Why::Off);
         Some(if settled { copy.outlined() } else { copy.primary() })
     }
 
-    /// Where the files of the connection that is open go, for its own page: its row in Media.
+    /// Where the files of the connection that is open go, for its own page: its row in Artifacts.
     pub(super) fn files_card(&self, id: &str, t: &Theme, cx: &mut Context<Main>) -> Option<Div> {
         let conn = self.connections.iter().find(|c| c.id() == id).filter(|c| goes::has_downloads(c))?;
         let (goes, ticks) = (self.goes(conn), self.may_tick(conn));
@@ -239,7 +245,7 @@ impl Settings {
         let row = row(t, "connection-files", false)
             .children(lead)
             .child(titled(t, PUT_IN_DOWNLOADS, about))
-            .children(self.media_button(conn, cx));
+            .children(self.place_button(conn, cx));
         let card = card().heading("Pictures and artifacts").row(row).draw(t);
         let who = (goes.takes() && !there).then(|| note(t, goes::WHO));
         Some(div().flex().flex_col().gap_2().pt_2().child(card).children(who))
