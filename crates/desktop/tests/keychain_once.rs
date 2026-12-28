@@ -59,8 +59,6 @@ impl Home {
             .env(env_var!("INSTANCE"), "")
             .env(env_var!("SECRETS"), "fake")
             .env(env_var!("FORGE"), "fake")
-            .env(env_var!("REPORTS_URL"), "http://127.0.0.1:1")
-            .env(env_var!("REPORTS_KEY"), "k")
             .stdin(Stdio::null());
         cmd
     }

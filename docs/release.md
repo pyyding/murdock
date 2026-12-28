@@ -7,7 +7,7 @@ into it, and fetches what it names. Nothing here depends on which host serves th
 | | |
 |---|---|
 | Version | `version` under `[workspace.package]` in `Cargo.toml`, and nowhere else |
-| What a build is given | `release/release.toml`: the manifest's address, the files' address, the public key, the Apple team, where reports go. Nothing in it is secret |
+| What a build is given | `release/release.toml`: the manifest's address, the files' address, the public key, the Apple team, the public repository, where feedback goes. Nothing in it is secret |
 | What is new | `release/notes/<version>.md`, a bullet each: the release page's text, the card on the update button, **Settings › Updates** and the site's changelog |
 | The script | `scripts/release.sh cut \| ship \| check \| build \| manifest \| verify`. Only `ship --yes` sends anything anywhere |
 | Told to an agent | "let's release": `skills/murdock-release` |
@@ -122,10 +122,9 @@ On GitHub, under Settings › Secrets and variables › Actions:
 
 | Name | Kind | What |
 |---|---|---|
-| `MURDOCK_SITE_URL` | variable | Optional HTTPS origin for documentation links. Set it for both the app and site builds. Both default to `https://getmurdock.com` from `site/app-links.json`, including debug builds. This leaves the update and report addresses alone. |
+| `MURDOCK_SITE_URL` | variable | Optional HTTPS origin for documentation links. Set it for both the app and site builds. Both default to `https://getmurdock.com` from `site/app-links.json`, including debug builds. This leaves the update address and the repository alone. |
 | `MURDOCK_SIGN_KEY` | secret | the whole text of `murdock.key` |
 | `MURDOCK_SIGN_PASSWORD` | secret | its password |
-| `MURDOCK_REPORTS_KEY` | secret | once `reports_url` in `release.toml` has the site's address: the same text as the site's `REPORTS_KEY`. It is in every copy, so it keeps passers-by out and nothing more |
 | `RELEASES_TOKEN` | secret | only for a separate files repository: a fine-grained token with **Contents: write** on it |
 | `RELEASES_REPO` | variable | that repository, `OWNER/murdock-releases` |
 | `MURDOCK_NOTARY_PROFILE` | variable | `murdock-notary` |

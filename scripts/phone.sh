@@ -58,7 +58,7 @@ start() {
   # A service just stopped keeps its name a moment longer.
   until_ok 10 unloaded "$name" || true
   # The person's screen is in the user manager's environment, which a service takes over.
-  systemd-run --user -q --unit "murdock-$name" --collect -E HOME -E PATH -E DISPLAY= -E WAYLAND_DISPLAY= $(compgen -e | sed -n 's/^MURDOCK_\(FAKE\|REPORTS\)_/-E &/p') "$@"
+  systemd-run --user -q --unit "murdock-$name" --collect -E HOME -E PATH -E DISPLAY= -E WAYLAND_DISPLAY= $(compgen -e | sed -n 's/^MURDOCK_FAKE_/-E &/p') "$@"
 }
 free() {
   local who; who="$(ss -ltnpH "sport = :$1" | grep -o 'pid=[0-9]*' || true)"

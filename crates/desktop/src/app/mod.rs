@@ -1654,11 +1654,12 @@ impl Render for Main {
                     .on_action(
                         cx.listener(|this, _: &crate::CheckForUpdates, _, cx| this.check_updates_now(cx)),
                     )
-                    .on_action(
-                        cx.listener(|this, _: &crate::SendFeedback, window, cx| {
-                            this.open_feedback(window, cx)
-                        }),
-                    )
+                    .on_action(cx.listener(|this, _: &crate::ReportProblem, _, cx| {
+                        this.open_issue(murdock_core::reports::issue::Of::Problem, cx)
+                    }))
+                    .on_action(cx.listener(|this, _: &crate::SuggestIdea, _, cx| {
+                        this.open_issue(murdock_core::reports::issue::Of::Idea, cx)
+                    }))
                     .on_action(cx.listener(|this, _: &GoBack, window, cx| this.page_back(window, cx)))
                     .on_action(cx.listener(|this, _: &GoForward, _, cx| this.page_forward(cx)))
                     .on_action(cx.listener(|this, _: &OpenLink, window, cx| this.paste_link(window, cx)))

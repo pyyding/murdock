@@ -1,0 +1,24 @@
+name: An idea
+description: Something Murdock should do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Leave out names of people, companies and private repositories.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be better?
+      description: What you want to get done, and what is in the way today.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`murdock version` prints it."
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 26.1, Ubuntu 24.04, iOS 27

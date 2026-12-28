@@ -104,7 +104,8 @@ and prints the `--yes=CODE` that carries out that plan.
 
 ## Taking part
 
-Bug reports and ideas are very welcome. We do not take code from others for now.
+Bug reports and ideas are very welcome: [open an issue](https://github.com/pyyding/murdock/issues/new/choose), or choose
+**Report a problem** in the app. We do not take code from others for now.
 
 ## Built with
 

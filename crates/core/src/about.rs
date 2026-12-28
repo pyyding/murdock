@@ -51,9 +51,14 @@ pub fn text(facts: &[Fact]) -> String {
     std::iter::once(NAME.to_string()).chain(lines).collect()
 }
 
-fn system() -> String {
-    let mac = if cfg!(target_os = "macos") { "macOS " } else { "" };
-    format!("{mac}{}, {}", crate::reports::os_version(), std::env::consts::ARCH)
+pub fn system() -> String {
+    system_of(std::env::consts::OS, &crate::reports::os_version(), std::env::consts::ARCH)
+}
+
+/// A Mac's version is a number alone, and a Linux names itself.
+pub fn system_of(platform: &str, os: &str, arch: &str) -> String {
+    let mac = if platform == "macos" { "macOS " } else { "" };
+    format!("{mac}{os}, {arch}")
 }
 
 #[cfg(test)]

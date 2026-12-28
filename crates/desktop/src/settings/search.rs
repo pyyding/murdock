@@ -186,10 +186,10 @@ impl Settings {
             Section::Updates,
             "update version release new upgrade automatic check checkout what's new changelog notes",
         ));
-        if crate::reports::channel().is_some() {
+        if crate::reports::issues().is_some() {
             out.push(pane(
                 Section::Feedback,
-                "feedback report bug problem crash crashes send contact support",
+                "feedback report bug problem idea issue github crash crashes contact support",
             ));
         }
         out.push(pane(Section::PullRequestPage, "pull request page how it reads"));

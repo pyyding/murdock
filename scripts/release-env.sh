@@ -17,14 +17,11 @@ MANIFEST_URL="$(setting MANIFEST_URL manifest_url)"
 FILES_URL="$(setting FILES_URL files_url)"
 PUBLIC_KEY="$(setting PUBLIC_KEY public_key)"
 TEAM_ID="$(setting TEAM_ID team_id)"
-REPORTS_URL="$(setting REPORTS_URL reports_url)"
-REPORTS_KEY="${MURDOCK_REPORTS_KEY:-}"
 
 die() { echo "error: $*" >&2; exit 1; }
 
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO/target}"
 dist_build() {
-  [ -z "$REPORTS_URL" ] || [ -n "$REPORTS_KEY" ] || die "reports_url is set, so this build needs MURDOCK_REPORTS_KEY"
   # rustc applies the last --remap-path-prefix that matches.
   C_PATHS="-ffile-prefix-map=$HOME=/home"
   MURDOCK_RELEASE=1 CFLAGS="${CFLAGS:-} $C_PATHS" CXXFLAGS="${CXXFLAGS:-} $C_PATHS" \

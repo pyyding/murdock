@@ -40,8 +40,6 @@ fn reach(work: &Path, home: &Path, args: &[&str]) -> (bool, String) {
         .env(env_var!("INSTANCE"), "")
         .env(env_var!("SECRETS"), "file")
         .env(env_var!("FORGE"), "fake")
-        .env(env_var!("REPORTS_URL"), "http://127.0.0.1:1")
-        .env(env_var!("REPORTS_KEY"), "k")
         .stdin(Stdio::null())
         .output()
         .unwrap();

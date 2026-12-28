@@ -67,17 +67,6 @@ fn aftermath_signal_safe(armed: &Armed) -> bool {
     last != 0 && now(armed) - last < AFTERMATH.as_millis() as u64
 }
 
-pub fn tail(path: &std::path::Path) -> Option<String> {
-    use std::io::{Read as _, Seek as _};
-    let mut file = fs::File::open(path).ok()?;
-    let from = file.metadata().ok()?.len().saturating_sub(super::LOG as u64);
-    file.seek(std::io::SeekFrom::Start(from)).ok()?;
-    let mut bytes = Vec::new();
-    file.take(super::LOG as u64).read_to_end(&mut bytes).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
-    Some(if from == 0 { text.into_owned() } else { text.split_once('\n').map_or("", |(_, t)| t).into() })
-}
-
 pub fn ended(desk: &Desk) {
     for file in fs::read_dir(desk.dir.join("running")).into_iter().flatten().flatten() {
         let path = file.path();

@@ -31,5 +31,4 @@ routes! {
     POST "/v1/build/rerun": RerunRequest => Done;
     POST "/v1/asset/add": AssetRequest => AssetAnswer;
     POST "/v1/asset/remove": AssetGone => Done;
-    POST "/v1/report": ReportRequest => Done;
 }

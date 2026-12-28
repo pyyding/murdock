@@ -45,22 +45,7 @@ wire! {
         pub mine: Vec<MineRow>,
         pub offers: Vec<MineRow>,
         pub repos: Vec<RepoNote>,
-        pub can_report: bool,
     }
-
-    pub struct ReportRequest {
-        pub key: String,
-        pub kind: ReportKind,
-        pub message: String,
-        pub email: Option<String>,
-        pub backtrace: Option<String>,
-        pub version: String,
-        pub os: String,
-    }
-
-    #[derive(Copy)]
-    #[serde(rename_all = "snake_case")]
-    pub enum ReportKind { Feedback, Crash }
 
     pub struct RepoNote {
         pub repo: String,

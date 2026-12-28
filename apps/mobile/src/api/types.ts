@@ -6,11 +6,7 @@ export type OpKind = "push" | "restack" | "sync" | "pull" | "merge" | "cancel_au
 
 export type OpButton = { op: OpKind, label: string, };
 
-export type Home = { machine: string, can_act: boolean, review: Array<ReviewRow>, mine: Array<MineRow>, offers: Array<MineRow>, repos: Array<RepoNote>, can_report: boolean, };
-
-export type ReportRequest = { key: string, kind: ReportKind, message: string, email: string | null, backtrace: string | null, version: string, os: string, };
-
-export type ReportKind = "feedback" | "crash";
+export type Home = { machine: string, can_act: boolean, review: Array<ReviewRow>, mine: Array<MineRow>, offers: Array<MineRow>, repos: Array<RepoNote>, };
 
 export type RepoNote = { repo: string, connection: string | null, problem: string | null,
 /**
@@ -232,5 +228,4 @@ export type Writes = {
 "/v1/build/rerun": { sends: RerunRequest, hears: Done, },
 "/v1/asset/add": { sends: AssetRequest, hears: AssetAnswer, },
 "/v1/asset/remove": { sends: AssetGone, hears: Done, },
-"/v1/report": { sends: ReportRequest, hears: Done, },
 };

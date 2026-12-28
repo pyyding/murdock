@@ -23,9 +23,9 @@ One page per area. A page not named here is what its name says, and `docs/cli.md
 | Language packs, libraries, Reach | `code-intelligence.md` |
 | The languages in the app, how they are made and taken out, and the signed list | `packs.md` |
 | Releases: building, version, keys, how an installed app updates itself | `release.md` |
-| Feedback and crash reports: what is taken out, what is not covered | `reports.md` |
+| Feedback and crash reports: how they become issues, what is taken out, what is not covered | `reports.md` |
 | The daily jobs that update crates and models, the release smoke test | `upkeep.md` |
-| The website: docs pages, feedback and crash reports, publishing it | `site/README.md` |
+| The website: docs pages, publishing it | `site/README.md` |
 | Front doors missed in a repository | `skills/murdock-framework`; across a repository, framework or language: `skills/murdock-reach` |
 
 `skills/murdock-prepare` has an agent write a pull request's title and description. It waits there: nothing

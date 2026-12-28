@@ -781,7 +781,6 @@ impl Config {
         if new != old {
             crate::secrets::delete(&crate::secrets::forge_account(old))?;
             crate::secrets::delete(&crate::secrets::tracker_account(old))?;
-            crate::people::forget(old);
         }
         Ok(conn.clone())
     }
@@ -805,7 +804,6 @@ impl Config {
         drop_connection_from(&path, id)?;
         crate::secrets::delete(&crate::secrets::forge_account(id))?;
         crate::secrets::delete(&crate::secrets::tracker_account(id))?;
-        crate::people::forget(id);
         Ok(path)
     }
 

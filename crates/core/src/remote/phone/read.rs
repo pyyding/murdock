@@ -403,7 +403,6 @@ pub(super) fn home(
         mine: vec![],
         offers: vec![],
         repos: vec![],
-        can_report: can_act && super::report::offered(),
     };
     let mut refused = false;
     for (s, said) in sessions.iter().zip(each(ask, SOON)) {

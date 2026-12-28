@@ -205,7 +205,7 @@ How the app looks and what it opens. Settings writes most of it.
   closed (Settings › Updates).
 - `updates = "releases"`: a build from a checkout stops pulling and building `main` to update. A released copy
   always takes releases.
-- `crash_reports`: what is done with a crash report: `ask` (absent), `always` send it, or `never` write one
+- `crash_reports`: what is done with a crash report: `ask` (absent), or `never` write one
   (`reports.md`).
 
 Settings writes `auto_packs`, `fetch_libraries`, `auto_update`, `updates` and `crash_reports` only when they differ from the

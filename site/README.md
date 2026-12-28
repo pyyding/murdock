@@ -1,21 +1,13 @@
 # The site
 
-Astro builds every page to a file and Cloudflare serves them. One small Worker (`worker/`) does what
-files cannot: it takes feedback and crash reports from the app, and shows them to the owner at
-`/backoffice`. Every command here installs the packages when they are missing or older than
-the lockfile:
+Astro builds every page to a file and Cloudflare serves the files: no code runs there and nothing is
+kept. Every command here installs the packages when they are missing or older than the lockfile:
 
 | | |
 |---|---|
-| `npm run dev` | The pages, reloading as you edit. No API |
-| `npm run preview` | The built site, the API and the backoffice in Cloudflare's own runtime, on this machine |
+| `npm run dev` | The pages, reloading as you edit |
+| `npm run preview` | The built site in Cloudflare's own runtime, on this machine: its headers and its 404 page too |
 | `npm run check` | Types, lint, tests, the build, every link between pages, and that no docs page is due. Must pass before a commit |
-
-`npm run preview` reads its two secrets from `.dev.vars`, which git ignores:
-
-```sh
-printf 'REPORTS_KEY=local\nADMIN_SECRET=local-secret-local-secret\n' > .dev.vars
-```
 
 - **`site.config.ts`** holds what is a decision: the name, the addresses, and which home page is
   live. A blank address hides what would link to it.
@@ -86,7 +78,7 @@ Never write `checked.txt` by hand. An ack with no edit needs a reason in the com
 ## Publishing it
 
 `.github/workflows/site.yml` does it: a push to `main` that changes `site/`, `docs/cli.md` or
-`release/notes/` runs `npm run check`, applies new database migrations and deploys. To run it by hand:
+`release/notes/` runs `npm run check` and deploys. To run it by hand:
 Actions › site › Run workflow.
 
 ### The first time
@@ -96,13 +88,10 @@ Only the owner can do these, and nothing here has been run against a real accoun
 1. The domain is in the Cloudflare account and says Active under Domains. In this directory:
 
    ```sh
-   npm ci && npx wrangler login && npx wrangler d1 create murdock-site --update-config=false
+   npm ci && npx wrangler login
    ```
 
-   The last one prints a `database_id`. It is no secret. Put it in `wrangler.jsonc`, in the entry that
-   is there. Without it Wrangler finds the database by its name.
-
-2. Publish from here once: the token in step 4 may only change a Worker that is there. This makes the
+2. Publish from here once: the token in step 3 may only change a Worker that is there. This makes the
    Worker, the DNS record and the certificate, and the site is public at once. If it asks to replace a
    DNS record for the domain, look at that record first: a push replaces it without asking.
 
@@ -110,22 +99,11 @@ Only the owner can do these, and nothing here has been run against a real accoun
    npm run deploy
    ```
 
-3. The two secrets. `REPORTS_KEY` is the same text as the release build's `MURDOCK_REPORTS_KEY`;
-   `ADMIN_SECRET` is your password for `/backoffice`. Make each one, keep it in your password
-   manager, and paste it when asked:
-
-   ```sh
-   openssl rand -base64 32
-   npx wrangler secret put REPORTS_KEY
-   npx wrangler secret put ADMIN_SECRET
-   ```
-
-4. The token for GitHub: Cloudflare › Manage account › Account API tokens › Create Token, with only this:
+3. The token for GitHub: Cloudflare › Manage account › Account API tokens › Create Token, with only this:
 
    | On | Permission | For |
    |---|---|---|
    | this account | Workers Scripts: Edit (newer name: Workers, `Editor`) | the deploy |
-   | this account | D1: Edit | the migrations |
    | the zone `getmurdock.com` | Workers Routes: Edit | the domain |
 
    Give both to the public repository. The first asks for the token, the second for the account ID,
@@ -139,16 +117,6 @@ Only the owner can do these, and nothing here has been run against a real accoun
 
    Until both are there, the workflow says so and stays green.
 
-## Reports
-
-- `POST /api/v1/feedback` and `/api/v1/crash`, as `worker/validate.ts` reads them. The key is in every
-  copy of the app, so it only keeps passers-by out: everything is checked, capped and limited.
-- Ten a minute from one address, by Cloudflare's rate limiter: nothing is stored about the address,
-  and it is rough, which is enough. A thousand a day from everyone together, counted exactly in the
-  database, since that is what protects it. Past either, the app is told when to try again.
-- Reports are deleted after 180 days.
-- A new `ADMIN_SECRET` logs everyone out.
-
 ## Where things are
 
 | | |
@@ -158,7 +126,7 @@ Only the owner can do these, and nothing here has been run against a real accoun
 | `src/lib/docs.ts` | What is derived from the docs: order, dates, Markdown |
 | `src/lib/markdown.ts` | What the docs' Markdown does beyond Markdown |
 | `/docs/reference/cli`, `/changelog` | Made from `docs/cli.md` and `release/notes/` at build time |
-| `worker/`, `migrations/`, `test/` | The API, the backoffice, their database and tests |
+| `public/_headers`, `wrangler.jsonc` | The headers of each answer, and how an address finds its file |
 | `scripts/covers.ts`, `checked.txt` | Docs and the code they describe, and what each page was read against |
 | `scripts/built.ts` | What is checked on the built site |
 

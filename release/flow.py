@@ -361,7 +361,6 @@ def gh(*args):
 SECRETS = {
     "MURDOCK_SIGN_KEY": "the whole text of murdock.key",
     "MURDOCK_SIGN_PASSWORD": "that key's password",
-    "MURDOCK_REPORTS_KEY": "the site's REPORTS_KEY",
     "RELEASES_TOKEN": "a token with Contents: write on the repository the files go to",
 }
 VARIABLES = {"MURDOCK_NOTARY_PROFILE": "murdock-notary"}
@@ -420,8 +419,8 @@ def the_version(look, version, kept):
 def the_settings(look, files):
     for name, want in SETTINGS.items():
         look.need(setting(name), name, f"{want}, in release/release.toml")
-    if not setting("reports_url"):
-        look.later("reports_url is empty: the app has no Send feedback and no crash reports")
+    if not setting("repository"):
+        look.later("repository is empty: the app has no Report a problem and no crash reports")
     # Both are compiled in or signed, so a wrong one is found by every installed copy at once.
     for name, want in [
         ("manifest_url", f"https://github.com/{files}/releases/latest/download/manifest.json"),
@@ -437,7 +436,7 @@ def the_host(look, here, files, has):
     """`has` says whether a secret or variable of that name is set."""
     where = f"at https://github.com/{here}/settings/secrets/actions (docs/release.md, 7)"
     for name, what in SECRETS.items():
-        if (name == "MURDOCK_REPORTS_KEY" and not setting("reports_url")) or (name == "RELEASES_TOKEN" and files == here):
+        if name == "RELEASES_TOKEN" and files == here:
             continue
         look.need(has(name), f"secret {name}", f"{what}, {where}")
     for name, what in VARIABLES.items():
@@ -490,8 +489,6 @@ def this_machine(look):
     env = os.environ.get
     if not (env("MURDOCK_SIGN_KEY") or env("MURDOCK_SIGN_KEY_FILE")):
         look.later("MURDOCK_SIGN_KEY_FILE is not set: only `manifest` needs it")
-    if setting("reports_url"):
-        look.need(env("MURDOCK_REPORTS_KEY"), "MURDOCK_REPORTS_KEY", "the site's REPORTS_KEY, in the environment")
     look.need(shutil.which("cmake"), "cmake", "the system's package of it")
     if sys.platform != "darwin":
         look.later("the macOS build, its signature and notarization need a Mac")

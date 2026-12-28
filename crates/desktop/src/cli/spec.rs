@@ -1038,16 +1038,15 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Setup,
-        s(&["feedback"], Asks, "Tell the people who make it what went wrong or could be better")
+        s(&["feedback"], Here, "Open a new issue on GitHub about a problem or an idea, filled in")
             .words()
-            .forms(&["TEXT|- [--email ADDRESS] [--log] [--yes]", "--crash [--yes]"])
+            .forms(&["[TEXT|-] [--idea] [--json]", "--crash [--json]"])
             .flags(&[
-                val(&["--email"], "ADDRESS", "where an answer may go"),
-                on(&["--log"], "with the end of the window's log"),
+                on(&["--idea"], "an idea, and not a problem"),
                 on(&["--crash"], "the report of the last crash, which a window that does not open cannot ask about"),
-                YES,
+                JSON,
             ])
-            .notes(&["Names, paths, addresses and tokens are taken out of the log, and all of it is printed before it is sent."]),
+            .notes(&["It prints the address, and at a terminal opens it in the browser. An issue is public, and nothing is posted before you press Submit there."]),
     ),
     (
         Group::Agents,

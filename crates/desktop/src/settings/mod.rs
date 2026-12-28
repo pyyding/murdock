@@ -162,7 +162,7 @@ impl Section {
             Section::Developer => "What Murdock was used for on this machine and every paired one",
             Section::Appearance => "",
             Section::Updates => "Which version this is, and how the next one comes",
-            Section::Feedback => "Tell the people who make it, and what happens to a crash",
+            Section::Feedback => "Report a problem or an idea, and what happens to a crash",
             Section::Suggestions => "What is suggested to you",
             Section::PullRequestPage => "What a pull request's page shows, per repository",
             Section::Editor => "Where Open in … opens a file",
@@ -600,7 +600,7 @@ impl Settings {
         };
         column = column.child(self.nav_row(t, Section::Suggestions, Some(on.into()), cx));
         column = column.child(self.nav_row(t, Section::Updates, Some(self.updates_value().into()), cx));
-        if crate::reports::channel().is_some() {
+        if crate::reports::issues().is_some() {
             column = column.child(self.nav_row(t, Section::Feedback, None, cx));
         }
 
@@ -745,7 +745,7 @@ mod tests {
             for s in LINKED {
                 let is_here = match s {
                     Section::HtmlArtifacts => cfg!(target_os = "linux"),
-                    Section::Feedback => crate::reports::channel().is_some(),
+                    Section::Feedback => crate::reports::issues().is_some(),
                     _ => true,
                 };
                 assert_eq!(heads.contains(&s), is_here, "{s:?}");

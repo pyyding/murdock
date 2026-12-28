@@ -6,7 +6,7 @@ const dist = new URL('../dist', import.meta.url).pathname;
 const media = new URL('../src/content/docs/media', import.meta.url).pathname;
 const pages = new Map(globSync('**/*.html', { cwd: dist }).map((f) => [f, readFileSync(join(dist, f), 'utf8')]));
 
-/** The file an address is served from, the way the Worker's `html_handling` finds it. */
+/** The file an address is served from, the way `html_handling` in wrangler.jsonc finds it. */
 const fileOf = (path: string) =>
   [path, `${path}.html`, join(path, 'index.html')]
     .map((p) => p.replace(/^\//, ''))

@@ -10,7 +10,6 @@
 # to how a release is made.
 #
 # Secrets:    MURDOCK_SIGN_KEY (the text of murdock.key), MURDOCK_SIGN_PASSWORD,
-#             MURDOCK_REPORTS_KEY (once release.toml has a reports_url),
 #             RELEASES_TOKEN (only when the files go to another repository)
 # Variables:  RELEASES_REPO (OWNER/REPO the files go to; left out, this one),
 #             MURDOCK_NOTARY_PROFILE (the keychain profile's name on the Mac)
@@ -39,7 +38,6 @@ jobs:
           HAS_MURDOCK_SIGN_KEY: ${{ secrets.MURDOCK_SIGN_KEY != '' }}
           HAS_MURDOCK_SIGN_PASSWORD: ${{ secrets.MURDOCK_SIGN_PASSWORD != '' }}
           HAS_MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE != '' }}
-          HAS_MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY != '' }}
           HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
           RELEASES_REPO: ${{ vars.RELEASES_REPO }}
 
@@ -54,8 +52,6 @@ jobs:
       - run: ./scripts/ci-page-deps.sh
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: ./scripts/release.sh build
-        env:
-          MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -71,7 +67,6 @@ jobs:
       - run: ./scripts/release.sh build
         env:
           MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE }}
-          MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: macos

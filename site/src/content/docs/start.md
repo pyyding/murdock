@@ -95,10 +95,10 @@ murdock doctor
 Run `murdock doctor`, `murdock auth` and `murdock prs --limit 5` inside this repository. Give me one fix for each setup problem. Do not print or store any token.
 ```
 
-## Send feedback or report a crash
+## Report a problem or an idea
 
-If your build supports reports, open **Settings › Feedback**. You can leave out your email. The recent log is optional. Murdock takes out the names of people your host told it about, but it can miss one. Choose **See it** to read the log before you send it.
+Open **Settings › Feedback** and choose **Report on GitHub** or **Suggest on GitHub**. A new issue opens in your browser with the version and your system filled in. An issue is public, so leave out private names. `murdock feedback "The list jumps"` does the same from a terminal.
 
-By default, the app shows you a crash report the next time it starts and asks whether to send it. You can change that choice in **Settings › Feedback**.
+After a crash, the app shows you a report the next time it starts and asks whether to open an issue with it. Your name, tokens, paths, addresses and repository names are taken out first, but it can miss one: read the report before you submit it. You can turn this off in **Settings › Feedback**.
 
 Next: [make a stack](/docs/stacks), or [read a pull request](/docs/review).

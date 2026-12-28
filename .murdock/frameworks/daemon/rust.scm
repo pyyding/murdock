@@ -21,13 +21,13 @@
 (if_expression
   condition: (binary_expression
     left: (identifier) @_p (#eq? @_p "path")
-    right: (string_literal) @path (#not-any-of? @path "\"/v1/report\"" "\"/v1/viewed\"" "\"/v1/review/add\""))
+    right: (string_literal) @path (#not-any-of? @path "\"/v1/viewed\"" "\"/v1/review/add\""))
   (#set! verb "GET")) @door.route
 
 (if_expression
   condition: (binary_expression
     left: (identifier) @_p (#eq? @_p "path")
-    right: (string_literal) @path (#any-of? @path "\"/v1/report\"" "\"/v1/viewed\"" "\"/v1/review/add\""))
+    right: (string_literal) @path (#any-of? @path "\"/v1/viewed\"" "\"/v1/review/add\""))
   (#set! verb "POST")) @door.route
 
 (if_expression

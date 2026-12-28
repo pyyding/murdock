@@ -22,7 +22,7 @@ LOCK = (
 
 SET = (
     'manifest_url = "https://github.com/o/r/releases/latest/download/manifest.json"\n'
-    'files_url = "https://github.com/o/r/releases/download/v{version}"\npublic_key = "k"\nteam_id = "t"\nreports_url = ""\n'
+    'files_url = "https://github.com/o/r/releases/download/v{version}"\npublic_key = "k"\nteam_id = "t"\nrepository = ""\n'
 )
 # GitHub as `gh` shows it: everything set, the Mac online, and one rehearsal of the commit in `rehearsed`.
 GH = """#!/usr/bin/env python3

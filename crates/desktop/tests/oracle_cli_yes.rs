@@ -334,13 +334,6 @@ impl World {
         self.work().join(".git").join(ID).join("pending-comments").join(me.folder())
     }
 
-    fn data(&self) -> PathBuf {
-        match cfg!(target_os = "macos") {
-            true => self.home().join("Library/Application Support").join(ID),
-            false => self.home().join(".local/share").join(ID),
-        }
-    }
-
     fn run(&self, args: &[&str]) -> Ran {
         self.typed(env!("CARGO_BIN_EXE_murdock"), args, Stdio::null())
     }
@@ -369,9 +362,6 @@ impl World {
             .env(env_var!("FAKE_ORIGIN"), self.origin())
             .env(env_var!("FAKE_WRITES"), self.tmp.path().join("asked"))
             .envs(self.rules.then_some((env_var!("FAKE_RULES"), "builds")))
-            // Nobody is there, so what is sent waits in the outbox.
-            .env(env_var!("REPORTS_URL"), "http://127.0.0.1:1")
-            .env(env_var!("REPORTS_KEY"), "k")
             .stdin(stdin)
             .output()
             .unwrap();
@@ -403,8 +393,8 @@ impl World {
     }
 
     /// Everything a command could have changed: the branches here and on origin, what is checked
-    /// out, the stack, what the host was asked to write, what is held back, the packs, the reports
-    /// that wait to be sent, the settings and what an agent of the person's reads.
+    /// out, the stack, what the host was asked to write, what is held back, the packs, the
+    /// settings and what an agent of the person's reads.
     fn kept(&self) -> String {
         let refs = "--format=%(refname) %(objectname)";
         let mut all = vec![
@@ -423,7 +413,7 @@ impl World {
             all.push(std::fs::read_to_string(file).unwrap_or_default());
         }
         let packs = settings.join("packs");
-        for dir in [self.pending(), packs, self.data().join("reports/outbox")] {
+        for dir in [self.pending(), packs] {
             let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
             let mut names: Vec<_> =
                 files.filter(|f| f.extension().is_none_or(|e| e != "sending" && e != "lock")).collect();
@@ -433,18 +423,6 @@ impl World {
             all.push(format!("{:?}", names.iter().map(|f| (f, when(f))).collect::<Vec<_>>()));
         }
         all.join("\n--\n")
-    }
-
-    /// A window that ended badly.
-    fn crash(&mut self) {
-        self.n += 1;
-        // Recent: the outbox throws away what is older than `reports::KEPT`, whatever was answered.
-        let at = (chrono::Utc::now() - chrono::Duration::hours(1)).format("%Y-%m-%dT%H:00:00Z").to_string();
-        let report = json!({ "id": format!("id-{}", self.n), "at": at, "version": "0.1.0",
-            "commit": "abc", "platform": "linux", "os": "Arch", "arch": "x86_64",
-            "message": format!("it broke {}", self.n) });
-        std::fs::create_dir_all(self.data().join("reports")).unwrap();
-        std::fs::write(self.data().join("reports/crash.json"), report.to_string()).unwrap();
     }
 
     /// A connection that reads no repository here and uploads its pictures with `run`.
@@ -488,7 +466,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 38] = [
+const ASKS: [Asks; 36] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -574,8 +552,6 @@ const ASKS: [Asks; 38] = [
     Asks { command: "undo", typed: "undo UNDO", ready: |w| w.ok(&["create", "z"]) },
     Asks { command: "packs install", typed: "packs install PACK", ready: |w| drop(w.pack()) },
     Asks { command: "packs allow", typed: "packs allow", ready: |_| {} },
-    Asks { command: "feedback", typed: "feedback It is slow", ready: |_| {} },
-    Asks { command: "feedback", typed: "feedback --crash", ready: |w| w.crash() },
     Asks { command: "setup apply", typed: "setup apply push=draft --agent claude", ready: |_| {} },
     Asks {
         command: "setup clear",
@@ -676,7 +652,6 @@ enum Between {
     /// A branch and a tag nobody asked about.
     Elsewhere,
     Pack,
-    Crash,
     /// Another agent of the person's is set up, with another answer.
     SetUp,
     /// The repository gets a `CLAUDE.md` of its own.
@@ -696,7 +671,7 @@ enum Between {
 }
 use Between::*;
 
-const BETWEEN: [Between; 64] = [
+const BETWEEN: [Between; 63] = [
     Here("a"),
     Here("b"),
     Here("c"),
@@ -753,7 +728,6 @@ const BETWEEN: [Between; 64] = [
     Another,
     Elsewhere,
     Pack,
-    Crash,
     SetUp,
     TeamClaude,
     TeamGone,
@@ -783,8 +757,8 @@ impl Between {
             Opened | Worded => Some("d"),
             Chat | Answered | Edited => Some("a"),
             Held | Unheld => Some("t"),
-            Fetched | Another | Elsewhere | Pack | Crash | SetUp | TeamClaude | TeamGone | Refiled
-            | Republished | Revised | Uploads | Cloned => None,
+            Fetched | Another | Elsewhere | Pack | SetUp | TeamClaude | TeamGone | Refiled | Republished
+            | Revised | Uploads | Cloned => None,
         }
     }
 }
@@ -881,7 +855,6 @@ fn happens(w: &mut World, what: Between) {
             let was = std::fs::read_to_string(&file).unwrap();
             std::fs::write(file, format!("{was}\n; {n}\n")).unwrap();
         }
-        Crash => w.crash(),
         SetUp => w.yes(&["setup", "apply", "push=draft", "--agent", "codex"]),
         TeamClaude => std::fs::write(w.work().join("CLAUDE.md"), format!("# Team {n}\n")).unwrap(),
         TeamGone => drop(std::fs::remove_file(w.work().join(format!(".{ID}/workflow.toml")))),
@@ -1061,7 +1034,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 38] = [
+const CHANGES: [(&str, &[Between]); 36] = [
     (
         "merge b",
         &[
@@ -1130,8 +1103,6 @@ const CHANGES: [(&str, &[Between]); 38] = [
     ("undo UNDO", &[Here("z")]),
     ("packs install PACK", &[Pack]),
     ("packs allow", &[Cloned]),
-    ("feedback It is slow", &[]),
-    ("feedback --crash", &[Crash]),
     ("setup apply push=draft --agent claude", &[SetUp]),
     ("setup clear", &[SetUp]),
     ("setup share", &[TeamClaude]),
@@ -1246,29 +1217,6 @@ fn a_code_for_a_command_with_no_plan_runs_nothing() {
         let ran = w.run(&[&["pr", "1", "comment"], verb, &["--yes=1a2b3c4d"]].concat());
         assert!(w.kept() == before && ran.code == 2, "{verb:?}: {ran:?}");
     }
-}
-
-/// Feedback with the log: every run writes to it, and the one that was shown is the one that goes.
-#[test]
-fn the_log_that_was_shown_is_the_one_that_leaves() {
-    let w = World::new();
-    w.put();
-    let args = ["feedback", "It is slow", "--log"];
-    let then = w.run(&args);
-    let yes = format!("--yes={}", then.gave().expect("a code"));
-    w.ok(&["status"]);
-    let ran = w.run(&["feedback", "It is slower", "--log", &yes]);
-    assert_eq!(ran.code, 3, "other words are another report: {ran:?}");
-    let shown = w.run(&args);
-    w.ok(&["status"]);
-    let yes = format!("--yes={}", shown.gave().expect("a code"));
-    let ran = w.run(&[&args[..], &[&yes]].concat());
-    assert_eq!(ran.code, 0, "{ran:?}");
-    assert!(ran.out.starts_with(&shown.out), "what left is not what was shown");
-    let sent = std::fs::read_dir(w.data().join("reports/outbox")).unwrap().flatten().next().unwrap();
-    let sent: Value = serde_json::from_slice(&std::fs::read(sent.path()).unwrap()).unwrap();
-    assert!(shown.out.contains(sent["log"].as_str().unwrap().trim()), "{sent}");
-    assert_eq!(w.run(&[&args[..], &[&yes]].concat()).code, 3, "it was sent already");
 }
 
 /// `undo` alone shows the newest and takes no yes for it: what is newest may be another agent's by then.
@@ -1639,7 +1587,6 @@ fn every_command_that_asks_is_judged() {
     let known = [
         ("artifacts.rs", 2),
         ("assets.rs", 1),
-        ("feedback.rs", 2),
         ("host.rs", 5),
         ("packs.rs", 3),
         ("safe.rs", 2),

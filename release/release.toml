@@ -1,7 +1,7 @@
 # What a released Murdock is built with. Nothing here is secret; docs/release.md says how each
 # is filled in. While `manifest_url` or `public_key` is empty a release build never looks for
 # updates. A build's environment wins over this file: MURDOCK_MANIFEST_URL, MURDOCK_PUBLIC_KEY,
-# MURDOCK_FILES_URL, MURDOCK_TEAM_ID, MURDOCK_REPORTS_URL.
+# MURDOCK_FILES_URL, MURDOCK_TEAM_ID, MURDOCK_REPOSITORY.
 
 # The one address every installed copy asks, for good: pick one you can keep. Its signature is
 # read from the same address with `.minisig` after it.
@@ -17,9 +17,8 @@ public_key = ""
 
 # The Apple Developer team the macOS app is signed by: ten letters and digits. An update signed
 # by anyone else is refused.
-team_id = ""
+team_id = "S6QQ84MUBZ"
 
-# Where the app sends feedback and crash reports: the site's address, `https://example.com`.
-# Empty, the app offers neither. The key that goes with it is MURDOCK_REPORTS_KEY in the
-# environment of the build (a secret on GitHub), never here.
-reports_url = ""
+# The public repository. Feedback and crash reports open a new issue there, in the browser. Empty,
+# the app offers neither.
+repository = "https://github.com/pyyding/murdock"

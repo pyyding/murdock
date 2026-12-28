@@ -6,7 +6,6 @@ mod each;
 pub mod once;
 mod pictures;
 mod read;
-mod report;
 pub(super) mod routes;
 pub mod text;
 mod trouble;
@@ -266,20 +265,6 @@ impl Phone {
             branch: Option<String>,
         }
         let body = [path.as_bytes(), b"\0", &r.body].concat();
-        if path == "/v1/report" {
-            let Ok(q) = serde_json::from_slice::<wire::ReportRequest>(&r.body) else {
-                return Response::error(400, &contract::mismatch(machine));
-            };
-            let key = q.key.clone();
-            let scrub = || {
-                let dir = crate::remote::default_dir()?;
-                owner.sessions(false).first().map(|s| crate::reports::Scrub::of(&s.config, &dir))
-            };
-            return self.once.run(&grant.id, &key, &body, || match report::take(q, scrub()) {
-                Ok(done) => Response::json(200, &done),
-                Err(e) => refused(path, &e),
-            });
-        }
         let Ok(named) = serde_json::from_slice::<Named>(&r.body) else {
             return Response::error(400, "a write names its key and its repo");
         };

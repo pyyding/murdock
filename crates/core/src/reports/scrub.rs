@@ -1,6 +1,6 @@
 use crate::remote::{device_names, machine, usage};
 use regex::Regex;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -8,7 +8,6 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone, Default)]
 pub struct Scrub {
     names: Option<Regex>,
-    people: People,
     devices: Vec<String>,
     shut: bool,
 }
@@ -62,85 +61,7 @@ const OURS: [&str; 14] = [
     "/Applications/",
 ];
 
-/// Words the log's own lines begin with or turn on. Nobody's name is worth a log with none of them.
-const LOG_WORDS: &str = "error warn info debug trace git http ui timing stack remote review intel reports update secrets \
-    main master head origin merge push pull fetch commit branch host true false slow api user app bot admin";
-
-/// Teammates, by each way they are written. Looked up word by word, so a company's worth costs no more than one.
-#[derive(Debug, Clone, Default)]
-struct People {
-    /// Lowercase, with one space between the words.
-    written: HashSet<String>,
-    /// The most words of one.
-    words: usize,
-}
-
-impl People {
-    fn new(names: impl IntoIterator<Item = String>) -> People {
-        let mut all = People::default();
-        for name in names {
-            all.add(&name);
-            let parts: Vec<&str> = name.split_whitespace().collect();
-            let [first, .., last] = &parts[..] else { continue };
-            // `Anna Berg` is also `anna`, `annaberg`, `aberg` and `annab`. A handle is nobody's words but whole.
-            let initial = |part: &str| part.chars().next().map(String::from).unwrap_or_default();
-            all.add(&parts.concat());
-            all.add(&format!("{}{last}", initial(first)));
-            all.add(&format!("{first}{}", initial(last)));
-            words_of(&name).for_each(|(_, word)| all.add(word));
-        }
-        all
-    }
-
-    fn add(&mut self, name: &str) {
-        let words: Vec<String> = words_of(name).map(|(_, w)| w.to_lowercase()).collect();
-        let joined = words.concat();
-        let short = joined.is_ascii() && joined.len() < SHORTEST;
-        let plain = LOG_WORDS.split(' ').chain(PUBLIC).any(|w| w == joined);
-        if !short && !plain && !joined.bytes().all(|b| b.is_ascii_digit()) {
-            self.words = self.words.max(words.len());
-            self.written.extend([words.join(" "), joined]);
-        }
-    }
-
-    /// Where they stand in `text`, the longest that begins at each word.
-    fn find(&self, text: &str) -> Vec<Range<usize>> {
-        let words: Vec<(usize, &str)> = words_of(text).collect();
-        let lower: Vec<String> = words.iter().map(|(_, w)| w.to_lowercase()).collect();
-        let end = |i: usize| words[i].0 + words[i].1.len();
-        let is_next = |i: usize| text[end(i)..words[i + 1].0].chars().count() == 1;
-        let from = |i: usize| {
-            let run = (i + 1..words.len())
-                .take(self.words.saturating_sub(1))
-                .take_while(|n| is_next(n - 1))
-                .count();
-            let last = (i..=i + run).rev().find(|last| self.written.contains(&lower[i..=*last].join(" ")))?;
-            Some(words[i].0..end(last))
-        };
-        (0..words.len()).filter_map(from).collect()
-    }
-}
-
-/// The words of `text` and where they start: letters and digits, with anything else between.
-fn words_of(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-    words.map(|w| (w.as_ptr() as usize - text.as_ptr() as usize, w))
-}
-
 impl Scrub {
-    /// For a report's log: without the people this computer has heard of too. They are read now, as a log is
-    /// not waited for by a crash.
-    pub fn of_a_log(config: &crate::config::Config, machine_dir: &Path) -> Scrub {
-        match crate::people::known() {
-            Ok(people) => Scrub::of(config, machine_dir).and_people(people),
-            Err(_) => Scrub::shut(),
-        }
-    }
-
-    pub fn and_people(self, names: impl IntoIterator<Item = String>) -> Scrub {
-        Scrub { people: People::new(names), ..self }
-    }
-
     pub fn of(config: &crate::config::Config, machine_dir: &Path) -> Scrub {
         let others = usage::names().into_iter().chain([machine::hostname()]);
         Scrub::told(config, machine_dir, others, crate::git::person())
@@ -194,7 +115,7 @@ impl Scrub {
             return "<withheld>".into();
         }
         let mut marks = shapes_in(text);
-        marks.extend(self.names_in(text).chain(self.people.find(text)).map(|at| (at, "<name>")));
+        marks.extend(self.names_in(text).map(|at| (at, "<name>")));
         replaced(text, marks)
     }
 

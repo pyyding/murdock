@@ -17,13 +17,12 @@ use gpui::{
 
 pub(crate) struct Lab {
     context: menus::Raised,
-    reports: Option<reports::Cards>,
     stack_help: crate::hover::Hover,
 }
 
 impl Lab {
     fn new() -> Lab {
-        Lab { context: Default::default(), reports: None, stack_help: crate::hover::Hover::soon() }
+        Lab { context: Default::default(), stack_help: crate::hover::Hover::soon() }
     }
 }
 
@@ -52,10 +51,7 @@ impl Render for Lab {
             ),
             "review" => root.child(review::scene(&t)),
             "menus" => root.child(crate::scroll::watch()).child(menus::scene(self, &t, window, cx)),
-            "reports" => {
-                let cards = self.reports.get_or_insert_with(|| reports::Cards::new(cx));
-                root.child(reports::scene(&t, cards, cx))
-            }
+            "reports" => root.child(reports::scene(&t)),
             "tooltips" => root.child(tooltips::scene(&t, window)),
             "description" => root.child(description::scene(&t, window, cx)),
             "" | "rows" => root.child(rows::scene(&t)),

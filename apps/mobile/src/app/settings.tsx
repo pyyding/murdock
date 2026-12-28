@@ -4,14 +4,15 @@ import Constants from 'expo-constants';
 import { Stack, useRouter } from '@/ui/navigation';
 import { Alert } from 'react-native';
 import { useRef, useState } from 'react';
-import { useHome } from '@/api/home';
 import { forget, machine, machines, pair, turnTo } from '@/api/machine';
 import { clearReads } from '@/api/read';
 import { clearUnheard } from '@/api/write';
 import { pairLink } from '@/api/wire';
 import { clearDrafts } from '@/lib/drafts';
+import { newIssue } from '@/lib/issue';
 import { prefs, setFaceId, setPrefs } from '@/lib/prefs';
 import { clearVisits } from '@/lib/seen';
+import { openIssue, thisApp } from '@/ui/issue';
 import { Page, Press, T } from '@/ui/native';
 import { c, codeSize, tones } from '@/ui/theme';
 
@@ -22,7 +23,6 @@ export default function Settings() {
   const router = useRouter();
   const m = machine.useNow();
   const { of } = machines.useNow();
-  const canReport = useHome().data?.can_report ?? false;
   const { dev, faceId, branches, codeUpright, codeSideways } = prefs.useNow();
   const last = of.length < 2;
   const unpair = () =>
@@ -47,6 +47,9 @@ export default function Settings() {
         },
       ],
     );
+  const issue = async (form: 'bug' | 'idea') => {
+    if (!(await openIssue(newIssue(form, thisApp)))) Alert.alert('No browser opened', 'This phone would not open GitHub.');
+  };
   const turn = async (id: string) => {
     if (id === m?.id) return;
     await turnTo(id);
@@ -104,11 +107,10 @@ export default function Settings() {
           <Stepper label={`Upright  ${codeUpright}`} value={codeUpright} min={codeSize.least} max={codeSize.most} step={0.5} onValueChange={(n: number) => setPrefs({ codeUpright: n })} />
           <Stepper label={`Sideways  ${codeSideways}`} value={codeSideways} min={codeSize.least} max={codeSize.most} step={0.5} onValueChange={(n: number) => setPrefs({ codeSideways: n })} />
         </Section>
-        {canReport ? (
-          <Section>
-            <Button label="Send feedback" onPress={() => router.push('/report')} />
-          </Section>
-        ) : null}
+        <Section footer={<T as="footnote" color={c.text2}>Opens a new issue on GitHub, which is public.</T>}>
+          <Button label="Report a problem" onPress={() => issue('bug')} />
+          <Button label="Suggest an idea" onPress={() => issue('idea')} />
+        </Section>
         <Section>
           <Press onPress={() => REAL && ++presses.current % PRESSES === 0 && setPrefs({ dev: !dev })}>
             <T>Version</T>

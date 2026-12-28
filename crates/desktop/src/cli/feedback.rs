@@ -1,96 +1,60 @@
-use super::safe::{self, Plan};
 use anyhow::{Context as _, Result, bail};
-use murdock_core::brand::NAME;
-use murdock_core::config::Config;
-use murdock_core::reports::{Channel, Desk, KEPT_DAYS, Kind, MESSAGE, Report, email_reads};
+use murdock_core::reports::issue::Of;
+use murdock_core::reports::{Desk, crash};
+use std::io::IsTerminal as _;
+use std::process::{Command, Stdio};
+
+/// Any other word is what the person says, `--squash` too.
+const FLAGS: [&str; 3] = ["--json", "--idea", "--crash"];
 
 pub(super) fn feedback_cmd(args: &[String]) -> Result<()> {
-    let Some(to) = crate::reports::channel() else {
-        bail!("this build was given nowhere to send feedback");
+    let Some(issues) = crate::reports::issues() else {
+        bail!("this build was given no repository to open an issue at");
     };
-    crate::reports::load(&Config::load()?);
-    let desk = Desk::here().context("no data directory to keep it in")?;
-    if args.iter().any(|a| a == "--crash") {
-        murdock_core::reports::crash::ended(&desk);
-        let Some(report) = desk.asks() else {
-            println!("no crash is waiting to be sent");
+    let has = |f: &str| args.iter().any(|a| a == f);
+    let (json, idea, crash) = (has("--json"), has("--idea"), has("--crash"));
+    let mut report = None;
+    let url = if crash {
+        let desk = Desk::here().context("no data directory to keep it in")?;
+        crash::ended(&desk);
+        let Some(found) = desk.asks() else {
+            println!("{}", if json { "null" } else { "no crash is waiting to be reported" });
             return Ok(());
         };
-        if said(&report).ask(args, &format!("Send it to the people who make {NAME}?"))? {
-            desk.answered(&report, true)?;
-            send(&desk, to)?;
-        }
+        let url = issues.crash(&found);
+        report = Some((desk, found));
+        url
+    } else {
+        let words: Vec<&str> = args.iter().map(String::as_str).filter(|a| !FLAGS.contains(a)).collect();
+        let text = match words[..] {
+            ["-"] => std::io::read_to_string(std::io::stdin()).context("reading stdin")?,
+            _ => words.join(" "),
+        };
+        let of = if idea { Of::Idea } else { Of::Problem };
+        let url = issues.form(of, crate::version(), &murdock_core::about::system(), &text);
+        url.context("that is longer than an address holds: open one without it, and paste it there")?
+    };
+    if json {
+        let report = report.map(|(_, report)| report.shown());
+        println!("{:#}", serde_json::json!({ "url": url, "report": report }));
         return Ok(());
     }
-    let (mut words, mut email, mut log) = (Vec::new(), String::new(), false);
-    let mut rest = args.iter();
-    while let Some(a) = rest.next() {
-        match a.as_str() {
-            "--email" => email = rest.next().context("--email needs an address")?.clone(),
-            "--log" => log = true,
-            "--yes" | "--dry-run" => {}
-            _ => words.push(a.as_str()),
+    if let Some((_, report)) = &report {
+        println!("{}\n", report.shown());
+    }
+    println!("An issue is public, and nothing is posted before you press Submit there:\n{url}");
+    let at_terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if at_terminal && !murdock_core::brand::made_up() {
+        let open = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        // Not waited for: where xdg-open knows no desktop it is the browser, until that is closed.
+        let mut open = Command::new(open);
+        open.arg(&url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut open, 0);
+        match open.spawn() {
+            Ok(_) => report.map_or(Ok(()), |(desk, report)| desk.answered(&report))?,
+            Err(_) => println!("No browser was found: open the address yourself."),
         }
-    }
-    let message = match words[..] {
-        ["-"] => std::io::read_to_string(std::io::stdin()).context("reading stdin")?,
-        _ => words.join(" "),
-    };
-    if message.trim().is_empty() {
-        bail!("say what to send: TEXT, or `-` for stdin");
-    }
-    if message.chars().count() > MESSAGE {
-        bail!("that is longer than the {MESSAGE} characters the site takes");
-    }
-    if !email.is_empty() && !email_reads(&email) {
-        bail!("{email} is not an email address");
-    }
-    let log = log.then(crate::reports::recent_log);
-    let mut report =
-        Report::feedback(crate::version(), &message, &email, log.as_deref(), &crate::reports::scrub());
-    if safe::must_ask()
-        && let Some(shown) = desk.shown().filter(|s| s.log.is_some() && report.log.is_some())
-        && (&shown.message, &shown.email) == (&report.message, &report.email)
-    {
-        report = shown;
-    }
-    match said(&report).ask(args, &format!("Send it to the people who make {NAME}?")) {
-        Ok(true) => {}
-        Ok(false) => return Ok(()),
-        Err(e) => {
-            if safe::waits(&e) && report.log.is_some() {
-                desk.show(&report)?;
-            }
-            return Err(e);
-        }
-    }
-    desk.post(Kind::Feedback, &report)?;
-    send(&desk, to)
-}
-
-fn said(report: &Report) -> Plan {
-    let mut said = Plan::new();
-    let (id, at) = (format!("{:<10}{}", "id", report.id), format!("{:<10}{}", "at", report.at));
-    for line in report.shown().lines() {
-        match line == id || line == at {
-            true => said.aside(line),
-            false => said.say(line),
-        }
-    }
-    said.say("");
-    said
-}
-
-fn send(desk: &Desk, to: &Channel) -> Result<()> {
-    let sent = desk.send(to, chrono::Utc::now());
-    match sent {
-        _ if sent.refused > 0 && sent.sent == 0 => bail!("the site did not take it; the log says why"),
-        _ if sent.left > 0 => println!("kept: {NAME} sends it when it is open and the network is back"),
-        _ if sent.sent > 0 => println!("sent, thank you"),
-        _ if sent.expired > 0 => {
-            println!("not sent: it waited more than {KEPT_DAYS} days to go out, so it was dropped")
-        }
-        _ => println!("not sent: nothing was waiting to go out"),
     }
     Ok(())
 }

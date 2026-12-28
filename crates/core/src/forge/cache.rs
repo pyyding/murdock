@@ -15,7 +15,6 @@ use crate::brand::CLI;
 use crate::config::RepoRef;
 use crate::git::journal::{self, Told};
 use crate::git::same_commit;
-use crate::people::Names;
 
 use super::kept::{self, Rows, Shelf};
 use super::page;
@@ -542,20 +541,18 @@ impl Cached {
         }
     }
 
-    fn host<T: Names>(&self, action: Action, call: impl FnOnce(&dyn Forge) -> Result<T>) -> Result<T> {
+    fn host<T>(&self, action: Action, call: impl FnOnce(&dyn Forge) -> Result<T>) -> Result<T> {
         refuse_unasked()?;
         let connection = self.connection.as_deref();
-        let out = super::expiry::through_as(connection, self.repo.as_deref(), Some(action), || {
+        super::expiry::through_as(connection, self.repo.as_deref(), Some(action), || {
             call(self.inner.as_ref())
-        });
-        out.iter().for_each(|answer| crate::people::note(connection, answer));
-        out
+        })
     }
 
     /// `host` for a write that a command makes beside moving branches: what it is about to tell goes in the record
     /// undo reads, and then how that went. Where no answer came, or a bad one, the host may have done it all the
     /// same.
-    fn tell<T: Names>(
+    fn tell<T>(
         &self,
         action: Action,
         says: impl Fn(Option<&T>) -> Option<Told>,
@@ -789,7 +786,7 @@ impl Cached {
         Self::lock_ignoring_poison(&self.gates).entry(key.clone()).or_default().clone()
     }
 
-    fn read<T: Clone + Names>(
+    fn read<T: Clone>(
         &self,
         key: Key,
         of: fn(&Value) -> Option<T>,
@@ -997,7 +994,7 @@ impl Cached {
         });
     }
 
-    fn write<T: Names>(
+    fn write<T>(
         &self,
         action: Action,
         changes: Changes<'_>,
@@ -1008,7 +1005,7 @@ impl Cached {
 
     /// `write` for one that a stack operation or an asset makes: `says` is what it does and how a person takes
     /// that back, asked before it with nothing and after it with the host's answer.
-    fn noted<T: Names>(
+    fn noted<T>(
         &self,
         action: Action,
         changes: Changes<'_>,
@@ -1156,7 +1153,7 @@ impl Cached {
     }
 
     /// Writes `text` with its charts attached, in the place of `before`.
-    fn with_charts<T: Names>(
+    fn with_charts<T>(
         &self,
         pr: u64,
         action: Action,

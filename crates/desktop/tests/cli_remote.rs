@@ -30,8 +30,6 @@ fn a_machine_that_does_not_answer_fails_the_command() {
         .env(env_var!("INSTANCE"), "")
         .env(env_var!("SECRETS"), "file")
         .env(env_var!("FORGE"), "fake")
-        .env(env_var!("REPORTS_URL"), "http://127.0.0.1:1")
-        .env(env_var!("REPORTS_KEY"), "k")
         .stdin(Stdio::null())
         .output()
         .unwrap();

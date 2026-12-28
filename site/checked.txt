@@ -145,11 +145,12 @@ stacks.md docs/ui-flow.md#one-state-per-branch-one-action e666800b4729
 start.md cli:auth bcef94b8ac7e
 start.md cli:clone 84cf390bb914
 start.md cli:doctor 6b84fcc8c352
+start.md cli:feedback 00aca3e4c92b
 start.md cli:prs 9a0fa071670e
 start.md cli:repos 94005a68a017
 start.md cli:secrets 03063a60d871
 start.md crates/desktop/src/app/onboarding.rs dd0633591bcb
 start.md crates/desktop/src/cli/doctor.rs 4ad23a8e9f00
 start.md docs/release.md#linux e41effebd9a8
-start.md docs/reports.md#crashes fb77e8bc5373
-start.md docs/reports.md#feedback 7e8e0c5a896e
+start.md docs/reports.md#crashes ef0443e01116
+start.md docs/reports.md#feedback 5868fb45a20b

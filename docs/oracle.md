@@ -297,7 +297,7 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
 - **A branch called `HEAD`, or by forty or sixty-four hex digits** (2026-12-14) — git's own commands make
   only the one of sixty-four, a host can hold any. All are read as the commit. Found by reading.
 
-- **A device's name that is no longer kept** (2026-12-14) — the log's end may be older than a rename.
+- **A device's name that is no longer kept** (2026-12-14) — a crash may be older than a rename.
   Smallest cases: a paired "Anna's MacBook" is forgotten, or paired again under another name, and the
   line `has no say` from before still has the old one; a paired machine is renamed there and says its new
   name in a refusal before it is asked for anything that is kept. For keeping old names to take out: they

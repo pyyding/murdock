@@ -65,9 +65,9 @@ The phone and desktop app share pending comments. Start a review on one and send
 
 The app shows the plan, then asks for Face ID before a merge, push, restack or any other action that moves a branch. The plan of a merge names every branch it retargets, deletes, restacks or pushes.
 
-## Send feedback
+## Report a problem
 
-Open Settings on the phone and tap **Send feedback**. After a crash the app shows you the report and asks before anything is sent. Both go through your computer.
+Open Settings on the phone and tap **Report a problem** or **Suggest an idea**. A new issue on GitHub opens in the browser, with the app's version filled in. After a crash the app shows you the report and asks whether to open an issue with it. An issue is public, and nothing is posted before you submit it.
 
 ## Several computers
 

@@ -5,20 +5,18 @@ fn release() {
     let file = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
         .join("../../release/release.toml");
     println!("cargo:rerun-if-changed={}", file.display());
-    for name in ["RELEASE", "VERSION", "MANIFEST_URL", "PUBLIC_KEY", "TEAM_ID", "NOTES_DIR", "REPORTS_URL", "REPORTS_KEY"] {
+    for name in ["RELEASE", "VERSION", "MANIFEST_URL", "PUBLIC_KEY", "TEAM_ID", "NOTES_DIR", "REPOSITORY"] {
         println!("cargo:rerun-if-env-changed=MURDOCK_{name}");
     }
     let env = |name: &str| std::env::var(format!("MURDOCK_{name}")).ok().filter(|v| !v.trim().is_empty());
     let released = env("RELEASE").is_some_and(|v| v == "1");
     let text = std::fs::read_to_string(&file).expect("release/release.toml");
     let table: toml::Table = text.parse().expect("release/release.toml is TOML");
-    // The reports key is in no file: a build gets it from its environment or not at all.
     for (name, key) in [
         ("MANIFEST_URL", "manifest_url"),
         ("PUBLIC_KEY", "public_key"),
         ("TEAM_ID", "team_id"),
-        ("REPORTS_URL", "reports_url"),
-        ("REPORTS_KEY", ""),
+        ("REPOSITORY", "repository"),
     ] {
         let written = table.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
         let value = if released { env(name).unwrap_or(written) } else { String::new() };

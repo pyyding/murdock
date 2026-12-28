@@ -28,7 +28,7 @@
 
 ; The rest has no shape of its own: `intel_own_packs` fails when one of these names is gone.
 (function_item name: (identifier) @name
-  (#any-of? @name "render_palette" "render_keys" "render_connect" "render_viewer" "composer_card" "feedback_card" "crash_card" "land_ask_card")) @door.dialog
+  (#any-of? @name "render_palette" "render_keys" "render_connect" "render_viewer" "composer_card" "crash_card" "land_ask_card")) @door.dialog
 
 (function_item name: (identifier) @name
   (#any-of? @name "render_home" "render_prs" "render_history" "render_diff" "render_read" "render_how" "render_top" "artifacts_panel" "run_menu" "palette_take")) @door.view

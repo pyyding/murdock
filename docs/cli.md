@@ -890,7 +890,7 @@ murdock packs [list]
 | [`lab`](#murdock-lab) | The app's components on sample data | local |
 | [`completions`](#murdock-completions) | Print completion for a shell | reads |
 | [`update`](#murdock-update) | Put the newest release in this one's place | asks first |
-| [`feedback`](#murdock-feedback) | Tell the people who make it what went wrong or could be better | asks first |
+| [`feedback`](#murdock-feedback) | Open a new issue on GitHub about a problem or an idea, filled in | local |
 | [`version`](#murdock-version) | The version and the commit it was built from | reads |
 | [`help`](#murdock-help) | This list, or one command | reads |
 
@@ -1128,19 +1128,18 @@ An open window keeps running its own version until it is restarted.
 
 ### murdock feedback
 
-Tell the people who make it what went wrong or could be better.
+Open a new issue on GitHub about a problem or an idea, filled in.
 
 ```
-murdock feedback TEXT|- [--email ADDRESS] [--log] [--yes]
-murdock feedback --crash [--yes]
+murdock feedback [TEXT|-] [--idea] [--json]
+murdock feedback --crash [--json]
 ```
 
-- `--email ADDRESS` — where an answer may go
-- `--log` — with the end of the window's log
+- `--idea` — an idea, and not a problem
 - `--crash` — the report of the last crash, which a window that does not open cannot ask about
-- `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
+- `--json` — print JSON, for a script or an agent
 
-Names, paths, addresses and tokens are taken out of the log, and all of it is printed before it is sent.
+It prints the address, and at a terminal opens it in the browser. An issue is public, and nothing is posted before you press Submit there.
 
 ### murdock version
 

@@ -26,8 +26,7 @@ pub mod built {
     pub const MANIFEST_URL: &str = env!("BUILT_MANIFEST_URL");
     pub const PUBLIC_KEY: &str = env!("BUILT_PUBLIC_KEY");
     pub const TEAM_ID: &str = env!("BUILT_TEAM_ID");
-    pub const REPORTS_URL: &str = env!("BUILT_REPORTS_URL");
-    pub const REPORTS_KEY: &str = env!("BUILT_REPORTS_KEY");
+    pub const REPOSITORY: &str = env!("BUILT_REPOSITORY");
 }
 
 pub fn allowed_url(url: &str) -> bool {

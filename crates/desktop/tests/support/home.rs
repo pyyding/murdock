@@ -34,8 +34,6 @@ pub fn program(dir: &Path, home: &Path) -> Command {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env(env_var!("INSTANCE"), "")
         .env(env_var!("SECRETS"), "file")
-        .env(env_var!("REPORTS_URL"), "http://127.0.0.1:1")
-        .env(env_var!("REPORTS_KEY"), "k")
         .stdin(Stdio::null());
     cmd
 }

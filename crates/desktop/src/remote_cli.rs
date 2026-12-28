@@ -165,7 +165,6 @@ pub fn serve(args: &[String]) -> Result<()> {
     }
     println!("{} ({}) serving http://{}", me.name, &me.id[..8], running.addr);
     println!("`{CLI} machines pair [--act]` on this machine prints the code another one pairs with");
-    crate::reports::keep_sending();
     crate::memory::sweep_while_open();
     running.wait();
     Ok(())

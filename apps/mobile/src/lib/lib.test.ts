@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { shownKinds, turn, walk } from './kinds.ts';
-import { fallen, readsAsEmail } from './fall.ts';
+import { fallen } from './fall.ts';
+import { crashIssue, encoded, LONGEST, newIssue, REPOSITORY } from './issue.ts';
 import { fitting, mentioning, withName } from './mention.ts';
 import type { FileRow, FileView, LineView, MineRow, Thread } from '../api/types.ts';
 import { closed, sending } from './review.ts';
@@ -361,19 +362,39 @@ test('narrowing to kinds loses no file, never shows an empty change, and the arr
   assert.deepEqual(walk(files, rows, ['Code'], 'a.rs').map((f) => f.path), ['a.rs', 'b.rs']);
 });
 
-test('however the app stopped there are words for it, no longer than may be sent', () => {
-  for (const e of [new TypeError('x'.repeat(9000)), 'text', null, undefined, { a: 1 }]) {
-    const { message, backtrace } = fallen(e);
-    assert.ok(message.length > 0 && message.length <= 2000 && backtrace.length <= 60_000);
-  }
-  const e = new TypeError('no map');
-  e.stack = 'TypeError: no map\n    at Report (address at /var/containers/Bundle/Application/9F/Murdock.app/main.jsbundle:1:88123)\n    at go (http://127.0.0.1:8081/src/app/report.bundle//&platform=ios&dev=true:67:26)\n    at map (native)';
-  assert.deepEqual(fallen(e), { message: 'TypeError: no map', backtrace: 'at Report (main.jsbundle:1:88123)\nat go (report.bundle:67:26)\nat map (native)' });
+test('a crash keeps the words of the engine and where it was, and nobody else’s', () => {
+  for (const e of [new TypeError('x'.repeat(9000)), 'text', null, undefined, { a: 1 }]) assert.match(fallen(e).message, /^\w+: <text>$/);
+  const e = new TypeError("Cannot read property 'acme/web' of undefined");
+  e.stack = `TypeError: ${e.message}\n    at Report (address at /var/containers/Bundle/Application/9F/Murdock.app/main.jsbundle:1:88123)\n    at go (http://127.0.0.1:8081/src/app/report.bundle//&platform=ios&dev=true:67:26)\n    at map (native)\n    at x (/Users/ann/a.js:1:2)`;
+  assert.deepEqual(fallen(e), { message: 'TypeError: Cannot read property <text>', backtrace: 'at Report (main.jsbundle:1:88123)\nat go (report.bundle:67:26)\nat map (native)\nat x (<path>)' });
+  e.message = 'no acme/web here';
+  assert.ok(!JSON.stringify(fallen(e)).includes('acme'), 'a stack written before the message changed');
 });
 
-test('an address is none, or one that can be answered', () => {
-  for (const ok of ['', '  ', 'ann@example.com', ' a.b+c@d.example.org ']) assert.ok(readsAsEmail(ok), ok);
-  for (const no of ['ann', 'ann@', 'ann@host', 'a b@c.de', '<a@b.cc>', 'a@b.c', 'a@b@c.de']) assert.ok(!readsAsEmail(no), no);
+const root = (path: string) => readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8');
+
+test('an issue goes to the released repository, on a form that has each field', () => {
+  assert.ok(root('release/release.toml').includes(`\nrepository = "${REPOSITORY}"\n`));
+  const app = { version: '0.1.0', system: 'iOS 27.0' };
+  for (const url of [newIssue('bug', app), newIssue('idea', app), crashIssue({ message: 'a', backtrace: 'b' }, app)]) {
+    const { template, title: _, ...fields } = Object.fromEntries(new URL(url).searchParams);
+    for (const id of Object.keys(fields)) assert.ok(root(`.github/ISSUE_TEMPLATE/${template}`).includes(`id: ${id}\n`), `${template} has no ${id}`);
+  }
+});
+
+test('a long crash is cut at a line, so that its address is taken', () => {
+  const app = { version: '0.1.0', system: 'iOS 27.0' };
+  const report = (backtrace: string) => {
+    const url = crashIssue({ message: 'a', backtrace }, app);
+    assert.ok(encoded(url).length <= LONGEST, String(encoded(url).length));
+    return new URL(url).searchParams.get('report')!;
+  };
+  assert.equal(encoded("a (b)'!*"), 'a%20%28b%29%27%21%2A');
+  assert.equal(report('at b'), 'a\n\nat b');
+  const lines = Array.from({ length: 900 }, (_, i) => `at f${i} (main.jsbundle:1:${i})`);
+  const [kept, cut] = report(lines.join('\n')).split('\n(cut');
+  assert.ok(cut && `a\n\n${lines.join('\n')}`.startsWith(`${kept}\n`) && kept!.length > 2000);
+  assert.ok(report('x'.repeat(60_000)).startsWith('a\n'));
 });
 
 test('a picture on the computer is named by its caption, one with an address is left', () => {

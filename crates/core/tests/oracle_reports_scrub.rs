@@ -11,22 +11,15 @@
 //!                   machine, a paired one, a phone, one that was revoked), kept before the scrubber
 //!                   was made or after, in the lines that write it, and each private word of it
 //!                   alone; the person's own name. Words that say only what kind of device it is
-//!                   are harmless: the list is `KINDS` in `scrub.rs`. A teammate a host's answer named
-//!                   (an author, a reviewer, a member, who commented), written as their name, a word of it,
-//!                   their handle, what people make of a name (`anna.berg`, `aberg`) and in a branch. The
-//!                   words of a branch, a person's or a bot's, and of a bot's name are harmless. Held
-//!                   apart: a folder with a space in it, whose second half is a word like any other; a
+//!                   are harmless: the list is `KINDS` in `scrub.rs`. Held apart:
+//!                   a folder with a space in it, whose second half is a word like any other; a
 //!                   private word the machine does not know, such as a pull request's title or a
-//!                   teammate no host named here; a teammate's nickname or a name without its accents; a name
-//!                   of one or two plain letters; a name this machine no longer keeps; a teammate called by a
-//!                   word of the log's own (`LOG_WORDS`)
+//!                   teammate's name; a name of one or two plain letters; a name this machine no longer keeps
 //! Reference:        the private things themselves, which the test made and the scrubber is told
 //!                   only the names of; the harmless words, which it made too
 //! Production path:  `reports::Scrub::told`, which `Scrub::of` is with this computer's own names,
-//!                   over a made-up machine folder, and of the people `people::in_answer`
-//!                   finds; `Scrub::knows`, which says when to make it again;
-//!                   `Scrub::clean`, which `Report::crash` and `Report::feedback` put everything
-//!                   through but what the person typed
+//!                   over a made-up machine folder; `Scrub::knows`, which says when to make it again;
+//!                   `Scrub::clean`, which `Report::crash` puts everything through
 //! Prove it rejects: `the_law_can_fail` gives it a scrubber that was told no names, only whole
 //!                   ones, or the ones of a moment ago
 
@@ -54,27 +47,6 @@ enum Named {
     Config(String),
     Device(Device),
     Person(String),
-    Teammate(Teammate),
-}
-
-/// Who told this machine of them, and what of them was told.
-#[derive(Debug, Clone, PartialEq)]
-struct Teammate {
-    told: Told,
-    name: String,
-    handle: String,
-    /// Of the pull request that named them.
-    branch: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Told {
-    Author,
-    Reviewer,
-    Member,
-    Commenter,
-    /// No teammate: a program that opened a pull request.
-    Bot,
 }
 
 /// A name this machine keeps of a device, where, and whether since the scrubber was made.
@@ -232,139 +204,6 @@ fn of_the_person() -> impl Strategy<Value = Planted> {
     )
 }
 
-/// Lines that name a teammate or a branch, as the app and git write them.
-const OF_A_TEAMMATE: &[(&str, &[&str])] = &[
-    ("INFO murdock::ui: asking {}", &["INFO murdock::ui: asking"]),
-    ("add reviewer {} on #7", &["add reviewer", "on #7"]),
-    ("{} cannot review this pull request", &["cannot review this pull request"]),
-    ("#12: {}'s approval was dropped", &["#12:", "approval was dropped"]),
-    ("{}", &[]),
-];
-const OF_A_BRANCH: &[(&str, &[&str])] = &[
-    ("git push origin {} ms=41 ok=true", &["git push origin", "ms=41 ok=true"]),
-    ("git rev-parse refs/heads/{}^{commit}", &["git rev-parse refs/heads/"]),
-    ("{} not deleted after its merge: 422", &["not deleted after its merge: 422"]),
-    ("fatal: couldn't find remote ref {}", &["fatal: couldn't find remote ref"]),
-];
-
-fn of_a_teammate() -> impl Strategy<Value = Planted> {
-    use Told::*;
-    let told = prop::sample::select(vec![Author, Reviewer, Member, Commenter]);
-    let shape = prop::sample::select(vec!["{}/fix-login", "users/{}/fix", "feature/{}/KAN-2", "{}/a/b"]);
-    let lines = (prop::sample::select(OF_A_TEAMMATE), prop::sample::select(OF_A_BRANCH), any::<bool>());
-    ((called(), private()), private(), told, shape, lines, 0..8usize, any::<bool>()).prop_map(
-        |((first, last), handle, told, shape, (line, branch_line, in_branch), form, upper)| {
-            // What each way of hearing of somebody lets the machine know them by.
-            let of_the_name = vec![
-                (format!("{first} {last}"), vec![first.clone(), last.clone()]),
-                (first.clone(), vec![first.clone()]),
-                (last.clone(), vec![last.clone()]),
-                (format!("{first}.{last}"), vec![first.clone(), last.clone()]),
-                (format!("{first}{last}"), vec![first.clone(), last.clone()]),
-                (format!("{}{last}", first.chars().next().unwrap()), vec![last.clone()]),
-            ];
-            let of_the_handle = vec![(handle.clone(), vec![handle.clone()])];
-            let known = match told {
-                Author | Commenter => of_the_name,
-                Reviewer | Member | Bot => [of_the_name, of_the_handle].concat(),
-            };
-            let (written, secrets) = known[form % known.len()].clone();
-            let written = if upper { written.to_uppercase() } else { written };
-            let (line, stays) = if in_branch { branch_line } else { line };
-            let written = if in_branch { shape.replace("{}", &written).replace(' ', "-") } else { written };
-            Planted {
-                text: line.replace("{}", &written),
-                stays: stays.to_vec(),
-                secrets,
-                named: Named::Teammate(Teammate {
-                    told,
-                    name: format!("{first} {last}"),
-                    branch: "fix".into(),
-                    handle,
-                }),
-            }
-        },
-    )
-}
-
-/// Pull requests whose branches and bots are called by everyday words, and a line of the log with those.
-fn of_everyday_words() -> impl Strategy<Value = Planted> {
-    const WORDS: &[&str] = &[
-        "npm",
-        "yarn",
-        "cargo",
-        "lodash",
-        "actions",
-        "docker",
-        "release",
-        "feature",
-        "run",
-        "ready",
-        "login",
-        "file",
-        "hotfix",
-        "dependabot",
-        "renovate",
-        "session",
-        "page",
-        "cache",
-        "not",
-    ];
-    let word = || prop::sample::select(WORDS);
-    let shape =
-        prop::sample::select(vec!["{0}/{1}_and_{2}/x-1.2", "{0}-{1}/{2}", "users/{0}/{1}", "{0}/{1}/{2}"]);
-    let bot = prop::option::of(prop::sample::select(vec!["{0}-{1}[bot]", "{2} Bot", "project_1_bot_{0}"]));
-    ([word(), word(), word()], shape, bot, private()).prop_map(|(w, shape, bot, person)| {
-        let fill = |t: &str| t.replace("{0}", w[0]).replace("{1}", w[1]).replace("{2}", w[2]);
-        let (told, name) = bot.map_or((Told::Author, person), |bot| (Told::Bot, fill(bot)));
-        Planted {
-            text: format!("{} {} and {} ran", w[0], w[1], w[2]),
-            secrets: vec![],
-            stays: vec![w[0], w[1], "and", w[2], "ran"],
-            named: Named::Teammate(Teammate { told, handle: name.clone(), name, branch: fill(shape) }),
-        }
-    })
-}
-
-/// What is known of the teammates in `text`, found where the app finds it.
-fn teammates(text: &Text) -> Vec<String> {
-    use murdock_core::forge::{Comment, Member, PullRequest, Reviewer};
-    use murdock_core::people::in_answer;
-    let pr = |author: &str, branch: &str, reviewers: Vec<Reviewer>| -> PullRequest {
-        let reviewers = serde_json::to_value(reviewers).unwrap();
-        serde_json::from_value(serde_json::json!({
-            "id": 7, "title": "t", "description": "", "state": "Open", "author": author, "author_is_me": false,
-            "source_branch": branch, "source_commit": null, "destination_branch": "main", "comment_count": 0,
-            "approvals": 0, "reviewer_is_me": false, "reviewers": reviewers, "created_on": "", "updated_on": "",
-            "url": null,
-        }))
-        .unwrap()
-    };
-    let one = |t: &Teammate| match t.told {
-        Told::Author | Told::Bot => in_answer(&pr(&t.name, &t.branch, vec![])),
-        Told::Reviewer => {
-            let reviewer =
-                serde_json::json!({"id": t.handle, "name": t.name, "approved": false, "is_me": false});
-            in_answer(&vec![pr("", &t.branch, vec![serde_json::from_value(reviewer).unwrap()])])
-        }
-        Told::Member => in_answer(&vec![Member {
-            id: "42".into(),
-            name: t.name.clone(),
-            avatar: None,
-            handle: t.handle.clone(),
-        }]),
-        Told::Commenter => {
-            let comment = serde_json::json!({"id": 1, "author": t.name, "author_is_me": false, "body": "",
-                "created_on": "", "parent": null, "deleted": false, "inline": null});
-            in_answer(&serde_json::from_value::<Comment>(comment).unwrap())
-        }
-    };
-    named(text)
-        .filter_map(|n| if let Named::Teammate(t) = n { Some(one(t)) } else { None })
-        .flatten()
-        .collect()
-}
-
 /// A secret in one of `lines`, where each has `{}`.
 fn written_in(
     secret: impl Strategy<Value = String>,
@@ -460,8 +299,6 @@ fn planted() -> BoxedStrategy<Planted> {
         3 => shapes.boxed(),
         2 => of_a_device().boxed(),
         1 => of_the_person().boxed(),
-        2 => of_a_teammate().boxed(),
-        1 => of_everyday_words().boxed(),
     ];
     (shapes, quote).prop_map(|(p, (a, b))| Planted { text: format!("{a}{}{b}", p.text), ..p }).boxed()
 }
@@ -627,7 +464,7 @@ fn told(dir: &Path, text: &Text) -> Scrub {
         Named::Person(s) => Some(s.clone()),
         _ => None,
     });
-    Scrub::told(&config(text), dir, system, person).and_people(teammates(text))
+    Scrub::told(&config(text), dir, system, person)
 }
 
 proptest! {
@@ -706,27 +543,26 @@ fn a_file_of_names_that_cannot_be_read_lets_nothing_through() {
 #[test]
 fn what_overlaps_goes_as_one() {
     let dir = tempfile::tempdir().unwrap();
-    let scrub = |names: &[&str], people: &[&str]| {
+    let scrub = |names: &[&str]| {
         let mut config = Config::default();
         config.ui.favourites = names.iter().map(|repo| favourite(repo)).collect();
-        Scrub::told(&config, dir.path(), [], []).and_people(people.iter().map(|p| p.to_string()))
+        Scrub::told(&config, dir.path(), [], [])
     };
-    for (names, people, text, out) in [
+    for (names, text, out) in [
         // Law, 2026-12-19: only the key went, and `AAZQAAAZQ` stood.
         (
-            &[][..],
-            &["aazqa aazqakia"][..],
+            &["aazqaaazqakia"][..],
             "git push origin AAZQAAAZQAKIA/fix-login ms=41",
             "git push origin <secret> ms=41",
         ),
-        (&["mizqsk"], &[], "fix-mizqsk-nowhere is gone", "fix-<secret> is gone"),
-        (&["abzq-cd", "cd-efzq"], &[], "at abzq-cd-efzq now", "at <name> now"),
-        (&[], &["ann-bozq", "bozq-cyd"], "by ann-bozq-cyd now", "by <name> now"),
-        (&[], &[], "in /srv/abAKIAabcdef%zq/x now", "in <path> now"),
-        (&[], &[], "a my_access_token=abzq1234567 b", "a my_access_token=<secret> b"),
-        (&["abzq"], &[], "token=abzq, abzq/main", "token=<secret>, <name>/main"),
+        (&["mizqsk"], "fix-mizqsk-nowhere is gone", "fix-<secret> is gone"),
+        (&["abzq-cd", "cd-efzq"], "at abzq-cd-efzq now", "at <name> now"),
+        (&["ann-bozq", "bozq-cyd"], "by ann-bozq-cyd now", "by <name> now"),
+        (&[], "in /srv/abAKIAabcdef%zq/x now", "in <path> now"),
+        (&[], "a my_access_token=abzq1234567 b", "a my_access_token=<secret> b"),
+        (&["abzq"], "token=abzq, abzq/main", "token=<secret>, <name>/main"),
     ] {
-        assert_eq!(scrub(names, people).clean(text), out, "{text}");
+        assert_eq!(scrub(names).clean(text), out, "{text}");
     }
 }
 
@@ -768,22 +604,4 @@ fn the_law_can_fail() {
     keep(dir.path(), &text, true);
     assert!(broken(&text, &before).is_some());
     assert!(broken(&text, &told(dir.path(), &text)).is_none());
-
-    // One that was told nobody else's name.
-    let berta =
-        Teammate { told: Told::Author, name: "Berzqta Ek".into(), handle: "b".into(), branch: "b".into() };
-    let text = one("git push origin berzqta/fix", "berzqta", Named::Teammate(berta));
-    assert!(broken(&text, &Scrub::told(&Config::default(), dir.path(), [], [])).is_some());
-    assert!(broken(&text, &told(dir.path(), &text)).is_none());
-}
-
-/// A team of thousands is known by all its names, and costs a log no more than one does.
-#[test]
-fn a_team_of_thousands_fits() {
-    let dir = tempfile::tempdir().unwrap();
-    let team = (0..4000).map(|i| format!("First{i:04x}zq Last{i:04x}zq"));
-    let scrub = Scrub::told(&Config::default(), dir.path(), [], []).and_people(team);
-    let log = "INFO murdock::ui: asking First0f00zq to look at last0001zq/fix\n".repeat(1000);
-    let out = scrub.clean(&log);
-    assert_eq!(out.lines().next(), Some("INFO murdock::ui: asking <name> to look at <name>/fix"));
 }

@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useRef, useState } from 'react';
 import { Appearance, useColorScheme } from 'react-native';
 import { crash, loadCrash, watchForCrashes } from '@/api/crash';
-import { loadPicks, useHome } from '@/api/home';
+import { loadPicks } from '@/api/home';
 import { machine, pair } from '@/api/machine';
 import { pairLink } from '@/api/wire';
 import { loadUnheard } from '@/api/write';
@@ -35,13 +35,12 @@ function AskOfCrash() {
   const router = useRouter();
   const [was] = useState(crash.get);
   const asked = useRef(false);
-  const can = useHome().data?.can_report ?? false;
   const still = useSegments()[0] === '(tabs)';
   useEffect(() => {
-    if (!was || !can || !still || asked.current) return;
+    if (!was || !still || asked.current) return;
     asked.current = true;
-    router.push({ pathname: '/report', params: { of: 'crash' } });
-  }, [was, can, still, router]);
+    router.push('/report');
+  }, [was, still, router]);
   return null;
 }
 

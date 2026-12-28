@@ -3434,8 +3434,9 @@ fn sends(route: &str) -> Vec<fn(&World) -> Value> {
         // `every_op` and `every_edit`.
         "/v1/act" | "/v1/edit" => vec![],
         // Written on this computer alone.
-        "/v1/review/add" | "/v1/review/edit" | "/v1/review/move" | "/v1/viewed" | "/v1/report"
-        | "/v1/pair" | "/v1/push" => vec![],
+        "/v1/review/add" | "/v1/review/edit" | "/v1/review/move" | "/v1/viewed" | "/v1/pair" | "/v1/push" => {
+            vec![]
+        }
         // A picture in a description goes up by the adapter, which `forge_artifacts` and `media_attach` hold.
         "/v1/asset/add" | "/v1/asset/remove" => vec![],
         "/v1/comment" => vec![|_| json!({ "pr": 1, "body": "Why?" })],

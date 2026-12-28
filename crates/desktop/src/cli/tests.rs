@@ -141,8 +141,7 @@ fn a_flag_nobody_wrote_down_never_runs() {
     assert!(checked("push --yes=no").is_err());
     assert_eq!(checked("push --yes=1a2b3c4d --draft").unwrap(), words("--yes=1a2b3c4d --draft"));
     assert_eq!(checked("push -y=1a2b3c4d").unwrap(), words("--yes=1a2b3c4d"));
-    for apart in ["push --yes 1a2b3c4d", "feedback Slow -y 1a2b3c4d", "pr 7 comment 9 delete --yes 1a2b3c4d"]
-    {
+    for apart in ["push --yes 1a2b3c4d", "pr 7 comment 9 delete --yes 1a2b3c4d"] {
         assert!(checked(apart).unwrap_err().contains("--yes=1a2b3c4d"), "{apart}");
     }
     assert_eq!(checked("delete --yes old").unwrap(), words("--yes old"));

@@ -11,19 +11,17 @@
     "dev": "astro dev",
     "prebuild": "npm run -s packages",
     "build": "astro build --force && pagefind --site dist --silent",
-    "preview": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
+    "preview": "npm run build && wrangler dev",
     "precheck": "npm run -s packages",
-    "check": "node scripts/covers.ts check && astro check && tsc -p worker && oxlint && npm test && npm run build && node scripts/built.ts",
+    "check": "node scripts/covers.ts check && astro check && oxlint && npm test && npm run build && node scripts/built.ts",
     "pretest": "npm run -s packages",
-    "test": "node --test --test-reporter=dot scripts/*.test.mjs && vitest run",
+    "test": "node --test --test-reporter=dot scripts/*.test.mjs",
     "deploy": "npm run check && npm run deploy:built",
-    "deploy:built": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "deploy:built": "wrangler deploy"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@astrojs/markdown-satteri": "0.5.0",
-    "@cloudflare/vitest-plugin": "1.11.3",
-    "@cloudflare/workers-types": "5.20261210.1",
     "@types/node": "26.6.12",
     "astro": "7.5.1",
     "oxlint": "1.97.0",
@@ -31,7 +29,6 @@
     "satteri": "0.11.7",
     "sharp": "0.35.6",
     "typescript": "6.0.3",
-    "vitest": "5.1.2",
     "wrangler": "4.173.1"
   },
   "overrides": {

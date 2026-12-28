@@ -18,7 +18,6 @@ pub mod login_path;
 pub mod media;
 pub mod notice;
 pub mod order;
-pub mod people;
 mod pipe;
 
 mod private_dir;

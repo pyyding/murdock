@@ -104,7 +104,7 @@ test('a write answered with something unreadable may have happened, so it keeps 
 
 test('what is kept on the phone is what was said, not what this version made of it', async () => {
   let raw = '';
-  const body = JSON.stringify({ machine: 'studio', can_act: true, can_report: false, review: [], mine: [], offers: [], repos: [], moons: 2 });
+  const body = JSON.stringify({ machine: 'studio', can_act: true, review: [], mine: [], offers: [], repos: [], moons: 2 });
   await ask(async () => new Response(body), { url: 'http://x' }, '/v1/home', undefined, undefined, (said) => (raw = said));
   assert.equal(raw, body);
 });

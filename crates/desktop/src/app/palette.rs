@@ -218,7 +218,7 @@ pub(super) enum Item {
         typed: String,
         lines: Option<(usize, bool)>,
     },
-    Feedback,
+    Feedback(murdock_core::reports::issue::Of),
     About,
 }
 
@@ -232,7 +232,7 @@ impl Item {
             Item::Hit(..) => "In files",
             Item::OpenFile => "This change",
             Item::File { .. } | Item::EveryFile { .. } => "Files",
-            Item::Feedback | Item::About => murdock_core::brand::NAME,
+            Item::Feedback(_) | Item::About => murdock_core::brand::NAME,
         }
     }
 
@@ -324,8 +324,12 @@ fn with_commands(mut rows: Vec<Row>, typed: &str, query: &Query, editor: EditorA
             false => {}
         }
     }
-    if crate::reports::channel().is_some() && query.held_by(&["Send feedback", "report a problem"]) {
-        rows.push(Item::Feedback.into());
+    if crate::reports::issues().is_some() {
+        let said = murdock_core::reports::issue::Of::ALL.into_iter();
+        rows.extend(
+            said.filter(|of| query.held_by(&[of.says(), "send feedback"]))
+                .map(|of| Item::Feedback(of).into()),
+        );
     }
     if query.held_by(&[&super::about::title(), "version commit build"]) {
         rows.push(Item::About.into());
@@ -1031,7 +1035,7 @@ impl Main {
         }
         match item {
             Item::OpenFile | Item::EveryFile { .. } => {}
-            Item::Feedback => self.open_feedback(window, cx),
+            Item::Feedback(of) => self.open_issue(of, cx),
             Item::About => self.open_about(window, cx),
             Item::File { path, line } => self.open_path(path.to_string(), line, cx),
             Item::Link { text, .. } => self.open_link(&text, window, cx),
@@ -1241,9 +1245,9 @@ impl Main {
             Item::OpenFile => row
                 .child(icon::draw(Icon::Folder, t.text_muted))
                 .child(title(plain("Open file…".to_string()))),
-            Item::Feedback => row
+            Item::Feedback(of) => row
                 .child(icon::draw(Icon::Comment, t.text_muted))
-                .child(title(plain("Send feedback…".to_string()))),
+                .child(title(plain(format!("{}…", of.says())))),
             Item::About => {
                 row.child(icon::draw(Icon::Info, t.text_muted)).child(title(plain(super::about::title())))
             }

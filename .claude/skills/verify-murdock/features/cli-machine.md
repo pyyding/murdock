@@ -10,7 +10,7 @@ reports, the version and help.
 - `look`: `theme`, `theme check`.
 - `links`: `browser status`, `media status`.
 - `usage`, `refresh`, `completions bash|zsh|fish`.
-- `update --check`, `feedback TEXT` (plan), `feedback --crash`, `version`, `help`, every `--help`.
+- `update --check`, `feedback TEXT`, `feedback --crash`, `version`, `help`, every `--help`.
 - `clone NAME`, `auth add`, `browser install`, `update` (reach the network).
 
 ## How to get to it (user POV)
@@ -30,11 +30,11 @@ Preconditions: baseline, billing-api.
 | Refresh | `refresh` | "no Murdock window is running here" (or the open window reads again) |
 | Shells | `completions bash` | a `complete -F _murdock murdock` script |
 | Update | `update --check` | "a build from a checkout, which `just update` updates" |
-| Feedback | `feedback "…"`, `feedback --crash` | "this build was given nowhere to send feedback" (a debug build) |
+| Feedback | `feedback "…"`, `feedback --crash` | "this build was given no repository to open an issue at" (a debug build) |
 | Help | `version`, `help`, `feedback --help`, `clone --help`, `lab --help`, `auth --help`, `secrets --help` | usage text, exit 0 |
 
 ## Gotchas
 
 - `media status` fails here because the fake host needs no connection; that is the world, not the product.
-- A release build's `feedback` without `--yes` prints what it would send; never pass `--yes` in a run: it sends to the real site.
-- Not driven, they reach the network: `auth add`, `clone`, `update`, `feedback --yes`, `browser install`.
+- With `MURDOCK_REPOSITORY=https://github.com/o/r`, `feedback` prints the address of a new issue. In a made-up home it opens no browser.
+- Not driven, they reach the network: `auth add`, `clone`, `update`, `browser install`.
