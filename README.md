@@ -15,8 +15,8 @@ There is no Murdock server and no Murdock account. Tokens stay in your system's 
 [CONTEXT.md](CONTEXT.md) says what Murdock is and is not.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/src/content/docs/media/wide-dark.webp">
-  <img src="site/src/content/docs/media/wide.webp" alt="A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/wide-dark.png">
+  <img src="docs/media/wide.png" alt="A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording">
 </picture>
 
 ## Install

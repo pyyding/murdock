@@ -4,6 +4,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${MURDOCK_DOCS_OUT:-$REPO/site/src/content/docs/media}"
 WORLD="$REPO/target/docs-world"
 RAW="$REPO/target/docs-shots"
+# The README's pictures: PNG, and outside site/, which would publish them a second time.
+README_OUT="${MURDOCK_DOCS_OUT:-$REPO/docs/media}"
 want() { [ -z "$ONLY" ] || case " $ONLY " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 ONLY="$*"
 # MURDOCK_HEADLESS_BIN: an app that is built already.
@@ -12,13 +14,13 @@ if [ -n "${MURDOCK_HEADLESS_BIN:-}" ]; then
 else
   (cd "$REPO" && . ./scripts/instance.sh && seed_target && cargo build -q -p murdock -p murdock-page -p murdock-page-inline)
 fi
-mkdir -p "$OUT" "$RAW"
+mkdir -p "$OUT" "$RAW" "$README_OUT"
 REAL_HOME="$HOME"
 API="$WORLD/code/billing-api" WEB="$WORLD/code/web-console"
 export GIT_CEILING_DIRECTORIES="$REPO/target"
 # Each look has a world made anew, as taking the pictures changes it: both then show the same.
 new_world() {
-  "$REPO/scripts/docs-world.sh" "$WORLD" >/dev/null
+  "$REPO/scripts/docs-world.sh" "$WORLD" ${SUFFIX#-} >/dev/null
   made="$("$REPO/scripts/sandbox.sh" "$WORLD")"
   eval "$made"
 }
@@ -49,7 +51,8 @@ shot() {
 }
 shot_file() {
   name="$1"
-  magick "$RAW/$name.png" -quantize YUV -dither None -colors 256 -define webp:lossless=true -define webp:method=6 "$OUT/$name.webp"
+  # With 256 colours the small red marks turn orange and the teal ones blue.
+  magick "$RAW/$name.png" -quantize YUV -dither None -colors 1024 -define webp:lossless=true -define webp:method=6 "$OUT/$name.webp"
   echo "$OUT/$name.webp $(magick identify -format '%wx%h' "$OUT/$name.webp") $(($(wc -c <"$OUT/$name.webp") / 1024)) KB"
 }
 
@@ -73,6 +76,10 @@ desktop() {
     sleep 3
     away
     shot wide
+    readme="$README_OUT/wide$SUFFIX.png"
+    # A PNG with a palette has 256 at most, and k-means chooses them best.
+    magick "$RAW/wide$SUFFIX.png" -dither None -kmeans 256x5 -strip -define png:compression-level=9 "PNG8:$readme"
+    echo "$readme $(magick identify -format '%wx%h' "$readme") $(($(wc -c <"$readme") / 1024)) KB"
   fi
   if want recording; then
     up 1280 800

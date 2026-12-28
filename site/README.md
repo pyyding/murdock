@@ -46,7 +46,7 @@ downloads: true            # the Download buttons above the text
   one again from a made-up team (`scripts/docs-world.sh`), never anyone's real data. A new picture is a
   window size, a crop and the steps to it in `scripts/docs-shots.sh`, not a screenshot by hand. Each is at
   twice the pixels and shows at its size in points, as wide as the text at most; a press shows it whole. With a `list-dark.webp` of the same size beside it,
-  the page shows the one of the theme in force; it still names only `list.webp`. A recording goes in `public/docs-media/`:
+  the page shows the one of the theme in force; it still names only `list.webp`. The README's two are PNGs in `docs/media/`, made with `wide`. A recording goes in `public/docs-media/`:
   `![what it shows](/docs-media/sync.mp4)`.
 - Text for a reader's agent is a code block named `prompt`, with its title after it. The button copies
   exactly what is written.

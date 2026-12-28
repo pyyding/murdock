@@ -1,6 +1,7 @@
 #!/bin/sh
 set -e
-DIR="${1:?usage: scripts/docs-world.sh DIR}"
+DIR="${1:?usage: scripts/docs-world.sh DIR [dark]}" LOOK="${2:-}"
+case "$LOOK" in "" | dark) ;; *) echo "the look is dark or left out, not $LOOK" >&2; exit 1 ;; esac
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 case "$DIR" in /*) ;; *) DIR="$PWD/$DIR" ;; esac
 if [ -f "$DIR/.made-by-sandbox" ]; then rm -rf "$DIR"; fi
@@ -89,7 +90,7 @@ for pair in pay-412-retry-after:pay-412-usage-rate-limits chart-tooltip-dates:ma
   git checkout -q "${pair%%:*}" && "$BIN" track "${pair#*:}" >/dev/null 2>&1
 done
 P="$DIR/panel"
-"$REPO/scripts/docs-world/panel.py" "$P"
+"$REPO/scripts/docs-world/panel.py" "$P" $LOOK
 # This made-up host takes files, so each goes up once and the text then names the address it got.
 export MURDOCK_FAKE_PICTURES=itself
 "$BIN" artifact add "$REPO/scripts/docs-world/usage-limits.html" --name "Usage limits" >/dev/null

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the made-up admin panel of the docs pictures: DIR/before.png, DIR/after.png and DIR/limit.mp4."""
+"""Draws the made-up admin panel of the docs pictures: DIR/before.png, DIR/after.png and DIR/limit.mp4. panel.py DIR [dark]"""
 import math
 import os
 import shutil
@@ -10,8 +10,19 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 W, H = 1080, 720
-INK, SOFT, FAINT, LINE = "#1b1c22", "#6d7080", "#a3a6b4", "#e9e9ef"
-ACCENT, HOT, GOOD, SLOW = "#5a55d2", "#e2622b", "#17805a", "#b3372b"
+# The dark colours are those of usage-limits.html.
+if sys.argv[2:] == ["dark"]:
+    GROUND, SIDE, CARD, TRACK, KNOB = "#131419", "#181920", "#1c1d24", "#1c1d24", "#2c2e38"
+    INK, BODY, SOFT, FAINT, LINE = "#ecedf2", "#c3c5d1", "#9a9dae", "#737687", "#2c2e38"
+    ACCENT, TINT, FACE, TEAL, GREY, GOLD = "#8f8bf5", "#2a2947", "#2a2947", "#45b8b0", "#9a9dae", "#d8ac42"
+    HOT, HOT_INK, HOT_TINT = "#f0834f", "#f7b08c", "#3d261b"
+    GOOD, GOOD_TINT, SLOW, SLOW_TINT = "#62cc9f", "#17322a", "#f2897c", "#402320"
+else:
+    GROUND, SIDE, CARD, TRACK, KNOB = "#fff", "#f6f6f9", "#fff", "#f1f1f5", "#fff"
+    INK, BODY, SOFT, FAINT, LINE = "#1b1c22", "#474a58", "#6d7080", "#a3a6b4", "#e9e9ef"
+    ACCENT, TINT, FACE, TEAL, GREY, GOLD = "#5a55d2", "#e8e7f8", "#dcdaf5", "#2f9c95", "#8b8fa3", "#c79a2b"
+    HOT, HOT_INK, HOT_TINT = "#e2622b", "#a3410f", "#fdebdf"
+    GOOD, GOOD_TINT, SLOW, SLOW_TINT = "#17805a", "#e3f4ec", "#b3372b", "#fbe7e4"
 FPS, SECONDS = 20, 8
 # Left empty under the recording, where a player puts its buttons.
 BAR = 60
@@ -20,7 +31,7 @@ NAMES = ["Fjord", "Borealis", "Cobalt", "Delta", "Ember"]
 PLANS = ["Team", "Team", "Free", "Enterprise", "Free"]
 LIMITS = [600, 600, 60, 5000, 60]
 USUAL = [190, 412, 46, 300, 24]
-COLOURS = [HOT, ACCENT, "#2f9c95", "#8b8fa3", "#c79a2b"]
+COLOURS = [HOT, ACCENT, TEAL, GREY, GOLD]
 ICONS = {
     "Overview": "M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z",
     "Workspaces": "M8 1.5l6 3.2-6 3.2-6-3.2zM2 8.2l6 3.2 6-3.2M2 11.4l6 3.1 6-3.1",
@@ -35,7 +46,7 @@ def text(x, y, words, size=15, fill=INK, weight=400, anchor="start"):
     return f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}">{words}</text>'
 
 
-def box(x, y, w, h, r=0, fill="#fff", stroke="none"):
+def box(x, y, w, h, r=0, fill=CARD, stroke="none"):
     return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{r}" fill="{fill}" stroke="{stroke}"/>'
 
 
@@ -80,7 +91,7 @@ def chart(limited, now):
         out.append(f'<path d="M{LEFT + 36} {y(600):.1f}H{RIGHT - 8}" stroke="{INK}" stroke-width="1.5" stroke-dasharray="5 5"/>')
         out.append(text(LEFT + 44, y(600) - 9, "Team limit, 600 a minute", 13, INK, 600))
     top = asked(0, now, limited)
-    out.append(f'<circle cx="{x(now):.1f}" cy="{y(top):.1f}" r="5.5" fill="{HOT}" stroke="#fff" stroke-width="2.5"/>')
+    out.append(f'<circle cx="{x(now):.1f}" cy="{y(top):.1f}" r="5.5" fill="{HOT}" stroke="{CARD}" stroke-width="2.5"/>')
     return "".join(out)
 
 
@@ -107,36 +118,36 @@ def table(limited, now, wait):
         fast = ["118 ms", "121 ms", "96 ms", "134 ms", "102 ms"][k]
         out.append(text(872, y, fast if limited else slow, 15, INK if limited else SLOW, 400 if limited else 600, "end"))
         if full:
-            out.append(pill(1024, y - 0.5, f"Retry in {wait} s", "#a3410f", "#fdebdf"))
+            out.append(pill(1024, y - 0.5, f"Retry in {wait} s", HOT_INK, HOT_TINT))
         elif limited:
-            out.append(pill(1024, y - 0.5, "Healthy", GOOD, "#e3f4ec"))
+            out.append(pill(1024, y - 0.5, "Healthy", GOOD, GOOD_TINT))
         else:
-            out.append(pill(1024, y - 0.5, "Slow", SLOW, "#fbe7e4"))
+            out.append(pill(1024, y - 0.5, "Slow", SLOW, SLOW_TINT))
     return "".join(out)
 
 
 def panel(limited, now=60.0, wait=12, tall=H):
-    out = [box(0, 0, W, tall, 0, "#fff"), box(0, 0, 206, tall, 0, "#f6f6f9"), f'<path d="M206 0V{tall}" stroke="{LINE}"/>']
+    out = [box(0, 0, W, tall, 0, GROUND), box(0, 0, 206, tall, 0, SIDE), f'<path d="M206 0V{tall}" stroke="{LINE}"/>']
     out.append(box(22, 24, 28, 28, 8, ACCENT) + '<path d="M29 43l7-11 7 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
     out.append(text(60, 44, "Console", 17, INK, 700))
     for i, (name, icon) in enumerate(ICONS.items()):
         y, here = 96 + i * 40, name == "Usage"
         if here:
-            out.append(box(12, y - 21, 182, 34, 8, "#e8e7f8"))
+            out.append(box(12, y - 21, 182, 34, 8, TINT))
         ink = ACCENT if here else SOFT
         out.append(f'<path transform="translate(24 {y - 12})" d="{icon}" fill="none" stroke="{ink}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>')
-        out.append(text(52, y + 1, name, 15, ink if here else "#474a58", 600 if here else 500))
-    out.append(f'<circle cx="36" cy="{H - 36}" r="14" fill="#dcdaf5"/>' + text(36, H - 31, "A", 13.5, ACCENT, 700, "middle") + text(60, H - 31, "Astrid", 14.5, "#474a58", 500))
+        out.append(text(52, y + 1, name, 15, ink if here else BODY, 600 if here else 500))
+    out.append(f'<circle cx="36" cy="{H - 36}" r="14" fill="{FACE}"/>' + text(36, H - 31, "A", 13.5, ACCENT, 700, "middle") + text(60, H - 31, "Astrid", 14.5, BODY, 500))
     out.append(text(262, 58, "Usage", 28, INK, 700) + text(262, 86, "Requests a minute, by workspace", 15, SOFT))
-    out.append(box(826, 36, 198, 34, 9, "#f1f1f5") + box(829, 39, 66, 28, 7, "#fff", LINE))
+    out.append(box(826, 36, 198, 34, 9, TRACK) + box(829, 39, 66, 28, 7, KNOB, LINE))
     for x, words in ((862, "Hour"), (927, "Day"), (990, "Week")):
         out.append(text(x, 58, words, 14, INK if words == "Hour" else SOFT, 600 if words == "Hour" else 500, "middle"))
-    out.append(box(234, 112, 818, 282, 14, "#fff", LINE) + text(262, 146, "Requests a minute", 15, INK, 600))
+    out.append(box(234, 112, 818, 282, 14, CARD, LINE) + text(262, 146, "Requests a minute", 15, INK, 600))
     x = 1024
     for k in (4, 3, 2, 1, 0):
         x -= 8.2 * len(NAMES[k]) + 26
         out.append(f'<circle cx="{x + 8:.1f}" cy="141" r="4.5" fill="{COLOURS[k]}"/>' + text(x + 18, 146, NAMES[k], 13.5, SOFT, 500))
-    out += [chart(limited, now), box(234, 416, 818, 282, 14, "#fff", LINE), table(limited, now, wait)]
+    out += [chart(limited, now), box(234, 416, 818, 282, 14, CARD, LINE), table(limited, now, wait)]
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {tall}" width="{W}" height="{tall}" '
         f'font-family="Adwaita Sans, Inter, sans-serif">{"".join(out)}</svg>'
