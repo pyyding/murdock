@@ -38,6 +38,7 @@ If a short name could mean several repositories, Murdock lists them and does not
 | Why is the build red? | `murdock builds 12 --log --tests` |
 | Would the host merge it? | `murdock pr 12 checks` |
 | Which link opens it in the app, also a local one? | `murdock link 12`, `murdock link BRANCH` |
+| Which link do I post in a chat? | `murdock link 12 --web` |
 | Where is this branch in its stack? | `murdock status`, `murdock stack` |
 
 Use the pull request number on Bitbucket Cloud or GitHub. On GitLab, use the merge request number you see in the project, without the `!`. The commands are the same.

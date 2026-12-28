@@ -99,8 +99,8 @@ pub fn text(place: &Place, answers: &Answers) -> String {
              run `{cli} reach teach [FOLDER]` and follow it. What you write stays in this clone unless they ask to share it."
         ),
         format!(
-            "`{cli} link [PR|BRANCH …]` prints the link that opens a pull request in {NAME}, also a local one. Write it out in \
-             full: many chats open only web links, and one behind a title is lost there."
+            "`{cli} link [PR|BRANCH …]` prints the link that opens a pull request in {NAME}, also a local one. In a chat, \
+             post the one `--web` gives: most chats open only web links."
         ),
         "If a command cannot write `.git` from your sandbox, ask to run that same command outside it.".into(),
         format!(

@@ -8,8 +8,10 @@ use std::path::Path;
 
 pub(super) fn open_cmd(args: &[String]) -> Result<()> {
     let first = args.first().map(String::as_str).unwrap_or(".");
-    let url = if murdock_core::link::is_link(first) {
-        first.to_string()
+    let url = if let Some(link) = murdock_core::link::pasted(first) {
+        link.into_owned()
+    } else if first.starts_with(murdock_core::brand::WEB_LINK.trim_end_matches('#')) {
+        bail!("{first} is no link to a pull request: part of it may be missing");
     } else if first == super::change::TRUNK {
         let here = absolute(".")?;
         let git = murdock_core::git::Git::open(&here)?;

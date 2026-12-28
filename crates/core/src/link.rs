@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -107,7 +108,8 @@ fn parse_pr(rest: &str) -> Result<Link> {
     }
     let host_ok =
         |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
-    ensure!(host.split('.').all(host_ok) && !host.starts_with('-'), form());
+    let odd = host.starts_with('-') || host.eq_ignore_ascii_case(NO_HOST);
+    ensure!(host.split('.').all(host_ok) && !odd, form());
     let mut names: Vec<&str> = name.split('/').collect();
     let which = match branch {
         Some(branch) => which(branch)?,
@@ -190,6 +192,21 @@ impl Land {
 
 pub fn is_link(text: &str) -> bool {
     text.starts_with(SCHEME)
+}
+
+/// `link` as an address on the web, whose page hands it to the app.
+pub fn web(link: &str) -> String {
+    format!("{}{}", crate::brand::WEB_LINK, link.strip_prefix(SCHEME).unwrap_or(link))
+}
+
+/// What a person pasted, as the app's own link. The web's form is only of pull requests, as its page is.
+pub fn pasted(text: &str) -> Option<Cow<'_, str>> {
+    let text = text.trim();
+    if is_link(text) {
+        return Some(text.into());
+    }
+    let rest = text.strip_prefix(crate::brand::WEB_LINK).filter(|rest| rest.starts_with("pr/"))?;
+    Some(format!("{SCHEME}{rest}").into())
 }
 
 pub fn parse(text: &str) -> Result<Link> {

@@ -1,6 +1,6 @@
 use anyhow::{Result, anyhow, bail};
 use murdock_core::brand::CLI;
-use murdock_core::link::Which;
+use murdock_core::link::{self, Which};
 use murdock_core::session::{Named, Session, pull_request_number};
 use murdock_core::stack::{Store, local_pr};
 
@@ -79,7 +79,10 @@ pub(super) fn link_cmd(args: &[String]) -> Result<()> {
     if words.is_empty() {
         words.push(s.git()?.branch_here()?);
     }
-    let all = words.iter().map(|word| linked(&s, word)).collect::<Result<Vec<_>>>()?;
+    let mut all = words.iter().map(|word| linked(&s, word)).collect::<Result<Vec<_>>>()?;
+    if wants(args, "--web") {
+        all.iter_mut().for_each(|one| one.link = link::web(&one.link));
+    }
     if wants(args, "--json") {
         return print_json(&all);
     }

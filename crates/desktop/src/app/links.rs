@@ -124,8 +124,8 @@ impl crate::app::Repos {
 impl Main {
     pub(super) fn paste_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
-        if link::is_link(text.trim()) {
-            return self.open_url(text.trim(), window, cx);
+        if let Some(ours) = link::pasted(&text) {
+            return self.open_url(&ours, window, cx);
         }
         if parse_pr_url(&text).is_none() {
             self.answer("clipboard has no pull request link");

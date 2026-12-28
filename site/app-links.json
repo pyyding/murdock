@@ -1,5 +1,6 @@
 {
   "url": "https://getmurdock.com",
+  "open": "/open",
   "artifacts": "/docs/artifact-adapters",
   "stacks": {
     "github": "/docs/stacks#github",

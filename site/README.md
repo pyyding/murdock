@@ -14,6 +14,8 @@ kept. Every command here installs the packages when they are missing or older th
 - The site and app use the documentation address in `app-links.json`. To use another HTTPS origin,
   set `MURDOCK_SITE_URL` in the site build environment and the same variable in GitHub Actions for the release.
   `site.yml` does not read it: that puts the site up at the domain in `wrangler.jsonc`.
+- `/open` (`src/pages/open.astro`) hands `murdock link --web` to the app. `src/lib/link.ts` holds it to the app's own
+  rules, and `link-cases.json` holds both to one list.
 - **On launch day** set `home` to `'launch'`, and fill in `github` and `downloads`.
   `SITE_HOME=launch npm run preview` shows that page before then. Its posters are in
   `src/components/launch/`; one links to its docs page once that page exists.

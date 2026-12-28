@@ -1,0 +1,132 @@
+---
+import { site } from '../../site.config';
+import Logo from '../components/Logo.astro';
+import Theme from '../components/Theme.astro';
+import Base from '../layouts/Base.astro';
+import { theme } from '../lib/theme';
+---
+
+<Base title={`Open in ${site.name}`} description={`This link opens a pull request in ${site.name}.`} image="/og/open.png" theme={{ light: theme.light.bg, dark: theme.dark.bg }}>
+  <Theme slot="head" />
+  <meta name="robots" content="noindex" slot="head" />
+  <main>
+    <a class="home" href="/" aria-label={`${site.name}, home`}><Logo /></a>
+    <noscript>
+      <h1>This page needs JavaScript</h1>
+      <p>Turn it on and load the page again, or copy the page's address and run <code>{site.cli} open 'ADDRESS'</code> in a terminal.</p>
+    </noscript>
+    <section id="ours" hidden>
+      <h1><bdi id="repository"></bdi> <bdi id="which"></bdi></h1>
+      <div id="here">
+        <p>Your browser may ask first. If nothing happens, press the button.</p>
+        <a class="go" id="go">Open in {site.name}</a>
+        <p class="quiet">Don't have {site.name}? <a href="/">See what it is</a></p>
+      </div>
+      <div id="phone" hidden>
+        <p>{site.name} opens this on a computer. Open the link there.</p>
+        <p class="quiet"><a href="/">What is {site.name}?</a></p>
+      </div>
+    </section>
+    <section id="refused" hidden>
+      <h1>This link is not one of ours</h1>
+      <p>Nothing was opened. Part of it may be missing: ask for the link again.</p>
+      <p class="quiet"><a href="/">What is {site.name}?</a></p>
+    </section>
+  </main>
+</Base>
+
+<script>
+  import { read } from '../lib/link';
+
+  const at = (id: string) => document.getElementById(id)!;
+  // The phone app takes no such link. An iPad says it is a Mac.
+  const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  // A character that turns or hides the text around it is shown as one that is not there.
+  const shown = (name: string) => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '\ufffd');
+
+  const show = (start: boolean) => {
+    const link = read(location.hash.slice(1));
+    at('ours').hidden = !link;
+    at('refused').hidden = !!link;
+    at('here').hidden = phone;
+    at('phone').hidden = !phone;
+    if (!link) return at('go').removeAttribute('href');
+    at('repository').textContent = shown(link.repository);
+    at('which').textContent = shown(link.which);
+    at('go').setAttribute('href', link.url);
+    if (start && !phone) location.assign(link.url);
+  };
+
+  // Not when the page is loaded again or gone back to: the app has it already.
+  const [visit] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  show(visit?.type !== 'reload' && visit?.type !== 'back_forward');
+  addEventListener('hashchange', () => show(true));
+</script>
+
+<style>
+  main {
+    min-height: 100svh;
+    display: grid;
+    align-content: center;
+    justify-content: center;
+    grid-template-columns: minmax(0, 560px);
+    padding: 24px;
+  }
+  .home {
+    justify-self: start;
+    color: inherit;
+  }
+  .home :global(svg) {
+    width: 140px;
+  }
+  h1 {
+    margin: 48px 0 8px;
+    font-size: clamp(28px, 5vw, 44px);
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  #which {
+    color: var(--soft);
+  }
+  p {
+    margin: 0;
+  }
+  .go {
+    display: inline-flex;
+    align-items: center;
+    height: 46px;
+    margin: 28px 0;
+    padding: 0 22px;
+    border-radius: 32px;
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .go:hover {
+      opacity: .88;
+    }
+  }
+  .go:focus-visible {
+    outline-color: var(--ink);
+  }
+  .quiet {
+    color: var(--soft);
+    font-size: 14px;
+  }
+  #phone .quiet,
+  #refused .quiet {
+    margin-top: 28px;
+  }
+  .quiet a {
+    color: inherit;
+  }
+  code {
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--code);
+    font-size: .9em;
+  }
+</style>

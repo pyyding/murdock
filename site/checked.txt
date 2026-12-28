@@ -5,7 +5,7 @@ add-a-language.md docs/code-intelligence.md#a-language-the-person-taught 85c1b43
 add-a-language.md docs/code-intelligence.md#how-a-language-gets-here 48cc4a425fa2
 agent-setup.md cli:rules 28eb8bb42406
 agent-setup.md cli:setup 7918880426af
-agent-setup.md crates/core/src/setup/rules.rs 6545c58ddf75
+agent-setup.md crates/core/src/setup/rules.rs c00f652d1619
 agent-setup.md docs/agent-setup.md b0d5856fbebd
 agents.md cli:artifact 064bc0f58615
 agents.md cli:asset 8204cc14fd7d
@@ -16,7 +16,7 @@ agents.md cli:comments 3e9e74507f73
 agents.md cli:diff 1f57653d2d87
 agents.md cli:fold 46472ce30305
 agents.md cli:help 3bb457348f4a
-agents.md cli:link 1ab85b0a0321
+agents.md cli:link 2c6e9fd76d24
 agents.md cli:members 9533f7be918c
 agents.md cli:merge b24ba26babc2
 agents.md cli:pr edaf64ffbdc7

@@ -55,7 +55,9 @@ Change an API in one repo and something in another can break. [Reach](https://ge
 
 ## With T3 Code
 
-I use it together with [T3 Code](https://github.com/pingdotgg/t3code). It works nicely if you make a custom frontend that can open Murdock links. Without one it's kinda hard to like using Murdock, because it's hard to navigate between the two. The other way works out of the box: a PR links to the T3 threads that built it.
+I use it together with [T3 Code](https://github.com/pingdotgg/t3code) and you can go both ways. A PR in Murdock links to the T3 threads that built it. And your agent can post a web link in the chat that opens the PR in Murdock: `murdock link 12 --web`.
+
+It's even nicer if you make a custom frontend that opens `murdock://` links, then you skip the browser.
 
 ## Install
 

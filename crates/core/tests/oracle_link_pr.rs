@@ -1,5 +1,6 @@
 //! Law: a pull request's link is read back as the same repository and the same pull request or branch; what git lets no
-//! branch be called, and any other text, is no such link, and nothing makes reading one panic.
+//! branch be called, and any other text, is no such link, and nothing makes reading one panic. Written for the web it
+//! leads to the same place.
 //!
 //! Source: decided 2026-12-28 (links an agent can write, also of local pull requests), and `git check-ref-format`.
 //! Domain: hosts with and without a dot, names with every mark a host allows, nested GitLab groups, folders with any
@@ -13,10 +14,10 @@ mod oracle;
 
 use std::path::Path;
 
-use murdock_core::brand::LINK;
+use murdock_core::brand::{LINK, WEB_LINK};
 use murdock_core::config::RepoRef;
 use murdock_core::forge::ProviderKind;
-use murdock_core::link::{Link, Place, Which, parse};
+use murdock_core::link::{Link, Place, Which, parse, pasted, web};
 use proptest::prelude::*;
 
 fn hosted() -> impl Strategy<Value = Place> {
@@ -66,6 +67,11 @@ proptest! {
         ] {
             let url = at.url(&which);
             prop_assert_eq!(parse(&url).unwrap(), Link::Pr { at: at.clone(), which }, "{}", url);
+            let on_the_web = web(&url);
+            for form in [&on_the_web, &url] {
+                let read = pasted(form);
+                prop_assert_eq!(read.as_deref(), Some(&*url), "{}", form);
+            }
             let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~/:%".contains(&b);
             prop_assert!(url.bytes().all(plain), "a chat would cut it: {}", url);
         }
@@ -76,7 +82,7 @@ proptest! {
     #[test]
     fn other_text_is_no_link_and_never_panics(
         parts in prop::collection::vec(prop::sample::select(vec![
-            "github.com", "local", "acme", "webapp", "12", "0", "012", "+1", ":", "/", "/", "/", "..", ".", "%", "%2F",
+            "github.com", "local", "LOCAL", "acme", "webapp", "12", "0", "012", "+1", ":", "/", "/", "/", "..", ".", "%", "%2F",
             "%2e%2e", "%00", "%0a", "%ff", "%3A", "-x", "--upload-pack=x", "é", " ", "?", "#", "@{", "~1", "^", "\\",
             "feat", ".lock", "18446744073709551616", "$(id)", "user@",
         ]), 0..12),
@@ -121,36 +127,43 @@ proptest! {
 #[test]
 fn what_is_no_link() {
     let long = format!("github.com/acme/webapp:{}", "a".repeat(9000));
-    for text in [
-        "",
-        "12",
-        "github.com/webapp/12",
-        "github.com/acme/webapp",
-        "github.com/acme/webapp/0",
-        "github.com/acme/webapp/012",
-        "github.com/acme/webapp/+1",
-        "github.com/acme/webapp/12?x=1",
-        "github.com/acme/webapp/12#overview",
-        "github.com/acme/webapp/12/",
-        "github.com/acme/../webapp/12",
-        "github.com/ac%2Fme/webapp/12",
-        "github.com/acme/webapp:",
-        "github.com/acme/webapp:-f",
-        "github.com/acme/webapp:a..b",
-        "github.com/acme/webapp:a%0ab",
-        "github.com/acme/webapp:%ff",
-        "github.com/acme/webapp:100%",
-        "me@github.com/acme/webapp/12",
-        "github.com:22/acme/webapp/12",
-        "local/home/me/app/.git",
-        "local/home/../app/.git:x",
-        "local/home/%2e%2e/app:x",
-        "local:x",
-        "-x.com/acme/webapp/12",
-        &long,
-    ] {
+    for text in
+        cases()["refused"].as_array().unwrap().iter().map(|text| text.as_str().unwrap()).chain([&*long])
+    {
         assert!(parse(&format!("{LINK}pr/{text}")).is_err(), "{text}");
     }
+}
+
+/// What the site's `/open` page is held to as well (`site/scripts/link.test.mjs`).
+fn cases() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../../site/link-cases.json")).unwrap()
+}
+
+#[test]
+fn the_page_on_the_web_is_held_to_what_opens_here() {
+    assert_eq!(cases()["scheme"], LINK);
+    for case in cases()["opens"].as_array().unwrap() {
+        let of = |key: &str| case[key].as_str();
+        let link = of("link").unwrap();
+        let Ok(Link::Pr { at, which }) = parse(&format!("{LINK}pr/{link}")) else { panic!("{link}") };
+        assert_eq!(at.url(&which), format!("{LINK}pr/{}", of("as").unwrap_or(link)));
+        let name = if at.repo.is_local() { at.repo.repo.clone() } else { at.repo.full_name() };
+        let says = match which {
+            Which::Number(id) => format!("#{id}"),
+            Which::Branch(branch) => branch,
+        };
+        assert_eq!((name.as_str(), says.as_str()), (of("repository").unwrap(), of("which").unwrap()));
+    }
+}
+
+#[test]
+fn only_a_pull_request_has_a_web_link() {
+    for other in
+        ["sync/all", "settings/agents", "diff/home/ada/app", "trunk/home/ada/app", "", "PR/github.com/a/b/1"]
+    {
+        assert_eq!(pasted(&format!("{WEB_LINK}{other}")), None, "{other}");
+    }
+    assert_eq!(pasted(&format!("{}#pr/github.com/a/b/1", "https://example.com/open")), None);
 }
 
 /// The window reads 8192 bytes of a link: what was cut there names another branch, and is no link.

@@ -59,6 +59,9 @@ pub const BUNDLE_ID: &str = "com.getmurdock.desktop";
 
 pub const LINK: &str = concat!(scheme!(), "://");
 
+/// The same for a chat that opens only web links. What follows the `#` never reaches the site.
+pub const WEB_LINK: &str = concat!(env!("BUILT_SITE_URL"), env!("BUILT_OPEN"), "#");
+
 pub const DATA_REF: &str = concat!("refs/", id!(), "/data");
 
 /// One for each record `undo` can put back, so that git keeps what it needs for that.

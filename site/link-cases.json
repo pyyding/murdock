@@ -1,0 +1,84 @@
+{
+  "scheme": "murdock://",
+  "opens": [
+    {
+      "link": "github.com/acme/billing-api/12",
+      "repository": "acme/billing-api",
+      "which": "#12"
+    },
+    {
+      "link": "GitLab.com/acme/tools/pull/12/18446744073709551615",
+      "as": "gitlab.com/acme/tools/pull/12/18446744073709551615",
+      "repository": "acme/tools/pull/12",
+      "which": "#18446744073709551615"
+    },
+    {
+      "link": "bitbucket.org/acme/webapp:feat%2Fa%23b",
+      "as": "bitbucket.org/acme/webapp:feat/a%23b",
+      "repository": "acme/webapp",
+      "which": "feat/a#b"
+    },
+    {
+      "link": "git.acme-9.dev/~ada/x_y.z:%C3%BC/50%25",
+      "repository": "~ada/x_y.z",
+      "which": "\u00fc/50%"
+    },
+    {
+      "link": "github.com/acme/webapp:<img-src=x-onerror=alert(1)>",
+      "as": "github.com/acme/webapp:%3Cimg-src%3Dx-onerror%3Dalert%281%29%3E",
+      "repository": "acme/webapp",
+      "which": "<img-src=x-onerror=alert(1)>"
+    },
+    {
+      "link": "github.com/acme/webapp:it's!",
+      "as": "github.com/acme/webapp:it%27s%21",
+      "repository": "acme/webapp",
+      "which": "it's!"
+    },
+    {
+      "link": "local/home/ada/my%20app/.git:fix",
+      "repository": "my app",
+      "which": "fix"
+    }
+  ],
+  "refused": [
+    "",
+    "12",
+    "github.com/webapp/12",
+    "github.com/acme/webapp",
+    "github.com/acme/webapp/0",
+    "github.com/acme/webapp/012",
+    "github.com/acme/webapp/+1",
+    "github.com/acme/webapp/12?x=1",
+    "github.com/acme/webapp/12#overview",
+    "github.com/acme/webapp/12/",
+    "github.com/acme/../webapp/12",
+    "github.com/ac%2Fme/webapp/12",
+    "github.com/acme/webapp:",
+    "github.com/acme/webapp:-f",
+    "github.com/acme/webapp:a..b",
+    "github.com/acme/webapp:a%0ab",
+    "github.com/acme/webapp:%ff",
+    "github.com/acme/webapp:100%",
+    "me@github.com/acme/webapp/12",
+    "github.com:22/acme/webapp/12",
+    "local/home/me/app/.git",
+    "local/home/../app/.git:x",
+    "local/home/%2e%2e/app:x",
+    "local:x",
+    "-x.com/acme/webapp/12",
+    "LOCAL/acme/app:x",
+    "github.com/acme/webapp/18446744073709551616",
+    "github.com/acme/%77ebapp/12",
+    "github.com/acme/<b>x<b>/12",
+    "github.com/acme/webapp:a\u0001b",
+    "github.com/acme/webapp:a%7Fb",
+    "local/home/a%1Bb:x",
+    "github.com/acme/webapp:%ed%a0%80",
+    "github.com/acme/webapp:@%7Bu",
+    "github.com/acme/webapp:x.lock/y",
+    "github.com/acme/webapp:a b",
+    "github.com/acme/webapp:a\u3000b",
+    "javascript:alert(1)"
+  ]
+}

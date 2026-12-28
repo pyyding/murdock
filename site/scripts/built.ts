@@ -25,6 +25,13 @@ for (const path of [links.artifacts, ...Object.values(links.stacks)]) {
     broken.push(`Broken help link ${path}`);
   }
 }
+const opens = links.open.slice(1);
+const page = pages.get(`${opens}.html`) ?? '';
+if (!page.includes('<meta name="robots" content="noindex"')) broken.push(`${links.open}: no page, or one that search engines keep`);
+if (/<(?:script|img|iframe)[^>]* src=|https?:\/\/[^"]*\.(?:js|css)\b/.test(page)) broken.push(`${links.open}: asks for more than its fonts and icon`);
+for (const list of ['sitemap.xml', 'llms.txt', 'llms-full.txt']) {
+  if (readFileSync(join(dist, list), 'utf8').split(`${appOrigin}${links.open}`).slice(1).some((after) => !/^[\w-]/.test(after))) broken.push(`${list}: names ${links.open}`);
+}
 const cards = new Set<string>();
 for (const [file, html] of pages) {
   if (file === '404.html') continue;

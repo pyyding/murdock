@@ -162,16 +162,17 @@ A target is a pull request number, a branch or commit, base..head, staged, unsta
 The link that opens a pull request in the app, also a local one.
 
 ```
-murdock link [PR|BRANCH …] [--markdown] [--json]
+murdock link [PR|BRANCH …] [--web] [--markdown] [--json]
 ```
 
-- `--markdown` — print each as a Markdown link with its title, for a chat that opens app links
+- `--web` — print it as a web address that opens the app, for a chat, where often only those can be clicked
+- `--markdown` — print each as a Markdown link with its title
 - `--json` — print JSON, for a script or an agent
 
 The checked-out branch when none is named. The link is of the repository and not of a folder, so it opens on another computer, and after the worktree is gone. A local pull request's link opens the pull request once it is pushed. Teammates without the app need its address on the host: `url` in --json.
 
 ```sh
-murdock link 12 14 --markdown   # two pull requests, as lines for a chat
+murdock link 12 14 --web --markdown   # two pull requests, as lines for a chat
 murdock link rate-limit-api   # a local pull request, by its branch
 ```
 

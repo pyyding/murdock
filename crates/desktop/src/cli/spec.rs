@@ -287,15 +287,19 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Read,
         s(&["link"], Reads, "The link that opens a pull request in the app, also a local one")
-            .forms(&["[PR|BRANCH …] [--markdown] [--json]"])
-            .flags(&[on(&["--markdown"], "print each as a Markdown link with its title, for a chat that opens app links"), JSON])
+            .forms(&["[PR|BRANCH …] [--web] [--markdown] [--json]"])
+            .flags(&[
+                on(&["--web"], "print it as a web address that opens the app, for a chat, where often only those can be clicked"),
+                on(&["--markdown"], "print each as a Markdown link with its title"),
+                JSON,
+            ])
             .notes(&[
                 "The checked-out branch when none is named. The link is of the repository and not of a folder, so it opens on \
                  another computer, and after the worktree is gone. A local pull request's link opens the pull request \
                  once it is pushed. Teammates without the app need its address on the host: `url` in --json.",
             ])
             .eg(&[
-                ("link 12 14 --markdown", "two pull requests, as lines for a chat"),
+                ("link 12 14 --web --markdown", "two pull requests, as lines for a chat"),
                 ("link rate-limit-api", "a local pull request, by its branch"),
             ]),
     ),
