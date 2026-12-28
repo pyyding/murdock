@@ -52,11 +52,11 @@ I use it together with [T3 Code](https://github.com/pingdotgg/t3code). It works 
 
 ## How it got here
 
-It was initially built to bring PR stacking to Bitbucket. Then it got PR tours, agent reviewers and so on. But because we don't read code anymore, all of this agent mambojambo got ripped out. I'm expecting to rip out even more stuff hehe.
+It was initially built to bring PR stacking to Bitbucket. Then it got PR tours, agent reviewers and so on. But because we don't read code anymore, all of this agent mambojambo got ripped out.
 
 Claude wrote the whole thing. I've been using it mainly with Bitbucket. GitHub and GitLab are tested against real sandbox repos.
 
-The UI is slop designed. I clean it up daily, but it's still not perfect, because it's early and I'm trying to figure out how devs will review PRs in 2027. Soon we probably won't even do that.
+The UI is still rough and could be much better. I clean it up daily, but it's early and I'm trying to figure out how devs will review PRs in 2027. Soon we probably won't even do that.
 
 ## Install
 
