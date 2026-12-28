@@ -1,9 +1,8 @@
-# fmt, clippy, the design ratchet and the tests, on every push to main and every pull request.
+# fmt, clippy, the design ratchet and the tests on a clean Ubuntu, by hand: Actions › check › Run workflow.
+# Every change passes the same `scripts/check.sh` on our own machine before it reaches main.
 name: check
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
