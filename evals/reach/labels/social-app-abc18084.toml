@@ -1,0 +1,21 @@
+repo = "social-app"
+commit = "abc18084baf0b0f0bdc7d72513684e6a293ed979"
+subject = "Support Atmosphere records in moderation inbox (#12468)"
+
+[[door]]
+label = "screen ModerationInbox"
+path = "src/Navigation.tsx"
+real = true
+why = "renders the report subject label or preview the change edits"
+
+[[door]]
+label = "screen ModerationInboxNoticeDetails"
+path = "src/Navigation.tsx"
+real = true
+why = "renders the report subject label or preview the change edits"
+
+[[door]]
+label = "screen ModerationInboxReportDetails"
+path = "src/Navigation.tsx"
+real = true
+why = "renders the report subject label or preview the change edits"

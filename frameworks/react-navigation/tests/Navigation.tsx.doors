@@ -1,0 +1,3 @@
+screen 4     screen NotFound                    verb=- path=NotFound  (react-navigation)
+screen 9     screen Profile                     verb=- path=Profile  (react-navigation)
+screen 10    screen Home                        verb=- path=Home  (react-navigation)

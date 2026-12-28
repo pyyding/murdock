@@ -1,0 +1,13 @@
+format = 1
+name = "jjdescription"
+version = "1"
+grammar = "jjdescription"
+parser_sha256 = "36d7d11b11c1287f84ba6507293bbec05eef4e495844dea8c33fc60b39bc5331"
+extensions = ["jjdescription"]
+indexed = false
+
+[source]
+title = "Jjdescription"
+git = "https://github.com/kareigu/tree-sitter-jjdescription"
+rev = "1613b8c85b6ead48464d73668f39910dcbb41911"
+license = "MIT"

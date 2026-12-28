@@ -1,0 +1,22 @@
+<!-- books list -->
+<app-books class="row" [items]="books" (changed)="onChange($event)">
+  <button type="button" (click)="reload()" [disabled]="busy">{{ books.length }} books</button>
+  @if (books.length > 0) {
+    <ul>
+      @for (book of books; track book.id) {
+        <li [class.open]="book.open">{{ book.label | uppercase }}</li>
+      } @empty {
+        <li>None</li>
+      }
+    </ul>
+  } @else {
+    <p>No books for {{ user.name }}</p>
+  }
+  @switch (mode) {
+    @case ('a') { <span>A</span> }
+    @default { <span>other</span> }
+  }
+  @defer (on viewport) { <app-chart [data]="series()" /> }
+  <input #query [(ngModel)]="filter" *ngIf="showFilter" />
+  @let total = books.length + extra;
+</app-books>

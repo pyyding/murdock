@@ -1,0 +1,13 @@
+format = 1
+name = "circom"
+version = "1"
+grammar = "circom"
+parser_sha256 = "5f8a2c211b1e1d1afb5fcceadaf5121da0966efbc0f82aebd24848d1605cd367"
+extensions = ["circom"]
+indexed = true
+
+[source]
+title = "Circom"
+git = "https://github.com/Decurity/tree-sitter-circom"
+rev = "02150524228b1e6afef96949f2d6b7cc0aaf999e"
+license = "MIT"

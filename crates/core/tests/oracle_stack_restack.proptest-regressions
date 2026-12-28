@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 99ada36bec4687bf76ab3280222543c8342250b7e765ac7d2e3e0f3e6fe75d96 # shrinks to at = [Pr], moves = [(2, Index(0))], from = Index(0), asked = Sync(Rebase)
+cc d85a94eaad31ab962422fe76037d62da431ad01a9193a4a36bda8c8e35ce1a9f # shrinks to at = [Here, Here, Origin], moves = [(2, Index(0))], from = Index(12297829382473034411), asked = Rename
+cc 6fbb4c85801950ff0efa666cae753f9fcb71cdea326acab35a4e09b5bce180b7 # shrinks to at = [Pr, Here, Origin], moves = [(0, Index(0))], from = Index(6148914691236517206), asked = Fold
+cc add271611dd4c9dcf320f1d28c8e2c19cab33f45d67c6d267cad7f79ad718dbc # shrinks to at = [Pr, Here], moves = [(2, Index(9223372036854775808)), (3, Index(9223372036854775808))], from = Index(9223372036854775808), asked = Fold

@@ -1,0 +1,17 @@
+format = 1
+name = "penrose"
+version = "1"
+grammar = "penrose"
+parser_sha256 = "656ae1b8ef23e1d033e0ef9950d95938b1226e50c7ad059e59a44e592e3408f0"
+extensions = ["substance", "style", "domain"]
+indexed = true
+text_nodes = ["latex", "string"]
+
+[conventions]
+family = "latex"
+
+[source]
+title = "Penrose"
+git = "https://github.com/klukaszek/tree-sitter-penrose"
+rev = "d9368ff7f743b2ac2145a3342db13b1ad950cba5"
+license = "MIT"

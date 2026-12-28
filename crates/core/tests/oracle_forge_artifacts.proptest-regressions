@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 98e35b0af320a15db2125a7d221a74ebf4061a458ec13a7433680f2781dd7b44 # shrinks to words = ["zqxj"], inert = [(0, false, false)]
+cc 67f3937085db8cb4e9cc63e144e21b37bad51ddf2dada469827e18a7eccda07e # shrinks to soup = [(0, "b", "éé"), (0, "a href=\"x:y\"", "aé"), (1, "b", "éa"), (1, "a href=\"x:y\"", "aé"), (0, "a href=\"x:y\"", "aé")]
+cc 49dc13b84dafd4f594240f12982c4e8e52f51afd35e566251e7639ca7c49b33e # shrinks to parts = [("a", "a")], wide = None, ended = false, around = true

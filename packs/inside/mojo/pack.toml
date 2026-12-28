@@ -1,0 +1,13 @@
+format = 1
+name = "mojo"
+version = "1"
+grammar = "mojo"
+parser_sha256 = "7303d13e9b2f5b40ee454269d05faa928478db53ea53e3985cce26791ad5c208"
+extensions = ["mojo", "🔥"]
+indexed = true
+
+[source]
+title = "Mojo"
+git = "https://github.com/lsh/tree-sitter-mojo"
+rev = "3d7c53b8038f9ebbb57cd2e61296180aa5c1cf64"
+license = "MIT"

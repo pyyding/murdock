@@ -1,0 +1,322 @@
+use super::{
+    data::{PageData, PageHandlers, column},
+    explorer::explorer,
+    layout::{Grip, IDE_GAP, IDE_LEAST, IDE_RADIUS, INNER_RADIUS, PAD, editor_w, explorer_w},
+    lines::{Lines, line},
+    model::{PageItem, Section, across},
+    tabs::{outside_strip, tab_bar},
+};
+use crate::rule::{Along, Parts};
+use crate::theme::*;
+use crate::typo::{Size, Typeset};
+use crate::{
+    app::{Handler, StepAction},
+    change::CODE_LEFT,
+    diffview::DiffView,
+    find,
+    scroll::{self, Editor},
+    ui::Tips,
+};
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, Bounds, CursorStyle, Div, MouseButton, MouseDownEvent, Pixels, SharedString, Stateful,
+    canvas, div, point, px, relative, uniform_list,
+};
+use std::rc::Rc;
+
+pub fn editors(v: &DiffView, ch: Pixels) -> Vec<Editor> {
+    let (page, m) = (&v.page, &v.page_model);
+    let (view, dy) = (page.bounds(), page.offset().y);
+    m.items
+        .iter()
+        .enumerate()
+        .filter_map(|(ix, item)| {
+            let PageItem::Ide(step) = item else { return None };
+            let (step, at) = (*step, page.bounds_for_item(ix)?);
+            let (top, bottom) = (at.top() + px(IDE_GAP), at.bottom());
+            let card = Bounds::from_corners(
+                point(at.left() + px(PAD), top + dy),
+                point(at.right() - px(PAD), bottom + dy),
+            );
+            let edge = px(explorer_w());
+            let list = Bounds::from_corners(card.origin, point(card.left() + edge, card.bottom()));
+            let (align_top, align_bottom) = (view.top() + px(PAD) - top, view.bottom() - px(PAD) - bottom);
+            Some(Editor {
+                step,
+                card,
+                files: list,
+                rest_down: align_top.max(align_bottom),
+                rest_up: view.top() - at.top(),
+                code: v.code_scroll.get(step)?.0.borrow().base_handle.clone(),
+                list: v.files_scroll.get(step)?.clone(),
+                across: v.code_across.get(step)?.clone(),
+                across_max: across(m, &v.panes, &v.code_scroll, &v.code_across, step, ch).max,
+            })
+        })
+        .collect()
+}
+
+/// It takes what the message leaves of the page. The layout says how much, in the frame that draws it.
+pub fn ide(code: &Theme, d: &Rc<PageData>, h: &Rc<PageHandlers>, s: &Section, step: usize) -> Div {
+    div()
+        .w_full()
+        .flex_grow(1.)
+        .flex_shrink_0()
+        .flex_basis(px(0.))
+        .min_h(relative(IDE_LEAST))
+        .flex()
+        .flex_col()
+        .child(div().h(px(IDE_GAP)).flex_shrink_0())
+        .child(
+            column(
+                editor_w(),
+                div()
+                    .relative()
+                    .flex()
+                    .child(editor(code, d, h, s, step).w_full().min_w_0())
+                    .child(width_grip(code, step, &h.step)),
+            )
+            .flex_1()
+            .min_h_0(),
+        )
+}
+
+const EDGE_GRAB: f32 = 4.;
+
+fn grabbed(grip: Grip, ev: &MouseDownEvent) -> StepAction {
+    let at = (f32::from(ev.position.x) as i32, f32::from(ev.position.y) as i32);
+    StepAction::Grab { grip, at }
+}
+
+/// What a drag resizes, lit while the pointer is on it. Two clicks reset it.
+fn grip(code: &Theme, id: &'static str, step: usize, of: Grip, on: &Handler<StepAction>) -> Stateful<Div> {
+    let grab = on.clone();
+    let group: SharedString = format!("{id}-grip-{step}").into();
+    div()
+        .id((id, step))
+        .absolute()
+        .flex()
+        .justify_center()
+        .cursor(CursorStyle::ResizeLeftRight)
+        .group(group.clone())
+        .child(
+            crate::rule::line(Along::Down, Parts::Handle)
+                .h_full()
+                .when(of == Grip::Width, |d| d.rounded_full())
+                .group_hover(group, |s| s.bg(code.border_focused)),
+        )
+        .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+            cx.stop_propagation();
+            let act = match ev.click_count {
+                2 => StepAction::ResetSize(of),
+                _ => grabbed(of, ev),
+            };
+            grab(&act, window, cx)
+        })
+}
+
+fn width_grip(code: &Theme, step: usize, on: &Handler<StepAction>) -> Stateful<Div> {
+    grip(code, "width", step, Grip::Width, on)
+        .debug_selector(|| "width-grip".into())
+        .top(px(INNER_RADIUS))
+        .bottom(px(INNER_RADIUS))
+        .right(px(-EDGE_GRAB))
+        .w(px(EDGE_GRAB * 2.))
+        .tip("Drag to resize every editor · double-click to reset")
+}
+
+pub fn editor(
+    code: &Theme,
+    d: &Rc<PageData>,
+    h: &Rc<PageHandlers>,
+    s: &Section,
+    step: usize,
+) -> Stateful<Div> {
+    let open = d.panes.get(step).cloned().unwrap_or_default();
+    let focused = d.focused == Some(step);
+    let pane = div()
+        .relative()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .when(!d.fills, |p| p.child(tab_bar(code, d, h, s, &open, step)))
+        .children(outside_strip(code, s, &open, step, &h.step))
+        .child(code_pane(code, d, h, s, step, open.active));
+    let files = explorer(code, d, h, s, &open, step);
+    let mut frame = div()
+        .id(("ide", step))
+        .debug_selector(move || format!("editor-{step}"))
+        .relative()
+        .flex()
+        .items_stretch()
+        .rounded(px(IDE_RADIUS))
+        .overflow_hidden()
+        .bg(code.editor)
+        .map(|f| match d.fills {
+            true => f.flex_1().min_h_0(),
+            // grid: the card's 1 px border, kept inside it.
+            false => f.p(px(1.)),
+        });
+    let line = crate::rule::line(Along::Down, Parts::Panes).bg(code.border);
+    frame = frame.child(files).child(line).child(pane);
+    let edge = px(explorer_w() + if d.fills { 0. } else { 1. } - (HANDLE_W - 1.) / 2.);
+    let grip = handle(code, step, &h.step);
+    frame = frame.child(grip.left(edge));
+    // Drawn last: no fill covers it. Alone in the window it has no other to be told from.
+    let edge = if focused && !d.fills { code.border_focused } else { code.border };
+    frame = frame.child(div().absolute().inset_0().rounded(px(IDE_RADIUS)).border_1().border_color(edge));
+    let focus = h.step.clone();
+    frame.interactivity().capture_any_mouse_down(move |ev, window, cx| {
+        if !crate::popup::taken(ev, window) {
+            focus(&StepAction::Focus(step), window, cx)
+        }
+    });
+    frame
+}
+
+/// The files of a repository with `page` right of them.
+pub fn beside_files(code: &Theme, d: &PageData, h: &PageHandlers, s: &Section, page: Div) -> Div {
+    let open = d.panes.first().cloned().unwrap_or_default();
+    let line = crate::rule::line(Along::Down, Parts::Panes).bg(code.border);
+    let grip = handle(code, 0, &h.step).left(px(explorer_w() - (HANDLE_W - 1.) / 2.));
+    let files = explorer(code, d, h, s, &open, 0);
+    div().relative().flex().items_stretch().child(files).child(line).child(page).child(grip)
+}
+
+const HANDLE_W: f32 = 5.;
+
+pub(super) fn handle(code: &Theme, step: usize, on: &Handler<StepAction>) -> Stateful<Div> {
+    grip(code, "grip", step, Grip::FileList, on)
+        .debug_selector(|| "files-grip".into())
+        .top_0()
+        .bottom_0()
+        .w(px(HANDLE_W))
+        .tip("Drag to resize the file list; every editor follows · double-click to reset")
+}
+
+fn code_pane(
+    code: &Theme,
+    d: &Rc<PageData>,
+    h: &Rc<PageHandlers>,
+    s: &Section,
+    step: usize,
+    active: Option<usize>,
+) -> AnyElement {
+    let find = d.finds.get(step).cloned().flatten();
+    let over = |what: AnyElement| match &find {
+        Some(f) => div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(what)
+            .child(find::bar(code, step, f, &h.step))
+            .into_any_element(),
+        None => what,
+    };
+    let Some((f, file)) = active.and_then(|f| Some((f, s.files.get(f)?))) else {
+        let says = match s.files.is_empty() {
+            true => d.bare,
+            false => "No file open — pick one from the list",
+        };
+        return over(empty_pane(code, crate::select::label(says)));
+    };
+    if let Some(note) = &file.note {
+        return over(empty_pane(code, crate::select::read(note.clone())));
+    }
+    let a = across(&d.model, &d.panes, &d.code_scroll, &d.code_across, step, d.ch);
+    let lines = Lines::of(code, (d, h), (step, f), a.at, find.clone());
+    let scroll = d.code_scroll.get(step).cloned();
+    let base = scroll.as_ref().map(|s| s.0.borrow().base_handle.clone());
+    let scrolls =
+        base.as_ref().is_some_and(|h| px(file.rows.len() as f32 * DIFF_ROW_H) > h.bounds().size.height);
+    let marks = scrolls.then(|| super::rail::rail(code, step, &d.rows, &file.rows, scroll.clone())).flatten();
+    let focus = |bar: scroll::Bar| {
+        let on = h.step.clone();
+        bar.on_press(move |window, cx| on(&StepAction::Focus(step), window, cx))
+    };
+    let down = base.as_ref().map(|h| focus(scroll::bar(code, h, ("code-bar", step))));
+    let down = match marks {
+        // grid: under the sticky hunk header that rides the top of the code.
+        Some(marks) => down.map(|bar| (px(DIFF_ROW_H), bar.over(code.text, marks))),
+        None => down.map(|bar| (px(0.), bar)),
+    };
+    let sideways = d.code_across.get(step);
+    let sideways = sideways
+        .map(|at| focus(scroll::bar_across(code, at, (a.max, a.view), px(CODE_LEFT), ("across-bar", step))));
+    let lies = d.films.iter().chain(d.room.as_ref().map(|r| &r.over));
+    let lies = lies.filter(|r| r.step == step).filter_map(|r| {
+        let at = file.rows.iter().position(|x| *x == r.row)?;
+        let y = base.as_ref()?.offset().y + px(at as f32 * DIFF_ROW_H);
+        let (handle, card) = (base.clone()?, r.card.take()?);
+        let check = canvas(
+            move |_, window, _| {
+                if handle.offset().y + px(at as f32 * DIFF_ROW_H) != y {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        );
+        let over = div().absolute().inset_0().overflow_hidden().font_family(SANS);
+        Some(over.child(div().absolute().left_0().right_0().top(y).child(card)).child(check))
+    });
+    let lies: Vec<_> = lies.collect();
+    let list = uniform_list(("code", step), file.rows.len(), move |range, _, _| {
+        let Some(file) = lines.block() else {
+            return Vec::new();
+        };
+        range.filter_map(|i| file.rows.get(i).copied()).map(|row| line(&lines, row)).collect()
+    })
+    .pb_1()
+    .size_full()
+    .overflow_y_hidden()
+    .text_color(code.text)
+    .font_family(mono())
+    .type_size(Size::Code)
+    .when_some(scroll, |list, scroll| list.track_scroll(&scroll));
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .child(
+            canvas(
+                {
+                    let ch = d.ch;
+                    move |b, window, _| crate::change::box_room(b.size.width, ch, window)
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
+        .child(list)
+        .child(scroll::from_here_own(base.clone()))
+        .children(lies)
+        .when(file.outside, |d| {
+            d.child(
+                crate::rule::line(Along::Down, Parts::Marks)
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .bg(code.warning.opacity(0.7)),
+            )
+        })
+        .children(sideways)
+        .children(down.map(|(top, bar)| div().absolute().top(top).bottom_0().right_0().child(bar)))
+        .children(find.as_ref().map(|f| find::bar(code, step, f, &h.step)))
+        .into_any_element()
+}
+
+fn empty_pane(code: &Theme, what: impl IntoElement) -> AnyElement {
+    div()
+        .flex_1()
+        .py_4()
+        .px_3()
+        .type_size(Size::Small)
+        .text_color(code.text_muted)
+        .child(what)
+        .into_any_element()
+}

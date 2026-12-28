@@ -1,0 +1,13 @@
+format = 1
+name = "csv"
+version = "1"
+grammar = "csv"
+parser_sha256 = "e35d26ad3967f04759b61ca239da30817262f0ec9aa4e6ecf12ff859f4b00251"
+extensions = ["csv"]
+indexed = false
+
+[source]
+title = "CSV"
+git = "https://github.com/weartist/rainbow-csv-tree-sitter"
+rev = "d3dbf916446131417e4c2ea9eb8591b23b466d27"
+license = "MIT"

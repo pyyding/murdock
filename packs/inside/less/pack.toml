@@ -1,0 +1,13 @@
+format = 1
+name = "less"
+version = "1"
+grammar = "less"
+parser_sha256 = "cd516847d57379471d31a7ec990ce9ff2c6efc087b9e435910caf5033e2bcb3c"
+extensions = ["less"]
+indexed = true
+
+[source]
+title = "Less"
+git = "https://github.com/jimliang/tree-sitter-less"
+rev = "e5ae6245f841b5778c79ac93b28fa4f56b679c5d"
+license = "MIT"

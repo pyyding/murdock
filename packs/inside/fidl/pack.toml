@@ -1,0 +1,13 @@
+format = 1
+name = "fidl"
+version = "1"
+grammar = "fidl"
+parser_sha256 = "b334098218e12183fcddb366e9bbf9147c2f88cc0e53070029f6bddf29acab29"
+extensions = ["fidl"]
+indexed = true
+
+[source]
+title = "Fidl"
+git = "https://github.com/google/tree-sitter-fidl"
+rev = "0a8910f293268e27ff554357c229ba172b0eaed2"
+license = "Apache-2.0"

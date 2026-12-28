@@ -1,0 +1,13 @@
+format = 1
+name = "hcl"
+version = "1"
+grammar = "hcl"
+parser_sha256 = "504a38c769fb5f1654d715f3c922efb3acd29e44a7575351a8c27a4db7e74f71"
+extensions = ["nomad"]
+indexed = true
+
+[source]
+title = "HCL"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+rev = "64ad62785d442eb4d45df3a1764962dafd5bc98b"
+license = "Apache-2.0"

@@ -1,0 +1,36 @@
+format = 1
+name = "ruby"
+label = "Bundler"
+languages = ["ruby"]
+# Gems in the project's vendor/bundle and the person's own. Gemfile.lock says which gem a constant is of.
+extensions = ["rb"]
+by_lock = true
+bare_package = true
+hint = '\b(?:class|module)\s+(?:[\w:]+::)?{name}\b|\bdef\s+(?:self\.)?{name}\b|\b{name}\s*=|\balias(?:_method)?\s+:?{name}\b'
+files = ["lib/{module_/}/{name_}.rb", "lib/{name_}.rb", "lib/{module_/}.rb"]
+docs = ["https://rubygems.org/gems/{package}/versions/{version}", "https://rubygems.org/gems/{package}"]
+fetch = "bundle install"
+
+[[source]]
+path = "{up}/vendor/bundle/ruby/*/gems/{package}-{version}"
+
+[[source]]
+path = "{env:GEM_HOME|~/.local/share/gem/ruby/*}/gems/{package}-{version}"
+
+[[lock]]
+file = ["Gemfile.lock", "gems.locked"]
+kind = "bundler"
+
+[registry]
+public = ["rubygems.org"]
+address = "https://rubygems.org/downloads/{name}-{version}.gem"
+hosts = ["rubygems.org"]
+packed = "tar"
+within = "data.tar.gz"
+
+[[registry.setting]]
+env = ["BUNDLE_MIRROR__ALL", "BUNDLE_MIRROR__HTTPS://RUBYGEMS__ORG/"]
+
+[[registry.setting]]
+file = ["{up}/.bundle/config", "~/.bundle/config"]
+pattern = '(?m)^BUNDLE_MIRROR__(?:ALL|HTTPS://RUBYGEMS__ORG/?):[ \t]*(?P<address>\S+)'

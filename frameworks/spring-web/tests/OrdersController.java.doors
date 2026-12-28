@@ -1,0 +1,6 @@
+prefix       /v1/orders  [6–25]
+route  10    POST /v1/orders                  create  verb=PostMapping path=-  (spring-web)
+route  13    GET /v1/orders/{id}              get  verb=GetMapping path=/{id}  (spring-web)
+route  16    DELETE /v1/orders/{id}           delete  verb=(value = "/{id}", method = RequestMethod.DELETE) path=/{id}  (spring-web)
+job    19    job nightlyInvoice               nightlyInvoice  verb=- path=-  (spring-web)
+listener 22    listener onOrder                 onOrder  verb=- path=-  (spring-web)

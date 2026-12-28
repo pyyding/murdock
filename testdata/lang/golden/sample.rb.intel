@@ -1,0 +1,12 @@
+symbol Invoice class 2-8 @2
+symbol Invoice.paid? method 5-7 @5
+mention Invoice 2 declaration
+mention Record 2 text
+mention Time 5 text
+mention at 5 reference
+mention at 6 reference
+mention attr_reader 3 reference
+mention now 5 reference
+mention paid? 5 declaration
+mention total 6 reference
+mention zero? 6 reference

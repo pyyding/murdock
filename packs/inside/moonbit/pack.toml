@@ -1,0 +1,13 @@
+format = 1
+name = "moonbit"
+version = "1"
+grammar = "moonbit"
+parser_sha256 = "e7264b659c21f6a8ecc4f06c60af96a855c5d9c6071f1795b4596c10299e51f1"
+extensions = ["mbt", "mbti"]
+indexed = true
+
+[source]
+title = "MoonBit"
+git = "https://github.com/moonbitlang/tree-sitter-moonbit"
+rev = "36191d7fe4ec4298c8c1f251af6a82939f8e9a67"
+license = "Apache-2.0"

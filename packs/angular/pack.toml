@@ -1,0 +1,18 @@
+format = 1
+name = "angular"
+version = "0.9.2"
+grammar = "angular"
+parser_sha256 = "b23716852615a4ce6c8c0ada4bf00e74a023a49d32b7addfae7ca91c3914e367"
+extensions = ["component.html"]
+indexed = true
+# Plain attribute values and text runs still carry names the grammar does not parse as code.
+text_nodes = ["text", "attribute_value"]
+note = "Angular templates (*.component.html): the names in bindings, {{ }}, pipes and blocks such as @if and @for are read as code"
+
+[source]
+git = "https://github.com/dlvandenberg/tree-sitter-angular"
+rev = "38a8014ed5452cd6b7cf1399c00177a1f5374256"
+license = "MIT"
+
+[conventions]
+family = "web"

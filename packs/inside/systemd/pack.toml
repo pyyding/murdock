@@ -1,0 +1,13 @@
+format = 1
+name = "systemd"
+version = "1"
+grammar = "ini"
+parser_sha256 = "2c195a74a006a887796bc6ce0966f685c87f8e4802ee961d1a5c49e0883bc40c"
+extensions = ["service", "automount", "device", "mount", "nspawn", "path", "scope", "slice", "socket", "swap", "target", "timer", "container", "kube", "network", "volume", "build", "image"]
+indexed = true
+
+[source]
+title = "Systemd"
+git = "https://github.com/justinmk/tree-sitter-ini"
+rev = "e4018b5176132b4f3c5d6e61cea383f42288d0f5"
+license = "Apache-2.0"

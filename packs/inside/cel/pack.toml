@@ -1,0 +1,13 @@
+format = 1
+name = "cel"
+version = "1"
+grammar = "cel"
+parser_sha256 = "745b35a41addf94f8b99d20dfb145313892a75f9f33f23efc99c36ea9bde8e9c"
+extensions = ["cel"]
+indexed = true
+
+[source]
+title = "Cel"
+git = "https://github.com/bufbuild/tree-sitter-cel"
+rev = "9f2b65da14c216df53933748e489db0f11121464"
+license = "Apache-2.0"

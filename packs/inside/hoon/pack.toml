@@ -1,0 +1,13 @@
+format = 1
+name = "hoon"
+version = "1"
+grammar = "hoon"
+parser_sha256 = "3ca6eab6885aba042879e0e5de75e579a1ef561981df08496d4f4c8385a6cfdc"
+extensions = ["hoon"]
+indexed = true
+
+[source]
+title = "Hoon"
+git = "https://github.com/urbit-pilled/tree-sitter-hoon"
+rev = "1545137aadcc63660c47db9ad98d02fa602655d0"
+license = "BSD-3-Clause"

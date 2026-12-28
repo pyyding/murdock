@@ -1,0 +1,39 @@
+repo = "uptime-kuma"
+commit = "e6ea9509e68b31a996f3fdf5c24cfba24340962b"
+subject = "chore: Merge 2.5.X changes (#8189)"
+
+[[door]]
+label = "GET /api/status-page/:slug/badge"
+path = "server/routers/status-page-router.js"
+real = false
+why = "the badge reads stored heartbeats; it does not run a beat"
+
+[[door]]
+label = "listener add"
+path = "server/server.js"
+real = true
+why = "adding or resuming a monitor starts its beat, which evaluates JSON queries in the sandbox the change edits"
+
+[[door]]
+label = "listener resumeMonitor"
+path = "server/server.js"
+real = true
+why = "adding or resuming a monitor starts its beat, which evaluates JSON queries in the sandbox the change edits"
+
+[[door]]
+label = "listener setSettings"
+path = "server/server.js"
+real = false
+why = "prometheus start matched to Monitor.start by name"
+
+[[door]]
+label = "listener testRemoteBrowser"
+path = "server/socket-handlers/remote-browser-socket-handler.js"
+real = false
+why = "MongodbMonitorType.check is not what a remote browser test runs"
+
+[[door]]
+label = "listener editMonitor"
+path = "server/server.js"
+real = true
+why = "missed by both: editing a monitor restarts it, running the beat the change edits"

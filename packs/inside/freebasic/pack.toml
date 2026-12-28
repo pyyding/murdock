@@ -1,0 +1,13 @@
+format = 1
+name = "freebasic"
+version = "1"
+grammar = "freebasic"
+parser_sha256 = "c74309cccff80aee3ad2a05d5c993567fb96692e999b8520acc8b00e19c3e68d"
+extensions = ["bas", "bi"]
+indexed = true
+
+[source]
+title = "FreeBASIC"
+git = "https://github.com/Ra77a3l3-jar/tree-sitter-freebasic"
+rev = "dbf696adb4c0b9c020074e75043c90592981ee7f"
+license = "MIT"

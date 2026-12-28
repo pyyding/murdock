@@ -1,0 +1,23 @@
+format = 1
+name = "julia"
+version = "0.25.0"
+grammar = "julia"
+parser_sha256 = "b20da9dc7d7334e2cae034ca4974dd09c94be8c0a524df1fc194b545bc2f49f5"
+extensions = ["jl"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add julia` (packs/catalog.toml). The
+# colours are the grammar's at that release; tags.scm is Murdock's own. All of them travel in the
+# binary.
+git = "https://github.com/tree-sitter/tree-sitter-julia"
+release = "v0.25.0"
+rev = "e0f9dcd180fdcfcfa8d79a3531e11d99e79321d3"
+wasm = "https://github.com/tree-sitter/tree-sitter-julia/releases/download/v0.25.0/tree-sitter-julia.wasm"
+license = "MIT"
+
+[conventions]
+member_access = ["."]
+constructs_by_call = true
+constructors = []

@@ -1,0 +1,13 @@
+format = 1
+name = "cylc"
+version = "1"
+grammar = "cylc"
+parser_sha256 = "2830130420d5ad9dbde3327afdd30a730d16c1f017bcd647e0e44fffd6360b7a"
+extensions = ["cylc", "/suite.rc"]
+indexed = false
+
+[source]
+title = "Cylc"
+git = "https://github.com/elliotfontaine/tree-sitter-cylc"
+rev = "6d1d81137112299324b526477ce1db989ab58fb8"
+license = "MIT"

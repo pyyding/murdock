@@ -1,0 +1,82 @@
+[
+ {
+  "says": "the line form",
+  "text": "![a](https://h/a.png)\\\n*The list, after*",
+  "caption": "The list, after"
+ },
+ {
+  "says": "an escaped closer closes nothing",
+  "text": "![a](https://h/a.png)\\\n*foo\\*",
+  "caption": null
+ },
+ {
+  "says": "Bitbucket's entities",
+  "text": "![a](https://h/a.png){: data-width='50' data-caption='Fig&#46; 1 &#42;old&#42; **new** &amp; snake&#95;case' }",
+  "caption": "Fig. 1 *old* new & snake_case"
+ },
+ {
+  "says": "a link and bold, between _",
+  "text": "![a](https://h/a.png)\\\n_See [the docs](https://x/d) and **this**_",
+  "caption": "See the docs and this"
+ },
+ {
+  "says": "GitLab's size",
+  "text": "![image](https://gitlab.com/g/p/uploads/a/b.png){width=600}\\\n*c d*",
+  "caption": "c d"
+ },
+ {
+  "says": "no line break",
+  "text": "![a](https://h/a.png)\n*not joined*",
+  "caption": null
+ },
+ {
+  "says": "strong is no caption",
+  "text": "![a](https://h/a.png)\\\n**strong**",
+  "caption": null
+ },
+ {
+  "says": "Bitbucket's markdown",
+  "text": "![a](https://h/a.png){: data-caption='the **old** list &amp; [doc](https://x)' }",
+  "caption": "the old list & doc"
+ },
+ {
+  "says": "inside a word and code",
+  "text": "![a](https://h/a.png)\\\n*a user_name, `code`*",
+  "caption": "a user_name, code"
+ },
+ {
+  "says": "Windows line endings",
+  "text": "![a](https://h/a.png)\\\r\n*crlf*\r\n",
+  "caption": "crlf"
+ },
+ {
+  "says": "escapes",
+  "text": "![a](https://h/a.png)\\\n*a\\_b \\[c\\]*",
+  "caption": "a_b [c]"
+ },
+ {
+  "says": "an address in <>",
+  "text": "![a](<https://h/c d.png>){: data-width='50' data-caption='spaced' }",
+  "caption": "spaced"
+ },
+ {
+  "says": "indented, still the paragraph's next line",
+  "text": "![a](https://h/a.png)\\\n    *indented*",
+  "caption": "indented"
+ },
+ {
+  "says": "a title is no caption",
+  "text": "![a](https://h/a.png \"A title\")",
+  "caption": null
+ },
+ {
+  "says": "quotes and HTML",
+  "text": "![a](https://h/a.png){: data-caption='it&#39;s &quot;q&quot; &lt;b&gt;' }",
+  "caption": "it's \"q\" <b>"
+ },
+ {
+  "says": "what is no character stays as written",
+  "text": "![a](https://h/a.png){: data-caption='&#9999999; &#x110000; &#xD800; &#0; &valueOf; &#x1F436;' }",
+  "caption": "&#9999999; &#x110000; &#xD800; &#0; &valueOf; 🐶"
+ }
+]

@@ -1,0 +1,57 @@
+repo = "fineract"
+commit = "d72a8a101017fc87d60f2bc8ca086b1db1129759"
+subject = "Merge pull request #6867 from abhinavjha0239/FINERACT-3205-pay-charge-after-reversal"
+
+[[door]]
+label = "POST /v1/external-asset-owners"
+path = "fineract-investor/src/main/java/org/apache/fineract/investor/api/ExternalAssetOwnersApiResource.java"
+real = false
+why = "external asset owner transfers do not pay savings charges"
+
+[[door]]
+label = "POST /v1/external-asset-owners/transfers/external-id/{externalId}"
+path = "fineract-investor/src/main/java/org/apache/fineract/investor/api/ExternalAssetOwnersApiResource.java"
+real = false
+why = "external asset owner transfers do not pay savings charges"
+
+[[door]]
+label = "POST /v1/external-asset-owners/transfers/loans/external-id/{loanExternalId}"
+path = "fineract-investor/src/main/java/org/apache/fineract/investor/api/ExternalAssetOwnersApiResource.java"
+real = false
+why = "external asset owner transfers do not pay savings charges"
+
+[[door]]
+label = "POST /v1/external-asset-owners/transfers/loans/{loanId}"
+path = "fineract-investor/src/main/java/org/apache/fineract/investor/api/ExternalAssetOwnersApiResource.java"
+real = false
+why = "external asset owner transfers do not pay savings charges"
+
+[[door]]
+label = "POST /v1/external-asset-owners/transfers/{id}"
+path = "fineract-investor/src/main/java/org/apache/fineract/investor/api/ExternalAssetOwnersApiResource.java"
+real = false
+why = "external asset owner transfers do not pay savings charges"
+
+[[door]]
+label = "POST /v1/jobs/{jobName}/inline"
+path = "fineract-provider/src/main/java/org/apache/fineract/infrastructure/jobs/api/InlineJobApiResource.java"
+real = false
+why = "the inline COB job runs loan business steps, not the savings charge step"
+
+[[door]]
+label = "GET /v1/client/{clientid}/addresses"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/client/api/ClientAddressApiResource.java"
+real = false
+why = "a filter rule or a mustache execute matched to a business step execute by name"
+
+[[door]]
+label = "POST /v1/templates/{templateId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/template/api/TemplatesApiResource.java"
+real = false
+why = "a filter rule or a mustache execute matched to a business step execute by name"
+
+[[door]]
+label = "POST /v1/savingsaccounts/{savingsAccountId}/charges/{savingsAccountChargeId}"
+path = "fineract-savings/src/main/java/org/apache/fineract/portfolio/savings/api/SavingsAccountChargesApiResource.java"
+real = true
+why = "missed by both: paying a savings charge checks the balance with the query the change edits"

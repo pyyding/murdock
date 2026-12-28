@@ -1,0 +1,13 @@
+format = 1
+name = "pkgbuild"
+version = "1"
+grammar = "bash"
+parser_sha256 = "2d086bc0e2c67af3c1073e42e420b689bea45ef21799c77314e2568a42f06434"
+extensions = ["/PKGBUILD"]
+indexed = true
+
+[source]
+title = "Pkgbuild"
+git = "https://github.com/tree-sitter/tree-sitter-bash"
+rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
+license = "MIT"

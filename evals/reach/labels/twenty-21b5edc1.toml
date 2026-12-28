@@ -1,0 +1,87 @@
+repo = "twenty"
+commit = "21b5edc138be8b4a8975e519341e2ebc76c06294"
+subject = "Send AI chat preprompts directly instead of through a pending flag (#31122)"
+
+[[door]]
+label = "ipc companion:command"
+path = "packages/twenty-companion/src/main/main.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "ipc companion:state"
+path = "packages/twenty-companion/src/main/main.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "mutation runApplicationHealthCheck"
+path = "packages/twenty-server/src/engine/core-modules/application/application-health/application-health.resolver.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "job handle"
+path = "packages/twenty-server/src/engine/core-modules/logic-function/logic-function-trigger/jobs/application-lifecycle-hook.job.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "job handle"
+path = "packages/twenty-server/src/engine/core-modules/logic-function/logic-function-trigger/jobs/logic-function-trigger.job.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "listener lookup"
+path = "packages/twenty-server/src/engine/core-modules/secure-http-client/utils/create-ssrf-safe-agent.util.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "GET /workflows/:workspaceId/:workflowId"
+path = "packages/twenty-server/src/engine/core-modules/workflow/controllers/workflow-trigger.controller.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "POST /workflows/:workspaceId/:workflowId"
+path = "packages/twenty-server/src/engine/core-modules/workflow/controllers/workflow-trigger.controller.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "mutation runCoreWorkflowVersion"
+path = "packages/twenty-server/src/engine/core-modules/workflow/resolvers/core-workflow-run.resolver.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "mutation testWorkflowCodeStep"
+path = "packages/twenty-server/src/engine/core-modules/workflow/resolvers/workflow-version-step.resolver.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "mutation runAgent"
+path = "packages/twenty-server/src/engine/metadata-modules/ai/ai-agent-execution/resolvers/agent-run.resolver.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "job handle"
+path = "packages/twenty-server/src/engine/metadata-modules/ai/ai-agent-trigger/jobs/run-agent-trigger.job.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "POST /"
+path = "packages/twenty-server/src/modules/connected-account-sync-webhooks/connected-account-sync-webhooks.controller.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"
+
+[[door]]
+label = "POST /"
+path = "packages/twenty-server/src/modules/messaging-webhooks/messaging-webhooks.controller.ts"
+real = false
+why = "the change is front-end AI chat hooks with no door; run() and handle() matched by name"

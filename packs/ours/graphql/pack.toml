@@ -1,0 +1,15 @@
+format = 1
+name = "graphql"
+version = "0.3.0"
+grammar = "graphql"
+parser_sha256 = "26a7f2647c18cdf0406ac1f4d5eafba54f17fdadfc20834556dffc5153c2cffd"
+extensions = ["graphql", "gql", "graphqls"]
+indexed = true
+note = "GraphQL schemas and queries"
+
+[source]
+title = "GraphQL"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/joowani/tree-sitter-graphql"
+rev = "b1d368c339806d971818a4ca2099763a6c561f56"
+license = "MIT"

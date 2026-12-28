@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3c4dc7712cf9885d65ea58b554efb2e936beb117d3f05be2ed97abcf5f0ad5e6 # shrinks to tree = {"a/Makefile": [(0, 5)], "a/one.zzz": [(0, 5)]}
+cc 13d6be0f7983824c4126ae17a579f425d952ff675a1af18847edaece7073cfb9 # shrinks to tree = {"a/Makefile": [(8, 0), (3, 0), (11, 0)]}
+cc 9161fcad2c3c088882bf2c85886056bd56b1f8d58da9b11df98b332046cfd713 # shrinks to tree = {"a/Makefile": [(1, 4), (0, 4), (1, 4)]}
+cc 20f4853910e8415258aee47acd498e907cd782b0d88a5f1871cbb3c52acc1885 # shrinks to tree = {"LICENSE": [(2, 0), (2, 0)], "a/Makefile": [(10, 0)]}
+cc ee0e9d2d0970010090a148ca46fd46aa8c311d3d94bd4042a0f7e26a9ee69c3d # shrinks to tree = {"a/Makefile": [(2, 0), (10, 4), (1, 4)]}
+cc deb860f05055e59f62c6f57f7f6878a53c6a143ed9f90678f620cca8b38d24b6 # shrinks to tree = {"LICENSE": [(7, 4), (0, 3)]}
+cc 3edaede88c9008186cc9e0a14fc968f57421170991a2a4d2a403a9939439802c # shrinks to tree = {"a/Makefile": [(10, 4)]}
+cc c0d2a1681dca3abd6d8f6abde457f82a30efaea0637cbc266af4775e82418596 # shrinks to tree = {"a/Makefile": [(5, 4), (8, 5), (1, 5)]}

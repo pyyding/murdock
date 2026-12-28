@@ -1,0 +1,13 @@
+format = 1
+name = "sage"
+version = "1"
+grammar = "python"
+parser_sha256 = "8c87121bcdfc79cfeeb5befacc6c8ef1a88ba4f9671c82b132c6786fcfd34963"
+extensions = ["sage"]
+indexed = true
+
+[source]
+title = "Sage"
+git = "https://github.com/tree-sitter/tree-sitter-python"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+license = "MIT"

@@ -1,0 +1,21 @@
+repo = "ghostfolio"
+commit = "ed11bc64dc59d5cbaafe4f2f507c4f801fd9412e"
+subject = "Task/remove auth devices on access token rotation (#8392)"
+
+[[door]]
+label = "POST /user/:id/access-token"
+path = "apps/api/src/app/endpoints/users/user.controller.ts"
+real = true
+why = "calls userService.rotateAccessToken, which the change edits"
+
+[[door]]
+label = "POST /user/access-token"
+path = "apps/api/src/app/endpoints/users/user.controller.ts"
+real = true
+why = "calls userService.rotateAccessToken, which the change edits"
+
+[[door]]
+label = "POST /users/:id/access-token"
+path = "apps/api/src/app/endpoints/users/users.controller.ts"
+real = true
+why = "calls userService.rotateAccessToken, which the change edits"

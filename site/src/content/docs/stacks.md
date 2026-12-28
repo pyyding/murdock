@@ -1,0 +1,230 @@
+---
+title: "Stacks: pull requests that build on each other"
+nav: Stacks
+description: "Choose a base, review one change at a time and merge a stack on GitHub, GitLab or Bitbucket Cloud. See when a branch needs a force push."
+section: using
+order: 1
+covers:
+  - "docs/stacking-model.md#branch-states-the-ui-must-show"
+  - "docs/ui-flow.md#one-state-per-branch-one-action"
+  - crates/desktop/src/cli/safe.rs
+  - "docs/stack-merge.md#the-plan-is-the-safety"
+  - "docs/stack-merge.md#while-it-runs"
+  - crates/core/src/stack/setup.rs
+---
+
+A stack is a chain of pull requests. Each one builds on the one below it. You can ask for review of the first change while you work on the next.
+
+Suppose a service sometimes receives the same webhook twice. You want to remember each webhook’s ID, skip repeats and count how often that happens. Give each change its own branch. Open the first pull request against `main`, the second against the first branch and the third against the second branch. The branch directly below each change is its **parent**.
+
+```text
+main
+└─ #1  Save webhook IDs
+   └─ #2  Skip repeats
+      └─ #3  Count repeats
+```
+
+A reviewer opening #2 sees the code that skips repeats. The code that saves IDs is already on its parent, so it stays out of that diff. Murdock records the parent and the commit you started from in the repository’s Git data.
+
+[GitHub](#github), [GitLab](#gitlab) and [Bitbucket Cloud](#bitbucket-cloud) handle the merge differently.
+
+## Where a stack ends
+
+The **base** is the branch you want to merge the stack into. In this example it’s `main`.
+
+Suppose your team merges into `test`, then opens a pull request from `test` to `main`. Without a base set at `test`, Murdock can include that pull request at the bottom of your stack. Mark `test` as a base to merge your changes into `test` and leave its pull request to `main` open.
+
+Open a stacked pull request and choose **Set up** under the stack. **Bases** lists the trunk and any other bases you’ve added. If a branch is missing, choose **Add base…** and enter its name or a pattern like `release/*`.
+
+Murdock suggests the branch this stack lands on and branches that several open or recently merged pull requests target. A branch can appear here even if it has a pull request of its own. Choose **Add as base** to accept a suggestion. You can also type a name before the branch exists.
+
+Base edits save immediately, even if you choose **Not now** for stack merges. **Undo** reverses the last edit. Removing a base leaves the branch in Git. You can edit the same list in **Settings → Repositories → Bases**.
+
+## Merge
+
+Set up stack merges once per repository. Check the merge methods and rules on the host. Recent merges give clues, but the host decides what it allows today. **Turn on stack merges** saves your choices. Nothing merges until you confirm a plan.
+
+On #2, choose **Merge 2 PRs** to land the first two changes. With one squash commit per pull request, the result looks like this.
+
+```text
+main ── Save IDs ── Skip repeats
+                    └─ #3  Count repeats
+```
+
+Now #3 targets `main` and stays open for review. **Merge whole stack (3)** would include all three. Check the destination, the last pull request in the plan and the branches that will be rewritten.
+
+From a terminal, `murdock merge setup` shows what to check. After setup, `murdock merge --dry-run` previews the current branch and the ones below it. Use `murdock merge BRANCH` to choose another top. Read the plan before saying yes.
+
+### One commit or every commit
+
+**One commit** squashes each pull request separately. If #1 has four commits and #2 has two, you get two squash commits. The host may also add merge commits.
+
+**Every commit as written** keeps the individual changes. A fast-forward moves the base to the last commit and preserves all six IDs. A rebase replays commits on a new base and gives them new IDs. On GitHub you won’t see this choice. Murdock picks a [merge method for the group](#github) and shows it in the plan.
+
+### When a branch needs a force push
+
+After a squash, #2 still contains the original commits from #1. Often Murdock can point #2 at the base and merge it as it stands. But suppose #1 changes a timeout from 5 to 10 seconds and #2 changes it back to 5. Compared with the old base, #2 looks like it made no change. A merge could silently leave the timeout at 10.
+
+Murdock rehearses the squashes. If a change would disappear or conflict, it plans to rebase that branch and the branches above it, then [force push with a lease](#force-pushes). A branch above your chosen top can be rewritten even though its pull request stays open. If a different branch needs to move, or someone pushes new work, the run stops for a new plan.
+
+Murdock looks at every pull request in the plan once more before the first merge. If somebody pushed to one, or it goes somewhere else now, nothing merges. You see what moved, who pushed and the new plan. If Murdock can’t reach your Git remote to check, nothing merges either.
+
+### Builds, approvals and Stop
+
+If someone changes a pull request’s destination, Murdock stops when it sees the new destination, unless it’s already the planned base. A draft, a conflict, an unpushed commit or a build that hasn’t passed can hold up the merge. So can a newest commit that [has no build yet](/docs/review#what-a-merge-still-needs). When a restack force pushes a branch, the host can start new builds and dismiss approvals on that pull request. Check the host’s rules for the base. Run `murdock pr 2 checks` to see what the host reports for #2.
+
+**Stop** ends the run after the merge already in progress. Anything merged stays merged. On GitHub that one request can cover the whole group. Check the host before trying again. Closing the page leaves the run going.
+
+Murdock calls a pull request merged only once the host shows it merged into the planned base. If the host accepts the request but hasn’t merged yet, Murdock stops and tells you the pull request may still merge. That can be a merge queue, a slow merge or a lost reply. Check it on the host before merging again. Murdock changes nothing until then. It looks again when the list refreshes, and once the host shows it merged it cleans up as after any merge. If the host never got the request, press **Ask again**, or run `murdock merge PR --ask-again`. Murdock reads the host first and shows you the plan. It never asks twice by itself.
+
+After merging, Murdock cleans up (the same as [`murdock sync`](#sync)) to bring your checkout up to date and restack the remaining branches. It touches only what the plan showed. A branch you added or committed to since then stays where it is, and Murdock names it so you can run `murdock sync` again. If your commit is on a branch that was still to merge, the run stops there: push the branch, then merge the rest. If the cleanup stops, finish it. If only #1 merged, fix what blocked #2 and preview the remaining stack. [Undo](#undo) cannot reverse either operation.
+
+## GitHub
+
+Keep all branches in the same repository. Murdock links the pull requests above your base into a [GitHub stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs). If linking fails or GitHub shows a different group or base, Murdock stops before asking GitHub to merge.
+
+Adding a base in Murdock leaves an existing GitHub stack intact. If GitHub’s stack still includes `test → main`, merging the top on GitHub would include that pull request too. To separate them, use [`gh stack unstack`](https://docs.github.com/en/pull-requests/reference/stacked-prs-cli-commands#gh-stack-unstack) with the stack number Murdock shows. This removes the stack from the GitHub CLI’s local tracking and unlinks the pull requests on GitHub. Check for [queued or merging pull requests](https://docs.github.com/en/rest/pulls/stacks#remove-pull-requests-from-a-pull-request-stack) first. They can stay linked. Then preview the merge into `test` again.
+
+Murdock [asks GitHub once](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests-apis-and-webhooks) to merge the highest pull request you chose. GitHub includes the open pull requests below it. Murdock prefers rebase, then squash, then a merge commit, depending on the methods available.
+
+[GitHub checks the group](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/merging-stacked-pull-requests) against the stack base. Each branch must build directly on the one below it. If the base has commits your stack doesn’t, Murdock stops before asking GitHub and tells you to restack. One pull request on its own still merges.
+
+If the group goes into a merge queue, or Murdock stops waiting for a reply, the merge can still finish on GitHub. **Stop cannot recall that request.**
+
+## GitLab
+
+Murdock asks GitLab to merge one **merge request** at a time, bottom first. It targets each one at the base before merging it and sends the [source commit ID](https://docs.gitlab.com/api/merge_requests/#merge-a-merge-request) so GitLab can reject a tip that changed.
+
+Check the project’s [merge method](https://docs.gitlab.com/user/project/merge_requests/methods/). To keep every commit in a stack merge, the project must allow fast-forward merges without squashing. With **One commit**, each merge request produces a squash commit. The **Merge commit** and **Merge commit with semi-linear history** methods also add a merge commit for each one. After a push, [approval settings](https://docs.gitlab.com/user/project/merge_requests/approvals/settings/) determine which reviews still count.
+
+## Bitbucket Cloud
+
+Murdock retargets and merges one pull request at a time, bottom first. On Bitbucket Cloud it can reuse a passing build after a restack when every file is unchanged. See [when a build can be reused](/docs/bitbucket/merge-a-stack) or [make the webhook stack step by step](/docs/bitbucket/stacked-pull-requests).
+
+## Read the stack
+
+Each branch shows its current state and, if it needs work, one action.
+
+```sh
+murdock branches
+```
+
+```text
+* pay-412-retry-after #2 → pay-412-usage-rate-limits  needs restack  → Restack
+  pay-412-usage-rate-limits #1 → main  approved  → Merge
+  chart-tooltip-dates #3 → main  review requested  → Review
+  node-22-runners → main  local · 1 commit  → Push & create PR
+```
+
+| State | Means | Action |
+|---|---|---|
+| `local` | no pull request on the host yet | Push & create PR |
+| `open` | waiting for review | |
+| `changes requested` | a reviewer asked for changes | |
+| `draft` | the host holds it as a draft | |
+| `review requested` | a teammate's, waiting for you | Review |
+| `approved` | ready | Merge |
+| `1 commit not pushed` | you have commits the host does not | Push |
+| `rewritten, not pushed` | you amended or rebased commits the host already has | Force push |
+| `1 commit not pushed · main has 3 new commits` | both. The push sends your commits as they are | Push. Preview rebase stands beside the news |
+| `needs restack` | the branch below moved | Restack |
+| `main has 3 new commits` | your branch does not have them yet, and nothing conflicts. A draft says `draft` first | Preview rebase, or Preview merge if you picked that. It shows each step first |
+| `conflicts with main` | a merge would conflict | Restack, when it is stacked |
+| `conflict` | a rebase stopped halfway | Resolve |
+| `1 commit behind origin` | origin has commits on top of yours | Pull |
+| `changed on origin` | somebody else pushed to it, and you have commits too | Pull |
+| `diverged` | it no longer contains the commit it started from | Re-track |
+| `x is gone` | `x`, the branch below, was deleted | Put on `main`, or where `x` landed |
+| `declined` | the pull request was declined | Delete branch |
+| `merged` | done; Murdock deletes the branch | |
+
+In the app the action is the button on the pull request's page, and the first item in its row's menu.
+
+## Make a stack
+
+| Command | Does |
+|---|---|
+| `murdock create NAME -m TEXT` | starts a branch on this one, and commits what is staged |
+| `murdock track PARENT` | adds a branch you already have, or moves it to another parent |
+| `murdock push` | pushes this branch and those below it, and opens a pull request for each that has none |
+| `murdock push --all` | the same for every local one, parents first |
+| `murdock up`, `murdock down` | checks out the branch above or below |
+| `murdock rename NEW` | renames this branch. Its local pull request moves with it, and the branches on it stay stacked on it |
+
+Opening a pull request asks for confirmation. An ordinary push to an open pull request does not, unless it puts back what somebody took off on origin. In a script, a command waiting for confirmation exits with code 3. Check the plan, then repeat the command with the `--yes=CODE` it printed.
+
+A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces.
+
+## Restack
+
+```sh
+murdock restack
+```
+
+Run this on the branch you changed. Murdock rebases that branch and the ones above it onto any parents that moved. If a branch further down needs a restack too, it says which. It works out the whole rebase before moving a single branch. A branch with commits on origin that you don't have, fetched or not, is left where it is, with everything above it, until you pull it. On a conflict it names the file, shows both sides and prints the `git rebase --onto` line to run by hand.
+
+## Decline
+
+```sh
+murdock decline 1
+```
+
+The pull requests on top go onto the branch #1 went onto, and then #1 is declined. They keep the commits of #1, and the question says how many. If one of them is somebody else's, it moves only when you say so: tick it in the app, or repeat the command with the `--yes=CODE` it printed. `--alone` declines #1 and moves nothing else. In the app, the pull request that stood on it opens next.
+
+## Sync
+
+```sh
+murdock sync --dry-run
+murdock sync
+```
+
+After a merge into `main`, sync brings in `main`, drops branches whose work has landed, points the next pull request at `main`, rebases your branches and pushes them. It asks before it declines a pull request or moves somebody else's, one question for each. If you say no, that one stays as it is and the rest is done. The dry run does all of it on a throwaway copy and prints the result.
+
+If a teammate took a commit off one of your branches on origin and you still have it, sync leaves that branch, and what sits on it, as it is. It names the commit and does the rest. The same goes for a branch somebody deleted on origin without merging it. Drop the commit from your copy too, or push that branch if you want it back on origin. That push first shows what it puts back and waits for your yes. Restack works the same way.
+
+If the branch below one of yours was deleted, sync leaves yours where it is and names it. `murdock track main` puts it on `main` and keeps its title and description. `murdock untrack` removes the local pull request and keeps the branch.
+
+The open app does the safe part by itself when it refreshes: it drops the merged branch and points your own next pull request at `main`. If the next one is a teammate's, it offers to move it, with **Move it**. A branch that was deleted on origin leaves **Branches** then too, unless you have one of that name.
+
+Murdock recognises squash merges from the host's record. If there's no pull request, it compares the content.
+
+## Fold
+
+`murdock fold` joins a branch with the one under it when they turn out to be one change. Run it on the branch on top.
+
+If the branch has a pull request, that one is declined, with a comment that says where the code went. The plan says how many approvals and comments stay on it, and whether the pull request below was already approved. The branches beside it and above it move too, and the plan names each one with its commit. If any of that changes before your yes, nothing happens and you see the new plan. If a teammate pushed a commit you do not have to one of these branches, or took one off that you still have, the fold stops and names it. It does not see one that you squashed into another commit. It also stops if one of them would conflict. If the branch below is open in another worktree, the fold stops and gives you the command to run first, which changes no file there. If a teammate took a commit off the branch below and yours still has it, the plan says that the fold puts it back, and asks. Every branch goes to origin in one push, before your own branches move and before any pull request changes. If origin refuses it, nothing has changed. If you, or an agent, commit to one of the branches while the push is on its way, that branch stays as it is here, and the fold prints the command that brings it level. If that is the branch below, run the command first: until then sync leaves what sits on it alone, and Murdock does not merge it. If nothing is pushed and no pull request changes, it runs at once, and `murdock undo` with the ID it printed brings everything back.
+
+## Undo
+
+```sh
+murdock undo --list
+murdock undo u17
+```
+
+A command that moved something ends with an ID, such as `u17`. Undo shows who did it and what goes back: the branches, the stack, the checkout with what was staged, and the copies on origin. Then it waits for your yes. Without an ID it shows the newest. What you did in the app or from your phone is in the same list, and so is a command that failed halfway.
+
+A command that was killed halfway, or stopped by a full disk, can be undone too. The next command and the app name it, with the ID to undo. If an undo is stopped, run it again and it goes on from there.
+
+One command changes a repository at a time, whichever worktree it runs in. A second one waits up to 30 seconds and says what it waits for. Commands that only look, and dry runs, never wait.
+
+Undo stops if it would lose work, for example if a teammate has pushed since. It also stops if a branch you pushed later sits on the one it would take back on origin. Undo that push first. What someone else committed in another worktree while the command ran stays as it is. A worktree that was deleted is not made again.
+
+It cannot take back what the host was told, such as a merge, an opened pull request or a new target. Then it changes nothing, and says what was told and how to put it right by hand. `murdock undo --list` marks those.
+
+`murdock history` lists every change to the stack's record.
+
+## Force pushes
+
+A restack rewrites commits. To recover a replaced commit, find its old ID in `git reflog` or `murdock history`, then run `git branch rescue OLD_ID` to keep it on a new branch.
+
+Here’s what happens when you push the rewritten branches.
+
+- The push has a lease. Origin takes it only if the branch is still where it was when you pushed.
+- Each replaced branch is a line in the output, with the old and new commit.
+- `main`, and a branch others build on, need a separate yes.
+
+```text
+origin/pay-412-retry-after  30579d7 → 5c34a14, force-pushed with a lease over 1 commit (the same changes, rebased)
+```
+
+Murdock leaves a teammate's branch alone. The greyed-out button tells you why.

@@ -1,0 +1,13 @@
+format = 1
+name = "odin"
+version = "1"
+grammar = "odin"
+parser_sha256 = "205b10e47b25fe46f518bf6d687ca82b29b42c49498af1b1ef9acf0cb66899d1"
+extensions = ["odin"]
+indexed = true
+
+[source]
+title = "Odin"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-odin"
+rev = "6c6b07e354a52f8f2a9bc776cbc262a74e74fd26"
+license = "MIT"

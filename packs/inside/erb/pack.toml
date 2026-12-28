@@ -1,0 +1,17 @@
+format = 1
+name = "erb"
+version = "1"
+grammar = "embedded_template"
+parser_sha256 = "66818898fb3de7d76ac2c858256371eab423f1ea7784051277f28734bded8369"
+extensions = ["erb"]
+indexed = true
+text_nodes = ["code", "content"]
+
+[conventions]
+family = "ruby"
+
+[source]
+title = "HTML+ERB"
+git = "https://github.com/tree-sitter/tree-sitter-embedded-template"
+rev = "5bce9d580d3b78f48e13e331f69dfa0abd4ff68b"
+license = "MIT"

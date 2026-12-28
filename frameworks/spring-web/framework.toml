@@ -1,0 +1,13 @@
+format = 1
+name = "spring-web"
+version = "1.0.0"
+# The framework versions these queries are written for. Informational: a pack covers a range,
+# and is split only when two versions write the same thing with different meanings.
+covers = "spring-web >=4, <7"
+note = "Spring MVC and WebFlux annotated controllers, scheduled jobs and message listeners"
+
+# Which repositories it applies to: any of these files, holding a line that matches.
+[detect]
+files = ["pom.xml", "build.gradle", "build.gradle.kts", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts"]
+matches = ["spring-web", "spring-boot-starter-web", "spring-boot-starter-webflux", "spring-webmvc"]
+

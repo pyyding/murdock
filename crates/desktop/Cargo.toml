@@ -1,0 +1,78 @@
+[package]
+name = "murdock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "murdock desktop (GPUI)"
+
+[[bin]]
+name = "murdock"
+path = "src/main.rs"
+
+[dependencies]
+async-channel = "2.5"
+murdock-kit = { path = "kit" }
+murdock-core.workspace = true
+regex = "1"
+anyhow.workspace = true
+semver = "1"
+gpui.workspace = true
+gpui_platform.workspace = true
+# Where gpui may break a line (`select::asks`): its own segmenter, so a measured word is a drawn word.
+icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
+# Icons are compiled in: the app is one binary and an SVG read off disk at paint time would
+# be a file miss away from a blank button. `debug-embed` is what makes that true of a debug
+# build too — without it rust-embed reads the folder at runtime by the absolute path it was
+# built at, and `scripts/bundle.sh` points the .app at `target/debug`.
+rust-embed = { version = "8", features = ["debug-embed", "include-exclude"] }
+tracing = "0.1.44"
+libc = "0.2"
+chrono = "0.4.45"
+dirs = "7"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# A frame of a recording (`app/player.rs`) is handed to gpui as this crate's type, so it is gpui's version.
+image = { version = "0.25", default-features = false }
+
+qrcode = { version = "0.15.0", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Only to answer AppKit's `mouseDownCanMoveWindow` on gpui's view (`main.rs`).
+objc2 = "0.6"
+# An HTML artifact runs in the asset modal (`app/artifact_page/inline/`): the system's WKWebView,
+# set up here rather than through wry so every wall is ours, inside gpui's own `NativeView`. On
+# Linux a page runs in crates/page instead.
+objc2-web-kit = { version = "0.3.2", default-features = false, features = [
+  "std", "objc2-app-kit", "objc2-core-foundation", "block2", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore",
+  "WKNavigation", "WKNavigationDelegate", "WKNavigationAction", "WKNavigationResponse", "WKUIDelegate",
+  "WKURLSchemeHandler", "WKURLSchemeTask", "WKPreferences", "WKUserContentController", "WKUserScript",
+  "WKFrameInfo", "WKSecurityOrigin", "WKWindowFeatures",
+] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+  "std", "NSProcessInfo", "NSString", "NSURL", "NSURLRequest", "NSURLResponse", "NSData",
+  "NSDictionary", "NSArray", "NSError", "NSObject", "NSGeometry",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSView", "NSEvent", "NSMenu", "NSApplication"] }
+block2 = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# With default features disabled, GPUI otherwise builds only its headless backend.
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
+# gpui_linux's `x11` forgets gpui's own, which is what lets gpui read DISPLAY: without it a
+# display with no Wayland (the headless one in scripts/headless.sh) gets no window at all.
+gpui = { workspace = true, features = ["x11"] }
+# An HTML artifact is drawn by crates/page-inline, a program of its own: what the two say to each other.
+murdock-page-lines = { path = "../page-lines" }
+
+[dev-dependencies]
+# Every language bundled for the tests, the catalog's own packs included (`core/build.rs`).
+murdock-core = { workspace = true, features = ["test-packs"] }
+tempfile = "3"
+# Generated cases for the oracles (docs/oracle.md), as core has them.
+proptest = { version = "1", default-features = false, features = ["std"] }
+# A window with no screen, to press keys into a field (`field.rs` tests).
+gpui = { workspace = true, features = ["test-support"] }
+# The same version GPUI rasterises SVGs with, so `icon.rs` can check a vendored file the
+# way the renderer will read it.
+usvg = "0.49"

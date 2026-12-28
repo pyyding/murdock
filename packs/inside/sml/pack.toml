@@ -1,0 +1,13 @@
+format = 1
+name = "sml"
+version = "1"
+grammar = "sml"
+parser_sha256 = "c6c9fa3b375c1dae6e97403907f40f4b191641b5012aa3384e43afc93e4e7615"
+extensions = ["sml", "sig", "fun"]
+indexed = true
+
+[source]
+title = "Standard ML"
+git = "https://github.com/Giorbo/tree-sitter-sml"
+rev = "bd4055d5554614520d4a0706b34dc0c317c6b608"
+license = "MIT"

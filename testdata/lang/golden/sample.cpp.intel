@@ -1,0 +1,18 @@
+symbol Invoice class 4-12 @4
+symbol Invoice.Invoice method 6-6 @6
+symbol Invoice.paid method 7-7 @7
+symbol Invoice.id_ field 10-10 @10
+symbol Invoice.total_ field 11-11 @11
+mention Invoice 4 declaration
+mention Invoice 6 declaration
+mention id 6 reference
+mention id_ 10 declaration
+mention id_ 6 reference
+mention move 6 reference
+mention paid 7 declaration
+mention std 10 reference
+mention std 6 reference
+mention string 10 type
+mention string 6 type
+mention total_ 11 declaration
+mention total_ 7 reference

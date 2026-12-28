@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 260d30f7efdf54db26a248aeb87f83a27756ee455192a873dcd02f97483ac866 # shrinks to c = Case { edits: [Own], checks: Builds, ci_takes: 1, behind: false, meanwhile: None, refuse: true, ci_down: Some(1) }
+cc 688cf3dec23b6486a254577863ca62420ba66a57e18d4e3763d530e22138a0b4 # shrinks to c = Case { edits: [Own, Own], checks: Builds, ci_takes: 1, behind: false, meanwhile: Some((1, Trunk)), refuse: false, ci_down: Some(3) }

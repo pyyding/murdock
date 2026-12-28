@@ -1,0 +1,13 @@
+format = 1
+name = "prisma"
+version = "1"
+grammar = "prisma"
+parser_sha256 = "1f57d38f6a54f881c823962c94f4855f846b6753a9f02c311d82100333fe3ded"
+extensions = ["prisma"]
+indexed = true
+
+[source]
+title = "Prisma"
+git = "https://github.com/victorhqc/tree-sitter-prisma"
+rev = "eca2596a355b1a9952b4f80f8f9caed300a272b5"
+license = "MIT"

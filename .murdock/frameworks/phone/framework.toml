@@ -1,0 +1,14 @@
+format = 1
+name = "phone"
+version = "1.0.0"
+note = "The phone's screens: what a file under its app folder exports (Expo Router)"
+
+[detect]
+files = ["apps/mobile/package.json"]
+scope = "package"
+
+[scope]
+files = ["apps/mobile/src/app/**"]
+
+[labels]
+phone-screen = "phone screen {name}{path}"

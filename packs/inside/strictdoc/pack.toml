@@ -1,0 +1,17 @@
+format = 1
+name = "strictdoc"
+version = "1"
+grammar = "strictdoc"
+parser_sha256 = "4a6a7361b3a73c587362644668b78791298ebc731eaeb9af4d75fdbe40c3da1d"
+extensions = ["sdoc", "sgra"]
+indexed = true
+text_nodes = ["single_line_text_part", "text_part"]
+
+[conventions]
+family = "rst"
+
+[source]
+title = "Strictdoc"
+git = "https://github.com/manueldiagostino/tree-sitter-strictdoc"
+rev = "bba07bd4d41835e3e5f456a9603ce601b1be1937"
+license = "MIT"

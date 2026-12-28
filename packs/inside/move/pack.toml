@@ -1,0 +1,13 @@
+format = 1
+name = "move"
+version = "1"
+grammar = "move"
+parser_sha256 = "d2b3f912066590eff47a3dc8cc47732ecba853c7f1f78e3ac782b6ac4bb1ba5f"
+extensions = ["move"]
+indexed = true
+
+[source]
+title = "Move"
+git = "https://github.com/tzakian/tree-sitter-move"
+rev = "8bc0d1692caa8763fef54d48068238d9bf3c0264"
+license = "MIT"

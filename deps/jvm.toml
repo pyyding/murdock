@@ -1,0 +1,86 @@
+format = 1
+name = "jvm"
+label = "Maven / Gradle"
+languages = ["java", "kotlin", "groovy"]
+# Source jars from the Gradle and Maven caches, and the JDK's src.zip.
+extensions = ["java", "kt"]
+outside = "no-folder"
+bare_members = true
+fixed_members = { java = "all" }
+# `class Foo`, `fun foo(`, `void foo(`: a cheap test that a file may declare the name before
+# it is parsed.
+hint = '\b(?:class|interface|enum|record|object|typealias|fun|val|var)\s+(?:<[^>]*>\s*)?{name}\b|\b{name}\s*\('
+# A Kotlin multiplatform jar keeps `commonMain/Builders.common.kt`: the package line says
+# which module a file is.
+module_line = '(?m)^\s*package\s+{module.}\s*;?\s*$'
+# Every Java file sees java.lang without an import; every Kotlin file sees kotlin.*.
+implicit = ["import java.lang.*;", "import kotlin.*", "import kotlin.collections.*"]
+# The probe, then the scan, are tried in this order inside a library.
+files = ["{module/}/{name}.java", "{module/}/{name}.kt", "{module/}.java", "{module/}.kt"]
+docs = [
+  "https://javadoc.io/doc/{group}/{package}/{version}",
+  "https://search.maven.org/search?q=fc:{module.}.{name}",
+]
+fetch = "mvn dependency:sources, or with Gradle let your editor download the sources"
+# What every file has without importing it.
+builtins = [
+  "Any", "Array", "AutoCloseable", "Boolean", "Byte", "Char", "CharSequence", "Character", "Class", "ClassLoader",
+  "Comparable", "Double", "Enum", "Error", "Exception", "Float", "Iterable", "IllegalArgumentException",
+  "IllegalStateException", "IndexOutOfBoundsException", "Int", "Integer", "Long", "Math", "NullPointerException",
+  "Number", "Nothing", "Object", "Override", "Deprecated", "FunctionalInterface", "SafeVarargs", "SuppressWarnings",
+  "Process", "ProcessBuilder", "Record", "Runnable", "Runtime", "RuntimeException", "Short", "String", "StringBuffer",
+  "StringBuilder", "System", "Thread", "ThreadLocal", "Throwable", "UnsupportedOperationException", "Unit", "Void",
+  "List", "Map", "Set", "MutableList", "MutableMap", "MutableSet", "Pair", "Triple", "Regex", "Sequence", "Result",
+  "Lazy", "println", "print", "listOf", "mutableListOf", "mapOf", "mutableMapOf", "setOf", "mutableSetOf", "emptyList",
+  "emptyMap", "emptySet", "arrayOf", "require", "requireNotNull", "check", "checkNotNull", "error", "lazy", "let",
+  "run", "apply", "also", "with", "takeIf", "repeat", "TODO",
+]
+
+[standard]
+of = "Java"
+# `javax.persistence` and its like are libraries.
+paths = '^(?:java|jdk|org\.w3c\.dom|org\.xml\.sax|javax\.(?:accessibility|crypto|imageio|management|naming|net|print|script|security|sound|sql|swing|tools|xml\.(?:catalog|crypto|datatype|namespace|parsers|stream|transform|validation|xpath)))(?:\.|$)'
+package = "jdk"
+
+[[import]]
+# import com.google.gson.GsonBuilder;   import static org.junit.Assert.assertEquals;
+# import com.acme.*;   import kotlinx.coroutines.launch as go   (Kotlin: no semicolon)
+pattern = '^import\s+(?:static\s+)?(?P<module>[\w.]+)\.(?P<name>\w+|\*)(?:\s+as\s+(?P<alias>\w+))?\s*;?$'
+separator = "."
+
+[[source]]
+path = "{env:GRADLE_USER_HOME|~/.gradle}/caches/modules-2/files-2.1/{group}/{package}/{version}/*/{package}-{version}-sources.jar"
+
+[[source]]
+path = "{env:MAVEN_REPOSITORY|~/.m2/repository}/{group/}/{package}/{version}/{package}-{version}-sources.jar"
+
+[[source]]
+# The JDK's own source: `java.base/java/util/List.java` in src.zip, so the first folder is
+# skipped.
+path = "{env:JAVA_HOME|/usr/lib/jvm/default}/lib/src.zip"
+package = "jdk"
+inner = "*"
+
+[[source]]
+path = "/usr/lib/jvm/*/lib/src.zip"
+package = "jdk"
+inner = "*"
+
+[[source]]
+path = "/Library/Java/JavaVirtualMachines/*/Contents/Home/lib/src.zip"
+package = "jdk"
+inner = "*"
+
+[[declared]]
+# Gradle: "com.google.code.gson:gson:2.10.1" in a build script or a lockfile line
+file = ["build.gradle", "build.gradle.kts", "gradle.lockfile", "buildscript-gradle.lockfile"]
+pattern = '''['"]?(?P<group>[\w.\-]+):(?P<package>[\w.\-]+):(?P<version>\d[\w.\-+]*)'''
+
+[[declared]]
+# Gradle version catalog: gson = { module = "com.google.code.gson:gson", version = "2.10.1" }
+file = ["gradle/libs.versions.toml"]
+pattern = '''module\s*=\s*"(?P<group>[\w.\-]+):(?P<package>[\w.\-]+)"\s*,\s*version\s*=\s*"(?P<version>[^"]+)"'''
+
+[[declared]]
+file = ["pom.xml"]
+pattern = '''<groupId>(?P<group>[^<]+)</groupId>\s*<artifactId>(?P<package>[^<]+)</artifactId>\s*<version>(?P<version>[^<$]+)</version>'''

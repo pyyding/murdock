@@ -1,0 +1,10 @@
+format = 1
+name = "angular"
+version = "1.0.0"
+covers = "@angular/router >=14"
+note = "Angular pages (route definitions) and the components a change reaches them through"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"@angular/core\""]

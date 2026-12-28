@@ -1,0 +1,13 @@
+format = 1
+name = "xtc"
+version = "1"
+grammar = "xtc"
+parser_sha256 = "94b5d263806858b5ccfab8619e53814fe865ef77a3508776435b4362945ca5eb"
+extensions = ["xtc", "xpc", "xoa"]
+indexed = true
+
+[source]
+title = "Xtc"
+git = "https://github.com/Alexis-Lapierre/tree-sitter-xtc"
+rev = "7bc11b736250c45e25cfb0215db2f8393779957e"
+license = "MIT"

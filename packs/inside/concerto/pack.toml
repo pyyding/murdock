@@ -1,0 +1,13 @@
+format = 1
+name = "concerto"
+version = "1"
+grammar = "concerto"
+parser_sha256 = "3a252ff37283ff1e39a87a02fc9acd1480a96e7f228d76a0815f66e2d2689164"
+extensions = ["cto"]
+indexed = true
+
+[source]
+title = "Concerto"
+git = "https://github.com/accordproject/concerto-tree-sitter"
+rev = "920ba23ea93af56b19dfc38fcddf80b3ddc62685"
+license = "Apache-2.0"

@@ -1,0 +1,13 @@
+format = 1
+name = "nickel"
+version = "1"
+grammar = "nickel"
+parser_sha256 = "3efd8863aab4457ace834a8932ba5901ac4d2ba077d4840696d82ab458604a6c"
+extensions = ["ncl"]
+indexed = true
+
+[source]
+title = "Nickel"
+git = "https://github.com/nickel-lang/tree-sitter-nickel"
+rev = "88d836a24b3b11c8720874a1a9286b8ae838d30a"
+license = "MIT"

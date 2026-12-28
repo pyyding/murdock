@@ -1,0 +1,18 @@
+@use 'sass:math';
+$gap: 4px;
+
+// a row
+.book-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  color: #ff0000;
+  margin: math.div($gap, 2) !important;
+
+  &:hover > .label { font-weight: 700; }
+  #id, [data-x="y"] { content: "x"; }
+}
+
+@media (max-width: 600px) { .book-row { width: 50%; } }
+@keyframes spin { from { transform: rotate(0deg); } }
+@mixin pad($n) { padding: $n * 2; }

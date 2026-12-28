@@ -1,0 +1,13 @@
+format = 1
+name = "vhs"
+version = "1"
+grammar = "vhs"
+parser_sha256 = "dfb95f4d03a84ddbd369bcf859d898ba6cc489e244825ab101da72509ced9963"
+extensions = ["tape"]
+indexed = true
+
+[source]
+title = "Tape"
+git = "https://github.com/charmbracelet/tree-sitter-vhs"
+rev = "9534865e614c95eb9418e5e73f061c32fa4d9540"
+license = "MIT"

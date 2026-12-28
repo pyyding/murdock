@@ -1,0 +1,13 @@
+format = 1
+name = "hdl"
+version = "1"
+grammar = "hdl"
+parser_sha256 = "aa8490a860e51051f52ac174ecd348a38a052a954fee0021ae8b015c406ed898"
+extensions = ["hdl"]
+indexed = true
+
+[source]
+title = "Hdl"
+git = "https://github.com/quantonganh/tree-sitter-hdl"
+rev = "2199fdf1d302100a53002ea2cf540999119836a0"
+license = "MIT"

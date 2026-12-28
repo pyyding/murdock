@@ -1,0 +1,69 @@
+symbol ROUTES const 4-4 @4
+symbol Filter type 5-5 @5
+symbol Level enum 6-6 @6
+symbol Level.Low variant 6-6 @6
+symbol Level.High variant 6-6 @6
+symbol Loader interface 8-11 @8
+symbol Loader.load method 9-9 @9
+symbol Loader.name field 10-10 @10
+symbol BookService class 14-24 @14
+symbol BookService.cache field 15-15 @15
+symbol BookService.limit field 16-16 @16
+symbol BookService.constructor method 18-18 @18
+symbol BookService.http field 18-18 @18
+symbol BookService.load method 20-23 @20
+symbol Base class 26-28 @26
+symbol Base.run method 27-27 @27
+symbol Inner mod 30-30 @30
+symbol Inner.y const 30-30 @30
+symbol slugify fn 32-32 @32
+symbol handler fn 33-33 @33
+mention Base 26 declaration
+mention Book 15 type
+mention Book 2 import
+mention Book 20 type
+mention Book 9 type
+mention BookService 14 declaration
+mention Filter 5 declaration
+mention High 6 declaration
+mention HttpClient 18 type
+mention Injectable 1 import
+mention Injectable 13 call
+mention Inner 30 declaration
+mention Level 6 declaration
+mention Loader 14 type
+mention Loader 8 declaration
+mention Low 6 declaration
+mention Map 15 construction
+mention Promise 20 type
+mention Promise 9 type
+mention ROUTES 4 declaration
+mention Routes 4 type
+mention a 22 member
+mention cache 15 declaration
+mention cache 21 member
+mention constructor 18 declaration
+mention filter 22 call
+mention found 21 reference
+mention found 22 member
+mention get 21 call
+mention handler 33 declaration
+mention http 18 declaration
+mention id 20 reference
+mention id 21 reference
+mention id 22 reference
+mention id 9 reference
+mention label 22 member
+mention limit 16 declaration
+mention load 20 declaration
+mention load 9 declaration
+mention name 10 declaration
+mention providedIn 13 reference
+mention run 27 declaration
+mention s 32 member
+mention slugify 22 compared-result call
+mention slugify 32 declaration
+mention toLowerCase 32 call
+mention y 30 declaration
+import import { Injectable } from '@angular/core';
+import import type { Book } from './book';

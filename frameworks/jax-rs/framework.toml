@@ -1,0 +1,9 @@
+format = 1
+name = "jax-rs"
+version = "1.0.0"
+covers = "javax.ws.rs / jakarta.ws.rs 2–4 (Jersey, RESTEasy, Quarkus, Dropwizard, CXF)"
+note = "JAX-RS resource methods, under their class's @Path and the sub-resource locators that mount the class"
+
+[detect]
+files = ["pom.xml", "build.gradle", "build.gradle.kts", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts"]
+matches = ["javax.ws.rs", "jakarta.ws.rs", "jersey", "resteasy", "quarkus-rest", "dropwizard-core", "cxf-rt-frontend-jaxrs"]

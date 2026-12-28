@@ -1,0 +1,21 @@
+format = 1
+name = "zig"
+version = "1.1.2"
+grammar = "zig"
+parser_sha256 = "54b3b83dd9c62da5815f06132bc3fc914d9dcc780370b32416446a0b7969e8c6"
+extensions = ["zig", "zon"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add zig` (packs/catalog.toml). The
+# colours are the grammar's at that release; tags.scm is Murdock's own. All of them travel in the
+# binary.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-zig"
+release = "v1.1.2"
+rev = "b670c8df85a1568f498aa5c8cae42f51a90473c0"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-zig/releases/download/v1.1.2/tree-sitter-zig.wasm"
+license = "MIT"
+
+[conventions]
+constructors = ["init"]

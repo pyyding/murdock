@@ -1,0 +1,12 @@
+syntax = "proto3";
+package acme.billing;
+
+// An invoice.
+message Invoice {
+  string id = 1;
+  repeated int64 lines = 2;
+}
+
+service Billing {
+  rpc Get (Invoice) returns (Invoice);
+}

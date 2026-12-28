@@ -1,0 +1,17 @@
+format = 1
+name = "gts"
+version = "1"
+grammar = "glimmer_typescript"
+parser_sha256 = "add0a869bbc9ea04d69d53d969a2b2809294fef44b90fc286cd8cb0f724ad79e"
+extensions = ["gts"]
+indexed = true
+text_nodes = ["glimmer_template"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Glimmer TS"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer-typescript"
+rev = "12d98944c1d5077b957cbdb90d663a7c4d50118c"
+license = "MIT"

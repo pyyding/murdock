@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc e9d47bdfa090b1b5b2ed2830b98466061d5a1e5044d34b627987e1fd41694a55 # shrinks to s = Statement { lang: Php, names: [("Screen", None)], default: None, wildcard: true, long: false }

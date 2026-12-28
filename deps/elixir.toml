@@ -1,0 +1,49 @@
+format = 1
+name = "elixir"
+label = "Hex"
+languages = ["elixir"]
+# Packages in the project's deps folder. mix.lock says which package a module is of.
+extensions = ["ex"]
+by_lock = true
+bare_package = true
+whole_names = true
+hint = '\b(?:defmodule|defprotocol|def|defp|defdelegate|defguard|defmacro)\s+{name}\b|@(?:type|opaque|callback|macrocallback)\s+{name}\b'
+# Its grammar calls them calls like any other.
+statement = '(?m)^[ \t]*(?:alias|import|require|use)[ (]+[A-Z][\w.]*(?:\{[^}]*\})?[^\n]*'
+files = ["lib/{module_/}/{name_}.ex", "lib/{name_}.ex", "lib/{module_/}.ex"]
+docs = ["https://hexdocs.pm/{package}/{version}/{module.}.html", "https://hexdocs.pm/{package}/{version}", "https://hex.pm/packages/{package}"]
+fetch = "mix deps.get"
+
+[[import]]
+# alias Ecto.{Changeset, Query}
+pattern = '^(?:alias|import|require|use)[ (]+(?P<module>[A-Z][\w.]*)\.\{(?P<names>[^}]*)\}\)?$'
+separator = "."
+
+[[import]]
+# alias Ecto.Changeset   alias Ecto.Changeset, as: C
+pattern = '^(?:alias|require)[ (]+(?:(?P<module>[A-Z][\w.]*)\.)?(?P<name>[A-Z]\w*)(?:\s*,\s*as:\s*(?P<alias>[A-Z]\w*))?\)?'
+separator = "."
+
+[[import]]
+# import Ecto.Changeset   use Ecto.Schema: all that it declares
+pattern = '^(?:import|use)[ (]+(?P<module>[A-Z][\w.]*)'
+separator = "."
+whole = true
+
+[[source]]
+path = "{up}/deps/{package}"
+version = { file = "hex_metadata.config", pattern = '<<"version">>,<<"(?P<version>[^"]+)">>' }
+
+[[lock]]
+file = ["mix.lock"]
+kind = "hex"
+
+[registry]
+public = ["hexpm"]
+address = "https://repo.hex.pm/tarballs/{name}-{version}.tar"
+hosts = ["repo.hex.pm"]
+packed = "tar"
+within = "contents.tar.gz"
+
+[[registry.setting]]
+env = ["HEX_MIRROR", "HEX_MIRROR_URL"]

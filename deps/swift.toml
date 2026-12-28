@@ -1,0 +1,46 @@
+format = 1
+name = "swift"
+label = "Swift Package Manager"
+languages = ["swift"]
+# Package checkouts under .build and Xcode's DerivedData, a module being a checkout's Sources/<Module>. Apple's frameworks have no source: their docs are linked.
+extensions = ["swift"]
+hint = '\b(?:class|struct|enum|protocol|actor|extension|func|typealias|var|let|case)\s+{name}\b'
+implicit = ["import Swift"]
+system = [
+  "Foundation", "FoundationEssentials", "FoundationNetworking", "UIKit", "AppKit", "SwiftUI",
+  "Combine", "CoreData", "CoreGraphics", "Observation", "XCTest", "Testing", "os", "Darwin",
+  "Glibc", "Musl", "WASILibc", "CRT", "WinSDK", "Dispatch", "Synchronization", "Swift",
+  "_Concurrency", "RegexBuilder", "SwiftData", "Charts", "MapKit", "CoreLocation", "AVFoundation",
+]
+system_docs = ["https://developer.apple.com/documentation/{package}/{name}"]
+docs = ["https://swiftpackageindex.com/search?query={package}"]
+fetch = "swift package resolve"
+# What every file has without importing it.
+builtins = [
+  "Any", "AnyObject", "Array", "Bool", "CaseIterable", "Character", "Codable", "Collection", "Comparable",
+  "CustomStringConvertible", "Decodable", "Decoder", "Dictionary", "Double", "Encodable", "Encoder", "Equatable",
+  "Error", "Float", "Hashable", "Identifiable", "Int", "Int32", "Int64", "Never", "Optional", "RawRepresentable",
+  "Range", "Result", "Sendable", "Sequence", "Set", "String", "Substring", "Task", "UInt", "UInt8", "UInt32", "UInt64",
+  "Void", "abs", "assert", "assertionFailure", "fatalError", "max", "min", "precondition", "preconditionFailure",
+  "print", "stride", "type", "zip",
+]
+
+[[import]]
+# import Alamofire   @testable import App   public import Logging   import struct Foo.Bar
+pattern = '^(?:@\w+\s+)*(?:(?:public|internal|package|private|fileprivate)\s+)?import\s+(?:(?:struct|class|enum|protocol|func|typealias|var|let)\s+)?(?P<package>\w+)(?:\.(?P<name>\w+))?$'
+separator = "."
+whole = true
+
+# The project's own modules: its targets in Package.swift.
+[[own]]
+file = ["Package.swift"]
+pattern = '\.(?:target|executableTarget|testTarget|macro|plugin)\(\s*name:\s*"(?P<package>[^"]+)"'
+
+# A checkout is named for its repository (`swift-log`), the module for its folder under
+# Sources (`Logging`); Package.resolved pins the checkout's version.
+[[source]]
+path = "{up}/.build/checkouts/{group}/Sources/{package}"
+version = { file = "../../../../../Package.resolved", pattern = '"identity"\s*:\s*"{group}"[^}]*?"version"\s*:\s*"(?P<version>[^"]+)"' }
+
+[[source]]
+path = "~/Library/Developer/Xcode/DerivedData/*/SourcePackages/checkouts/{group}/Sources/{package}"

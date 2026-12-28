@@ -1,0 +1,13 @@
+format = 1
+name = "tcl"
+version = "1"
+grammar = "tcl"
+parser_sha256 = "c8559651514da0a6a9e28845ccb41c3c9ceb1bcfa272ab44eb377c1d7f2a0cd8"
+extensions = ["tcl"]
+indexed = true
+
+[source]
+title = "Tcl"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-tcl"
+rev = "56ad1fa6a34ba800e5495d1025a9b0fda338d5b8"
+license = "MIT"

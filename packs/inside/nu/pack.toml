@@ -1,0 +1,13 @@
+format = 1
+name = "nu"
+version = "1"
+grammar = "nu"
+parser_sha256 = "82c484d37a181cebf1797c47c143bb6e25766c6bab8398f364a92d7e92a1f2ea"
+extensions = ["nu", "nuon"]
+indexed = true
+
+[source]
+title = "Nushell"
+git = "https://github.com/nushell/tree-sitter-nu"
+rev = "cc4624fbc6ec3563d98fbe8f215a8b8e10b16f32"
+license = "MIT"

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d232b864e444feb3011d65b8528fc439a49da5c26c7ab5f1bc1749a90fdb0b16 # shrinks to items = [File("src/lib.rs", 0), File("src/lib.rs", 0), File("src/lib.rs", 0)], is_go = true, harm = 0, spot = Index(961152997828553792)

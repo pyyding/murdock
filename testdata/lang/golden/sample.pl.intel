@@ -1,0 +1,10 @@
+symbol total fn 4-7 @4
+mention ARGV 8 text
+mention _ 5 text
+mention net 5 text
+mention net 6 text
+mention strict 2 text
+mention tax 5 text
+mention tax 6 text
+mention total 4 declaration
+mention total 8 text

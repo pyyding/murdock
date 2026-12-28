@@ -1,0 +1,48 @@
+{
+  "pagelen": 50,
+  "values": [
+    {
+      "type": "build",
+      "key": "PIPELINE-4A5B6C7D",
+      "name": "Pipeline #482 for pay-12-invoice-page",
+      "refname": "pay-12-invoice-page",
+      "url": "https://bitbucket.org/acme/webapp/pipelines/results/482",
+      "state": "FAILED",
+      "description": "2 of 118 tests failed",
+      "commit": { "hash": "bbbbbbbbbbbb", "type": "commit" },
+      "created_on": "2026-09-02T09:12:41.000000+00:00",
+      "updated_on": "2026-09-02T09:19:03.000000+00:00"
+    },
+    {
+      "type": "build",
+      "key": "SONARCLOUD",
+      "url": "https://sonarcloud.io/dashboard?id=webapp&pullRequest=412",
+      "state": "SUCCESSFUL",
+      "description": "No new issues",
+      "commit": { "hash": "bbbbbbbbbbbb", "type": "commit" },
+      "created_on": "2026-09-02T09:13:02.000000+00:00",
+      "updated_on": "2026-09-02T09:15:44.000000+00:00"
+    },
+    {
+      "type": "build",
+      "key": "PIPELINE-8E9F0A1B",
+      "name": "Pipeline #483 for pay-12-invoice-page",
+      "refname": "pay-12-invoice-page",
+      "url": "https://bitbucket.org/acme/webapp/pipelines/results/483",
+      "state": "INPROGRESS",
+      "commit": { "hash": "bbbbbbbbbbbb", "type": "commit" },
+      "created_on": "2026-09-02T09:41:17.000000+00:00"
+    },
+    {
+      "type": "build",
+      "key": "CUSTOM-CHECK",
+      "name": "   ",
+      "state": "SOMETHING_NEW",
+      "commit": { "hash": "bbbbbbbbbbbb", "type": "commit" },
+      "created_on": "2026-09-02T09:41:18.000000+00:00",
+      "updated_on": "2026-09-02T09:41:19.000000+00:00"
+    }
+  ],
+  "page": 1,
+  "size": 4
+}

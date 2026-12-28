@@ -1,0 +1,261 @@
+---
+import '../styles/reading.css';
+import { site } from '../../site.config';
+import Logo from '../components/Logo.astro';
+import Search from '../components/Search.astro';
+import Theme from '../components/Theme.astro';
+import ThemeSwitch from '../components/ThemeSwitch.astro';
+import Tree from '../components/Tree.astro';
+import { theme } from '../lib/theme';
+import Base from './Base.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  image?: string;
+}
+const tabs = [
+  { to: '/docs', name: 'Docs' },
+  { to: '/changelog', name: 'Changelog' },
+];
+const here = Astro.url.pathname;
+---
+
+<Base {...Astro.props} theme={{ light: theme.light.bg, dark: theme.dark.bg }}>
+  <Theme slot="head" />
+  <slot name="head" slot="head" />
+  <a class="skip" href="#main">Skip to the text</a>
+  <header>
+    <a href="/" class="logo" aria-label={`${site.name}, home`}><Logo /></a>
+    <nav class="tabs" aria-label="Site">
+      {tabs.map(({ to, name }) => <a href={to} aria-current={here.startsWith(to) ? 'true' : undefined}>{name}</a>)}
+      {site.github && <a href={site.github}>GitHub</a>}
+    </nav>
+    <div class="find"><Search /></div>
+    <div class="switch"><ThemeSwitch name="theme" /></div>
+    <details class="menu">
+      <summary>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h12M2 11.5h12"></path></svg>
+        Menu
+      </summary>
+      <div class="panel">
+        <div class="tree"><Tree /></div>
+        <div class="foot">
+          {site.github && <a href={site.github}>GitHub</a>}
+          <span>Theme</span>
+          <ThemeSwitch name="menu-theme" />
+        </div>
+      </div>
+    </details>
+  </header>
+  <div class="columns">
+    <div class="pages rail"><Tree /></div>
+    <script is:inline>
+      // At once, not in a module: the page you are on is in view from the first paint.
+      (() => {
+        const pages = document.querySelector('.pages');
+        const here = pages.querySelector('[aria-current]');
+        if (here && here.offsetTop > pages.clientHeight * 0.8) pages.scrollTop = here.offsetTop - pages.clientHeight / 2;
+      })();
+    </script>
+    <slot />
+  </div>
+</Base>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    height: 64px;
+    padding: 0 max(28px, 50% - 672px);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .logo {
+    color: inherit;
+  }
+  .logo :global(svg) {
+    width: 118px;
+  }
+  .tabs {
+    display: flex;
+    gap: 20px;
+    font-size: 15px;
+  }
+  .tabs a {
+    padding: 8px 0;
+    color: var(--soft);
+    text-decoration: none;
+  }
+  .tabs a:is(:hover, [aria-current]) {
+    color: var(--ink);
+  }
+  .find {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .skip {
+    position: absolute;
+    z-index: 3;
+    padding: 12px 16px;
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .skip:not(:focus) {
+    clip-path: inset(50%);
+  }
+  .menu {
+    display: none;
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: var(--side) minmax(0, 720px) minmax(0, 220px);
+    justify-content: space-between;
+    gap: 56px;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+  @media (max-width: 1160px) {
+    .columns {
+      grid-template-columns: 216px minmax(0, 720px);
+      justify-content: start;
+    }
+  }
+  @media (max-width: 760px) {
+    .tabs,
+    .switch,
+    .pages {
+      display: none;
+    }
+    .columns {
+      display: block;
+      padding: 0 16px;
+    }
+    .menu {
+      display: block;
+    }
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 13px 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 600;
+      list-style: none;
+      cursor: pointer;
+    }
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary svg {
+      width: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+    }
+    [open] > summary {
+      background: var(--line);
+    }
+    .panel {
+      position: fixed;
+      inset: 56px 0 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+    }
+    .tree {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      padding: 20px 16px 24px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .foot {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      font-size: 15px;
+    }
+    .foot a {
+      color: inherit;
+    }
+    .foot span {
+      margin-left: auto;
+      color: var(--soft);
+    }
+    header {
+      gap: 10px;
+      height: 56px;
+      padding: 0 16px;
+    }
+    .logo :global(svg) {
+      width: 104px;
+    }
+  }
+</style>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('.menu')!;
+  menu.addEventListener('toggle', () => {
+    const tree = menu.querySelector('.tree')!;
+    const here = tree.querySelector<HTMLElement>('[aria-current]');
+    if (menu.open && here) tree.scrollTop = here.offsetTop - tree.clientHeight / 2;
+  });
+  // A search may lead to a heading on this page, which the menu would cover.
+  addEventListener('hashchange', () => (menu.open = false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open || document.querySelector('dialog[open]')) return;
+    menu.open = false;
+    menu.querySelector('summary')!.focus();
+  });
+
+  async function copy(button: HTMLElement, text: string | Promise<string>) {
+    const was = (button.dataset.was ??= button.textContent!);
+    try {
+      // Safari only lets a click copy what was promised in it, so the promise itself is handed over.
+      const blob = Promise.resolve(text).then((t) => new Blob([t], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      button.textContent = 'Copied';
+    } catch {
+      button.textContent = 'Could not copy';
+    }
+    setTimeout(() => (button.textContent = was), 1600);
+  }
+
+  for (const pre of document.querySelectorAll<HTMLElement>('.prose pre')) {
+    if (pre.closest('.prompt')) continue;
+    const box = document.createElement('div');
+    box.className = 'code';
+    pre.replaceWith(box);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy';
+    button.textContent = 'Copy';
+    box.append(pre, button);
+    button.addEventListener('click', () => copy(button, pre.innerText.trimEnd()));
+  }
+  for (const button of document.querySelectorAll<HTMLElement>('[data-copy]')) {
+    button.addEventListener('click', () => copy(button, button.closest('figure')!.querySelector('code')!.textContent!));
+  }
+  for (const button of document.querySelectorAll<HTMLElement>('[data-copy-page]')) {
+    button.addEventListener('click', () =>
+      copy(
+        button,
+        fetch(button.dataset.copyPage!).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.statusText)))),
+      ),
+    );
+  }
+</script>

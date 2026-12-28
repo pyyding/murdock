@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3e161c84520126b2552b5c23c1bfd84e010dc6fbe3ac2546779dd3f56f9faebb # shrinks to list = ["docker-compose", "docker-docker", "compose", "docker-package", "User", "package", "package-json-docker-docker", "cart", "docker", "controllerpackage-json", "pack-docker", "pack", "user", "json", "controller", "package_docker"], at = Index(6917529027641081856), n = Index(5614226457215950492), join = "-"

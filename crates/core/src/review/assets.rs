@@ -1,0 +1,779 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+use super::attachments::{Media, Store};
+use crate::forge::Forge;
+use crate::git::Git;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asset {
+    pub file: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    pub added: String,
+    #[serde(default)]
+    pub describe: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploaded: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+}
+
+impl Asset {
+    pub fn queued(&self) -> bool {
+        self.describe && self.pr.is_none()
+    }
+}
+
+fn assets_dir(git: &Git) -> Result<PathBuf> {
+    Ok(crate::brand::repo_dir(git.git_common_dir()).join("assets"))
+}
+
+fn as_file_name(branch: &str) -> String {
+    murdock_http::urlencode(branch).replace('~', "%7E")
+}
+
+/// Where `branch`'s list is kept, which a rename of the branch carries (`stack::rename`).
+pub fn list_file(git: &Git, branch: &str) -> Result<PathBuf> {
+    Ok(assets_dir(git)?.join(format!("{}.json", as_file_name(branch))))
+}
+
+pub fn list(git: &Git, branch: &str) -> Result<Vec<Asset>> {
+    let path = list_file(git, branch)?;
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).with_context(|| format!("reading {}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    }
+}
+
+fn save(git: &Git, branch: &str, assets: &[Asset]) -> Result<()> {
+    crate::disk::write_whole(&list_file(git, branch)?, &serde_json::to_vec_pretty(assets)?)
+}
+
+fn edit<T>(git: &Git, branch: &str, edit: impl FnOnce(&mut Vec<Asset>) -> Result<T>) -> Result<T> {
+    let path = list_file(git, branch)?;
+    let _lock = crate::disk::lock_beside(&path)?;
+    let mut all = list(git, branch)?;
+    let out = edit(&mut all)?;
+    save(git, branch, &all)?;
+    Ok(out)
+}
+
+fn queued<'a>(all: &'a mut [Asset], asset: &Asset, uploaded: Option<&str>) -> Option<&'a mut Asset> {
+    all.iter_mut().find(|a| {
+        (&a.file, &a.added, &a.name) == (&asset.file, &asset.added, &asset.name)
+            && a.queued()
+            && a.uploaded.as_deref() == uploaded
+    })
+}
+
+pub fn path(git: &Git, asset: &Asset) -> Result<PathBuf> {
+    Store::new(git.git_common_dir()).path(&asset.file).context("the asset's file is gone from the store")
+}
+
+pub fn add(git: &Git, branch: &str, src: &Path, caption: Option<&str>, describe: bool) -> Result<Asset> {
+    if describe {
+        only_pictures(src)?;
+    }
+    let store = Store::new(git.git_common_dir());
+    let from_store = src.starts_with(store.dir());
+    let asset = Asset {
+        file: store.ingest(src)?,
+        name: src.file_name().and_then(|n| n.to_str()).unwrap_or("picture").to_string(),
+        caption: caption.map(str::to_owned).filter(|c| !c.is_empty()),
+        added: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        describe,
+        uploaded: None,
+        pr: None,
+        head: git.rev_parse(branch).ok(),
+    };
+    edit(git, branch, |all| {
+        if from_store && let Some(kept) = all.iter_mut().find(|a| a.file == asset.file) {
+            if describe {
+                kept.describe = true;
+                kept.uploaded = None;
+                kept.pr = None;
+            }
+            if kept.caption.is_none() {
+                kept.caption = asset.caption;
+            }
+            return Ok(kept.clone());
+        }
+        all.push(asset.clone());
+        Ok(asset)
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Since {
+    Current,
+    Commits(usize),
+    Rewritten,
+    Unknown,
+}
+
+impl Since {
+    pub fn warning(self) -> Option<String> {
+        match self {
+            Since::Current | Since::Unknown => None,
+            Since::Commits(1) => Some("possibly out of date · 1 commit since".into()),
+            Since::Commits(n) => Some(format!("possibly out of date · {n} commits since")),
+            Since::Rewritten => Some("possibly out of date · the branch was rewritten since".into()),
+        }
+    }
+}
+
+pub fn since(git: &Git, branch: &str, asset: &Asset) -> Since {
+    let Some(head) = asset.head.as_deref() else { return Since::Unknown };
+    if !git.is_ancestor(head, branch) {
+        return Since::Rewritten;
+    }
+    match git.commits_between(head, branch) {
+        Ok(c) if c.is_empty() => Since::Current,
+        Ok(c) => Since::Commits(c.len()),
+        Err(_) => Since::Unknown,
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Published {
+    pub sent: Vec<String>,
+    pub waiting: Option<String>,
+}
+
+pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Published> {
+    let mut all = list(git, branch)?;
+    let mut out = Published::default();
+    for asset in &mut all {
+        if !asset.queued() || asset.uploaded.is_some() {
+            continue;
+        }
+        match sent_once(git, &asset.file, || upload_named(forge, &path(git, asset)?, &asset.name, "asset")) {
+            Ok((href, _)) => {
+                asset.uploaded = Some(href.clone());
+                edit(git, branch, |now| {
+                    if let Some(a) = queued(now, asset, None) {
+                        a.uploaded = Some(href);
+                    }
+                    Ok(())
+                })?;
+            }
+            Err(e) => {
+                out.waiting = Some(format!("{e:#}"));
+                break;
+            }
+        }
+    }
+    let ready: Vec<usize> =
+        (0..all.len()).filter(|&i| all[i].queued() && all[i].uploaded.is_some()).collect();
+    if ready.is_empty() {
+        return Ok(out);
+    }
+    let current = forge.get_pr(pr)?;
+    let text = current.description_raw.as_deref().unwrap_or(&current.description).trim_end().to_string();
+    let mut lines = Vec::new();
+    for &i in &ready {
+        let href = all[i].uploaded.clone().unwrap_or_default();
+        if !text.contains(&href) {
+            // The kind is the name's; a stored file gone only loses the picture's width.
+            let file = path(git, &all[i]).unwrap_or_else(|_| PathBuf::from(&all[i].name));
+            let caption = all[i].caption.as_deref().unwrap_or("");
+            lines.push(crate::media::description_line(forge.kind(), &file, &href, caption, caption));
+            out.sent.push(href);
+        }
+    }
+    if !lines.is_empty() {
+        let added = lines.join("\n\n");
+        let text = if text.is_empty() { added } else { format!("{text}\n\n{added}") };
+        forge.update_pr_text(pr, None, Some(&text))?;
+    }
+    edit(git, branch, |now| {
+        for &i in &ready {
+            if let Some(a) = queued(now, &all[i], all[i].uploaded.as_deref()) {
+                a.pr = Some(pr);
+            }
+        }
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+pub fn local_href(git: &Git, asset: &Asset) -> Result<String> {
+    Ok(format!("file://{}", path(git, asset)?.display()))
+}
+
+pub fn attach_local(git: &Git, branch: &str, src: &Path, caption: Option<&str>) -> Result<(Asset, String)> {
+    description_media(src)?;
+    let asset = add(git, branch, src, caption, false)?;
+    let href = local_href(git, &asset)?;
+    let file = path(git, &asset)?;
+    let caption = caption.unwrap_or("");
+    let line =
+        crate::media::description_line(crate::forge::ProviderKind::Local, &file, &href, caption, caption);
+    Ok((asset, line))
+}
+
+/// A description takes pictures and recordings, by what the file holds and not by its name
+/// alone; a comment, pictures alone (`only_pictures`).
+pub fn description_media(src: &Path) -> Result<()> {
+    let named = Media::of(&src.to_string_lossy());
+    let held = Media::sniffed(src);
+    match (named, held) {
+        (Some(Media::Image), Some(Media::Image)) | (Some(Media::Video), Some(Media::Video)) => Ok(()),
+        (Some(m @ (Media::Image | Media::Video)), _) => {
+            anyhow::bail!("{} is named a {} and holds none", src.display(), m.label())
+        }
+        (other, _) => anyhow::bail!(
+            "only a picture or a recording can go in a description; {} is a {}",
+            src.display(),
+            other.unwrap_or(Media::File).label()
+        ),
+    }
+}
+
+pub fn attach_to_local(
+    git: &crate::git::journal::Recording,
+    branch: &str,
+    parent: &str,
+    lines: &[String],
+) -> Result<()> {
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let store = crate::stack::Store::load(git)?;
+    let text = match store.branches.get(branch).and_then(|t| t.description.clone()) {
+        Some(d) => d,
+        None => crate::stack::pr_text(git, &store, branch, Some(parent))?.0.body,
+    };
+    let added = lines.join("\n\n");
+    let text = match text.trim_end() {
+        "" => added,
+        t => format!("{t}\n\n{added}"),
+    };
+    crate::stack::set_pr_text(git, branch, parent, crate::stack::PrField::Description, &text)?;
+    Ok(())
+}
+
+/// What a description may name media by, and against what.
+#[derive(Debug, Clone, Copy)]
+pub struct Takes<'a> {
+    /// Where a relative path is read from.
+    pub cwd: &'a Path,
+    /// The description as it stands: an address already in it is left as it is.
+    pub before: Option<&'a str>,
+}
+
+/// One address a description gives, found new and to be taken in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Named {
+    Asset(usize),
+    File(String),
+    Stored(String),
+}
+
+/// The addresses of `text` to take in, by the range of each: an asset number, a file, or a
+/// `file://` address. A web address, a page anchor, GitLab's `/uploads/…` and any address
+/// `before` already holds are left alone.
+pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, String, Named)> {
+    use crate::media::scan::scan;
+    let kept: std::collections::HashSet<&str> =
+        before.map(|b| scan(b).into_iter().map(|s| s.target(b)).collect()).unwrap_or_default();
+    let mut out = Vec::new();
+    for s in scan(text) {
+        let target = s.target(text);
+        if kept.contains(target) {
+            continue;
+        }
+        let named = if let Some(n) = target.strip_prefix("asset:") {
+            Named::Asset(n.parse().unwrap_or(0))
+        } else if let Some(path) = target.strip_prefix("file://") {
+            Named::Stored(path.to_string())
+        } else if target.contains("://")
+            || target.starts_with(['#', '?'])
+            || target.starts_with("data:")
+            || target.starts_with("mailto:")
+            || target.starts_with("/uploads/")
+        {
+            continue;
+        } else {
+            Named::File(target.to_string())
+        };
+        out.push((s.href.clone(), s.alt(text).to_string(), named));
+    }
+    out
+}
+
+/// Files every picture and recording `text` names by path or `asset:N` as an asset of `branch`
+/// and points its address at the stored file, where it stands; every other byte stays. All are
+/// found and checked before any is filed: a name that is no picture or recording, a path outside
+/// the checkout and the temporary folder, a temporary file another user owns, or a private
+/// review's picture refuses the whole text. The stored files go up to the host with the rest
+/// (`send_local`), now or at push.
+pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<String> {
+    let names = named(text, takes.before);
+    if names.is_empty() {
+        return Ok(text.to_string());
+    }
+    let store = Store::new(git.git_common_dir());
+    let snapshot = list(git, branch)?;
+    let checkout = git.root().canonicalize().ok();
+    let temp = std::env::temp_dir().canonicalize().ok();
+    enum Found {
+        Have(Asset),
+        File(PathBuf),
+    }
+    let mut found = Vec::new();
+    for (_, _, name) in &names {
+        found.push(match name {
+            Named::Asset(n) => {
+                let a = n.checked_sub(1).and_then(|i| snapshot.get(i)).with_context(|| {
+                    format!(
+                        "the description names asset:{}, and {branch} has assets 1 to {} (`asset list`)",
+                        if *n == 0 { "?".to_string() } else { n.to_string() },
+                        snapshot.len()
+                    )
+                })?;
+                description_media(&path(git, a)?)?;
+                Found::Have(a.clone())
+            }
+            Named::Stored(p) => {
+                anyhow::ensure!(
+                    store.holds_top(Path::new(p)),
+                    "the description names file://{p}, which is no branch's asset in the store; \
+                     name the file by its path instead"
+                );
+                Found::File(PathBuf::from(p))
+            }
+            Named::File(f) => {
+                let raw = Path::new(f);
+                let real = takes.cwd.join(raw).canonicalize().with_context(|| {
+                    format!("the description names {f} as a picture or recording, and there is no such file")
+                })?;
+                anyhow::ensure!(real.is_file(), "the description names {f}, which is no file");
+                let inside = checkout.as_ref().is_some_and(|c| real.starts_with(c));
+                let in_temp = !inside && temp.as_ref().is_some_and(|t| real.starts_with(t));
+                anyhow::ensure!(
+                    inside || in_temp,
+                    "the description names {f}, which is outside this checkout and the temporary folder"
+                );
+                anyhow::ensure!(
+                    !in_temp || own_file(&real),
+                    "the description names {f}, a temporary file another user owns"
+                );
+                description_media(&real)?;
+                Found::File(real)
+            }
+        });
+    }
+    let mut known = snapshot;
+    let mut hrefs = Vec::new();
+    for ((_, alt, _), f) in names.iter().zip(found) {
+        let asset = match f {
+            Found::Have(a) => a,
+            Found::File(p) => {
+                let stored = store.ingest(&p)?;
+                match known.iter().find(|a| a.file == stored) {
+                    Some(a) => a.clone(),
+                    None => {
+                        let caption = Some(alt.as_str()).filter(|a| !a.trim().is_empty());
+                        let a = add(git, branch, &p, caption, false)?;
+                        known.push(a.clone());
+                        a
+                    }
+                }
+            }
+        };
+        let caption = asset.caption.clone().filter(|_| matches!(names[hrefs.len()].2, Named::Asset(_)));
+        hrefs.push((local_href(git, &asset)?, caption));
+    }
+    let mut out = text.to_string();
+    for ((range, _, _), (href, caption)) in names.iter().zip(hrefs).rev() {
+        crate::media::scan::put_href(&mut out, range.clone(), &href);
+        // `asset:N` written with no caption takes the asset's own, in a local PR's form; it moves
+        // to the host's on the way up.
+        let Some(caption) = caption else { continue };
+        let shown = crate::media::scan::scan(&out).into_iter().find(|s| s.href.start == range.start);
+        if let Some(s) = shown.filter(|s| crate::media::caption::find(&out, s).is_none()) {
+            out = crate::media::caption::set(
+                &out,
+                &s,
+                crate::media::caption::Style::Attr,
+                &crate::media::caption::words(&caption),
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the user running this owns `path`.
+fn own_file(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid cannot fail and touches no memory.
+    let me = unsafe { libc::getuid() };
+    std::fs::metadata(path).is_ok_and(|m| m.uid() == me)
+}
+
+/// Each stored file `text` shows that is an asset of `branch`, with the range of its address.
+pub fn local_media(git: &Git, branch: &str, text: &str) -> Result<Vec<(std::ops::Range<usize>, PathBuf)>> {
+    let mine: std::collections::HashSet<String> = list(git, branch)?.into_iter().map(|a| a.file).collect();
+    Ok(Store::new(git.git_common_dir())
+        .shown_top(text)
+        .into_iter()
+        .filter(|(_, p)| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| mine.contains(n)))
+        .collect())
+}
+
+/// The first address of `text` that leads into the store and is no asset of `branch`: another
+/// branch's file, or a private review's picture. Such a text is not sent.
+pub fn foreign_media(git: &Git, branch: &str, text: &str) -> Result<Option<PathBuf>> {
+    let store = Store::new(git.git_common_dir());
+    let mine: Vec<PathBuf> = local_media(git, branch, text)?.into_iter().map(|(_, p)| p).collect();
+    Ok(store.addressed(text).into_iter().find(|p| !mine.contains(p)))
+}
+
+#[derive(Debug)]
+pub struct PictureStayed(anyhow::Error);
+
+impl std::fmt::Display for PictureStayed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the picture could not be uploaded")
+    }
+}
+
+impl std::error::Error for PictureStayed {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.0.as_ref())
+    }
+}
+
+/// One stored file a text sent up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentFile {
+    /// Its name in the store.
+    pub stored: String,
+    /// The name it was added under.
+    pub name: String,
+    pub url: String,
+    /// Uploaded by this call, rather than found sent before.
+    pub new: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub text: String,
+    pub files: Vec<SentFile>,
+}
+
+/// What stopped `send_local` part way: what it sent before is on the host for good.
+#[derive(Debug)]
+pub struct SentPart {
+    pub sent: Vec<SentFile>,
+}
+
+impl std::fmt::Display for SentPart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.sent.iter().filter(|s| s.new).map(|s| s.name.as_str()).collect();
+        match names.as_slice() {
+            [] => f.write_str("nothing was sent"),
+            n => write!(f, "sent before it stopped, and on the host now: {}", n.join(", ")),
+        }
+    }
+}
+
+impl std::error::Error for SentPart {}
+
+/// `text` with every asset of `branch` it shows sent up through the host's media path and its
+/// address swapped for the host's, each where it stands; `on_sent` hears of each as it goes, as an
+/// upload cannot be taken back. A file sent before is not sent again. An address into the store
+/// that is no asset of `branch` refuses the text before anything is sent; a file that fails stops
+/// the rest, the text is not returned, and the error says what went up before it.
+pub fn send_local(
+    git: &Git,
+    forge: &dyn Forge,
+    branch: &str,
+    text: &str,
+    on_sent: &mut dyn FnMut(&SentFile),
+) -> Result<Sent> {
+    if let Some(p) = foreign_media(git, branch, text)? {
+        anyhow::bail!(
+            "the description shows {}, which is no asset of {branch}; nothing was sent",
+            p.display()
+        );
+    }
+    let shown = local_media(git, branch, text)?;
+    let mut files: Vec<SentFile> = Vec::new();
+    for (_, file) in &shown {
+        let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if files.iter().any(|f| f.stored == stored) {
+            continue;
+        }
+        let name = list_all_names(git, &stored).unwrap_or_else(|| stored.clone());
+        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(PictureStayed)?);
+        let (url, new) = match sent_once(git, &stored, upload) {
+            Err(e) if e.is::<PictureStayed>() => return Err(e.context(SentPart { sent: files })),
+            sent => sent?,
+        };
+        let file = SentFile { stored, name, url, new };
+        on_sent(&file);
+        files.push(file);
+    }
+    let mut out = text.to_string();
+    for (range, file) in shown.iter().rev() {
+        let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        if let Some(f) = files.iter().find(|f| f.stored == stored) {
+            crate::media::scan::put_href(&mut out, range.clone(), &f.url);
+        }
+    }
+    Ok(Sent { text: out, files })
+}
+
+/// A review comment's pictures, pasted into it and kept in the store or a private review's folder,
+/// sent up and their addresses swapped for the host's. A description takes `send_local`.
+pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result<String> {
+    let shown = Store::new(git.git_common_dir()).shown(text);
+    let mut urls: Vec<(String, String)> = Vec::new();
+    for (_, file) in &shown {
+        let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if urls.iter().any(|(s, _)| *s == stored) {
+            continue;
+        }
+        let name = list_all_names(git, &stored).unwrap_or_else(|| stored.clone());
+        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(PictureStayed)?);
+        let (url, new) = sent_once(git, &stored, upload)?;
+        if !new && crate::media::cached(&url).is_none() {
+            crate::media::keep(&url, file);
+        }
+        urls.push((stored, url));
+    }
+    let mut out = text.to_string();
+    for (range, file) in shown.iter().rev() {
+        let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        if let Some((_, url)) = urls.iter().find(|(s, _)| s == stored) {
+            crate::media::scan::put_href(&mut out, range.clone(), url);
+        }
+    }
+    Ok(out)
+}
+
+/// Notes on `branch`'s assets that what `sent` holds is in the description of `pr`, so it is
+/// neither sent again nor called unused.
+pub fn record_sent(git: &Git, branch: &str, pr: u64, sent: &[SentFile]) -> Result<()> {
+    if sent.is_empty() {
+        return Ok(());
+    }
+    edit(git, branch, |all| {
+        for a in all.iter_mut() {
+            if let Some(f) = sent.iter().find(|f| f.stored == a.file) {
+                a.uploaded = Some(f.url.clone());
+                a.pr = Some(pr);
+            }
+        }
+        Ok(())
+    })
+}
+
+/// Why a description cannot go to this host, before anything is sent: it shows a stored file that
+/// is no asset of `branch`, or files the host takes none of from here.
+pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> Result<Option<String>> {
+    if let Some(p) = foreign_media(git, branch, text)? {
+        return Ok(Some(format!("the description shows {}, which is no asset of {branch}", p.display())));
+    }
+    let shown = local_media(git, branch, text)?;
+    if !shown.is_empty() {
+        forge.ask_where_files_go();
+    }
+    let goes = forge.files_go();
+    let why = goes.why_not().filter(|_| !shown.is_empty() && !goes.may_take());
+    Ok(why.map(|why| {
+        format!(
+            "the description shows {} that cannot go up. {why} (Settings, under Media, sets a place up)",
+            match shown.len() {
+                1 => "a picture or recording".to_string(),
+                n => format!("{n} pictures or recordings"),
+            }
+        )
+    }))
+}
+
+/// The one way a description reaches a host pull request: the media it names taken in
+/// (`take_in`), all checked, then sent (`send_local`, `on_sent` hearing of each), then `write`
+/// given the text, and only once it is written are the files noted as in `pr`'s description.
+#[allow(clippy::too_many_arguments)]
+pub fn put_description(
+    git: &Git,
+    forge: &dyn Forge,
+    branch: &str,
+    pr: u64,
+    takes: &Takes,
+    text: &str,
+    on_sent: &mut dyn FnMut(&SentFile),
+    write: impl FnOnce(&str) -> Result<()>,
+) -> Result<Sent> {
+    let taken = take_in(git, branch, text, takes)?;
+    let taken = crate::media::caption::restyle(&taken, crate::media::caption::Style::of(forge.kind()));
+    if let Some(why) = media_refused(git, forge, branch, &taken)? {
+        anyhow::bail!("{why}; nothing was written");
+    }
+    let sent = send_local(git, forge, branch, &taken, on_sent)?;
+    write(&sent.text)?;
+    record_sent(git, branch, pr, &sent.files)?;
+    Ok(sent)
+}
+
+fn upload_named(forge: &dyn Forge, file: &Path, name: &str, what: &str) -> Result<String> {
+    let dir = crate::private_dir::PrivateDir::make(what)?;
+    let named = dir.join(name);
+    std::fs::copy(file, &named).with_context(|| format!("reading {}", file.display()))?;
+    let sent = forge.upload_picture(&named)?;
+    crate::media::keep(&sent, &named);
+    Ok(sent)
+}
+
+/// Where the stored file went before, or where `upload` puts it now, which is remembered. And whether it went now.
+fn sent_once(git: &Git, stored: &str, upload: impl FnOnce() -> Result<String>) -> Result<(String, bool)> {
+    if let Some(url) = sent_pictures(git)?.remove(stored) {
+        return Ok((url, false));
+    }
+    let url = upload()?;
+    keep_sent(git, stored.to_string(), &url)?;
+    Ok((url, true))
+}
+
+type SentPictures = std::collections::BTreeMap<String, String>;
+
+fn sent_file(git: &Git) -> Result<PathBuf> {
+    Ok(Store::new(git.git_common_dir()).dir().join("sent.json"))
+}
+
+fn sent_pictures(git: &Git) -> Result<SentPictures> {
+    Ok(crate::disk::read_kept(&sent_file(git)?))
+}
+
+/// Remembers where a file went, so it is sent once. An address with a `?` may be signed and stop
+/// working, so that file is sent again.
+fn keep_sent(git: &Git, stored: String, at: &str) -> Result<()> {
+    if at.contains('?') {
+        return Ok(());
+    }
+    let path = sent_file(git)?;
+    let _lock = crate::disk::lock_beside(&path)?;
+    let mut all = sent_pictures(git)?;
+    all.insert(stored, at.into());
+    crate::disk::write_whole(&path, &serde_json::to_vec_pretty(&all)?)
+}
+
+pub fn stage_picture(store: &Store, src: &Path) -> Result<String> {
+    only_pictures(src)?;
+    let stored = store.ingest(src)?;
+    Ok(format!("file://{}", store.dir().join(stored).display()))
+}
+
+fn list_all_names(git: &Git, stored: &str) -> Option<String> {
+    let dir = assets_dir(git).ok()?;
+    for path in std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()) {
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let read = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Vec<Asset>>(&b).ok());
+        let Some(all) = read else { continue };
+        if let Some(a) = all.iter().find(|a| a.file == stored) {
+            return Some(a.name.clone());
+        }
+    }
+    None
+}
+
+fn only_pictures(src: &Path) -> Result<()> {
+    match Media::of(&src.to_string_lossy()) {
+        Some(Media::Image) => Ok(()),
+        other => anyhow::bail!(
+            "only a picture can go in a description or a comment; {} is a {}",
+            src.display(),
+            other.unwrap_or(Media::File).label()
+        ),
+    }
+}
+
+pub fn remove(git: &Git, branch: &str, which: &str) -> Result<Asset> {
+    edit(git, branch, |all| {
+        let at = match which.parse::<usize>() {
+            Ok(n) if (1..=all.len()).contains(&n) => n - 1,
+            Ok(n) => anyhow::bail!(
+                "{branch} has {} asset{}; there is no {n}",
+                all.len(),
+                crate::text::plural(all.len())
+            ),
+            Err(_) => {
+                let hits: Vec<usize> =
+                    (0..all.len()).filter(|&i| all[i].file == which || all[i].name == which).collect();
+                match hits.as_slice() {
+                    [i] => *i,
+                    [] => anyhow::bail!("{branch} has no asset `{which}`"),
+                    _ => anyhow::bail!("`{which}` names {} assets of {branch}; give its number", hits.len()),
+                }
+            }
+        };
+        Ok(all.remove(at))
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Use {
+    Description(u64),
+    LocalDescription,
+    Queued,
+}
+
+impl Use {
+    pub fn says(&self) -> String {
+        match self {
+            Use::Description(n) => format!("in #{n}'s description"),
+            Use::LocalDescription => "in the description".into(),
+            Use::Queued => "queued for the description".into(),
+        }
+    }
+}
+
+pub fn uses(git: &Git, asset: &Asset, description: Option<&str>) -> Vec<Use> {
+    let mut out = vec![];
+    match asset.pr {
+        Some(n) => out.push(Use::Description(n)),
+        None if asset.describe => out.push(Use::Queued),
+        None => {}
+    }
+    if let (Some(text), Ok(href)) = (description, local_href(git, asset))
+        && text.contains(&href)
+    {
+        out.push(Use::LocalDescription);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Named, named};
+
+    #[test]
+    fn only_new_names_are_taken_in() {
+        let text = "Intro ![a](shot.png) and ![b](https://x.io/b.png).\n\n![run](<out/a run.mp4> \"Run\")\n\n![c](asset:2)\n\n`![d](code.png)`\n\n```\n![e](fenced.png)\n```\n\n![f](notes.txt)\n![g](file:///s/h.png)\n![h](/uploads/abc/x.png)\n![i](docs/kept.png)";
+        let before = "Old.\n\n![i](docs/kept.png)";
+        let names: Vec<(&str, Named)> =
+            named(text, Some(before)).into_iter().map(|(r, _, n)| (&text[r], n)).collect();
+        assert_eq!(
+            names,
+            [
+                ("shot.png", Named::File("shot.png".into())),
+                ("out/a run.mp4", Named::File("out/a run.mp4".into())),
+                ("asset:2", Named::Asset(2)),
+                ("notes.txt", Named::File("notes.txt".into())),
+                ("file:///s/h.png", Named::Stored("/s/h.png".into())),
+            ]
+        );
+    }
+}

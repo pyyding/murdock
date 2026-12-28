@@ -1,0 +1,13 @@
+format = 1
+name = "thrift"
+version = "1"
+grammar = "thrift"
+parser_sha256 = "92fe6b0dcbaeb8416e566cae432f38b8f03d9bbf0aab23841579b84470909079"
+extensions = ["thrift"]
+indexed = true
+
+[source]
+title = "Thrift"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-thrift"
+rev = "68fd0d80943a828d9e6f49c58a74be1e9ca142cf"
+license = "MIT"

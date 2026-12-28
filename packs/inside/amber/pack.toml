@@ -1,0 +1,17 @@
+format = 1
+name = "amber"
+version = "1"
+grammar = "amber"
+parser_sha256 = "996be809cbab8d5284d00fb700026fa427b55352e5e387221ae7fe9cc17687e8"
+extensions = ["ab"]
+indexed = true
+text_nodes = ["command_content"]
+
+[conventions]
+family = "bash"
+
+[source]
+title = "Amber"
+git = "https://github.com/amber-lang/tree-sitter-amber"
+rev = "107c6d4a420fb0c5962b62ebd9347b7eb0015957"
+license = "MIT"

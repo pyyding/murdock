@@ -1,0 +1,13 @@
+format = 1
+name = "awk"
+version = "1"
+grammar = "awk"
+parser_sha256 = "c703d8b59e2f609b51d7ab9fb2329438ed8dd385366f2496f936bcc33ecab195"
+extensions = ["awk", "gawk", "nawk", "mawk"]
+indexed = true
+
+[source]
+title = "Awk"
+git = "https://github.com/Beaglefoot/tree-sitter-awk"
+rev = "34bbdc7cce8e803096f47b625979e34c1be38127"
+license = "MIT"

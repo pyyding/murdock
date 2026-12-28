@@ -1,0 +1,4 @@
+route  4     clientLoader                     clientLoader  verb=- path=-  (react-router)
+route  8     clientAction                     clientAction  verb=- path=-  (react-router)
+route  13    loader                           loader  verb=- path=-  (react-router)
+page   24    page                               verb=- path=-  (react-router)

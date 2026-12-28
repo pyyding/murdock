@@ -1,0 +1,13 @@
+format = 1
+name = "gowork"
+version = "1"
+grammar = "gowork"
+parser_sha256 = "a0209f83a1ae9994456b304f544ba8d738d76ae5e44bca2bca28cdb0b4dbbc41"
+extensions = ["/go.work"]
+indexed = false
+
+[source]
+title = "Go Workspace"
+git = "https://github.com/omertuc/tree-sitter-go-work"
+rev = "6dd9dd79fb51e9f2abc829d5e97b15015b6a8ae2"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "gn"
+version = "1"
+grammar = "gn"
+parser_sha256 = "c156ff79ce8de36cc3ae465a51934d3bb57d12cb54afdba60afdbb9ee033be9c"
+extensions = ["gn", "gni"]
+indexed = true
+
+[source]
+title = "GN"
+git = "https://github.com/willcassella/tree-sitter-gn"
+rev = "fbaa7b3d52b958e3ac06e15416e1785138bde063"
+license = "Apache-2.0"

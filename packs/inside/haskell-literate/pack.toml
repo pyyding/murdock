@@ -1,0 +1,17 @@
+format = 1
+name = "haskell-literate"
+version = "1"
+grammar = "haskell_literate"
+parser_sha256 = "03a86892f44599e7953f7566bcf6b95fc16e92f800019bc4ee3bd165d42fda87"
+extensions = ["lhs"]
+indexed = true
+text_nodes = ["haskell_code"]
+
+[conventions]
+family = "haskell"
+
+[source]
+title = "Literate Haskell"
+git = "https://github.com/LaurentRDC/tree-sitter-haskell-literate"
+rev = "8ad7bd1b1595f4cc1a4ccc775d4a3c460f43a596"
+license = "MIT"

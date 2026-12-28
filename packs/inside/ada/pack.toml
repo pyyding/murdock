@@ -1,0 +1,13 @@
+format = 1
+name = "ada"
+version = "1"
+grammar = "ada"
+parser_sha256 = "b280506864627c7fb86dfe46aba4c81893a37c0245cb95d6f2ea18ea370f0f8f"
+extensions = ["adb", "ads"]
+indexed = true
+
+[source]
+title = "Ada"
+git = "https://github.com/briot/tree-sitter-ada"
+rev = "ba0894efa03beb70780156b91e28c716b7a4764d"
+license = "MIT"

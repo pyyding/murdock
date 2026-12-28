@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c0a324d16261b938fd7fb657389ce0b1eb4b75c009e2ac57436a9f04c041253a # shrinks to dirs = ["a", "a"], file = true
+cc 3a8d7d4df4798b5987ea51ad21694d603d834c3a1d7cd6c753a6608af13c5d21 # shrinks to org = "a", project = "a", repo = "a"
+cc 23e31c7f4be9a4d45546377199842b5574b7209e2f1f352c7e480690d493f63c # shrinks to r = Remote { host: Bitbucket, form: Scp, owner: ["a", "a"], repo: "a", dot_git: false, slash: false }
+cc 7c9e232fc020878af4abc19d4e1176ffa898f896a27adc0537905b1be3acb787 # shrinks to r = Remote { host: Bitbucket, form: Scp, owner: ["a"], repo: "a", dot_git: false, slash: false }, at = Index(0)

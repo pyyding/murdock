@@ -1,0 +1,24 @@
+symbol Invoice class 4-6 @4
+symbol Invoice.id field 4-4 @4
+symbol Invoice.net field 4-4 @4
+symbol Invoice.total method 5-5 @5
+symbol Invoice class 8-10 @8
+symbol Invoice.empty field 9-9 @9
+mention * 5 reference
+mention + 5 reference
+mention / 5 reference
+mention BigDecimal 4 type
+mention BigDecimal 5 type
+mention Int 5 type
+mention Invoice 4 declaration
+mention Invoice 8 declaration
+mention Invoice 9 call
+mention String 4 type
+mention acme 1 reference
+mention billing 1 reference
+mention empty 9 declaration
+mention id 4 declaration
+mention net 4 declaration
+mention net 5 reference
+mention tax 5 reference
+mention total 5 declaration

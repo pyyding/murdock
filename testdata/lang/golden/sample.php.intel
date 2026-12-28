@@ -1,0 +1,8 @@
+symbol Invoice class 3-9 @3
+symbol Invoice.total method 5-8 @5
+mention Invoice 3 declaration
+mention net 7 text
+mention tax 5 text
+mention tax 7 text
+mention this 7 text
+mention total 5 declaration

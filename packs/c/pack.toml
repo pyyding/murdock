@@ -1,0 +1,22 @@
+format = 1
+name = "c"
+version = "0.24.2"
+grammar = "c"
+parser_sha256 = "83e8d7902b9d7f8c7c5cd4bd9acb5c7eb5faf42c09f85546b183964d3b5f48f9"
+extensions = ["c", "h"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add c` (packs/catalog.toml). The colours
+# are the grammar's at that release; the other queries are Murdock's own. All travel in the binary.
+git = "https://github.com/tree-sitter/tree-sitter-c"
+release = "v0.24.2"
+rev = "b780e47fc780ddc8da13afa35a3f4ed5c157823d"
+wasm = "https://github.com/tree-sitter/tree-sitter-c/releases/download/v0.24.2/tree-sitter-c.wasm"
+license = "MIT"
+
+[conventions]
+family = "native"
+types_capitalised = false
+constructors = []

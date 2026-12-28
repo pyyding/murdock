@@ -1,0 +1,763 @@
+use super::{Main, Resume, ops::StackOp, state::Notices, tabs::DetailKey};
+use crate::typo::{Role, Size, Typeset};
+use crate::{
+    icon::Icon,
+    select,
+    theme::Theme,
+    ui::{DialogWidth, Tip, Tips, button, dot, raised},
+};
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, ClickEvent, ClipboardItem, Context, Div, FontWeight, SharedString, Stateful, Window, div, px,
+};
+use murdock_core::{
+    forge::{ErrorKind, expiry},
+    git::journal::Entry,
+    stack::{PrField, deed::Deed},
+};
+
+use gpui::{AnimationExt, SpringAnimation, SpringConfig, point};
+use murdock_core::notice::{self, Said, Tone};
+use murdock_kit::toast::{MORE_H, Toast};
+use std::time::Duration;
+
+pub(super) const TOAST_W: f32 = 420.;
+/// Beside a card it is as wide as fits there. Where that is less than this, it goes under the card.
+const BESIDE_MIN: f32 = 340.;
+const ROWS_MAX: usize = 4;
+/// Of what a toast says under its title: why a merge stopped and what to do about it ends whole.
+const DETAIL_ROWS_MAX: usize = 6;
+const LANDED: Duration = Duration::from_secs(10);
+/// An answer's own padding.
+const ANSWER_PAD: f32 = 14.;
+const ANSWER_AIR: f32 = 9.;
+const ANSWER_LINE: f32 = 18.;
+/// From the window's edges.
+const CORNER: f32 = 12.;
+/// Above the buttons that write or drop struck lines, which stand in the same corner.
+const OVER_STRIKES: f32 = 52.;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// What the app has to tell.
+    News,
+    /// What a press did, in a few words: the next one takes its place.
+    Answer,
+    /// Until what it warns of no longer counts ([`Notices::settle`]).
+    Stands,
+}
+
+/// What one toast says, and what its button does.
+pub(super) struct Told {
+    kind: Kind,
+    tone: Tone,
+    said: Said,
+    full: String,
+    prompt: Option<String>,
+    pub(super) action: Option<ToastAct>,
+}
+
+#[cfg(test)]
+impl Told {
+    pub(super) fn has_button(&self) -> bool {
+        self.action.is_some()
+    }
+}
+
+impl Notices {
+    pub(super) fn tell(
+        &mut self,
+        tone: Tone,
+        text: &str,
+        said: Said,
+        prompt: Option<String>,
+        action: Option<ToastAct>,
+    ) {
+        self.tell_for(notice::lifetime, tone, text, said, prompt, action);
+    }
+
+    /// How a merge went, which no button keeps up, stays long enough to read what the checkout did.
+    pub(super) fn tell_landed(
+        &mut self,
+        tone: Tone,
+        text: &str,
+        said: Said,
+        prompt: Option<String>,
+        action: Option<ToastAct>,
+    ) {
+        let stays = |tone, action| notice::lifetime(tone, action).map(|_| LANDED);
+        self.tell_for(stays, tone, text, said, prompt, action);
+    }
+
+    fn tell_for(
+        &mut self,
+        stays: impl Fn(Tone, bool) -> Option<Duration>,
+        tone: Tone,
+        text: &str,
+        said: Said,
+        prompt: Option<String>,
+        action: Option<ToastAct>,
+    ) {
+        // Told again without its button or its prompt, it keeps the ones it had.
+        let was = self.toasts.told(text, |t| (t.prompt.clone(), t.action.clone()));
+        let (had, could) = was.unwrap_or_default();
+        let (prompt, action) = (prompt.or(had), action.or(could));
+        let stays = stays(tone, action.is_some());
+        let told = Told { kind: Kind::News, tone, said, full: text.into(), prompt, action };
+        self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
+    }
+
+    fn plain(&mut self, kind: Kind, tone: Tone, text: &str, said: Said) {
+        let stays = notice::lifetime(tone, false).filter(|_| kind != Kind::Stands);
+        let told = Told { kind, tone, said, full: text.into(), prompt: None, action: None };
+        self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
+    }
+
+    pub(super) fn answer(&mut self, text: &str) {
+        self.toasts.clear(|t| t.kind == Kind::Answer && t.full != text);
+        let said = Said { title: notice::capitalised(text), detail: None };
+        self.plain(Kind::Answer, Tone::Info, text, said);
+    }
+
+    /// A warning that stands for as long as it counts.
+    pub(super) fn stand(&mut self, text: &str) {
+        self.plain(Kind::Stands, Tone::Warning, text, notice::split(text));
+    }
+
+    /// What was warned of `counts`, or the warnings go.
+    pub(super) fn settle(&mut self, counts: bool) {
+        if !counts {
+            self.toasts.clear(|t| t.kind == Kind::Stands);
+        }
+    }
+
+    /// What each Undo that is offered puts back in `repo`.
+    pub(super) fn undos(&self, repo: usize) -> Vec<Entry> {
+        let mut all = self.toasts.read(|t| t.action.as_ref()?.undoes(repo).cloned());
+        all.extend(self.held.as_ref().and_then(|a| a.resume.as_ref()?.undoes(repo).cloned()));
+        all
+    }
+
+    /// Takes the Undo of `gone` away wherever it is offered. What was done stays said, as long as it would have been
+    /// with no button.
+    pub(super) fn drop_undo(&mut self, repo: usize, gone: &str) {
+        let it = |a: &ToastAct| a.undoes(repo).is_some_and(|e| e.id() == gone);
+        self.toasts.change(|t| {
+            t.action.take_if(|a| it(a))?;
+            if let Some(d) = t.said.detail.take() {
+                let left: Vec<&str> = d.split(" · ").filter(|d| *d != super::undo::PUSHES).collect();
+                t.said.detail = Some(left.join(" · ")).filter(|d| !d.is_empty());
+            }
+            Some(notice::lifetime(t.tone, false))
+        });
+        let undoes = |r: &Resume| r.undoes(repo).is_some_and(|e| e.id() == gone);
+        self.held.take_if(|a| a.resume.as_ref().is_some_and(undoes));
+    }
+
+    pub(super) fn retract(&mut self, text: &str) {
+        self.toasts.clear(|t| t.full == text);
+    }
+
+    /// The comment is deleted on the host, and nothing takes that back.
+    pub(super) fn deleted(&mut self, key: &DetailKey, comment: u64) {
+        self.toasts.clear(|t| match &t.action {
+            Some(ToastAct::KeepComment { key: of, comment: it }) => of == key && *it == comment,
+            _ => false,
+        });
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum ToastAct {
+    Resume(Resume),
+    Refresh,
+    WhatsNew,
+    Undismiss {
+        repo: usize,
+        branch: String,
+    },
+    RestoreEdit {
+        key: DetailKey,
+        field: PrField,
+        text: String,
+    },
+    /// To the page of what could not be saved, where it is opened (`app::unsaved`).
+    EditAgain(DetailKey),
+    CopyTyped(String),
+    Bases {
+        repo: murdock_core::config::RepoRef,
+        bases: super::bases::Edit,
+    },
+    StackPrefs {
+        repo: murdock_core::config::RepoRef,
+        prefs: murdock_core::config::StackMergePrefs,
+    },
+    UndoWrite {
+        repo: usize,
+        what: String,
+        entry: Box<murdock_core::git::journal::Entry>,
+        made: Option<String>,
+    },
+    CopyBrief(String),
+    Review {
+        key: DetailKey,
+        verdict: Option<murdock_core::forge::Verdict>,
+    },
+    Unhold {
+        from: std::sync::Arc<crate::session::Session>,
+        key: DetailKey,
+        at: usize,
+        comment: Box<murdock_core::forge::NewComment>,
+    },
+    KeepDraft {
+        from: std::sync::Arc<crate::session::Session>,
+        key: DetailKey,
+        draft: Box<murdock_core::review::drafts::Draft>,
+    },
+    KeepComment {
+        key: DetailKey,
+        comment: u64,
+    },
+}
+
+impl Resume {
+    fn undoes(&self, repo: usize) -> Option<&Entry> {
+        match self {
+            Resume::Undo { repo: of, entry, .. } if *of == repo => Some(entry),
+            _ => None,
+        }
+    }
+}
+
+impl ToastAct {
+    /// What of `repo` its press puts back.
+    fn undoes(&self, repo: usize) -> Option<&Entry> {
+        match self {
+            ToastAct::UndoWrite { repo: of, entry, .. } if *of == repo => Some(entry),
+            ToastAct::Resume(r) => r.undoes(repo),
+            _ => None,
+        }
+    }
+
+    pub(super) fn label(&self) -> &'static str {
+        match self {
+            ToastAct::Resume(Resume::Settings) => "Settings",
+            ToastAct::Resume(r) => r.label(),
+            ToastAct::Refresh => "Refresh",
+            ToastAct::WhatsNew => "What's new",
+            ToastAct::Undismiss { .. }
+            | ToastAct::RestoreEdit { .. }
+            | ToastAct::Bases { .. }
+            | ToastAct::Unhold { .. }
+            | ToastAct::KeepComment { .. }
+            | ToastAct::KeepDraft { .. }
+            | ToastAct::StackPrefs { .. } => "Undo",
+            ToastAct::UndoWrite { entry, .. } => entry.undo_label(),
+            ToastAct::Review { .. } => "Open review",
+            ToastAct::EditAgain(_) => "Edit again",
+            ToastAct::CopyTyped(_) => "Copy what you typed",
+            ToastAct::CopyBrief(_) => "Copy for agent",
+        }
+    }
+}
+
+impl Main {
+    pub(crate) fn fail(&mut self, status: impl Into<SharedString>) {
+        let status = status.into();
+        self.record(status.clone(), true);
+        self.toast_failure(Tone::Error, &status, None, None);
+    }
+
+    pub(crate) fn fail_with(&mut self, what: &str, e: &anyhow::Error) {
+        self.fail_with_or(what, e, None);
+    }
+
+    /// `act` goes on its toast, unless the settings have to be seen to first.
+    pub(super) fn fail_with_or(&mut self, what: &str, e: &anyhow::Error, act: Option<ToastAct>) {
+        self.fail_kind_or(format!("{what} failed: {e:#}"), ErrorKind::of(e), act);
+    }
+
+    pub(super) fn fail_kind(&mut self, text: String, kind: ErrorKind) {
+        self.fail_kind_or(text, kind, None);
+    }
+
+    fn fail_kind_or(&mut self, text: String, kind: ErrorKind, act: Option<ToastAct>) {
+        let text: SharedString = text.into();
+        self.record(text.clone(), true);
+        let wanting = murdock_core::forge::access::wanting();
+        let settings = kind.is_credentials().then(|| match (&expiry::all()[..], &wanting[..]) {
+            ([one], _) => Resume::Token(one.connection.clone()),
+            ([], [id]) if kind == ErrorKind::Scope => Resume::Token(id.clone()),
+            _ => Resume::Settings,
+        });
+        if let Some(resume) = &settings {
+            self.carry_on(resume.clone());
+        }
+        self.toast_failure(
+            Tone::Error,
+            &text,
+            notice::kind_line(kind),
+            settings.map(ToastAct::Resume).or(act),
+        );
+    }
+
+    pub(super) fn stopped(&mut self, status: impl Into<SharedString>, resume: Resume) {
+        let status = status.into();
+        self.record(status.clone(), true);
+        self.carry_on(resume.clone());
+        self.toast_failure(Tone::Error, &status, None, Some(ToastAct::Resume(resume)));
+    }
+
+    /// One short line for what a host has not answered yet. Nothing failed, so no toast is raised.
+    pub(super) fn waits(&mut self, status: impl Into<SharedString>) {
+        self.record(status.into(), false);
+        if let Some(last) = self.history.activity.last_mut() {
+            last.waits = true;
+        }
+    }
+
+    pub(super) fn warn(&mut self, status: impl Into<SharedString>, action: Option<ToastAct>) {
+        let status = status.into();
+        self.record(status.clone(), true);
+        self.toast_failure(Tone::Warning, &status, None, action);
+    }
+
+    pub(super) fn notice(&mut self, tone: Tone, status: impl Into<SharedString>) {
+        self.notice_with(tone, status, None);
+    }
+
+    pub(super) fn notice_with(
+        &mut self,
+        tone: Tone,
+        status: impl Into<SharedString>,
+        action: Option<ToastAct>,
+    ) {
+        let status = status.into();
+        self.record(status.clone(), false);
+        self.notices.tell(tone, &status, notice::split(&status), None, action);
+    }
+
+    /// Offers what a sync left until somebody says yes: beside the words at the foot as well, which stay when the
+    /// toast has gone. A refresh offers each once.
+    pub(super) fn offer_deeds(&mut self, repo: usize, asks: &[Deed], refresh: bool, cx: &mut Context<Self>) {
+        let was: Vec<_> = self.notices.offered.extract_if(.., |(r, _)| *r == repo).map(|(_, d)| d).collect();
+        for deed in asks.iter().filter(|d| !refresh || !was.contains(d)) {
+            let resume = Resume::Op(repo, StackOp::Agree(deed.clone()));
+            self.notice_with(Tone::Info, deed.offer(), Some(ToastAct::Resume(resume.clone())));
+            self.carry_on(resume);
+            self.notices.mark(super::state::Dot::Asks, self.history.history_view);
+            crate::frames::notify(cx);
+        }
+        self.notices.offered.extend(asks.iter().map(|d| (repo, d.clone())));
+    }
+
+    pub(super) fn carry_on(&mut self, resume: Resume) {
+        if let Some(last) = self.history.activity.last_mut() {
+            let asks = matches!(resume, Resume::Op(_, StackOp::Agree(_)));
+            last.resume = Some(resume);
+            if !asks {
+                self.notices.held = Some(last.clone());
+            }
+        }
+    }
+
+    pub(super) fn toast_failure(
+        &mut self,
+        tone: Tone,
+        text: &str,
+        line: Option<&str>,
+        mut action: Option<ToastAct>,
+    ) {
+        // Work that failed may have done a part of it.
+        let back = self.running.way_back.take();
+        let by_hand = back.as_ref().and_then(|(_, entry)| match action.is_some() {
+            true => Some(entry.undone_by()),
+            false => entry.pushes().then(|| super::undo::PUSHES.into()),
+        });
+        if let Some((repo, entry)) = back.filter(|_| action.is_none()) {
+            let undo = Resume::Undo { repo, what: entry.what.clone(), entry: Box::new(entry) };
+            self.carry_on(undo.clone());
+            action = Some(ToastAct::Resume(undo));
+        }
+        if self
+            .running
+            .op_repo
+            .is_some_and(|r| self.cards.live_id(r).is_some_and(|id| self.cards.stop_of(r, id).is_none()))
+        {
+            return;
+        }
+        // The card in front has said it: the reads that fail after it have nothing to add.
+        let away = notice::origin_away(text)
+            || line.is_some_and(|l| Some(l) == notice::kind_line(ErrorKind::Network));
+        if away && self.cards.says_origin_away() {
+            return;
+        }
+        if self.notices.quiet_offline(tone, text, line, matches!(action, Some(ToastAct::Refresh))) {
+            return;
+        }
+        let mut said = notice::split(text);
+        if let Some(line) = line {
+            said.detail = Some(line.to_string());
+        }
+        if let Some(by_hand) = by_hand {
+            said.detail = Some(said.detail.map_or(by_hand.clone(), |d| format!("{d} · {by_hand}")));
+        }
+        let prompt =
+            self.history.activity.last().and_then(|a| a.prompt.as_ref().map(|p| p.text().to_string()));
+        self.notices.tell(tone, text, said, prompt, action);
+    }
+
+    fn toast_act(&mut self, act: ToastAct, window: &mut Window, cx: &mut Context<Self>) {
+        match act {
+            ToastAct::Resume(r) => self.resume(r, window, cx),
+            ToastAct::Refresh => self.refresh_front_and_list(cx),
+            ToastAct::WhatsNew => {
+                self.open_settings(None, window, cx);
+                self.show_settings(crate::settings::Section::Updates, cx);
+            }
+            ToastAct::Undismiss { repo, branch } => {
+                self.stack_op(repo, super::ops::StackOp::Undismiss(branch), cx)
+            }
+            ToastAct::Bases { repo, bases } => self.apply_bases(&repo, bases, false, cx),
+            ToastAct::StackPrefs { repo, prefs } => self.restore_stack_prefs(&repo, prefs, cx),
+            ToastAct::UndoWrite { repo, what, entry, made } => self.undo_write(repo, what, *entry, made, cx),
+            ToastAct::CopyBrief(brief) => self.copy_text("the fix brief", brief, cx),
+            ToastAct::Review { key, verdict } => {
+                self.pending_review = Some((key.clone(), verdict));
+                self.go_in_place(key, cx);
+                crate::frames::notify(cx);
+            }
+            ToastAct::Unhold { from, key, at, comment } => self.hold_again(from, key, at, *comment, cx),
+            ToastAct::KeepDraft { from, key, draft } => {
+                self.edit_drafts(&from, &key, cx, move |d| d.keep((*draft).clone()))
+            }
+            ToastAct::KeepComment { key, comment } => {
+                if !self.keep_comment(&key, comment, cx) {
+                    self.warn("The comment is already deleted", None);
+                }
+            }
+            ToastAct::EditAgain(key) => self.edit_again(key, cx),
+            ToastAct::CopyTyped(text) => self.copy_text("what you typed", text, cx),
+            ToastAct::RestoreEdit { key, field, text } => {
+                self.text_waits(key.clone(), field, text);
+                self.edit_again(key, cx);
+            }
+        }
+    }
+
+    pub(super) fn toast_layer(
+        &mut self,
+        t: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        // Nothing is told over what stands there while the window starts.
+        if self.home.boot.is_some() {
+            return None;
+        }
+        let (toasts, t) = (self.notices.toasts.clone(), *t);
+        let up = if self.reading.detail_view.struck.is_empty() { CORNER } else { OVER_STRIKES };
+        // It never lies over the buttons of a card.
+        let up_there = self.cards.flow_card_up() || self.running.merge.is_some();
+        let beside = (f32::from(window.viewport_size().width) - DialogWidth::Medium.px()) / 2. - 2. * CORNER;
+        let (wide, over) = match up_there {
+            true => (beside.clamp(BESIDE_MIN, TOAST_W), beside >= BESIDE_MIN),
+            false => (TOAST_W, true),
+        };
+        let card = move |toast: &Toast<Told>, cx: &mut Context<Self>| match toast.about.kind {
+            Kind::Answer => Self::answer_card(&t, toast, wide, cx),
+            _ => Self::toast_card(&t, toast, wide, cx),
+        };
+        // The dot is that of the worst of them, so a failure is seen behind what came after it.
+        let pile = toasts.clone();
+        let more = move |n: usize| {
+            let fails = pile.hides(|told| told.tone == Tone::Error);
+            let red = dot(t.deleted);
+            let chip = raised(&t).h(px(MORE_H - 8.)).px_2().flex().items_center().gap_1p5();
+            let says = chip.typeset(&t, Role::Meta).children(fails.then_some(red));
+            div().h(px(MORE_H)).child(says.child(select::label(format!("{n} more")))).into_any_element()
+        };
+        toasts.draw(point(px(CORNER), px(up)), over, window, cx, card, more)
+    }
+
+    /// A few words and nothing to press, no wider than they are: a press on it puts it away.
+    fn answer_card(t: &Theme, toast: &Toast<Told>, wide: f32, cx: &mut Context<Self>) -> AnyElement {
+        let id = toast.id;
+        let says: SharedString = toast.about.said.title.clone().into();
+        let away = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.notices.toasts.dismiss(id);
+            crate::frames::notify(cx);
+        });
+        let words = div()
+            .min_w_0()
+            .typeset(t, Role::Small)
+            .line_height(px(ANSWER_LINE))
+            .line_clamp(ROWS_MAX)
+            .text_ellipsis()
+            .child(select::read(says.clone()).pressed());
+        let face = raised(t)
+            .id(("toast", id as usize))
+            .debug_selector(|| "answer".into())
+            .role(gpui::Role::Status)
+            .aria_label(says)
+            .flex()
+            .max_w(px(wide))
+            // grid: a line of words in the middle of it, as high as a button and its air.
+            .px(px(ANSWER_PAD))
+            .py(px(ANSWER_AIR))
+            .child(words)
+            .on_click(away);
+        select::plain_page(select::column::toast(id), face).into_any_element()
+    }
+
+    fn toast_card(t: &Theme, toast: &Toast<Told>, wide: f32, cx: &mut Context<Self>) -> AnyElement {
+        let (id, told) = (toast.id, &toast.about);
+        let tone = match told.tone {
+            Tone::Error => t.error,
+            Tone::Warning => t.warning,
+            Tone::Success => t.success,
+            Tone::Info => t.info,
+        };
+        let title: SharedString = told.said.title.clone().into();
+        let count = toast.count;
+        let bump = (count > 1).then(|| {
+            div()
+                .flex_none()
+                .px_1()
+                .rounded_sm()
+                .type_size(Size::Meta)
+                .font_weight(FontWeight::MEDIUM)
+                .child(format!("×{count}"))
+                .with_spring(
+                    ("toast-bump", ((id as usize) << 16) | count as usize),
+                    SpringAnimation::new(SpringConfig::new(120., 22., 1.)).to(0.).from(1.),
+                    move |pill, lit: f32| pill.bg(tone.opacity(0.45 * lit.clamp(0., 1.))),
+                )
+                .into_any_element()
+        });
+        let detail = told.said.detail.as_deref().and_then(|d| d.lines().next()).filter(|d| !d.is_empty());
+        let detail: Option<SharedString> = detail.map(|d| d.to_string().into());
+        let copied = told.prompt.clone().unwrap_or_else(|| told.full.clone());
+        let failed = matches!(told.tone, Tone::Error | Tone::Warning);
+        let action = told.action.clone().map(|act| {
+            button(("toast-act", id as usize), act.label()).small().outlined().on_click(cx.listener(
+                move |this, _: &ClickEvent, window, cx| {
+                    this.notices.toasts.dismiss(id);
+                    this.toast_act(act.clone(), window, cx);
+                    crate::frames::notify(cx);
+                },
+            ))
+        });
+        let copy = failed.then(|| {
+            button(("toast-copy", id as usize), "")
+                .icon(Icon::Copy)
+                .small()
+                .tooltip("Copy the error, with what was being done, for an agent")
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                    this.answer("error copied");
+                    crate::frames::notify(cx);
+                }))
+        });
+        let close =
+            button(("toast-close", id as usize), "").icon(Icon::Close).small().tooltip("Dismiss").on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.notices.toasts.dismiss(id);
+                    crate::frames::notify(cx);
+                }),
+            );
+        let buttons =
+            action.into_iter().chain(copy).chain(Some(close)).map(|b| b.into_any_element()).collect();
+        let full = notice::plain(&told.full).into_owned().into();
+        let face = toast_face(t, id as usize, tone, title, detail, bump, full, buttons).w(px(wide));
+        select::page(select::column::toast(id), face).into_any_element()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn toast_face(
+    t: &Theme,
+    id: usize,
+    tone: gpui::Hsla,
+    title: SharedString,
+    detail: Option<SharedString>,
+    bump: Option<AnyElement>,
+    full: SharedString,
+    buttons: Vec<AnyElement>,
+) -> Stateful<Div> {
+    raised(t)
+        .id(("toast", id))
+        .w(px(TOAST_W))
+        .flex()
+        .items_start()
+        .gap_2()
+        .py_2()
+        .pl_3()
+        .pr_1p5()
+        .tip(Tip::of(title.clone()).rows([full]))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_start()
+                .gap_2p5()
+                .child(div().flex_none().h_6().flex().items_center().child(dot(tone)))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .pt_0p5()
+                        .gap_0p5()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .type_size(Size::Small)
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .whitespace_nowrap()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .child(select::read(title)),
+                                )
+                                .children(bump),
+                        )
+                        .children(detail.map(|d| {
+                            div()
+                                .typeset(t, Role::Meta)
+                                .line_clamp(DETAIL_ROWS_MAX)
+                                .text_ellipsis()
+                                .child(select::read(d))
+                        })),
+                )
+                .child(div().flex().flex_none().h_6().items_center().gap_0p5().children(buttons)),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use murdock_core::forge::{Forge, ProviderKind, fake::FakeForge};
+
+    /// A refresh that finds the same thing left says nothing, and a press that does says it again.
+    #[gpui::test]
+    fn a_refresh_offers_once_and_a_press_each_time(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        let forge = FakeForge::new(ProviderKind::GitHub);
+        let id = forge.open_as("alice", "theirs", "mine");
+        let asks = [Deed::moves(&forge.get_pr(id).unwrap(), "main")];
+        main.update(cx, |main, cx| {
+            let mut offered = |refresh| {
+                main.history.activity.clear();
+                main.offer_deeds(0, &asks, refresh, cx);
+                main.history
+                    .activity
+                    .last()
+                    .and_then(|a| Some((a.text.to_string(), a.resume.as_ref()?.label())))
+            };
+            let says = format!("mine merged, and alice's #{id} still goes there. Move it to main?");
+            assert_eq!(offered(true), Some((says.clone(), "Move it")));
+            assert_eq!(offered(true), None);
+            assert_eq!(offered(false), Some((says, "Move it")));
+        });
+    }
+
+    /// What an answer, a warning and a button that can do nothing more make way for.
+    #[gpui::test]
+    fn each_goes_once_it_counts_no_longer(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        main.update(cx, |main, _| {
+            let key = DetailKey::Pr { repo: 0, id: 1 };
+            let news = ["push failed: no", "Comment deleted."];
+            let keep = ToastAct::KeepComment { key: key.clone(), comment: 7 };
+            let n = &mut main.notices;
+            let said = |text| notice::split(text);
+            n.tell(Tone::Error, news[0], said(news[0]), Some("prompt".into()), Some(ToastAct::Refresh));
+            n.tell(Tone::Error, news[0], said(news[0]), None, None);
+            n.tell(Tone::Info, news[1], said(news[1]), None, Some(keep));
+            n.stand("two lines are not written");
+            n.answer("copied the branch");
+            n.answer("copied the link");
+            let up = |n: &Notices, text| n.toasts.told(text, |_| ()).is_some();
+            assert!(!up(n, "copied the branch") && up(n, "copied the link"), "an answer follows another");
+            assert_eq!(
+                n.toasts.told("copied the link", |t| t.said.title.clone()).unwrap(),
+                "Copied the link"
+            );
+            let kept = n.toasts.told(news[0], |t| (t.prompt.is_some(), t.action.is_some()));
+            assert_eq!(kept, Some((true, true)), "told again it keeps its button");
+            n.settle(true);
+            assert!(up(n, "two lines are not written"));
+            n.settle(false);
+            assert!(!up(n, "two lines are not written") && up(n, news[0]));
+            n.deleted(&key, 8);
+            assert!(up(n, news[1]));
+            n.deleted(&key, 7);
+            assert!(!up(n, news[1]), "an Undo that can undo nothing goes");
+            assert!(n.went_offline() && up(n, "offline"));
+            main.back_online();
+            assert!(!up(&main.notices, "offline"));
+        });
+    }
+
+    /// A question keeps its button in History until it is answered, whatever else runs or fails meanwhile, and
+    /// work that stopped keeps its own until branches of its repository move.
+    #[gpui::test]
+    fn a_line_in_history_keeps_its_button(cx: &mut gpui::TestAppContext) {
+        use crate::app::runner::{OpKind, OpSpec};
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        let forge = FakeForge::new(ProviderKind::GitHub);
+        let asks = ["one", "two"].map(|b| {
+            let id = forge.open_as("alice", b, "mine");
+            Deed::moves(&forge.get_pr(id).unwrap(), "main")
+        });
+        main.update(cx, |main, cx| {
+            main.history.activity.clear();
+            let buttons = |m: &mut Main, cx: &mut Context<Main>| {
+                let lines = 0..m.history.activity.len();
+                lines.filter(|i| m.resume_way(&m.history.activity[*i], cx).is_some()).count()
+            };
+            let begin = |m: &mut Main, repo: usize, kind: OpKind, cx: &mut Context<Main>| {
+                let id = m.begin_op(
+                    OpSpec {
+                        flow: "x",
+                        target: String::new(),
+                        label: "approve #3".into(),
+                        kind,
+                        repo,
+                        branch: None,
+                        guesses: Vec::new(),
+                        also: Vec::new(),
+                    },
+                    cx,
+                );
+                m.ops.finish(id.unwrap());
+            };
+            main.offer_deeds(0, &asks, true, cx);
+            main.offer_deeds(0, &asks, false, cx);
+            assert_eq!(buttons(main, cx), 2, "each on its newest line alone");
+            main.stopped("merge stopped", Resume::Merge { repo: 0, pr: 1 });
+            main.fail("something else failed");
+            begin(main, 0, OpKind::Host(3), cx);
+            begin(main, 1, OpKind::Act, cx);
+            assert_eq!(buttons(main, cx), 3);
+            begin(main, 0, OpKind::Act, cx);
+            assert_eq!(buttons(main, cx), 2, "branches moved: what stopped is old");
+            main.offer_deeds(0, &asks[..1], false, cx);
+            assert_eq!(buttons(main, cx), 1, "one is answered");
+        });
+    }
+}

@@ -1,0 +1,61 @@
+symbol BookmarksUiState class 6-9 @6
+symbol BookmarksUiState.Loading class 7-7 @7
+symbol BookmarksUiState.Shown class 8-8 @8
+symbol BookmarksUiState.Shown.items field 8-8 @8
+symbol BookmarksViewModel class 11-22 @11
+symbol BookmarksViewModel.repository field 11-11 @11
+symbol BookmarksViewModel.state const 12-12 @12
+symbol BookmarksViewModel.remove method 15-17 @15
+symbol BookmarksViewModel.PAGE const 20-20 @20
+symbol BookmarksScreen fn 24-30 @25
+symbol LoadingState fn 32-33 @33
+mention BookmarksScreen 25 declaration
+mention BookmarksUiState 12 type
+mention BookmarksUiState 13 reference
+mention BookmarksUiState 27 reference
+mention BookmarksUiState 28 type
+mention BookmarksUiState 6 declaration
+mention BookmarksUiState 7 type
+mention BookmarksUiState 8 type
+mention BookmarksViewModel 11 declaration
+mention BookmarksViewModel 25 type
+mention Composable 24 type
+mention Composable 3 import
+mention Composable 32 type
+mention List 8 type
+mention Loading 13 reference
+mention Loading 27 reference
+mention Loading 7 declaration
+mention LoadingState 27 reference
+mention LoadingState 33 declaration
+mention PAGE 20 declaration
+mention Repository 11 type
+mention Shown 28 type
+mention Shown 8 declaration
+mention String 15 type
+mention String 8 type
+mention Unit 28 reference
+mention androidx 3 import
+mention bookmarks 1 reference
+mention com 1 reference
+mention compose 3 import
+mention example 1 reference
+mention id 15 reference
+mention id 16 reference
+mention items 8 declaration
+mention remove 15 declaration
+mention remove 16 reference
+mention repository 11 declaration
+mention repository 16 reference
+mention runtime 3 import
+mention s 26 reference
+mention state 12 declaration
+mention state 26 reference
+mention viewModel 25 reference
+mention viewModel 26 reference
+import import androidx.compose.runtime.Composable
+
+/** What the bookmarks screen shows. */
+import import androidx.compose.runtime.Composable
+
+/** What the bookmarks screen shows. */

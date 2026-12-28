@@ -1,0 +1,17 @@
+format = 1
+name = "iex"
+version = "1"
+grammar = "iex"
+parser_sha256 = "8a654147d7d4f93633311af90c58a3d8c52bf71ab8e3b5f3ed8330b0da87deb2"
+extensions = ["iex"]
+indexed = true
+text_nodes = ["expression", "result"]
+
+[conventions]
+family = "elixir"
+
+[source]
+title = "Iex"
+git = "https://github.com/elixir-lang/tree-sitter-iex"
+rev = "39f20bb51f502e32058684e893c0c0b00bb2332c"
+license = "Apache-2.0"

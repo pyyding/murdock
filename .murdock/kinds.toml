@@ -1,0 +1,3 @@
+# What a file is for, where its name does not say. The fake host is there for tests and for trying the app
+# unseen: nobody meets it, so Reach finds no way in through it.
+tests = ["crates/core/src/forge/fake.rs", "crates/core/src/forge/fake/**"]

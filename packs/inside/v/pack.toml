@@ -1,0 +1,14 @@
+format = 1
+name = "v"
+version = "1"
+grammar = "v"
+parser_sha256 = "eb8206cb368536c9dee22c0e5fddbdfe87684b786d0978d3b9e61c05acaedb04"
+extensions = ["vv", "vsh"]
+indexed = true
+text_nodes = ["sql_expression"]
+
+[source]
+title = "V"
+git = "https://github.com/vlang/v-analyzer"
+rev = "59a8889d84a293d7c0366d14c8dbb0eec24fe889"
+license = "MIT"

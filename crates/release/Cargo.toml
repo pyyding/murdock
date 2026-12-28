@@ -1,0 +1,14 @@
+[package]
+name = "murdock-release"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Makes and signs what the updater reads: keys, the manifest, its signature. Never shipped."
+
+[dependencies]
+semver = "1"
+murdock-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+minisign = "0.11"
+sha2 = "0.11"

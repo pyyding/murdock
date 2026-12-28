@@ -1,0 +1,13 @@
+format = 1
+name = "ungrammar"
+version = "1"
+grammar = "ungrammar"
+parser_sha256 = "63feabd3f4bdcee4e0d9e58454c2b06e0a6e453458c4ff2cd825c874aa80dac8"
+extensions = ["ungram", "ungrammar"]
+indexed = true
+
+[source]
+title = "Ungrammar"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-ungrammar"
+rev = "debd26fed283d80456ebafa33a06957b0c52e451"
+license = "MIT"

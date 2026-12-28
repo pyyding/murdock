@@ -1,0 +1,13 @@
+format = 1
+name = "agda"
+version = "1"
+grammar = "agda"
+parser_sha256 = "658c2533888975d9bec19a3dd0f6036ac43c1b969e24d7e6e4776e193d846586"
+extensions = ["agda"]
+indexed = true
+
+[source]
+title = "Agda"
+git = "https://github.com/tree-sitter/tree-sitter-agda"
+rev = "e8d47a6987effe34d5595baf321d82d3519a8527"
+license = "MIT"

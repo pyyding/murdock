@@ -1,0 +1,50 @@
+#!/bin/sh
+# First on the PATH of every Claude session here (scripts/worktree-setup.sh), for what takes the person's session from
+# them. Left to pick its own number, an X server takes :0, whose live lock does not stop it, and deletes the socket as
+# it exits: refused without a number, and on one a server listens on. Scripts use start_xvfb (scripts/own-display.sh).
+# A session bus starts services in XDG_RUNTIME_DIR: refused in the person's, as it took their screen reader's socket.
+# A process ended by name may be the person's or another agent's: an agent gives a pid, or what is bound to one.
+# scripts/hooks/codex-shell.sh hands pkill and killall to Codex's shells.
+name=${0##*/}
+case "$name" in
+  pkill | killall)
+    # A terminal in T3 or an editor is the person's, and has T3CODE_THREAD_ID and CLAUDECODE too.
+    names=${CLAUDE_CODE_CHILD_SESSION:-}${CODEX_THREAD_ID:-}
+    for a in "$@"; do
+      case "$name $a" in
+        "pkill -"[PgsF] | "pkill -"[PgsF][0-9]* | "pkill -"[a-z]*[PgsF] | "pkill --"parent* | "pkill --"pgroup* | "pkill --"session* | "pkill --"pidfile*) names= ;;
+        "$name -"[lV] | "$name --"list | "$name --"version | "$name --"help) names= ;;
+      esac
+    done
+    if [ -n "$names" ] && [ $# -gt 0 ]; then
+      echo "$name: refused: a name also fits what the person and other agents run. End what you started by its pid: keep it (P=\$!), then kill \"\$P\", or pkill -P \"\$P\" for its children. pgrep -af NAME shows what runs." >&2
+      exit 2
+    fi ;;
+  dbus-*)
+    case "$(cd -P "${XDG_RUNTIME_DIR:-/nowhere}" 2>/dev/null && pwd)/" in
+      / | "/run/user/$(id -u)"/*)
+        echo "$name: refused: its services would run in the person's session; run it in a home of its own: scripts/sandbox.sh DIR $name …" >&2
+        exit 2 ;;
+    esac ;;
+  *)
+    n=
+    for a in "$@"; do
+      case "$a" in :[0-9]*) n=${a#:}; n=${n%%.*} ;; esac
+    done
+    if [ -z "$n" ]; then
+      echo "$name: refused: give a display number of your own; left to choose, it takes :0, the person's (use start_xvfb in scripts/own-display.sh)" >&2
+      exit 2
+    fi
+    if ss -xl 2>/dev/null | awk -v s="/tmp/.X11-unix/X$n" '{ a = $5; sub(/^@/, "", a); sub(/_$/, "", a) } a == s { f = 1 } END { exit !f }'; then
+      echo "$name: refused: a server listens on :$n already" >&2
+      exit 2
+    fi ;;
+esac
+# Any checkout's guard is passed over: one that started another was started by it, for ever.
+IFS=:
+for d in $PATH; do
+  case "$d/" in */scripts/guard/*) continue ;; esac
+  [ -n "$d" ] && [ -x "$d/$name" ] && exec "$d/$name" "$@"
+done
+echo "$name: not installed" >&2
+exit 127

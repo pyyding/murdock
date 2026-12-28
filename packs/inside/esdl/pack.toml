@@ -1,0 +1,13 @@
+format = 1
+name = "esdl"
+version = "1"
+grammar = "esdl"
+parser_sha256 = "5d00054d23989115cbd051d208def8679c86457ff765745f081b569f74a6ef25"
+extensions = ["gel", "esdl"]
+indexed = true
+
+[source]
+title = "EdgeQL"
+git = "https://github.com/hongquan/tree-sitter-esdl"
+rev = "c824fe2bbbed6b29e50c694420aa2b377782f80a"
+license = "MIT"

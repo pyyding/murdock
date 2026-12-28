@@ -1,0 +1,13 @@
+format = 1
+name = "nasm"
+version = "1"
+grammar = "nasm"
+parser_sha256 = "bc9c93a9a33d86a3c3805fd23775d21376a9d53411317e26ceae770cab56b2fa"
+extensions = ["asm", "S", "nasm"]
+indexed = true
+
+[source]
+title = "Assembly"
+git = "https://github.com/naclsn/tree-sitter-nasm"
+rev = "570f3d7be01fffc751237f4cfcf52d04e20532d1"
+license = "MIT"

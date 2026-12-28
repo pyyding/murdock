@@ -1,0 +1,78 @@
+format = 1
+name = "go"
+label = "Go modules"
+languages = ["go"]
+# Modules in GOMODCACHE at the version go.mod names, and the standard library under GOROOT.
+extensions = ["go"]
+hint = '\b(?:func|type|var|const)\s+(?:\([^)]*\)\s*)?{name}\b'
+# A name inside a `var ( … )` or `const ( … )` block (`Stdin = NewFile(…)`, an iota's `Int8`)
+# or a struct's field (`NoOptDefVal string`): the hint alone would pass over the file.
+fallback = '(?m)^[ \t]*(?:(?:var|const)[ \t]+)?{name}(?:[ \t]*,[ \t]*\w+)*(?:[ \t]+[\w.*\[\]]+)?[ \t]*(?:=[^=].*|//.*)?$'
+docs = ["https://pkg.go.dev/{package}@{version}#{name}", "https://pkg.go.dev/{package}#{name}"]
+fetch = "go mod download"
+# What every file has without importing it.
+builtins = [
+  "any", "append", "bool", "byte", "cap", "clear", "close", "comparable", "complex", "complex64", "complex128", "copy",
+  "delete", "error", "false", "float32", "float64", "imag", "int", "int8", "int16", "int32", "int64", "iota", "len",
+  "make", "max", "min", "new", "nil", "panic", "print", "println", "real", "recover", "rune", "string", "true", "uint",
+  "uint8", "uint16", "uint32", "uint64", "uintptr",
+]
+nested = true
+outside = "no-folder"
+
+[standard]
+of = "Go"
+# Only a library's path starts with a host's name.
+paths = '^[^./]+(?:/|$)'
+
+[[import]]
+# import "github.com/gin-gonic/gin"   import ( r "github.com/go-chi/chi/v5" … ): every spec in it
+pattern = '''(?:\bimport\s+)?(?:(?P<alias>[\w.]+)\s+)?"(?P<package>[^"]+)"'''
+separator = "/"
+whole = true
+binds = "last"
+binds_drop = '^v\d+$|\.v\d+$|^go-|-go$'
+
+[[source]]
+path = "{env:GOMODCACHE|~/go/pkg/mod}/{package|go-escape}@{version}"
+[[source]]
+path = "{env:GOROOT|/usr/lib/go}/src/{package}"
+[[source]]
+path = "/usr/local/go/src/{package}"
+
+[[own]]
+file = ["go.mod"]
+pattern = '(?m)^module\s+(?P<package>\S+)'
+
+[[declared]]
+file = ["go.mod"]
+pattern = '''(?m)^\s*(?:require\s+)?(?P<package>[\w.\-/]+)\s+(?P<version>v[\w.\-+]+)'''
+
+[[lock]]
+file = ["go.mod"]
+kind = "go"
+
+[registry]
+public = ["proxy.golang.org"]
+address = "https://proxy.golang.org/{go-escape}/@v/{go-version}.zip"
+hosts = ["proxy.golang.org"]
+packed = "zip"
+outer = "{name}@{version}"
+# These two are of the Go project, which runs the registry, and only its own modules have such a name.
+known = ["golang.org/", "google.golang.org/"]
+
+[[registry.setting]]
+env = ["GOPRIVATE", "GONOPROXY", "GONOSUMDB"]
+private = true
+
+[[registry.setting]]
+env = ["GOPROXY"]
+
+[[registry.setting]]
+file = ["{env:GOENV|~/.config/go/env}", "~/Library/Application Support/go/env", "{env:GOROOT|/usr/lib/go}/go.env"]
+pattern = '(?m)^(?:(?:GOPRIVATE|GONOPROXY|GONOSUMDB)=(?P<private>.+)|GOPROXY=(?P<address>.+))$'
+
+# A project says it where its build runs: a workflow, a Dockerfile, a Makefile.
+[[registry.setting]]
+file = ["{up}/Makefile", "{up}/Dockerfile", "{root}/.github/workflows/*", "{root}/.gitlab-ci.yml", "{root}/bitbucket-pipelines.yml"]
+pattern = '''(?m)\b(?:(?:GOPRIVATE|GONOPROXY|GONOSUMDB)[ \t]*[:?]?[=: ][ \t]*["']?(?P<private>[^"'\s]+)|GOPROXY[ \t]*[:?]?[=: ][ \t]*["']?(?P<address>[^"'\s]+))'''

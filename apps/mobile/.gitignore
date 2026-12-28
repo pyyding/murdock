@@ -1,0 +1,8 @@
+node_modules/
+node_modules.new/
+.expo/
+expo-env.d.ts
+/ios
+/android
+dist/
+.env.local

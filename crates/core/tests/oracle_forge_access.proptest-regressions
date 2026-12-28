@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 46e5de11fcd5aa803e03f8d01d0f87f40bd68816063521a8c4ba9e5ecc999c00 # shrinks to w = Week { kind: Bitbucket, scopes: {"admin:repository:bitbucket"}, roles: [Read, Read, Read], steps: [Call(Merge, Some(0), Refused { names: false, grants: false })] }
+cc a358a0bcb21978c28a73008e2dae0621aa143f49ca885cfc411d593a375190ff # shrinks to w = Week { kind: Bitbucket, scopes: {"admin:repository:bitbucket"}, roles: [Read, Read, Read], steps: [Call(Merge, Some(0), Refused { names: false, grants: false }), Call(Merge, Some(1), Done)] }

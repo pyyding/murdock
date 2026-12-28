@@ -1,0 +1,118 @@
+# A tag `v0.1.0` becomes a *draft* release with every file on it; pressing Publish on the draft
+# is what puts it in front of installed copies (docs/release.md).
+#
+# The macOS half runs on your own Mac as a self-hosted runner, where the certificate and the
+# notary profile already are, so no Apple secret is kept on the host. Only a tag or a press starts
+# it: a pull request from a stranger must never reach that machine.
+#
+# Started by hand it is a **rehearsal**: every job as for a tag, ending in the draft `rehearsal`,
+# which is for nobody. `scripts/release.sh ship` wants one that went through since the last change
+# to how a release is made.
+#
+# Secrets:    MURDOCK_SIGN_KEY (the text of murdock.key), MURDOCK_SIGN_PASSWORD,
+#             MURDOCK_REPORTS_KEY (once release.toml has a reports_url),
+#             RELEASES_TOKEN (only when the files go to another repository)
+# Variables:  RELEASES_REPO (OWNER/REPO the files go to; left out, this one),
+#             MURDOCK_NOTARY_PROFILE (the keychain profile's name on the Mac)
+#             MURDOCK_SITE_URL (optional documentation origin)
+name: release
+env:
+  MURDOCK_SITE_URL: ${{ vars.MURDOCK_SITE_URL }}
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+# Apart, since one that waits is dropped when another starts.
+concurrency: release-${{ github.event_name }}
+jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./scripts/release.sh gate "$TAG"
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          HAS_MURDOCK_SIGN_KEY: ${{ secrets.MURDOCK_SIGN_KEY != '' }}
+          HAS_MURDOCK_SIGN_PASSWORD: ${{ secrets.MURDOCK_SIGN_PASSWORD != '' }}
+          HAS_MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE != '' }}
+          HAS_MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY != '' }}
+          HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO }}
+
+  linux:
+    needs: ready
+    # An old Ubuntu on purpose: a build runs on the glibc it was made with and later.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./scripts/ci-linux-deps.sh
+      - run: ./scripts/ci-page-deps.sh
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./scripts/release.sh build
+        env:
+          MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: target/release-out/*/*
+          if-no-files-found: error
+
+  macos:
+    needs: ready
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./scripts/release.sh build
+        env:
+          MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE }}
+          MURDOCK_REPORTS_KEY: ${{ secrets.MURDOCK_REPORTS_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: target/release-out/*/*
+          if-no-files-found: error
+
+  draft:
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./scripts/ci-linux-deps.sh
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # The signing tool is built before the key is in the environment of anything.
+      - run: cargo build -p murdock-release --locked
+      - uses: actions/download-artifact@v4
+        with:
+          path: target/release-out
+          merge-multiple: true
+      - run: ./scripts/release.sh manifest
+        env:
+          MURDOCK_SIGN_KEY: ${{ secrets.MURDOCK_SIGN_KEY }}
+          MURDOCK_SIGN_PASSWORD: ${{ secrets.MURDOCK_SIGN_PASSWORD }}
+      - name: Draft the release
+        run: |
+          cd target/release-out/*/
+          version="$(basename "$PWD")"
+          rm -f ./*.archs
+          # Run again, it makes the draft again. One that is published is never touched.
+          case "$(gh release view "$TAG" --repo "$REPO" --json isDraft --jq .isDraft 2>/dev/null)" in
+            true) gh release delete "$TAG" --repo "$REPO" --yes ;;
+            false) echo "::error::$TAG is published already, and a version never changes: cut a higher one"; exit 1 ;;
+          esac
+          # A prerelease is never what `releases/latest` leads to, whoever presses Publish.
+          [ "$TAG" != rehearsal ] || set -- --prerelease
+          gh release create "$TAG" ./* --repo "$REPO" --draft "$@" \
+            --title "Murdock $version${REHEARSAL:+, a rehearsal for nobody}" \
+            --notes-file "$GITHUB_WORKSPACE/release/notes/$version.md"
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || 'rehearsal' }}
+          REHEARSAL: ${{ github.event_name != 'push' && 'yes' || '' }}
+          REPO: ${{ vars.RELEASES_REPO || github.repository }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}

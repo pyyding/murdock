@@ -1,0 +1,89 @@
+format = 1
+name = "rust"
+label = "Cargo"
+languages = ["rust"]
+# Crates in Cargo's registry and vendor folder, and the standard library from rustup's rust-src.
+extensions = ["rs"]
+hint = '\b(?:struct|enum|union|trait|fn|type|const|static|mod|macro_rules!)\s+{name}\b|(?m:^)\s*{name}\s*[,({=]'
+# The project's own modules, not a crate.
+local = ["crate", "self", "super", "Self"]
+# A path written out in the code (`serde_json::to_string`) names its crate with no `use`.
+bare_package = true
+outside = "no-module"
+implicit = ["use std::*;", "use core::*;", "use alloc::*;"]
+files = ["src/{module/}.rs", "src/{module/}/mod.rs", "{module/}.rs", "{module/}/mod.rs", "src/lib.rs", "lib.rs"]
+docs = ["https://docs.rs/{package}/{version}/?search={name}", "https://doc.rust-lang.org/std/?search={name}"]
+fetch = "cargo fetch"
+# What every file has without importing it.
+builtins = [
+  "Box", "Vec", "String", "Option", "Some", "None", "Result", "Ok", "Err", "Clone", "Copy", "Default", "Drop", "Eq",
+  "PartialEq", "Ord", "PartialOrd", "Fn", "FnMut", "FnOnce", "From", "Into", "TryFrom", "TryInto", "AsRef", "AsMut",
+  "Iterator", "IntoIterator", "Extend", "DoubleEndedIterator", "ExactSizeIterator", "FromIterator", "Send", "Sync",
+  "Sized", "Unpin", "ToOwned", "ToString", "Debug", "Hash", "drop", "println", "print", "eprintln", "eprint", "format",
+  "vec", "panic", "assert", "assert_eq", "assert_ne", "debug_assert", "write", "writeln", "todo", "unimplemented",
+  "unreachable", "matches", "dbg", "concat", "stringify", "include_str", "include_bytes", "include", "env",
+  "option_env", "cfg", "line", "file", "column", "module_path", "compile_error", "bool", "char", "str", "u8", "u16",
+  "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64",
+]
+
+[standard]
+of = "Rust"
+paths = '^(?:std|core|alloc|proc_macro|test)(?:::|$)'
+# Its source is a component of rustup, not a crate.
+fetch = "rustup component add rust-src"
+
+[[import]]
+# use serde::{Deserialize, Serialize};   use tree_sitter::{Language, Query as Q};
+pattern = '^(?:pub(?:\([^)]*\))?\s+)?use\s+(?:::)?(?P<package>\w+)::(?:(?P<module>[\w:]+?)::)?\{(?P<names>.*)\}\s*;$'
+separator = "::"
+
+[[import]]
+# use std::collections::HashMap;   use anyhow::Result as R;   use foo::*;
+pattern = '^(?:pub(?:\([^)]*\))?\s+)?use\s+(?:::)?(?P<package>\w+)::(?:(?P<module>[\w:]+?)::)?(?P<name>\w+|\*)(?:\s+as\s+(?P<alias>\w+))?\s*;$'
+separator = "::"
+
+[[import]]
+# use serde_json;   extern crate libc;
+pattern = '^(?:pub(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s+(?:::)?(?P<package>\w+)(?:\s+as\s+(?P<alias>\w+))?\s*;$'
+separator = "::"
+
+[[source]]
+path = "{root}/vendor/{package}"
+
+[[source]]
+path = "{env:CARGO_HOME|~/.cargo}/registry/src/*/{package}-{version}"
+
+[[source]]
+path = "{env:RUSTUP_HOME|~/.rustup}/toolchains/*/lib/rustlib/src/rust/library/{package}"
+
+[[own]]
+file = ["Cargo.toml"]
+pattern = '(?m)^\[(?:package|lib)\][^\n]*\n(?:[^\[\n][^\n]*\n|\n)*?name\s*=\s*"(?P<package>[^"]+)"'
+
+# `base = { path = "../app-base", package = "app-base" }`
+[[own]]
+file = ["Cargo.toml"]
+pattern = '(?m)^(?P<package>[\w-]+)\s*=\s*\{[^}\n]*\bpath\s*='
+
+[[declared]]
+file = ["Cargo.lock"]
+pattern = '''name = "(?P<package>[^"]+)"\nversion = "(?P<version>[^"]+)"'''
+
+[[lock]]
+file = ["Cargo.lock"]
+kind = "cargo"
+
+[registry]
+public = ["github.com/rust-lang/crates.io-index", "index.crates.io"]
+address = "https://static.crates.io/crates/{name}/{name}-{version}.crate"
+hosts = ["static.crates.io"]
+packed = "tar-gz"
+outer = "*"
+
+# [source.crates-io] replace-with = "mirror": the lock file goes on naming crates.io.
+[[registry.setting]]
+file = ["{up}/.cargo/config.toml", "{up}/.cargo/config", "{above}/.cargo/config.toml", "{above}/.cargo/config", "{env:CARGO_HOME|~/.cargo}/config.toml", "{env:CARGO_HOME|~/.cargo}/config"]
+pattern = '(?m)^[ \t]*(?:source\.[\w"-]+\.)?replace-with[ \t]*=[ \t]*"(?P<address>[^"]+)"'
+
+[[registry.setting]]
+env = ["CARGO_SOURCE_CRATES_IO_REPLACE_WITH"]

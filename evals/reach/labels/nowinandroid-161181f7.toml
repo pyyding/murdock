@@ -1,0 +1,87 @@
+repo = "nowinandroid"
+commit = "161181f768680bc63fb64ea324f72633522ad62c"
+subject = "Migrate project to Jetpack Navigation 3"
+
+[[door]]
+label = "screen InterestsRoute  (removed)"
+path = "app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/interests2pane/InterestsListDetailScreen.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen a  (removed)"
+path = "app/src/testDemo/kotlin/com/google/samples/apps/nowinandroid/ui/NiaAppStateTest.kt"
+real = false
+why = "routes declared in a test (NiaAppStateTest.kt)"
+
+[[door]]
+label = "screen b  (removed)"
+path = "app/src/testDemo/kotlin/com/google/samples/apps/nowinandroid/ui/NiaAppStateTest.kt"
+real = false
+why = "routes declared in a test (NiaAppStateTest.kt)"
+
+[[door]]
+label = "screen c  (removed)"
+path = "app/src/testDemo/kotlin/com/google/samples/apps/nowinandroid/ui/NiaAppStateTest.kt"
+real = false
+why = "routes declared in a test (NiaAppStateTest.kt)"
+
+[[door]]
+label = "screen BookmarksNavKey"
+path = "feature/bookmarks/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/bookmarks/impl/navigation/BookmarksEntryProvider.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen BookmarksRoute  (removed)"
+path = "feature/bookmarks/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/bookmarks/navigation/BookmarksNavigation.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen ForYouNavKey"
+path = "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/navigation/ForYouEntryProvider.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen ForYouBaseRoute  (removed)"
+path = "feature/foryou/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/navigation/ForYouNavigation.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen ForYouRoute  (removed)"
+path = "feature/foryou/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/navigation/ForYouNavigation.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen InterestsNavKey"
+path = "feature/interests/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/interests/impl/navigation/InterestsEntryProvider.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen SearchNavKey"
+path = "feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/navigation/SearchEntryProvider.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen SearchRoute  (removed)"
+path = "feature/search/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/navigation/SearchNavigation.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen TopicNavKey"
+path = "feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/navigation/TopicEntryProvider.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"
+
+[[door]]
+label = "screen TopicRoute  (removed)"
+path = "feature/topic/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/navigation/TopicNavigation.kt"
+real = true
+why = "routes and nav keys the Navigation 3 migration adds or removes"

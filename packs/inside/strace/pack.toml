@@ -1,0 +1,13 @@
+format = 1
+name = "strace"
+version = "1"
+grammar = "strace"
+parser_sha256 = "f657d33774d63930d7ea09a7d86fed683cd1094ada0e00e1d112619bb313a1ee"
+extensions = ["strace"]
+indexed = false
+
+[source]
+title = "Strace"
+git = "https://github.com/sigmaSd/tree-sitter-strace"
+rev = "2b18fdf9a01e7ec292cc6006724942c81beb7fd5"
+license = "MIT"

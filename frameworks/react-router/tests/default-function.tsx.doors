@@ -1,0 +1,2 @@
+route  1     action                           action  verb=- path=-  (react-router)
+page   5     page                             Settings  verb=- path=-  (react-router)

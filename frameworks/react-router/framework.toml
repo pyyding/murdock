@@ -1,0 +1,22 @@
+format = 1
+name = "react-router"
+version = "1.0.0"
+covers = "react-router >=7 framework mode with file routes (@react-router/fs-routes flatRoutes), and Remix's flat routes"
+note = "Route modules: loader, clientLoader, action, clientAction and the default-exported component, each labelled with the route its file name says"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"@react-router/fs-routes\"", "\"@remix-run/dev\""]
+
+# A default export is a page door only in a route module: elsewhere it is any component.
+[scope]
+files = ["**/routes/**", "**/root.tsx", "**/root.jsx"]
+
+[file_routes]
+root = "routes"
+convention = "flat"
+
+[labels]
+route = "{name} {path}"
+page = "page {path}"

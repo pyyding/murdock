@@ -1,0 +1,13 @@
+format = 1
+name = "smali"
+version = "1"
+grammar = "smali"
+parser_sha256 = "b79467c774c46fdcd8252ee778c8ab15ee2a4d7d77600460f4a9aa7f55258df7"
+extensions = ["smali"]
+indexed = true
+
+[source]
+title = "Smali"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-smali"
+rev = "fdfa6a1febc43c7467aa7e937b87b607956f2346"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "todotxt"
+version = "1"
+grammar = "todotxt"
+parser_sha256 = "ea4a2a424278454b7d04ca9b56f61558d55aecb0b33e18192f5c1b157084f654"
+extensions = ["todo.txt", "todotxt"]
+indexed = false
+
+[source]
+title = "Todotxt"
+git = "https://github.com/arnarg/tree-sitter-todotxt"
+rev = "3937c5cd105ec4127448651a21aef45f52d19609"
+license = "MIT"

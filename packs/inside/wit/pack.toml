@@ -1,0 +1,13 @@
+format = 1
+name = "wit"
+version = "1"
+grammar = "wit"
+parser_sha256 = "1d801715a1e49ca8520ee316b3ae751536776b29a3f857bee4a85b735ab211cf"
+extensions = ["wit"]
+indexed = true
+
+[source]
+title = "WebAssembly Interface Type"
+git = "https://github.com/hh9527/tree-sitter-wit"
+rev = "c917790ab9aec50c5fd664cbfad8dd45110cfff3"
+license = "MIT"

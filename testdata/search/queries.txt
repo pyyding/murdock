@@ -1,0 +1,75 @@
+# What is typed, and the file that has to come first (`docs/search.md`). One a line:
+#   typed > wanted
+# `shop:` before it searches shop.txt, a web shop; anything else searches murdock.txt, the
+# files this repository had in the middle of December 2026. Add a line when a search lets you down.
+
+shop: dockercom > docker-compose.yml
+shop: docker-compose > docker-compose.yml
+shop: docker_compose.yml > docker-compose.yml
+shop: docker compose prod > docker-compose.prod.yml
+shop: compose prod > docker-compose.prod.yml
+shop: prod compose > docker-compose.prod.yml
+shop: dockercomprod > docker-compose.prod.yml
+shop: dockerf > Dockerfile
+shop: packagejs > package.json
+shop: package.json > package.json
+shop: packagejson > package.json
+shop: pkgjson > package.json
+shop: pkglock > package-lock.json
+shop: web package > apps/web/package.json
+shop: apps/web/package.json > apps/web/package.json
+shop: tsconfig > tsconfig.json
+shop: tsconf web > apps/web/tsconfig.json
+shop: usercontroller > apps/api/src/users/user.controller.ts
+shop: UserController > apps/api/src/users/user.controller.ts
+shop: usrctl > apps/api/src/users/user.controller.ts
+shop: usr ctl > apps/api/src/users/user.controller.ts
+shop: usr svc > apps/api/src/users/user.service.ts
+shop: usersvc > apps/api/src/users/user.service.ts
+shop: ordsvc > apps/api/src/orders/order.service.ts
+shop: packagee > package.json
+shop: cmpbtn > apps/web/src/components/Button.tsx
+shop: usercontrollertest > apps/api/src/users/user.controller.test.ts
+shop: checkoutform > apps/web/src/checkout/CheckoutForm.tsx
+shop: cform > apps/web/src/checkout/CheckoutForm.tsx
+shop: httpclient > apps/api/src/lib/HTTPClient.ts
+shop: usecart > apps/web/src/cart/useCart.ts
+shop: cart index > apps/web/src/cart/index.ts
+shop: gitig > .gitignore
+shop: env example > .env.example
+shop: ci > .github/workflows/ci.yml
+shop: readme > README.md
+shop: web readme > apps/web/README.md
+shop: 0012 > db/migrations/0012_add_order_status.sql
+shop: orderstatus > apps/api/src/orders/order.status.ts
+shop: orderstatustsx > apps/web/src/orders/OrderStatus.tsx
+shop: add order status > db/migrations/0012_add_order_status.sql
+shop: pacakge > package.json
+shop: dockarfile > Dockerfile
+shop: pakcagejson > package.json
+shop: chekcout form > apps/web/src/checkout/CheckoutForm.tsx
+shop: cofnig > apps/api/src/config.ts
+
+palette > crates/desktop/src/app/palette.rs
+palette.rs > crates/desktop/src/app/palette.rs
+app palette > crates/desktop/src/app/palette.rs
+agents > AGENTS.md
+mobile agents > apps/mobile/AGENTS.md
+contextmd > CONTEXT.md
+cargotoml > Cargo.toml
+cargolock > Cargo.lock
+core cargo > crates/core/Cargo.toml
+core/src/lib > crates/core/src/lib.rs
+gitmod > crates/core/src/git/mod.rs
+git mod > crates/core/src/git/mod.rs
+uiflow > docs/ui-flow.md
+ui flow > docs/ui-flow.md
+checksh > scripts/check.sh
+phone act > crates/core/src/remote/phone/act.rs
+bitbucket > crates/core/src/forge/bitbucket.rs
+pull requests > crates/bitbucket/src/pull_requests.rs
+oraclestacksq > crates/core/tests/oracle_stack_squash.rs
+stack squash > crates/core/tests/oracle_stack_squash.rs
+stackmerge > docs/stack-merge.md
+justfile > justfile
+mention > apps/mobile/src/lib/mention.ts

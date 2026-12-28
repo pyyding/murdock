@@ -1,0 +1,17 @@
+format = 1
+name = "vento"
+version = "1"
+grammar = "vento"
+parser_sha256 = "27664e7654a988b5ac80c7aa8a28442e69705ca4742a6bd4aae298ec21e9b709"
+extensions = ["vto"]
+indexed = true
+text_nodes = ["code", "content"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Vento"
+git = "https://github.com/ventojs/tree-sitter-vento"
+rev = "3b32474bc29584ea214e4e84b47102408263fe0e"
+license = "MIT"

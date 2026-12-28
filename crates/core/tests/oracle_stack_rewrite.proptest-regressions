@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ac35ddfe6b14fa39ac1deb4ee63ac3740d228731b4e39ff25b5553d2ec158621 # shrinks to kind = Trunk, here = Amend, push = Branch, yes = false
+cc b2adea895a3b8c7d9eddacd0a30f4910719b0d3ae83e38a16207d5cfbf0ef1f6 # shrinks to kind = Mine, here = Amend, push = Branch, yes = false
+cc 043a02eb7641983d2f0166160c42ff4be3086c2adc35980eadbe2cc4c89ef11c # shrinks to kind = Trunk, here = Amend, push = Branch, yes = true

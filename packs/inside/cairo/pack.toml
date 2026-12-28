@@ -1,0 +1,13 @@
+format = 1
+name = "cairo"
+version = "1"
+grammar = "cairo"
+parser_sha256 = "56a20a12ae4732f03a80100b64d6506884e30173909aed33b33bf0cf221d8839"
+extensions = ["cairo"]
+indexed = true
+
+[source]
+title = "Cairo"
+git = "https://github.com/starkware-libs/tree-sitter-cairo"
+rev = "4c6a25680546761b80a710ead1dd34e76c203125"
+license = "Apache-2.0"

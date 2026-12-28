@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a702a6d9ac8ef76b893ce4832005d2d97b4f67615c3bc2eb134dd24f0c924821 # shrinks to read = Some("aaaaaaaaaaaabbbbbbbbbbbbccccccccccccdddd"), now = Short11, last = 1, step = false
+cc b95b0703f5d16869cf3f4a915ce7c7f0bc360adf2eddb3bea2eef1bf9d50adf2 # shrinks to host = Bitbucket, read = Some("aaaaaaaaaaaabbbbbbbbbbbbccccccccccccdddd"), now = Later, spots = [Line(InlineAnchor { path: "src/a.rs", to: None, from: Some(1), start_to: None, start_from: None })], review = false

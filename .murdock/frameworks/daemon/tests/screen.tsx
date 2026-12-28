@@ -1,0 +1,10 @@
+const home = useRead<Home>('/v1/home');
+const plan = useRead(`/v1/plan${query({ op })}`);
+const found = useRead(q ? `/v1/find${query({ q })}` : null);
+const { press } = useWrite('/v1/act');
+const change = useRead<Change>(about('change', target));
+const file = useRead<FileView>(p.path ? about('file', target, { path }) : null).data;
+const path = about('build', target, { build });
+const other = useRead(somewhere);
+router.push('/v1/not-a-call');
+touched([about('not-a-read', target)]);

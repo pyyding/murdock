@@ -1,0 +1,13 @@
+format = 1
+name = "task"
+version = "1"
+grammar = "task"
+parser_sha256 = "8a27097dd611e457934959874a99fa3e295c899d509d5badfb75e8508be9302a"
+extensions = ["task"]
+indexed = false
+
+[source]
+title = "Task"
+git = "https://github.com/alexanderbrevig/tree-sitter-task"
+rev = "f2cb435c5dbf3ee19493e224485d977cb2d36d8b"
+license = "MIT"

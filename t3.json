@@ -1,0 +1,29 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "brand/svg/mark-auto.svg",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "name": "Setup worktree",
+      "command": "./scripts/worktree-setup.sh",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
+      "name": "Run app",
+      "command": "./scripts/restart.sh",
+      "icon": "play"
+    },
+    {
+      "name": "Check",
+      "command": "./scripts/check.sh",
+      "icon": "test"
+    },
+    {
+      "name": "Log",
+      "command": "./scripts/log.sh 200",
+      "icon": "debug"
+    }
+  ]
+}

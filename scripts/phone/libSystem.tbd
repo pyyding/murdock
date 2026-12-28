@@ -1,0 +1,8 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-ios-simulator ]
+install-name: '/usr/lib/libSystem.B.dylib'
+exports:
+  - targets: [ arm64-ios-simulator ]
+    symbols: [ _printf, _dlopen, _dlsym, _open, _read, _close, _unlink, _usleep, _fflush, dyld_stub_binder, ___stack_chk_fail, ___stack_chk_guard ]
+...

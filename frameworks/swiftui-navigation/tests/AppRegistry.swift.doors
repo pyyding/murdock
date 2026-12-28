@@ -1,0 +1,3 @@
+screen 7     screen accountDetail               verb=- path=accountDetail  (swiftui-navigation)
+screen 9     screen blockedAccounts             verb=- path=blockedAccounts  (swiftui-navigation)
+screen 18    screen settings                    verb=- path=settings  (swiftui-navigation)

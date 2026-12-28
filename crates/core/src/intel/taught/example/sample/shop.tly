@@ -1,0 +1,20 @@
+(* What a shop sells.
+   fun not_this_one is in a comment (* and so is this *) *)
+
+record Order
+  number: Int
+  state: State
+end
+
+choice State
+  | Open
+  | Paid
+
+fun total(order: Order)
+  let sum = order.number * 2
+  return sum
+end
+
+fun paid?(order: Order)
+  return order.state == Paid
+end

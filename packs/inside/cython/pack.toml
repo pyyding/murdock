@@ -1,0 +1,13 @@
+format = 1
+name = "cython"
+version = "1"
+grammar = "cython"
+parser_sha256 = "973f929c308b2f45620b14baac93633f7c7b9ec6447b6d80f447b867708b0123"
+extensions = ["pxd", "pxi", "pyx"]
+indexed = true
+
+[source]
+title = "Cython"
+git = "https://github.com/b0o/tree-sitter-cython"
+rev = "62f44f5e7e41dde03c5f0a05f035e293bcf2bcf8"
+license = "MIT"

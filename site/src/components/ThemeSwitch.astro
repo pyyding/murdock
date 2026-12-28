@@ -1,0 +1,85 @@
+---
+interface Props {
+  name: string;
+}
+const { name } = Astro.props;
+---
+
+<fieldset class="theme">
+  <legend>Theme</legend>
+  <span title="System">
+    <input type="radio" name={name} value="system" aria-label="System" autocomplete="off" checked />
+    <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.6" rx="1.4"></rect><path d="M5.6 13.8h4.8"></path></svg>
+  </span>
+  <span title="Light">
+    <input type="radio" name={name} value="light" aria-label="Light" autocomplete="off" />
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.8"></circle><path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1"></path>
+    </svg>
+  </span>
+  <span title="Dark">
+    <input type="radio" name={name} value="dark" aria-label="Dark" autocomplete="off" />
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.6 9.8A6 6 0 0 1 6.2 2.4a6 6 0 1 0 7.4 7.4Z"></path></svg>
+  </span>
+</fieldset>
+
+<style>
+  .theme {
+    display: flex;
+    flex: none;
+    gap: 2px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  legend {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    color: var(--soft);
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    border-radius: 4px;
+    appearance: none;
+    cursor: pointer;
+  }
+  span:hover {
+    color: var(--ink);
+  }
+  svg {
+    position: relative;
+    width: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  /* By the theme in force, not by :checked, which is only right once the page is read to its end. */
+  :global(:root:not([data-theme])) [value='system'],
+  :global(:root[data-theme='light']) [value='light'],
+  :global(:root[data-theme='dark']) [value='dark'] {
+    background: var(--line);
+  }
+  :global(:root:not([data-theme])) [value='system'] + svg,
+  :global(:root[data-theme='light']) [value='light'] + svg,
+  :global(:root[data-theme='dark']) [value='dark'] + svg {
+    color: var(--ink);
+  }
+  @media (scripting: none) {
+    .theme {
+      display: none;
+    }
+  }
+</style>

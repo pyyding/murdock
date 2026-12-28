@@ -1,0 +1,13 @@
+format = 1
+name = "ohm"
+version = "1"
+grammar = "ohm"
+parser_sha256 = "e9267b63617c7ee7214575d6fb0a440e1e9ef7ab9ce9d6bc198b7c51b45122f5"
+extensions = ["ohm"]
+indexed = true
+
+[source]
+title = "Ohm"
+git = "https://github.com/novusnota/tree-sitter-ohm"
+rev = "a1de3e748a185a335b446613aaeff1eb10e83cdf"
+license = "MIT"

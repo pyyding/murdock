@@ -1,0 +1,17 @@
+format = 1
+name = "edoc"
+version = "1"
+grammar = "edoc"
+parser_sha256 = "7ef48bc81c96690deee1f4cad261812aa186d5f158e04f8764e19ee49a51a126"
+extensions = ["edoc", "edoc.in"]
+indexed = true
+text_nodes = ["xhtml_tag"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Edoc"
+git = "https://github.com/the-mikedavis/tree-sitter-edoc"
+rev = "74774af7b45dd9cefbf9510328fc6ff2374afc50"
+license = "MIT"

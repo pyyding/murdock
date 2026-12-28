@@ -1,0 +1,13 @@
+format = 1
+name = "pkl"
+version = "1"
+grammar = "pkl"
+parser_sha256 = "127c181b55370c65ac334170d92fb800b157347485fc1a7b6ad6baa620658363"
+extensions = ["pkl", "pcf", "/PklProject"]
+indexed = true
+
+[source]
+title = "Pkl"
+git = "https://github.com/apple/tree-sitter-pkl"
+rev = "c03f04a313b712f8ab00a2d862c10b37318699ae"
+license = "Apache-2.0"

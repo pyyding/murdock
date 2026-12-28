@@ -1,0 +1,13 @@
+format = 1
+name = "spade"
+version = "1"
+grammar = "spade"
+parser_sha256 = "105505c27a26bd02fe06c34190e80c44d2f7f25af82382f7c7f3d0ec480df20e"
+extensions = ["spade"]
+indexed = true
+
+[source]
+title = "Spade"
+git = "https://codeberg.org/spade-lang/tree-sitter-spade"
+rev = "4eb2fc0173e48564421721f8e4f25a0fde89ac70"
+license = "MIT"

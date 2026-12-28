@@ -1,0 +1,13 @@
+format = 1
+name = "beancount"
+version = "1"
+grammar = "beancount"
+parser_sha256 = "87aa1d0b873d99a6af6d2997217cd037077e7a9d2e2c7d17bde07116f20372a2"
+extensions = ["beancount", "bean"]
+indexed = false
+
+[source]
+title = "Beancount"
+git = "https://github.com/polarmutex/tree-sitter-beancount"
+rev = "429cff869513cf9e34a2cf604fbfaaedc467e809"
+license = "MIT"

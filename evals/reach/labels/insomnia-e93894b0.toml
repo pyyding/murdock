@@ -1,0 +1,51 @@
+repo = "insomnia"
+commit = "e93894b0ada11740adcf44415c2c11803b398e37"
+subject = "feat(response-history): explain what selecting a row does [INS-3664] (#10769)"
+
+[[door]]
+label = "ipc show-nunjucks-context-menu"
+path = "packages/insomnia/src/main/ipc/electron.ts"
+real = false
+why = "Electron Menu in the main process, not the React Menu component the change edits"
+
+[[door]]
+label = "ipc showContextMenu"
+path = "packages/insomnia/src/main/ipc/electron.ts"
+real = false
+why = "Electron Menu in the main process, not the React Menu component the change edits"
+
+[[door]]
+label = "ipc getLocalStorageDataFromFileOrigin"
+path = "packages/insomnia/src/main/ipc/main.ts"
+real = false
+why = "GenerateCodeModal.show reached by name; the IPC handlers do not render the dropdown"
+
+[[door]]
+label = "ipc open-channel-to-hidden-browser-window"
+path = "packages/insomnia/src/main/window-utils.ts"
+real = false
+why = "GenerateCodeModal.show reached by name; the IPC handlers do not render the dropdown"
+
+[[door]]
+label = "clientAction /organization/:organizationId/project/:projectId/workspace/:workspaceId/debug/request/:requestId/update"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.debug.request.$requestId.update.tsx"
+real = true
+why = "the route action the change edits, or a page that renders the OneLineEditor it edits"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/debug"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.debug.tsx"
+real = true
+why = "the route action the change edits, or a page that renders the OneLineEditor it edits"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/mock-server"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.mock-server.tsx"
+real = true
+why = "the route action the change edits, or a page that renders the OneLineEditor it edits"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/environment"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.environment.tsx"
+real = true
+why = "the route action the change edits, or a page that renders the OneLineEditor it edits"

@@ -1,0 +1,16 @@
+symbol Invoice struct 2-5 @2
+symbol Invoice.id field 3-3 @3
+symbol Invoice.net field 4-4 @4
+symbol total fn 7-9 @7
+mention Float64 4 reference
+mention Invoice 2 declaration
+mention Invoice 7 reference
+mention String 3 reference
+mention i 7 reference
+mention i 8 member
+mention id 3 declaration
+mention net 4 declaration
+mention net 8 member
+mention tax 7 reference
+mention tax 8 reference
+mention total 7 declaration

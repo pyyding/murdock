@@ -1,0 +1,68 @@
+commit = "a0a52dc7424414383c6c144f200cf77a945497a1"
+subject = "The phone shows a change's artifacts"
+
+[[door]]
+label = "phone screen Artifact"
+path = "apps/mobile/src/app/artifact.tsx"
+real = true
+
+[[door]]
+label = "phone screen Change"
+path = "apps/mobile/src/app/change.tsx"
+real = true
+
+[[door]]
+label = "GET /v1/artifact"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "GET /v1/change"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "window artifacts_panel"
+path = "crates/desktop/src/app/detail/artifacts/panel.rs"
+real = true
+
+[[door]]
+label = "POST /v1/act"
+path = "crates/core/src/remote/phone/mod.rs"
+real = false
+
+[[door]]
+label = "command check"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only the artifacts moved, which it does not show"
+
+[[door]]
+label = "command comments"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only the artifacts moved, which it does not show"
+
+[[door]]
+label = "command diff"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only the artifacts moved, which it does not show"
+
+[[door]]
+label = "command browse"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only the artifacts moved, which it does not show"
+
+[[door]]
+label = "command highlight"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only the artifacts moved, which it does not show"
+
+[[door]]
+label = "command threads"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "a local called comments was read as the command's function"

@@ -1,0 +1,13 @@
+format = 1
+name = "tact"
+version = "1"
+grammar = "tact"
+parser_sha256 = "463464724db7d032bc0fb9c49b7e3ce2d96a5887042e12b45712fb580b2e49a8"
+extensions = ["tact"]
+indexed = true
+
+[source]
+title = "Tact"
+git = "https://github.com/tact-lang/tree-sitter-tact"
+rev = "ec57ab29c86d632639726631fb2bb178d23e1c91"
+license = "MIT"

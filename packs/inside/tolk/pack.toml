@@ -1,0 +1,13 @@
+format = 1
+name = "tolk"
+version = "1"
+grammar = "tolk"
+parser_sha256 = "24a28f973ca188175a7d59b18e54ec277bc4ad0fb6b7a423a032a97d3d5230d0"
+extensions = ["tolk"]
+indexed = true
+
+[source]
+title = "Tolk"
+git = "https://github.com/ton-blockchain/ton-language-server"
+rev = "e90dbb89f8ec8fbf8a16b61a31d6cc19a840de4f"
+license = "MIT"

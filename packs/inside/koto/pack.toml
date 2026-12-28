@@ -1,0 +1,13 @@
+format = 1
+name = "koto"
+version = "1"
+grammar = "koto"
+parser_sha256 = "937ad1f92aa049dd859ad460daf660d836a277411737c172b88d74ee155c7267"
+extensions = ["koto"]
+indexed = true
+
+[source]
+title = "Koto"
+git = "https://github.com/koto-lang/tree-sitter-koto"
+rev = "633744bca404ae4edb961a3c2d7bc947a987afa4"
+license = "MIT"

@@ -1,0 +1,7 @@
+client 1     route /v1/home
+client 2     route /v1/plan${query({ op })}
+client 3     route /v1/find${query({ q })}
+client 4     route /v1/act
+client 5     route change
+client 6     route file
+client 7     route build

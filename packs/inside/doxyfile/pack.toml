@@ -1,0 +1,13 @@
+format = 1
+name = "doxyfile"
+version = "1"
+grammar = "doxyfile"
+parser_sha256 = "3631f16ab84cfa0b5fae89ecf3648a1f249d63995216b757e9cc075143382288"
+extensions = ["/Doxyfile"]
+indexed = true
+
+[source]
+title = "Doxyfile"
+git = "https://github.com/tingerrr/tree-sitter-doxyfile/"
+rev = "18e44c6da639632a4e42264c7193df34be915f34"
+license = "MIT"

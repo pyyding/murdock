@@ -1,0 +1,5600 @@
+# Written by `scripts/packs-lists.py --bless` from Helix's and Linguist's lists. What is said by hand is in rows.toml.
+
+number = 1
+helix = "ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4"
+linguist = "ebda35ed17a8c60935e25f0a9845507b1417e479"
+
+[languages."rust"]
+title = "Rust"
+linguist = "Rust"
+kind = "programming"
+grammar = "rust"
+read_as = "rust"
+ours = "rust"
+left_out = "one of ours reads it"
+
+[languages."sway"]
+title = "Sway"
+linguist = "Sway"
+kind = "programming"
+git = "https://github.com/FuelLabs/tree-sitter-sway"
+rev = "e491a005ee1d310f4c138bf215afd44cfebf959c"
+grammar = "sway"
+files = ["sw"]
+licence = "Apache-2.0"
+sources_sha256 = "00fb1013ea63b8179630893f0b38d934d9da7adf0fae49d6ef781947e13f63af"
+parser_sha256 = "80b93f93406330bb079cc4302d28e87126ee45c432f22cf8d473c9e5525833ca"
+bytes = 560597
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "214/214"
+pack_sha256 = "2889761963afa20795eee6d09823087f8d892e6eb93b095d4b7e2e142a7af695"
+release = 1
+
+[languages."toml"]
+title = "TOML"
+linguist = "TOML"
+kind = "data"
+grammar = "toml"
+files = ["/pdm.lock", "/poetry.lock", "/Cargo.lock", "/uv.lock", "/containers.conf", "/mounts.conf", "/policy.conf", "/registries.conf", "/storage.conf", "/staticcheck.conf"]
+not_said = ["containers.conf.d/*.conf", "containers.conf.modules/*.conf"]
+ours = "toml"
+left_out = "one of ours reads it"
+
+[languages."awk"]
+title = "Awk"
+linguist = "Awk"
+kind = "programming"
+git = "https://github.com/Beaglefoot/tree-sitter-awk"
+rev = "34bbdc7cce8e803096f47b625979e34c1be38127"
+grammar = "awk"
+files = ["awk", "gawk", "nawk", "mawk"]
+licence = "MIT"
+sources_sha256 = "25ae58b0c0aab8f38992dc54e6efb6c1f431ec90bcd2d1d70964dfca03e88562"
+parser_sha256 = "c703d8b59e2f609b51d7ab9fb2329438ed8dd385366f2496f936bcc33ecab195"
+bytes = 718771
+declares = false
+indexed = true
+inside = ["comment", "regex"]
+sample = "Linguist's"
+coloured = "93/93"
+pack_sha256 = "146a2472355a8c4ecfe4d917c0cec0dca624ff2501448998fbd084dcb27618f2"
+release = 1
+
+[languages."protobuf"]
+title = "Protocol Buffer"
+linguist = "Protocol Buffer"
+kind = "data"
+grammar = "proto"
+read_as = "proto"
+ours = "proto"
+left_out = "one of ours reads it"
+
+[languages."textproto"]
+title = "Protocol Buffer Text Format"
+linguist = "Protocol Buffer Text Format"
+kind = "data"
+git = "https://github.com/PorterAtGoogle/tree-sitter-textproto"
+rev = "568471b80fd8793d37ed01865d8c2208a9fefd1b"
+grammar = "textproto"
+files = ["txtpb", "textpb", "textproto"]
+licence = "ISC"
+sources_sha256 = "168949741eff098e2e1c08e2a9125b3fe66a0d07d91ba394d09aa520d30e6194"
+parser_sha256 = "6fea7747eef7f44507e11a99bed16a641da6877bce892499f18e6a846f864b0f"
+bytes = 17706
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "400/400"
+pack_sha256 = "787a38cf89bd7c7825de95004c681f518d4264df305d378435d2b3a3fe525152"
+release = 1
+
+[languages."eiffel"]
+title = "Eiffel"
+linguist = "Eiffel"
+kind = "programming"
+git = "https://github.com/imustafin/tree-sitter-eiffel"
+rev = "d934fb44f1d22bb76be6b56a7b2425ab3b1daf8b"
+grammar = "eiffel"
+files = ["e"]
+licence = "MIT"
+sources_sha256 = "474477ff929fc9f1586252ca3874672a212b3cad5d87537bdbc75e5085bb5d14"
+parser_sha256 = "a78a653ed3110ba949725e4956ef6e9a5dc93854fc63242dd1693f7b98e13aa2"
+bytes = 1664269
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "246/253"
+pack_sha256 = "3d1b88d0b7451a3419117a69942340d25e247699011f3121984491f9b7140bff"
+release = 1
+
+[languages."elixir"]
+title = "Elixir"
+linguist = "Elixir"
+kind = "programming"
+grammar = "elixir"
+files = ["/mix.lock"]
+ours = "elixir"
+left_out = "one of ours reads it"
+
+[languages."fennel"]
+title = "Fennel"
+linguist = "Fennel"
+kind = "programming"
+git = "https://github.com/alexmozaidze/tree-sitter-fennel"
+rev = "3f0f6b24d599e92460b969aabc4f4c5a914d15a0"
+grammar = "fennel"
+files = ["fnl", "fnlm"]
+left_out = "its licence is CC0-1.0"
+
+[languages."fish"]
+title = "Fish"
+linguist = "fish"
+kind = "programming"
+git = "https://github.com/ram02z/tree-sitter-fish"
+rev = "f435b0bd772578c70e5d158b85267bb886316f88"
+grammar = "fish"
+files = ["fish"]
+left_out = "its licence is Unlicense"
+
+[languages."flatbuffers"]
+title = "FlatBuffers"
+linguist = "FlatBuffers"
+kind = "data"
+git = "https://github.com/yuanchenxi95/tree-sitter-flatbuffers"
+rev = "95e6f9ef101ea97e870bf6eebc0bd1fdfbaf5490"
+grammar = "flatbuffers"
+files = ["fbs"]
+licence = "MIT"
+sources_sha256 = "ea1a7ac97437a43402769e76b9004ee50b4739c98e37a3b3dfec32153d3a5ba3"
+parser_sha256 = "f873ecf986b21f80dd719b357e34b842499e3a1963cc951d5d6ae24313699557"
+bytes = 69381
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "248/248"
+pack_sha256 = "07c8af22f3ce032d54e1f659780b9960cf7c260fce226cbd997b1e16e191a640"
+release = 1
+
+[languages."mint"]
+title = "Mint"
+linguist = "Mint"
+kind = "programming"
+grammar = "mint"
+files = ["mint"]
+left_out = "the list has no grammar for it"
+
+[languages."mojo"]
+title = "Mojo"
+linguist = "Mojo"
+kind = "programming"
+git = "https://github.com/lsh/tree-sitter-mojo"
+rev = "3d7c53b8038f9ebbb57cd2e61296180aa5c1cf64"
+grammar = "mojo"
+files = ["mojo", "🔥"]
+licence = "MIT"
+sources_sha256 = "cb17ffb6835272c638f278527085411de41abd5a0f65f27fd31ad6882bbea419"
+parser_sha256 = "7303d13e9b2f5b40ee454269d05faa928478db53ea53e3985cce26791ad5c208"
+bytes = 588897
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "136/136"
+pack_sha256 = "3cbe12b9c5bc38e8a3388bdedd144f0737ce979b87ad64d5299a577398ea27d3"
+release = 1
+
+[languages."janet"]
+title = "Janet"
+linguist = "Janet"
+kind = "programming"
+git = "https://github.com/sogaiu/tree-sitter-janet-simple"
+rev = "3c1bdcfff374138da03a1db25c75efce623910fe"
+grammar = "janet_simple"
+files = ["cgen", "janet", "jdn"]
+left_out = "its licence is CC0-1.0"
+
+[languages."json"]
+title = "JSON"
+linguist = "JSON"
+kind = "data"
+grammar = "json"
+files = ["arb", "ipynb", "geojson", "gltf", "webmanifest", "/flake.lock", "/.babelrc", "/.bowerrc", "/.jscrc", "js.map", "ts.map", "css.map", "/.jslintrc", "jsonl", "/.vuerc", "/composer.lock", "/.watchmanconfig", "avsc", "ldtk", "ldtkl", "/.swift-format", "sublime-build", "sublime-color-scheme", "sublime-commands", "sublime-completions", "sublime-keymap", "sublime-macro", "sublime-menu", "sublime-mousemap", "sublime-project", "sublime-settings", "sublime-theme", "sublime-workspace", "code-workspace", "/devenv.lock", "/devbox.lock", "/manifest.lock", "/deno.lock", "tfstate", "tfstate.backup"]
+not_said = [".pytest_cache/v/cache/*"]
+ours = "json"
+left_out = "one of ours reads it"
+
+[languages."jsonc"]
+title = "JSON with Comments"
+linguist = "JSON with Comments"
+kind = "data"
+git = "https://github.com/tree-sitter/tree-sitter-json"
+rev = "001c28d7a29832b06b0e831ec77845553c89b56d"
+grammar = "json"
+files = ["jsonc", "/bun.lock", "/.devcontainer.json", "/devcontainer.json"]
+not_said = ["{t,j}sconfig.json", ".vscode/*.json"]
+licence = "MIT"
+sources_sha256 = "d5522474dd1473f44d5a62092fcadca2d0aa31c0c8c940c30d68618b51c6aeff"
+parser_sha256 = "e175092a3cab8257bbc9a8d0d7e2065ed60849de554b5ba6ffd7bc2f9527f69c"
+bytes = 5844
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "127/127"
+pack_sha256 = "e2f3fa86375911aa21b97393cc9979a06c1e79a522d6d970e6ff3f9576d298c7"
+release = 1
+
+[languages."json-ld"]
+title = "JSONLD"
+linguist = "JSONLD"
+kind = "data"
+git = "https://github.com/tree-sitter/tree-sitter-json"
+rev = "001c28d7a29832b06b0e831ec77845553c89b56d"
+grammar = "json"
+files = ["jsonld"]
+licence = "MIT"
+sources_sha256 = "d5522474dd1473f44d5a62092fcadca2d0aa31c0c8c940c30d68618b51c6aeff"
+parser_sha256 = "e175092a3cab8257bbc9a8d0d7e2065ed60849de554b5ba6ffd7bc2f9527f69c"
+bytes = 5844
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "19/19"
+pack_sha256 = "b2e2e106f529ad6da88688c18611732e0ada13f9c8e4f877f925be0b67950009"
+release = 1
+
+[languages."json5"]
+title = "JSON5"
+linguist = "JSON5"
+kind = "data"
+git = "https://github.com/Joakker/tree-sitter-json5"
+rev = "248b8564567087d7866be76569b182f6dd7e14e9"
+grammar = "json5"
+files = ["json5"]
+licence = "MIT"
+sources_sha256 = "f1e4847acd72cb1d7a6124632487f38be802883862cfa2288231091d64702c39"
+parser_sha256 = "a9e7c1843c5d20a9a1175a17e9d9e349960d805387e6f87360797fa7d98c8400"
+bytes = 21936
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "39/39"
+pack_sha256 = "b7bb4f6e6fc25962fdee0650262c02c1ab5fc438698fdace3f8ffbfa7b270608"
+release = 1
+
+[languages."c"]
+title = "C"
+linguist = "C"
+kind = "programming"
+grammar = "c"
+read_as = "c"
+ours = "c"
+left_out = "one of ours reads it"
+
+[languages."cpp"]
+title = "C++"
+linguist = "C++"
+kind = "programming"
+grammar = "cpp"
+files = ["hh", "c++", "ipp", "tpp", "ixx", "txx", "ino", "C", "H", "cu", "cuh", "cppm", "h++", "ii", "inl", "/.hpp.in", "/.h.in"]
+ours = "cpp"
+left_out = "one of ours reads it"
+
+[languages."crystal"]
+title = "Crystal"
+linguist = "Crystal"
+kind = "programming"
+git = "https://github.com/crystal-lang-tools/tree-sitter-crystal"
+rev = "50ca9e6fcfb16a2cbcad59203cfd8ad650e25c49"
+grammar = "crystal"
+files = ["cr"]
+licence = "MIT"
+sources_sha256 = "1017a442c69ee4eec539580b96e34dc344fa0b19a3fc949ee00a5ec761a9961a"
+parser_sha256 = "2bc1b2ac1e6261f56b14241ae7c41d59e72af7263c20929be8237dd555156f86"
+bytes = 6110719
+declares = true
+indexed = true
+sample = "Linguist's"
+coloured = "605/605"
+names = 137
+pack_sha256 = "9e18091cbb1ead5d48a94de5da9e004476fa7c2d735917ad5199377897816fa9"
+release = 1
+
+[languages."c-sharp"]
+title = "C#"
+linguist = "C#"
+kind = "programming"
+grammar = "c_sharp"
+files = ["cake"]
+ours = "csharp"
+left_out = "one of ours reads it"
+
+[languages."c3"]
+title = "C3"
+linguist = "C3"
+kind = "programming"
+git = "https://github.com/c3lang/tree-sitter-c3"
+rev = "15d3502510af0a6c888c663ec8d6aca8791216ce"
+grammar = "c3"
+files = ["c3", "c3i", "c3t"]
+licence = "MIT"
+sources_sha256 = "4d87f86ff72c9b332477b1e2fb8e55640b6796b7b1aee71f74d0eab12659b10c"
+parser_sha256 = "a3802493063eec10705c43810b2c4c981e602f4f2a0c9b9d92aec743d897f3f7"
+bytes = 1183451
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "126/126"
+pack_sha256 = "3f5f4e2d749474c3fad1087c0b33a4a052c674b6fb4c5c2f34d3b4a4e7684f96"
+release = 1
+
+[languages."cel"]
+title = "Cel"
+git = "https://github.com/bufbuild/tree-sitter-cel"
+rev = "9f2b65da14c216df53933748e489db0f11121464"
+grammar = "cel"
+files = ["cel"]
+licence = "Apache-2.0"
+sources_sha256 = "8328a4c0525173f66c6ff8557d6cc9d724c501f5d2f5a3fe122cc30455e9a55f"
+parser_sha256 = "745b35a41addf94f8b99d20dfb145313892a75f9f33f23efc99c36ea9bde8e9c"
+bytes = 69162
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "26/26"
+pack_sha256 = "e1132e2611b72dd5b0d7661ccea2b327c0eb37097d9f4122da23f3bc6d449b12"
+release = 1
+
+[languages."spicedb"]
+title = "SpiceDB Schema"
+linguist = "SpiceDB Schema"
+kind = "data"
+git = "https://github.com/jzelinskie/tree-sitter-spicedb"
+rev = "a4e4645651f86d6684c15dfa9931b7841dc52a66"
+grammar = "spicedb"
+files = ["zed"]
+licence = "MIT"
+sources_sha256 = "f1030247e05873b996053f4fbaea766acce52b68fecea0cacf2ad2793c09f1e8"
+parser_sha256 = "86b83f6e8251c86b76f9d0e33fae0e827507e4a44ac36b2bdc88554fa66bc930"
+bytes = 18891
+declares = true
+indexed = true
+code_in = ["caveat_expr"]
+family = "cel"
+inside = ["cel", "comment"]
+sample = "Linguist's"
+coloured = "739/739"
+names = 47
+pack_sha256 = "f3fca52b4e5345f137177a78ea1a45465c67d1f69a7d1a2b6ccc0b7c833249c3"
+release = 1
+
+[languages."go"]
+title = "Go"
+linguist = "Go"
+kind = "programming"
+grammar = "go"
+read_as = "go"
+ours = "go"
+left_out = "one of ours reads it"
+
+[languages."gomod"]
+title = "Go Module"
+linguist = "Go Module"
+kind = "data"
+git = "https://github.com/camdencheek/tree-sitter-go-mod"
+rev = "6efb59652d30e0e9cd5f3b3a669afd6f1a926d3c"
+grammar = "gomod"
+files = ["/go.mod"]
+licence = "MIT"
+sources_sha256 = "dee455652952bde56ebc9080bcb124a82c6b2ad308241720a0b971fd69c448ee"
+parser_sha256 = "2aad4609e0920f54ffde7c5c43862789a179bdd11c03f3cd1e06c6dcd65bbbd6"
+bytes = 19757
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "7/7"
+pack_sha256 = "8c33a893b9929ba92a63a0f307e8a0145ed7de9929aedab095b5954295599df9"
+release = 1
+
+[languages."gotmpl"]
+title = "Go Template"
+linguist = "Go Template"
+kind = "markup"
+git = "https://github.com/ngalaiko/tree-sitter-go-template"
+rev = "aa71f63de226c5592dfbfc1f29949522d7c95fac"
+grammar = "gotmpl"
+files = ["gotmpl"]
+licence = "MIT"
+sources_sha256 = "25e5f3b8f9bc35c5861624e8e99dc44aace465f34ae5665b83472cfdb219a2a2"
+parser_sha256 = "8d5884c476a7edfffdcc57755d86d30afe3682cec9536f8a9506af2e737fb586"
+bytes = 69981
+declares = false
+indexed = true
+code_in = ["text"]
+family = "web"
+inside = ["comment", "html"]
+sample = "Linguist's"
+coloured = "22/36"
+pack_sha256 = "5abc34ed2124d8fd29fb585834ac9bbc1450c567b1833074cacc06fe8b36e456"
+release = 1
+
+[languages."gowork"]
+title = "Go Workspace"
+linguist = "Go Workspace"
+kind = "data"
+git = "https://github.com/omertuc/tree-sitter-go-work"
+rev = "6dd9dd79fb51e9f2abc829d5e97b15015b6a8ae2"
+grammar = "gowork"
+files = ["/go.work"]
+licence = "MIT"
+sources_sha256 = "a8c6c27c28c77fbd18fd39c6873754988a65541ae18a3ed224e2d65ba1509b14"
+parser_sha256 = "a0209f83a1ae9994456b304f544ba8d738d76ae5e44bca2bca28cdb0b4dbbc41"
+bytes = 11822
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "2/6"
+pack_sha256 = "297b6b3efb58d7afe15871f7f3d996db39d9312d39eb1c571c184405c06d710b"
+release = 1
+
+[languages."go-format-string"]
+title = "Go format string"
+git = "https://codeberg.org/kpbaks/tree-sitter-go-format-string"
+rev = "06587ea641155db638f46a32c959d68796cd36bb"
+grammar = "go_format_string"
+licence = "MIT"
+sources_sha256 = "f7ff719eecd37f52df9be3dbd0d327280b8200f2ecf4730e7ac60f5f00822720"
+parser_sha256 = "da745dc59684fcac4bb24271234e9939504a4c9450f74aadd0c221d7ad41b3f0"
+bytes = 6115
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."javascript"]
+title = "JavaScript"
+linguist = "JavaScript"
+kind = "programming"
+grammar = "javascript"
+files = ["rules", "es6", "pac", "gs", "/.node_repl_history", "/jakefile"]
+ours = "javascript"
+left_out = "one of ours reads it"
+
+[languages."jsx"]
+title = "JavaScript"
+linguist = "JavaScript"
+kind = "programming"
+grammar = "javascript"
+read_as = "javascript"
+ours = "javascript"
+left_out = "one of ours reads it"
+
+[languages."typescript"]
+title = "TypeScript"
+linguist = "TypeScript"
+kind = "programming"
+grammar = "typescript"
+read_as = "typescript"
+ours = "typescript"
+left_out = "one of ours reads it"
+
+[languages."typespec"]
+title = "TypeSpec"
+linguist = "TypeSpec"
+kind = "programming"
+git = "https://github.com/happenslol/tree-sitter-typespec"
+rev = "0ee05546d73d8eb64635ed8125de6f35c77759fe"
+grammar = "typespec"
+files = ["tsp"]
+licence = "MIT"
+sources_sha256 = "0fd52a22fbb73d4f9dee96f0bf7df7e19dd673ffeed6fd304972e916bb807e86"
+parser_sha256 = "173e88d25e8cc640aaf999bf20bc2b43cc93cfd468de87ab1de0118e3a432f74"
+bytes = 155609
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "77/77"
+pack_sha256 = "5e35b0f95068cd35e80693b85a207a61fcb641bc04ddb277c802019c25cdb760"
+release = 1
+
+[languages."tsx"]
+title = "TSX"
+linguist = "TSX"
+kind = "programming"
+grammar = "tsx"
+read_as = "tsx"
+ours = "tsx"
+left_out = "one of ours reads it"
+
+[languages."css"]
+title = "CSS"
+linguist = "CSS"
+kind = "markup"
+grammar = "css"
+read_as = "scss"
+ours = "scss"
+left_out = "one of ours reads it"
+
+[languages."scss"]
+title = "SCSS"
+linguist = "SCSS"
+kind = "markup"
+grammar = "scss"
+read_as = "scss"
+ours = "scss"
+left_out = "one of ours reads it"
+
+[languages."less"]
+title = "Less"
+linguist = "Less"
+kind = "markup"
+git = "https://github.com/jimliang/tree-sitter-less"
+rev = "e5ae6245f841b5778c79ac93b28fa4f56b679c5d"
+grammar = "less"
+files = ["less"]
+licence = "MIT"
+sources_sha256 = "83f56e5d493cc693208a00913c36eb9121b3ad4e06765cd155ee09c49f5307f1"
+parser_sha256 = "cd516847d57379471d31a7ec990ce9ff2c6efc087b9e435910caf5033e2bcb3c"
+bytes = 177639
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "10/10"
+pack_sha256 = "5f4395e43e13f9858dc1f0be07d35d8e34fafff655ba62e9a431b9ae6b87c413"
+release = 1
+
+[languages."html"]
+title = "HTML"
+linguist = "HTML"
+kind = "markup"
+grammar = "html"
+files = ["shtml", "xhtml", "xht", "jsp", "asp", "aspx", "jshtm", "volt", "rhtml", "cshtml"]
+ours = "html"
+left_out = "one of ours reads it"
+
+[languages."htmldjango"]
+title = "Htmldjango"
+linguist = "Jinja"
+kind = "markup"
+git = "https://github.com/interdependence/tree-sitter-htmldjango"
+rev = "a10318892603d9a0b925df7cc7771a840304b997"
+grammar = "htmldjango"
+licence = "MIT"
+sources_sha256 = "acdeeebc5efee91dfc7603e5986dc8c11b772621ee10983288622ee56c29ea26"
+parser_sha256 = "76d3905423a5b0fe17d3abeea387dedaa72319f38d60f283571d3a922a71b3e2"
+bytes = 56519
+declares = false
+indexed = true
+code_in = ["content"]
+family = "web"
+inside = ["html"]
+left_out = "its files are not told by their names alone"
+
+[languages."python"]
+title = "Python"
+linguist = "Python"
+kind = "programming"
+grammar = "python"
+files = ["py3", "pyw", "ptl", "rpy", "cpy", "ipy", "pyt", "/.python_history", "/.pythonstartup", "/.pythonrc"]
+not_said = ["*SConstruct", "*SConscript", "*sconstruct"]
+ours = "python"
+left_out = "one of ours reads it"
+
+[languages."nickel"]
+title = "Nickel"
+linguist = "Nickel"
+kind = "programming"
+git = "https://github.com/nickel-lang/tree-sitter-nickel"
+rev = "88d836a24b3b11c8720874a1a9286b8ae838d30a"
+grammar = "nickel"
+files = ["ncl"]
+licence = "MIT"
+sources_sha256 = "a332ea1f5d51c0b2df1ade45a712466e0726ae917870f6952597761b764f916f"
+parser_sha256 = "3efd8863aab4457ace834a8932ba5901ac4d2ba077d4840696d82ab458604a6c"
+bytes = 174107
+declares = false
+indexed = true
+inside = ["markdown"]
+sample = "Linguist's"
+coloured = "114/114"
+pack_sha256 = "1b2ed488e12696faf6682ab0c35096382a699284f136b531aba5590987e8e9bb"
+release = 1
+
+[languages."nix"]
+title = "Nix"
+linguist = "Nix"
+kind = "programming"
+git = "https://github.com/numtide/tree-sitter-nix"
+rev = "70f34e95e30b7ebcc40815d4385d68576c4a15cd"
+grammar = "nix"
+files = ["nix"]
+licence = "MIT"
+sources_sha256 = "690c29c09022dad5c599b49a2b46b61cc1b9a58a15d45b037bbdc040de0d86d3"
+parser_sha256 = "cd8eaeba883ad1dedbf885b6fe21d3569b372eadfdb9777b8bd65e4cd7093c4a"
+bytes = 111120
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "59/59"
+names = 119
+pack_sha256 = "4fe82456d07cd09aff15a8d03ff5b64d8ce932b3778412b47c084acd6c4ddc2a"
+release = 1
+
+[languages."ruby"]
+title = "Ruby"
+linguist = "Ruby"
+kind = "programming"
+grammar = "ruby"
+files = ["irb", "rabl", "jbuilder", "jb", "podspec", "rjs", "rbi", "rbs", "/rakefile", "/gemfile", "/Guardfile", "/Capfile", "/Cheffile", "/Hobofile", "/Appraisals", "/Rantfile", "/Berksfile", "/Berksfile.lock", "/Thorfile", "/Puppetfile", "/Appfile", "/Deliverfile", "/Matchfile", "/Scanfile", "/Snapfile", "/Gymfile", "/.irbrc", "/.simplecov"]
+ours = "ruby"
+left_out = "one of ours reads it"
+
+[languages."rshtml"]
+title = "Rshtml"
+git = "https://github.com/rshtml/tree-sitter-rshtml"
+rev = "a1499c58d4692ec5bc0faed790b4e90ab0fb8996"
+grammar = "rshtml"
+files = ["rs.html"]
+licence = "MIT"
+sources_sha256 = "e2dcbdb7d0ec1001986cbe1e155383027b664a946e58d58a8f585909768e3a2d"
+parser_sha256 = "52b571af34b65ac6da05f8d9ffa35775751c70a20ee015b49cec5abbd1ae6b85"
+bytes = 60436
+declares = false
+indexed = true
+code_in = ["html_text"]
+family = "web"
+inside = ["html"]
+sample = "its makers'"
+coloured = "24/26"
+pack_sha256 = "91b78dd49bc9756d15788f0bd448279ccfebab90124f8b6dbe85119669b93fa1"
+release = 1
+
+[languages."bash"]
+title = "Shell"
+linguist = "Shell"
+kind = "programming"
+grammar = "bash"
+files = ["ash", "dash", "ksh", "mksh", "zsh", "zshenv", "zlogin", "zlogout", "zprofile", "zshrc", "eclass", "ebuild", "bazelrc", "Renviron", "zsh-theme", "cshrc", "tcshrc", "bashrc_Apple_Terminal", "zshrc_Apple_Terminal", "/.tmux.conf", "/tmux.conf", "/.sh_history", "/.bash_history", "/.bash_login", "/.bash_logout", "/.bash_profile", "/.bashrc", "/.profile", "/.zshenv", "/.zlogin", "/.zlogout", "/.zprofile", "/.zshrc", "/.zimrc", "/APKBUILD", "/.bash_aliases", "/bash_completion", "/.Renviron", "/.xprofile", "/.xsession", "/.xsessionrc", "/.yashrc", "/.yash_profile", "/.hushlogin", "/.xinitrc", "/xinitrc", "/.xserverrc", "/xserverrc", "/direnvrc"]
+not_said = ["i3/config", "sway/config", "bash-completion/completions/*", "bash_completion.d/*", "bin/activate"]
+ours = "bash"
+left_out = "one of ours reads it"
+
+[languages."php"]
+title = "PHP"
+linguist = "PHP"
+kind = "programming"
+grammar = "php"
+files = ["inc", "php4", "php5", "phtml", "ctp"]
+ours = "php"
+left_out = "one of ours reads it"
+
+[languages."php-only"]
+title = "Php only"
+git = "https://github.com/tree-sitter/tree-sitter-php"
+rev = "3f2465c217d0a966d41e584b42d75522f2a3149e"
+folder = "php_only"
+grammar = "php_only"
+licence = "MIT"
+sources_sha256 = "8d157517d34a28e6a1562851d52e7f923e2fbcbb896cb00db74c499e999585a4"
+parser_sha256 = "de989b62366954fd0160e252ca9cbb6f6e415b8be5eebfde7ed3240850f15210"
+bytes = 1022519
+declares = true
+indexed = true
+family = "php"
+inside = ["comment"]
+pack_sha256 = "ca8d13778927deaa9295edb1c8bdffc2c2ca695e7181a041a4ad53fefe5a755f"
+release = 1
+
+[languages."blade"]
+title = "Blade"
+linguist = "Blade"
+kind = "markup"
+git = "https://github.com/EmranMR/tree-sitter-blade"
+rev = "5dbdcb0ccbe91e64b038b41545d3acc26c74907a"
+grammar = "blade"
+files = ["blade.php", "blade"]
+licence = "MIT"
+sources_sha256 = "68f534b9aee57e5ce698e760d9d7935681468beba45d29767f31435ca61ec9db"
+parser_sha256 = "6c8ad96f9281a8b1c495b746b6e8f7563f7fec28f09d61d39d67eb4abff7678c"
+bytes = 2924289
+declares = false
+indexed = true
+code_in = ["parameter", "php_only", "raw_text"]
+family = "php"
+inside = ["comment", "javascript", "php-only", "scss"]
+sample = "Linguist's"
+coloured = "36/36"
+pack_sha256 = "3dee548beefabb30de1426b5e34c959049b811fcf93b167aea7298a334e1a88d"
+release = 1
+
+[languages."twig"]
+title = "Twig"
+linguist = "Twig"
+kind = "markup"
+git = "https://github.com/gbprod/tree-sitter-twig"
+rev = "0afd9a6d808944e65a7be393e31868b85345735f"
+grammar = "twig"
+files = ["twig"]
+left_out = "its licence is WTFPL"
+
+[languages."latex"]
+title = "TeX"
+linguist = "TeX"
+kind = "markup"
+git = "https://github.com/latex-lsp/tree-sitter-latex"
+rev = "8c75e93cd08ccb7ce1ccab22c1fbd6360e3bcea6"
+grammar = "latex"
+files = ["tex", "dtx", "ins", "sty", "cls", "Rd", "bbx", "cbx"]
+licence = "MIT"
+sources_sha256 = "4c943a047ae508834310cc283b95b22b8652f08de9035afeda62606aead31b68"
+parser_sha256 = "79fcdc8ef8b1539cf39ada17fb109d2dee38d11dfc0829c5d4e33840f6cbc979"
+bytes = 2339736
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "609/612"
+pack_sha256 = "ff5af53bdc5b97cbdafac89a0055976c7063ea14152a1b18ee2d69046f9a9016"
+release = 1
+
+[languages."bibtex"]
+title = "BibTeX"
+linguist = "BibTeX"
+kind = "markup"
+git = "https://github.com/latex-lsp/tree-sitter-bibtex"
+rev = "8d04ed27b3bc7929f14b7df9236797dab9f3fa66"
+grammar = "bibtex"
+files = ["bib"]
+licence = "MIT"
+sources_sha256 = "9fd7179c0846d8aac443151becdaebb7b8f5df12c8fbe9acf4779abdc0d6a37d"
+parser_sha256 = "7e33a10a958551c0129199b4e43ffcca95aa30844d01f87631bf2b1c0a306b7f"
+bytes = 14354
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "23/23"
+pack_sha256 = "78b77952760ea4b3319d2a1b16950ae893a47956f8b40b3765704065db3c6d29"
+release = 1
+
+[languages."lean"]
+title = "Lean"
+linguist = "Lean"
+kind = "programming"
+git = "https://github.com/Julian/tree-sitter-lean"
+rev = "d98426109258b266e1e92358c5f11716d2e8f638"
+grammar = "lean"
+files = ["lean"]
+left_out = "its scanner is C++"
+
+[languages."lpf"]
+title = "Lpf"
+git = "https://gitlab.com/TheZoq2/tree-sitter-lpf"
+rev = "db7372e60c722ca7f12ab359e57e6bf7611ab126"
+grammar = "lpf"
+files = ["lpf"]
+left_out = "its makers check in no licence"
+
+[languages."julia"]
+title = "Julia"
+linguist = "Julia"
+kind = "programming"
+grammar = "julia"
+read_as = "julia"
+ours = "julia"
+left_out = "one of ours reads it"
+
+[languages."java"]
+title = "Java"
+linguist = "Java"
+kind = "programming"
+grammar = "java"
+files = ["jav", "pde"]
+ours = "java"
+left_out = "one of ours reads it"
+
+[languages."smali"]
+title = "Smali"
+linguist = "Smali"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-smali"
+rev = "fdfa6a1febc43c7467aa7e937b87b607956f2346"
+grammar = "smali"
+files = ["smali"]
+licence = "MIT"
+sources_sha256 = "f7ee92381a3a06140474f6721a4696342391b4af4135cd4815d061e3c99b6624"
+parser_sha256 = "b79467c774c46fdcd8252ee778c8ab15ee2a4d7d77600460f4a9aa7f55258df7"
+bytes = 371733
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "1307/1308"
+pack_sha256 = "cecb40dd042c3a38703be8c17b795e2cc07cc0d1fef8d44a44761076d90f32f0"
+release = 1
+
+[languages."ledger"]
+title = "Ledger"
+git = "https://github.com/cbarrete/tree-sitter-ledger"
+rev = "1f864fb2bf6a87fe1b48545cc6adc6d23090adf7"
+grammar = "ledger"
+files = ["ldg", "ledger", "journal"]
+licence = "MIT"
+sources_sha256 = "224f32c67e8eeea33daf4a1790fbec52ef25a18db02883a72d6d11fc8fe6bfca"
+parser_sha256 = "e0eedbb24389b4fdd8bb4145db0f0baa9d6e8e422d2fa73d56b0338d6566a4e3"
+bytes = 146353
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "56/59"
+pack_sha256 = "dca2577a393eb8711252e6458d21b22f5fed7e76df721471d35c8d489a6b8ec2"
+release = 1
+
+[languages."beancount"]
+title = "Beancount"
+git = "https://github.com/polarmutex/tree-sitter-beancount"
+rev = "429cff869513cf9e34a2cf604fbfaaedc467e809"
+grammar = "beancount"
+files = ["beancount", "bean"]
+licence = "MIT"
+sources_sha256 = "3a2509db2285a0fe2f0252662a511a4cf20c83d7c5c74b31ca43a118fad57af2"
+parser_sha256 = "87aa1d0b873d99a6af6d2997217cd037077e7a9d2e2c7d17bde07116f20372a2"
+bytes = 133994
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "101/101"
+pack_sha256 = "ae2236b5f3c6935643cfd323c5fee18c71d8c5f3fb52d76a88123d0ab525b6c7"
+release = 1
+
+[languages."ocaml"]
+title = "OCaml"
+linguist = "OCaml"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-ocaml"
+rev = "59e2b9f63526db8b95cf59dde6b2402ec2e48b52"
+folder = "grammars/ocaml"
+grammar = "ocaml"
+files = ["ml"]
+licence = "MIT"
+sources_sha256 = "93449103e1129476da1c209073f789e407f1f59bfed457c89ffb1a925e670bb8"
+parser_sha256 = "cc58642bc61b5d71576f07afd216688e6832e0e7344cb745820bc67173c094c5"
+bytes = 3206542
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "1262/1262"
+pack_sha256 = "51d32c2b5f0bc5145602e9e5aa64431f26cf33a788dc43b778d2ed01a9b4b726"
+release = 1
+
+[languages."ocaml-interface"]
+title = "OCaml interface"
+linguist = "OCaml"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-ocaml"
+rev = "59e2b9f63526db8b95cf59dde6b2402ec2e48b52"
+folder = "grammars/interface"
+grammar = "ocaml_interface"
+files = ["mli"]
+licence = "MIT"
+sources_sha256 = "0524c71c1472c8c899a598fec7023051e7f4aabfbc999faaee6df51cb66298de"
+parser_sha256 = "b1d5d53fc5671cc8ffbe0b51e783e7ae722ade5604b0692eae4c8ac89a192dd4"
+bytes = 2775656
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "120/121"
+pack_sha256 = "d62ebef2afbf041c865a166f827db3dd0708acf182cacbbff17b3a97ef8fd3d2"
+release = 1
+
+[languages."dune"]
+title = "Dune"
+linguist = "Dune"
+kind = "programming"
+git = "https://github.com/6cdh/tree-sitter-scheme"
+rev = "c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece"
+grammar = "scheme"
+files = ["/dune-project", "/dune"]
+licence = "MIT"
+sources_sha256 = "44586168a3533e35257be9af552e0ea88271c07a12feabfa9db6efb8d77a3bcb"
+parser_sha256 = "e9a024763978ea36cde3b7c28ed125e93ea1ca3e6f65277647e5b242034da666"
+bytes = 123608
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "112/112"
+pack_sha256 = "2d45fea4aa42b60302ce81104fc9f49575941b5a68242f3d682a4136a4e3db1a"
+release = 1
+
+[languages."lua"]
+title = "Lua"
+linguist = "Lua"
+kind = "programming"
+grammar = "lua"
+read_as = "lua"
+ours = "lua"
+left_out = "one of ours reads it"
+
+[languages."luap"]
+title = "Luap"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-luap"
+rev = "c134aaec6acf4fa95fe4aa0dc9aba3eacdbbe55a"
+grammar = "luap"
+licence = "MIT"
+sources_sha256 = "9be819631fcc8fb336d005cec2aa843a02e55a852bcf7223ed692364da630193"
+parser_sha256 = "14ea62c53eda210ba5c437363f8815d3c7063197b8425ebe44e7be00b1027dc6"
+bytes = 11049
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."lua-format-string"]
+title = "Lua format string"
+git = "https://codeberg.org/kpbaks/tree-sitter-lua-format-string"
+rev = "b667c8cab109df307e1b4d56b0b43f5c4a353533"
+grammar = "lua_format_string"
+licence = "MIT"
+sources_sha256 = "ab522f2102747f9dd69065eb5bcfc205afaad87ceca196c2c3c9907fe5e87812"
+parser_sha256 = "734acc6cd4783b2c9f996635f63c2653c84e55ca41d51561ca1413cc73569fdc"
+bytes = 4755
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."teal"]
+title = "Teal"
+linguist = "Teal"
+kind = "programming"
+git = "https://github.com/euclidianAce/tree-sitter-teal"
+rev = "3db655924b2ff1c54fdf6371b5425ea6b5dccefe"
+grammar = "teal"
+files = ["tl"]
+licence = "MIT"
+sources_sha256 = "2266292d27476ad332dcd52bd05e33126c27750c53c5c11a5a2aed051578b1c7"
+parser_sha256 = "4d54f2067a041890efe389e384bf4dc35cb17d13e899f9715f26ffd38252a267"
+bytes = 107459
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "510/510"
+pack_sha256 = "39356d9ab50ca89d0a0677ea3336aea4fd0b414ea5e175d0f326768c924df761"
+release = 1
+
+[languages."svelte"]
+title = "Svelte"
+linguist = "Svelte"
+kind = "markup"
+grammar = "svelte"
+read_as = "svelte"
+ours = "svelte"
+left_out = "one of ours reads it"
+
+[languages."vue"]
+title = "Vue"
+linguist = "Vue"
+kind = "markup"
+grammar = "vue"
+read_as = "vue"
+ours = "vue"
+left_out = "one of ours reads it"
+
+[languages."yaml"]
+title = "YAML"
+linguist = "YAML"
+kind = "data"
+grammar = "yaml"
+files = ["/.prettierrc", "/.clangd", "/.clang-format", "/.clang-tidy", "/yarn.lock", "sublime-syntax", "bu", "/.stylelintrc", "/.puppeteerrc"]
+not_said = [".gem/credentials", ".kube/config", ".kube/kuberc", ".bundle/config"]
+ours = "yaml"
+left_out = "one of ours reads it"
+
+[languages."nestedtext"]
+title = "Nestedtext"
+git = "https://github.com/ikatyang/tree-sitter-yaml"
+rev = "0e36bed171768908f331ff7dff9d956bae016efb"
+grammar = "yaml"
+files = ["nt"]
+left_out = "its scanner is C++"
+
+[languages."haskell"]
+title = "Haskell"
+linguist = "Haskell"
+kind = "programming"
+grammar = "haskell"
+files = ["hs-boot", "hsc"]
+ours = "haskell"
+left_out = "one of ours reads it"
+
+[languages."haskell-persistent"]
+title = "Haskell persistent"
+git = "https://github.com/MercuryTechnologies/tree-sitter-haskell-persistent"
+rev = "58a6ccfd56d9f1de8fb9f77e6c42151f8f0d0f3d"
+grammar = "haskell_persistent"
+files = ["persistentmodels"]
+left_out = "its scanner is C++"
+
+[languages."haskell-literate"]
+title = "Literate Haskell"
+linguist = "Literate Haskell"
+kind = "programming"
+git = "https://github.com/LaurentRDC/tree-sitter-haskell-literate"
+rev = "8ad7bd1b1595f4cc1a4ccc775d4a3c460f43a596"
+grammar = "haskell_literate"
+files = ["lhs"]
+licence = "MIT"
+sources_sha256 = "e869ac62bb7b1b69d502d0f7664d32006c8607ffe3055bc8893a616e79cfdaf1"
+parser_sha256 = "03a86892f44599e7953f7566bcf6b95fc16e92f800019bc4ee3bd165d42fda87"
+bytes = 6568
+declares = false
+indexed = true
+code_in = ["haskell_code"]
+family = "haskell"
+inside = ["haskell"]
+sample = "its makers'"
+coloured = "30/48"
+pack_sha256 = "1a100edf587f5ba663732c08d911d0144935aceb693c17e0cd8ea366ce18c640"
+release = 1
+
+[languages."purescript"]
+title = "PureScript"
+linguist = "PureScript"
+kind = "programming"
+git = "https://github.com/postsolar/tree-sitter-purescript"
+rev = "f541f95ffd6852fbbe88636317c613285bc105af"
+grammar = "purescript"
+files = ["purs"]
+licence = "MIT"
+sources_sha256 = "1a34eb6cdec6c09a5baa33c9733c2d07e779b6c9b65a1cfb773f75238b28db8e"
+parser_sha256 = "80224fb9c2b3725b1fdaa6b07f34e282e77f9111eaa39a9772f370e02b16c838"
+bytes = 1305404
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "179/182"
+pack_sha256 = "ed343c2242fe35e23e35f58bdbb147acb0d43bd4650a9b97144e483b09e62941"
+release = 1
+
+[languages."zig"]
+title = "Zig"
+linguist = "Zig"
+kind = "programming"
+grammar = "zig"
+read_as = "zig"
+ours = "zig"
+left_out = "one of ours reads it"
+
+[languages."picat"]
+title = "Picat"
+git = "https://github.com/dlr-ft/tree-sitter-picat"
+rev = "ecb6b07d280f2cef8214bc4b999ad83ac1d9205c"
+grammar = "picat"
+files = ["pi", "picat"]
+licence = "MIT"
+sources_sha256 = "004fc04e008dc759479a1b71e0347e752094daac28691f557a06413b14744238"
+parser_sha256 = "e5319f263d386e04f5664bf3359ff21cb38fd0eae8620fed66b8d9ec1f815f4b"
+bytes = 478099
+declares = true
+indexed = true
+sample = "its makers'"
+coloured = "60/63"
+names = 4
+pack_sha256 = "bcb0ce1a3c96c5eed5bc30f0f4c8c7593967b6615b7269644d52f389209f8168"
+release = 1
+
+[languages."prolog"]
+title = "Prolog"
+linguist = "Prolog"
+kind = "programming"
+git = "https://codeberg.org/foxy/tree-sitter-prolog"
+rev = "d8d415f6a1cf80ca138524bcc395810b176d40fa"
+folder = "grammars/prolog"
+grammar = "prolog"
+files = ["prolog"]
+left_out = "its licence is AGPL"
+
+[languages."tsq"]
+title = "Tree-sitter Query"
+linguist = "Tree-sitter Query"
+kind = "data"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-query"
+rev = "a6674e279b14958625d7a530cabe06119c7a1532"
+grammar = "query"
+files = ["/injections.scm", "/highlights.scm", "/indents.scm", "/textobjects.scm", "/locals.scm", "/tags.scm"]
+not_said = ["queries/*.scm"]
+licence = "Apache-2.0"
+sources_sha256 = "cdd458d99990198f0cab50cce13fc160ba81ffac0ba232ebd29c0c7f7d5299e2"
+parser_sha256 = "6dd1dd87f41bd4790f33fedc92dd9b82ed8053d0b1fc1a980c7c0dfbb9620be2"
+bytes = 31406
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "151/151"
+pack_sha256 = "4cbc68ad41660ec5e2e38a230adba5a2727ac519a6e4cfa6dd7f8fb31f17b6b5"
+release = 1
+
+[languages."cmake"]
+title = "CMake"
+linguist = "CMake"
+kind = "programming"
+git = "https://github.com/uyha/tree-sitter-cmake"
+rev = "c7b2a71e7f8ecb167fad4c97227c838439280175"
+grammar = "cmake"
+files = ["cmake", "/CMakeLists.txt"]
+licence = "MIT"
+sources_sha256 = "4fa9c9359231a0d493a79a37c895c3089445911c2ccb410ac13a90e62213eece"
+parser_sha256 = "9d123d065799fbb2fc434a5dfdfc3fc277aa05ed65fcce002a36963f1273b0f1"
+bytes = 76862
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "33/33"
+pack_sha256 = "e109be9b9ecaa226bc80ddf2fffe7e05ed274974be1adac1ee6ed449bf3fe663"
+release = 1
+
+[languages."make"]
+title = "Makefile"
+linguist = "Makefile"
+kind = "programming"
+grammar = "make"
+files = ["/makefile", "make", "/OCamlMakefile"]
+ours = "make"
+left_out = "one of ours reads it"
+
+[languages."glsl"]
+title = "GLSL"
+linguist = "GLSL"
+kind = "programming"
+git = "https://github.com/theHamsta/tree-sitter-glsl"
+rev = "24a6c8ef698e4480fecf8340d771fbcb5de8fbb4"
+grammar = "glsl"
+files = ["glsl", "vert", "tesc", "tese", "geom", "frag", "comp"]
+licence = "MIT"
+sources_sha256 = "ada519b945ce30dcd676877c00551370f38c4a580cd919e6698a98b8ac81e1b6"
+parser_sha256 = "d5edfa432b89a61871510c95e63b5b75ba970dfb6cb9afacf331ec4353d61b01"
+bytes = 883762
+declares = true
+indexed = true
+code_in = ["preproc_arg"]
+inside = ["c", "comment"]
+sample = "Linguist's"
+coloured = "540/540"
+names = 89
+pack_sha256 = "8659e812972c1567c95a8cc5807474febe2e46a260997a49fa811755826b753e"
+release = 1
+
+[languages."penrose"]
+title = "Penrose"
+git = "https://github.com/klukaszek/tree-sitter-penrose"
+rev = "d9368ff7f743b2ac2145a3342db13b1ad950cba5"
+grammar = "penrose"
+files = ["substance", "style", "domain"]
+licence = "MIT"
+sources_sha256 = "e0ee062cbdcdafd2ead16929e00054041063cc3c9a491bf18199335116643a77"
+parser_sha256 = "656ae1b8ef23e1d033e0ef9950d95938b1226e50c7ad059e59a44e592e3408f0"
+bytes = 70909
+declares = false
+indexed = true
+code_in = ["latex", "string"]
+family = "latex"
+inside = ["latex"]
+sample = "its makers' tests"
+coloured = "48/48"
+pack_sha256 = "524d219fd7ba4d7406f72bfae2653058578443c4d1b9339a4f61536379d43dc1"
+release = 1
+
+[languages."perl"]
+title = "Perl"
+linguist = "Perl"
+kind = "programming"
+grammar = "perl"
+files = ["t", "psgi", "raku", "rakumod", "rakutest", "rakudoc", "nqp", "p6", "pl6", "pm6", "/latexmkrc", "/.latexmkrc"]
+ours = "perl"
+left_out = "one of ours reads it"
+
+[languages."embedded-perl"]
+title = "Embedded perl"
+git = "https://github.com/jobindex-open/tree-sitter-embedded-perl"
+rev = "5557a53f1f59a67cbd54c25bacd0c56d43158818"
+grammar = "embedded_perl"
+files = ["ep", "html.ep"]
+licence = "MIT"
+sources_sha256 = "4f7e61de478d0fb6ee5780cd7ff776cc871c28585360e48bb63e59e9ed4d7f02"
+parser_sha256 = "d9e084a39b6c44acef345750846e2ff181486dfddfe35294d6e80d75b06af82a"
+bytes = 8872
+declares = false
+indexed = true
+code_in = ["line_content", "non_directive_text", "tag_content"]
+family = "perl"
+inside = ["html", "perl"]
+sample = "its makers'"
+coloured = "38/38"
+pack_sha256 = "b3f3ede64684b9c84d664c8e4c473fef6921d14a33135410bad4b34d59160343"
+release = 1
+
+[languages."pod"]
+title = "Pod"
+linguist = "Pod"
+kind = "prose"
+git = "https://github.com/tree-sitter-perl/tree-sitter-pod"
+rev = "cd1931314beafeebc957964c65802961e283411e"
+grammar = "pod"
+files = ["pod"]
+left_out = "its licence is Artistic-2.0"
+
+[languages."racket"]
+title = "Racket"
+linguist = "Racket"
+kind = "programming"
+git = "https://github.com/6cdh/tree-sitter-scheme"
+rev = "c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece"
+grammar = "scheme"
+files = ["rkt", "rktd", "rktl", "scrbl", "zuo"]
+licence = "MIT"
+sources_sha256 = "44586168a3533e35257be9af552e0ea88271c07a12feabfa9db6efb8d77a3bcb"
+parser_sha256 = "e9a024763978ea36cde3b7c28ed125e93ea1ca3e6f65277647e5b242034da666"
+bytes = 123608
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "39/39"
+pack_sha256 = "bffb0c85b6c0778585877015fe905998e166f14aaba90e4cf146e5397dace928"
+release = 1
+
+[languages."common-lisp"]
+title = "Common Lisp"
+linguist = "Common Lisp"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-commonlisp"
+rev = "32323509b3d9fe96607d151c2da2c9009eb13a2f"
+grammar = "commonlisp"
+files = ["lisp", "asd", "l", "lsp", "ny", "podsl", "ros", "sexp"]
+lost = ["cl to opencl"]
+licence = "MIT"
+sources_sha256 = "a01098103966f80b5e36e773ea2bc1d158644ec1af30bca6395c4a26d06639e1"
+parser_sha256 = "a483c77aaae902051d422f708b5a0506faa8430fd446b2e450c0f68940c7c4a0"
+bytes = 792730
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "1046/1183"
+names = 153
+pack_sha256 = "9ae2ef84b5f77b57b3807ac24b2b67adcbffd5a48825506de23074200ace585b"
+release = 1
+
+[languages."comment"]
+title = "Comment"
+git = "https://github.com/stsewd/tree-sitter-comment"
+rev = "66272d2b6c73fb61157541b69dd0a7ce7b42a5ad"
+grammar = "comment"
+licence = "MIT"
+sources_sha256 = "b094f526d640f7fa2a92f849de05ab9c78968f9cb804ec26dc7690583fca44b4"
+parser_sha256 = "a4cd7ac2d4522a59f841751c02e15f1a04297613f6fb0dd0c3b867a748f4ffac"
+bytes = 6498
+declares = false
+indexed = false
+pack_sha256 = "8bf2b50483708b71ed2d73a39d23682485a71f4c0da2ce128b99ba9690e037db"
+release = 1
+
+[languages."wesl"]
+title = "WESL"
+linguist = "WESL"
+kind = "programming"
+git = "https://github.com/wgsl-tooling-wg/tree-sitter-wesl"
+rev = "94ee6122680ef8ce2173853ca7c99f7aaeeda8ce"
+grammar = "wesl"
+files = ["wesl"]
+left_out = "its licence is one that is not known here"
+
+[languages."wgsl"]
+title = "WGSL"
+linguist = "WGSL"
+kind = "programming"
+git = "https://github.com/szebniok/tree-sitter-wgsl"
+rev = "272e89ef2aeac74178edb9db4a83c1ffef80a463"
+grammar = "wgsl"
+files = ["wgsl"]
+licence = "MIT"
+sources_sha256 = "9afdfe54cb7449bdff5495cb9797a883a5f04125f93c730898c6613e1ee3bc3f"
+parser_sha256 = "5db3d6d00e66924e5a0a16874bd9eb67917c0cc6776974ef8f72c8cc61240fd7"
+bytes = 69441
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "34/34"
+names = 3
+pack_sha256 = "bafd9661dab19504d1907bf1af38972655dc9769b81e33dbd92ba1285bffb3aa"
+release = 1
+
+[languages."llvm"]
+title = "LLVM"
+linguist = "LLVM"
+kind = "programming"
+git = "https://github.com/benwilliamgraham/tree-sitter-llvm"
+rev = "c14cb839003348692158b845db9edda201374548"
+grammar = "llvm"
+files = ["ll"]
+licence = "MIT"
+sources_sha256 = "8200b382cc4f6183cea1c318e3a83038762c6cb4b7c1d4a20059f70debb8b5a2"
+parser_sha256 = "822448d838d1e81e3e0702ab9207a2465ec6d69009b90a4f24775c81fc9fae25"
+bytes = 1717175
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers'"
+coloured = "4859/4896"
+pack_sha256 = "995956bf6902d65918bc91b2516f75ea16731e55398148694c929e6dc90ee422"
+release = 1
+
+[languages."llvm-mir"]
+title = "Llvm mir"
+git = "https://github.com/Flakebi/tree-sitter-llvm-mir"
+rev = "d166ff8c5950f80b0a476956e7a0ad2f27c12505"
+grammar = "llvm_mir"
+licence = "MIT"
+sources_sha256 = "2d10483182e5beb43585ac739c428900079127a8434aa5ce838782741b1692ea"
+parser_sha256 = "74765e089a6c91ff6843db071b2a050587c4f96dff9462a5a0f67fd2f23bd90c"
+bytes = 310477
+declares = false
+indexed = false
+inside = ["comment"]
+left_out = "its files are not told by their names alone"
+
+[languages."llvm-mir-yaml"]
+title = "YAML"
+linguist = "YAML"
+kind = "data"
+grammar = "llvm_mir_yaml"
+files = ["mir"]
+left_out = "the list has no grammar for it"
+
+[languages."tablegen"]
+title = "LLVM TableGen"
+linguist = "LLVM TableGen"
+kind = "programming"
+git = "https://github.com/Flakebi/tree-sitter-tablegen"
+rev = "3e9c4822ab5cdcccf4f8aa9dcd42117f736d51d9"
+grammar = "tablegen"
+files = ["td"]
+licence = "MIT"
+sources_sha256 = "80fce3470e53ef4b5c454dfedb4b0a344dd2b2207e790a24631ba90545c2cd41"
+parser_sha256 = "9809c1a4c7c821dbdc21f3233fcd42061fc28176fdc3ea1d55fbd9d3c313d2ae"
+bytes = 68686
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "138/138"
+pack_sha256 = "f778342053fb0f9d937b809ee4325f7ba0934d04403178991caf04214771e794"
+release = 1
+
+[languages."mail"]
+title = "E-mail"
+linguist = "E-mail"
+kind = "data"
+git = "https://codeberg.org/ficd/tree-sitter-mail"
+rev = "5eddbfdbec4c893182c79047499901c196332e78"
+grammar = "mail"
+files = ["eml"]
+licence = "MIT"
+sources_sha256 = "f1ba54a710aa06e4d7c4b1b8bc1d19b7bbbe875a7e70e1e26300cf977d7529ee"
+parser_sha256 = "7f2f50ab26b6caa6a17560daa923a5c710da5b634dd5de5c432d9d62015cae7c"
+bytes = 18745
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "11/60"
+pack_sha256 = "dc846bb29c4c3ea1162f0c2f4c7283a0c144d92473e21dc8061f99b9a66dcae8"
+release = 1
+
+[languages."markdown"]
+title = "Markdown"
+linguist = "Markdown"
+kind = "prose"
+grammar = "markdown"
+files = ["livemd", "mkd", "mkdn", "mdwn", "mdown", "markdn", "mdtxt", "mdtext", "workbook", "/PULLREQ_EDITMSG"]
+ours = "markdown"
+left_out = "one of ours reads it"
+
+[languages."markdown-rustdoc"]
+title = "Markdown rustdoc"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+folder = "tree-sitter-markdown"
+grammar = "markdown"
+licence = "MIT"
+sources_sha256 = "6352286237312f8046d2c21ca8dc792acad9cf8da13ecb83dec007f4869a93bb"
+parser_sha256 = "fe096d461321f62db2daf325c1ecf4f6f1af2afb13c762bf48f6bac6fc5c8cde"
+bytes = 420581
+declares = false
+indexed = true
+code_in = ["html_block", "minus_metadata"]
+family = "web"
+inside = ["html", "markdown-inline", "rust", "toml", "yaml"]
+left_out = "its files are not told by their names alone"
+
+[languages."markdown.inline"]
+title = "Markdown.inline"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+folder = "tree-sitter-markdown-inline"
+grammar = "markdown_inline"
+licence = "MIT"
+sources_sha256 = "c4215c957de7ea0c74b9d8168c9853ba7879c8f6896d5137a0dbb60d5f02c061"
+parser_sha256 = "9713aaa9407cde576a1cdf6eae778c69c6335bebe5a03741f03965fb76142e27"
+bytes = 425325
+declares = false
+indexed = true
+code_in = ["html_tag", "latex_block"]
+family = "web"
+inside = ["html", "latex"]
+pack_sha256 = "84930f0a8da5d77138a62c9c681b360f157367612108c0584ebfb6aa3f8ea1a0"
+release = 1
+
+[languages."djot"]
+title = "Djot"
+git = "https://github.com/treeman/tree-sitter-djot"
+rev = "759a61896ccb2200a4becec4443e768638a21d58"
+grammar = "djot"
+files = ["dj", "djot"]
+licence = "MIT"
+sources_sha256 = "21a9d1a8a16abc0992e826be117395f932d07dae4e6135b08b243749ac9c201d"
+parser_sha256 = "1b28175dd8c5d51ece17ec21a237cbe268a39bc07eb4dd47ad7f938733d1df58"
+bytes = 506732
+declares = false
+indexed = false
+inside = ["comment", "latex"]
+left_out = "the app cannot read it: error: djot does not load: parser.wasm: Instantiate: invalid import 'isalnum'"
+
+[languages."dart"]
+title = "Dart"
+linguist = "Dart"
+kind = "programming"
+grammar = "dart"
+read_as = "dart"
+ours = "dart"
+left_out = "one of ours reads it"
+
+[languages."scala"]
+title = "Scala"
+linguist = "Scala"
+kind = "programming"
+grammar = "scala"
+read_as = "scala"
+ours = "scala"
+left_out = "one of ours reads it"
+
+[languages."dockerfile"]
+title = "Dockerfile"
+linguist = "Dockerfile"
+kind = "programming"
+grammar = "dockerfile"
+files = ["/Dockerfile.*", "/dockerfile.*", "/Containerfile.*", "containerfile", "/containerfile", "/containerfile.*"]
+ours = "dockerfile"
+left_out = "one of ours reads it"
+
+[languages."docker-compose"]
+title = "Docker compose"
+git = "https://github.com/ikatyang/tree-sitter-yaml"
+rev = "0e36bed171768908f331ff7dff9d956bae016efb"
+grammar = "yaml"
+files = ["/docker-compose.yaml", "/docker-compose.yml", "/compose.yaml", "/compose.yml"]
+left_out = "its scanner is C++"
+
+[languages."git-commit"]
+title = "Git Commit"
+linguist = "Git Commit"
+kind = "data"
+git = "https://github.com/gbprod/tree-sitter-gitcommit"
+rev = "49715a9e6f19ce3d33b875aacdd6ad8ddaee0ffe"
+grammar = "gitcommit"
+files = ["/COMMIT_EDITMSG", "/MERGE_MSG", "/TAG_EDITMSG"]
+left_out = "its licence is WTFPL"
+
+[languages."git-notes"]
+title = "Git notes"
+git = "https://github.com/gbprod/tree-sitter-gitcommit"
+rev = "49715a9e6f19ce3d33b875aacdd6ad8ddaee0ffe"
+grammar = "gitcommit"
+files = ["/NOTES_EDITMSG", "/EDIT_DESCRIPTION"]
+left_out = "its licence is WTFPL"
+
+[languages."github-action"]
+title = "Github action"
+git = "https://github.com/ikatyang/tree-sitter-yaml"
+rev = "0e36bed171768908f331ff7dff9d956bae016efb"
+grammar = "yaml"
+not_said = [".github/workflows/*.yaml", ".github/workflows/*.yml"]
+left_out = "its scanner is C++"
+
+[languages."diff"]
+title = "Diff"
+linguist = "Diff"
+kind = "data"
+git = "https://github.com/the-mikedavis/tree-sitter-diff"
+rev = "2520c3f934b3179bb540d23e0ef45f75304b5fed"
+grammar = "diff"
+files = ["diff", "patch", "rej"]
+licence = "MIT"
+sources_sha256 = "454c1fad6b327e81f0d60505bf1af506bf721d05a87f5b9f5e0f4a757890f5a4"
+parser_sha256 = "7cb93d38ab3bedd33dfec964f958b6970513924d3a9fd67a33550b30798c48b8"
+bytes = 23453
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "1/4"
+pack_sha256 = "a37a292bcd4cda310f4736e93e314e6307fa009446944893af88282173b2d3aa"
+release = 1
+
+[languages."git-rebase"]
+title = "Git rebase"
+git = "https://github.com/the-mikedavis/tree-sitter-git-rebase"
+rev = "32686d6b72980b36f876ae2d07719c9c3ed154e2"
+grammar = "git_rebase"
+files = ["/git-rebase-todo"]
+licence = "MIT"
+sources_sha256 = "1b3eb04efb5f155c6bf5072052e0e5b35f0e2bfaf6de14a8857ea2584ac8a581"
+parser_sha256 = "03acbe89538ba6dfeb4b5b9e60af5c2872c7ad314b9812d5a97ef0c7b4b0d825"
+bytes = 5590
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "45/47"
+pack_sha256 = "55a259509c4ab8f80ee1592252190ff3e71aed7d6ae61b3702fb88000b1e1371"
+release = 1
+
+[languages."regex"]
+title = "Regular Expression"
+linguist = "Regular Expression"
+kind = "data"
+git = "https://github.com/tree-sitter/tree-sitter-regex"
+rev = "b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b"
+grammar = "regex"
+files = ["regex", "/.Rbuildignore"]
+licence = "MIT"
+sources_sha256 = "086c98c20d48220be59df427ca063045565e10294171fe31bb8e3d781f2c2118"
+parser_sha256 = "e946ea2c5eb1f9eedc024df2a902381a6ed15ab6f8d87f73cf5186065c085e47"
+bytes = 21599
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "1/1"
+pack_sha256 = "b6d337f4c740ba8de7a72e7983c44c7ae58bdd5f30838f723552ed57adec2c2a"
+release = 1
+
+[languages."git-config"]
+title = "Git Config"
+linguist = "Git Config"
+kind = "data"
+git = "https://github.com/the-mikedavis/tree-sitter-git-config"
+rev = "0fbc9f99d5a28865f9de8427fb0672d66f9d83a5"
+grammar = "git_config"
+files = ["gitconfig", "/.gitmodules", "/gitconfig", "/.gitconfig", "/config.worktree", "/.lfsconfig"]
+not_said = [".git/config", ".config/git/config", ".git/modules/*/config"]
+licence = "MIT"
+sources_sha256 = "2908096ebed036e67c01fc1969bb5328a395cc0b6d014da6dbe8d0dfff80de3a"
+parser_sha256 = "c1565e89d431e4e147a0bdcd8581569bc206e481461c3a6106d5f940e0298093"
+bytes = 13778
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "163/288"
+names = 56
+pack_sha256 = "6eeffcc3ecdbbef83157656c7aa8b5e8e4297020d917391cdee74b971d311c4f"
+release = 1
+
+[languages."git-attributes"]
+title = "Git Attributes"
+linguist = "Git Attributes"
+kind = "data"
+git = "https://github.com/mtoohey31/tree-sitter-gitattributes"
+rev = "3dd50808e3096f93dccd5e9dc7dc3dba2eb12dc4"
+grammar = "gitattributes"
+files = ["/.gitattributes"]
+not_said = [".config/git/attributes"]
+licence = "MIT"
+sources_sha256 = "02a2aed9219a0014fd99e61e3281f798041ba46757f068f7d8f085d9042e857c"
+parser_sha256 = "2bb5af02b093f007395ffb510f1cb15189ae65913ec3519eebf51fafbcd585bf"
+bytes = 15205
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "9/9"
+pack_sha256 = "c9be939dcd32eefe3251b670b87522cb2c2534d4e4c9a441f3745dc41f007239"
+release = 1
+
+[languages."git-ignore"]
+title = "Ignore List"
+linguist = "Ignore List"
+kind = "data"
+git = "https://github.com/shunsambongi/tree-sitter-gitignore"
+rev = "f4685bf11ac466dd278449bcfe5fd014e94aa504"
+grammar = "gitignore"
+files = ["/.gitignore_global", "/.ignore", "/CODEOWNERS", "/.git-blame-ignore-revs"]
+not_said = ["git/ignore", ".git/info/exclude", ".config/helix/ignore", ".helix/ignore", ".*ignore"]
+licence = "MIT"
+sources_sha256 = "38609122182112ad01d6cff13be39299494cffdbe2db4b4dc2ef023d44881ab9"
+parser_sha256 = "daf6a872a7df3787732d1a4b816625a31d47094e02cbf4548d37cf33f736a865"
+bytes = 11117
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "5/5"
+pack_sha256 = "7af27e26a0c35fef37029d3d0e3d7b43c0363953f5513356e11f1c8258946376"
+release = 1
+
+[languages."graphql"]
+title = "GraphQL"
+linguist = "GraphQL"
+kind = "data"
+grammar = "graphql"
+read_as = "graphql"
+ours = "graphql"
+left_out = "one of ours reads it"
+
+[languages."elm"]
+title = "Elm"
+linguist = "Elm"
+kind = "programming"
+git = "https://github.com/elm-tooling/tree-sitter-elm"
+rev = "6d9511c28181db66daee4e883f811f6251220943"
+grammar = "elm"
+files = ["elm"]
+licence = "MIT"
+sources_sha256 = "a4aafdff3d309eca715620b85b44deb41a0b9d3de5ba27f1686c7f3e6ed04e6a"
+parser_sha256 = "5216c47109dc4bb9c1ddbad5d9be78f1680053dd30e5c6f11b95d3bd0a11058b"
+bytes = 184358
+declares = true
+indexed = true
+code_in = ["glsl_content"]
+inside = ["glsl"]
+sample = "Linguist's"
+coloured = "165/168"
+names = 82
+pack_sha256 = "81241f0c728556563fb807fc5ab9991abc877266335898f39c7adaf03bec8e9a"
+release = 1
+
+[languages."iex"]
+title = "Iex"
+git = "https://github.com/elixir-lang/tree-sitter-iex"
+rev = "39f20bb51f502e32058684e893c0c0b00bb2332c"
+grammar = "iex"
+files = ["iex"]
+licence = "Apache-2.0"
+sources_sha256 = "2a22137c8d8ff8f4090236a9d529f39f14e1a1dc8dd1b959950c069733729e18"
+parser_sha256 = "8a654147d7d4f93633311af90c58a3d8c52bf71ab8e3b5f3ed8330b0da87deb2"
+bytes = 5914
+declares = false
+indexed = true
+code_in = ["expression", "result"]
+family = "elixir"
+inside = ["elixir"]
+sample = "its makers' tests"
+coloured = "36/36"
+pack_sha256 = "aac755a4c82f7a117b964638271efef079846a44a136cc932fa63a282253cca9"
+release = 1
+
+[languages."rescript"]
+title = "ReScript"
+linguist = "ReScript"
+kind = "programming"
+git = "https://github.com/rescript-lang/tree-sitter-rescript"
+rev = "5e2a44a9d886b0a509f5bfd0437d33b4871fbac5"
+grammar = "rescript"
+files = ["res"]
+licence = "MIT"
+sources_sha256 = "a0394d8ee6be7bec9f724335c8d2284f55955d803c4154de76212ca04031c3f2"
+parser_sha256 = "bcdafd6d4db91c974b2b9fd0e3782d6367555729dfbef954965789d6adbee3fb"
+bytes = 821871
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "552/552"
+pack_sha256 = "db638675636f42c86611dc8bd40675def858454267657bb8c6e112237b1bddad"
+release = 1
+
+[languages."erlang"]
+title = "Erlang"
+linguist = "Erlang"
+kind = "programming"
+git = "https://github.com/the-mikedavis/tree-sitter-erlang"
+rev = "d85b18e76962d6a3ba131bc5b514d77558e82762"
+grammar = "erlang"
+files = ["erl", "hrl", "app", "/rebar.config", "/rebar.lock", "app.src"]
+licence = "Apache-2.0"
+sources_sha256 = "615bc4f13f54305f3abcabc1f30ceaf7724e21877f4361fb22a4cfe7e0d1ba18"
+parser_sha256 = "2fcdb1ed9dc154d35d0c0a47c73d9149124bca796e7258419c22b35bdc26b722"
+bytes = 652532
+declares = true
+indexed = true
+inside = ["comment", "edoc"]
+sample = "Linguist's"
+coloured = "287/287"
+names = 101
+pack_sha256 = "15ea83a2cb71115e9dd77e3bf9afe84d0b9e57fd721f3ad4957c95010a610bbc"
+release = 1
+
+[languages."kotlin"]
+title = "Kotlin"
+linguist = "Kotlin"
+kind = "programming"
+grammar = "kotlin"
+read_as = "kotlin"
+ours = "kotlin"
+left_out = "one of ours reads it"
+
+[languages."hcl"]
+title = "HCL"
+linguist = "HCL"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+rev = "64ad62785d442eb4d45df3a1764962dafd5bc98b"
+grammar = "hcl"
+files = ["nomad"]
+licence = "Apache-2.0"
+sources_sha256 = "810d08554887ba4272e87123c4e986f90d85754fccddab3a9fb7a3b5f8baa916"
+parser_sha256 = "504a38c769fb5f1654d715f3c922efb3acd29e44a7575351a8c27a4db7e74f71"
+bytes = 95583
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "218/218"
+pack_sha256 = "d86e7e6ad7989738506e3827fd86c8a7b0192dae3fb781fc80178a8be8e9a5cd"
+release = 1
+
+[languages."tfvars"]
+title = "Tfvars"
+linguist = "HCL"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+rev = "64ad62785d442eb4d45df3a1764962dafd5bc98b"
+grammar = "hcl"
+read_as = "terraform"
+licence = "Apache-2.0"
+sources_sha256 = "810d08554887ba4272e87123c4e986f90d85754fccddab3a9fb7a3b5f8baa916"
+parser_sha256 = "504a38c769fb5f1654d715f3c922efb3acd29e44a7575351a8c27a4db7e74f71"
+bytes = 95583
+declares = false
+indexed = true
+inside = ["comment"]
+left_out = "its files are read as terraform"
+
+[languages."org"]
+title = "Org"
+linguist = "Org"
+kind = "prose"
+git = "https://github.com/milisims/tree-sitter-org"
+rev = "698bb1a34331e68f83fc24bdd1b6f97016bb30de"
+grammar = "org"
+files = ["org"]
+left_out = "its scanner is C++"
+
+[languages."solidity"]
+title = "Solidity"
+linguist = "Solidity"
+kind = "programming"
+git = "https://github.com/JoranHonig/tree-sitter-solidity"
+rev = "048fe686cb1fde267243739b8bdbec8fc3a55272"
+grammar = "solidity"
+files = ["sol"]
+licence = "MIT"
+sources_sha256 = "5a2e364d4339343d63d4d24207758534190b614375b2a05898409da391594618"
+parser_sha256 = "03b79674f6d2f5ad749cfde34511b7811788676aa32e35cac9c5225b37297d3f"
+bytes = 512677
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "513/513"
+pack_sha256 = "6bf0662dd86cd2fad46a771a6525cc6b0c47b97a8b970168e9df1d9d99bc3976"
+release = 1
+
+[languages."gleam"]
+title = "Gleam"
+linguist = "Gleam"
+kind = "programming"
+git = "https://github.com/gleam-lang/tree-sitter-gleam"
+rev = "c610c282ef73f830d80c1f0999dce8e83f024ef5"
+grammar = "gleam"
+files = ["gleam"]
+licence = "Apache-2.0"
+sources_sha256 = "8e1a68ba99b371892840fa2b9f9d4b519e46f15524a68f857ed82901adc0668c"
+parser_sha256 = "dab1da52ca7a231f4324555ad95fc4c9f0405dd144dcf3a9930553eb332ceb30"
+bytes = 436124
+declares = false
+indexed = true
+inside = ["comment", "markdown"]
+sample = "Linguist's"
+coloured = "43/86"
+pack_sha256 = "e931fd4188cddd97a0e9d6671f503218ab8e182b6ff37b180d52491f93d41c85"
+release = 1
+
+[languages."quarto"]
+title = "Quarto"
+linguist = "RMarkdown"
+kind = "prose"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+folder = "tree-sitter-markdown"
+grammar = "markdown"
+files = ["qmd"]
+licence = "MIT"
+sources_sha256 = "6352286237312f8046d2c21ca8dc792acad9cf8da13ecb83dec007f4869a93bb"
+parser_sha256 = "fe096d461321f62db2daf325c1ecf4f6f1af2afb13c762bf48f6bac6fc5c8cde"
+bytes = 420581
+declares = false
+indexed = true
+code_in = ["html_block", "minus_metadata"]
+family = "web"
+inside = ["html", "markdown-inline", "toml", "yaml"]
+sample = "Linguist's"
+coloured = "13/19"
+pack_sha256 = "d7cfaf7fbf50ca06e083fa8633d7c7d0c1cbf5c7f1a449ca211dd4694c1be466"
+release = 1
+
+[languages."ron"]
+title = "RON"
+linguist = "RON"
+kind = "data"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-ron"
+rev = "78938553b93075e638035f624973083451b29055"
+grammar = "ron"
+files = ["ron"]
+licence = "Apache-2.0"
+sources_sha256 = "0c14dc6b99ba45857c84c67f56a5d4ac904c3b9ec90e53490d6ae399679b4a45"
+parser_sha256 = "b09b6ebacbea8e9a7cc1aa77da39aa8993cb6e6f00edc55e5712b5d6af2114ee"
+bytes = 27096
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "12/12"
+names = 84
+pack_sha256 = "e5f1a715a6046d28082fcab30d15c1c1ea936b49c2afca44e9128efe29d93b8c"
+release = 1
+
+[languages."robot"]
+title = "RobotFramework"
+linguist = "RobotFramework"
+kind = "programming"
+git = "https://github.com/Hubro/tree-sitter-robot"
+rev = "93c48ca74274a60688a3beda7f6c8ae3145efce7"
+grammar = "robot"
+files = ["robot", "resource"]
+licence = "ISC"
+sources_sha256 = "2f842334f002feddf9b9ee8ca322d8867c8ac3ed72e16a14c3274a617bbc0a0a"
+parser_sha256 = "4870e9b0d5a72641a87abe0e50a1e25b323210bd78a4a2b0a3958b29e1448e37"
+bytes = 115833
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "70/90"
+pack_sha256 = "598df6c2b5f0e786c67d38917fb3ebdf86a5623358a4867fc5d9bfb7eef5d054"
+release = 1
+
+[languages."r"]
+title = "R"
+linguist = "R"
+kind = "programming"
+grammar = "r"
+files = ["/.Rprofile", "/Rprofile.site", "/.RHistory", "/.radian_profile"]
+not_said = ["radian/profile"]
+ours = "r"
+left_out = "one of ours reads it"
+
+[languages."rmarkdown"]
+title = "RMarkdown"
+linguist = "RMarkdown"
+kind = "prose"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+folder = "tree-sitter-markdown"
+grammar = "markdown"
+files = ["rmd", "Rmd"]
+licence = "MIT"
+sources_sha256 = "6352286237312f8046d2c21ca8dc792acad9cf8da13ecb83dec007f4869a93bb"
+parser_sha256 = "fe096d461321f62db2daf325c1ecf4f6f1af2afb13c762bf48f6bac6fc5c8cde"
+bytes = 420581
+declares = false
+indexed = true
+code_in = ["html_block", "minus_metadata"]
+family = "web"
+inside = ["html", "markdown-inline", "toml", "yaml"]
+sample = "Linguist's"
+coloured = "5/6"
+pack_sha256 = "6be1d9a121d3c7c99037635aa31f5a54464bfd0306e17959d70e84b63dc44eea"
+release = 1
+
+[languages."swift"]
+title = "Swift"
+linguist = "Swift"
+kind = "programming"
+grammar = "swift"
+files = ["swiftinterface"]
+ours = "swift"
+left_out = "one of ours reads it"
+
+[languages."erb"]
+title = "HTML+ERB"
+linguist = "HTML+ERB"
+kind = "markup"
+git = "https://github.com/tree-sitter/tree-sitter-embedded-template"
+rev = "5bce9d580d3b78f48e13e331f69dfa0abd4ff68b"
+grammar = "embedded_template"
+files = ["erb"]
+licence = "MIT"
+sources_sha256 = "3741170366ec0e69585e750fc7dd951fbbf3ccb9b566b363d8f9114b4657c5ad"
+parser_sha256 = "66818898fb3de7d76ac2c858256371eab423f1ea7784051277f28734bded8369"
+bytes = 5720
+declares = false
+indexed = true
+code_in = ["code", "content"]
+family = "ruby"
+inside = ["html", "ruby"]
+sample = "Linguist's"
+coloured = "37/37"
+pack_sha256 = "4d488f90040f4c01b893b57bc7b195d17672d217ec38f43383d535a5f6c8fe78"
+release = 1
+
+[languages."ejs"]
+title = "EJS"
+linguist = "EJS"
+kind = "markup"
+git = "https://github.com/tree-sitter/tree-sitter-embedded-template"
+rev = "5bce9d580d3b78f48e13e331f69dfa0abd4ff68b"
+grammar = "embedded_template"
+files = ["ejs"]
+licence = "MIT"
+sources_sha256 = "3741170366ec0e69585e750fc7dd951fbbf3ccb9b566b363d8f9114b4657c5ad"
+parser_sha256 = "66818898fb3de7d76ac2c858256371eab423f1ea7784051277f28734bded8369"
+bytes = 5720
+declares = false
+indexed = true
+code_in = ["code", "content"]
+family = "web"
+inside = ["html", "javascript"]
+sample = "Linguist's"
+coloured = "102/104"
+pack_sha256 = "523e6fb4fbace2429a8c69e7dc1916413984249417348b8f848437d3359b5bfc"
+release = 1
+
+[languages."eex"]
+title = "Eex"
+linguist = "HTML+EEX"
+kind = "markup"
+git = "https://github.com/connorlay/tree-sitter-eex"
+rev = "f742f2fe327463335e8671a87c0b9b396905d1d1"
+grammar = "eex"
+files = ["eex"]
+left_out = "its makers check in no licence"
+
+[languages."heex"]
+title = "HEEx"
+linguist = "HTML+EEX"
+kind = "markup"
+git = "https://github.com/phoenixframework/tree-sitter-heex"
+rev = "f6b83f305a755cd49cf5f6a66b2b789be93dc7b9"
+grammar = "heex"
+files = ["heex"]
+licence = "MIT"
+sources_sha256 = "5390af4e24f94096aa6ae218b0f4743644ac4ea841aab27610271e109db856c5"
+parser_sha256 = "714422c23a4d872d2fa6bd32923cee7f231259dcb381bac7a836c7e1b7902879"
+bytes = 22845
+declares = false
+indexed = true
+code_in = ["ending_expression_value", "expression_value", "partial_expression_value"]
+family = "elixir"
+inside = ["comment", "elixir"]
+sample = "Linguist's"
+coloured = "19/19"
+pack_sha256 = "b9e4631e418e7c1706895cad336653b0fa57df78f30653418e024b9dcef85a2b"
+release = 1
+
+[languages."sql"]
+title = "SQL"
+linguist = "SQL"
+kind = "data"
+grammar = "sql"
+files = ["dsql"]
+ours = "sql"
+left_out = "one of ours reads it"
+
+[languages."gdscript"]
+title = "GDScript"
+linguist = "GDScript"
+kind = "programming"
+git = "https://github.com/PrestonKnopp/tree-sitter-gdscript"
+rev = "1f1e782fe2600f50ae57b53876505b8282388d77"
+grammar = "gdscript"
+files = ["gd"]
+licence = "MIT"
+sources_sha256 = "d8b552cd1abb47f970d8bff51e217fe0b8e15741ab6d5826ca59016994d97e9c"
+parser_sha256 = "55630da5b00aa0d6590930c198416a58163550994db2bf30eec90943b0bcc82e"
+bytes = 204368
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "352/352"
+names = 34
+pack_sha256 = "e8281b315153e4eda8fe99f9c34d1c130e3bb569e8d6518d76d6d205b3f91d4c"
+release = 1
+
+[languages."godot-resource"]
+title = "Godot Resource"
+linguist = "Godot Resource"
+kind = "data"
+git = "https://github.com/PrestonKnopp/tree-sitter-godot-resource"
+rev = "2ffb90de47417018651fc3b970e5f6b67214dc9d"
+grammar = "godot_resource"
+files = ["tscn", "tres", "godot", "gdextension"]
+licence = "MIT"
+sources_sha256 = "a7ec89d6bc3c5bc2e39bfce706ded50597062aaf1fa2b23324791dafffc393d2"
+parser_sha256 = "7ca6efa78e8a5da59522f685d8b597cdb5254abff9bf9b191c70bf5fde405569"
+bytes = 10586
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "281/281"
+names = 165
+pack_sha256 = "ea189bb929dc9c8ae604883066b53a53a7405e145925a0cdc2bce58c82f07cc1"
+release = 1
+
+[languages."nu"]
+title = "Nushell"
+linguist = "Nushell"
+kind = "programming"
+git = "https://github.com/nushell/tree-sitter-nu"
+rev = "cc4624fbc6ec3563d98fbe8f215a8b8e10b16f32"
+grammar = "nu"
+files = ["nu", "nuon"]
+licence = "MIT"
+sources_sha256 = "4b6e6f35977c781d3b45cfe44a7a6ec740c594c343a8a0feaba1c9faec88f4e6"
+parser_sha256 = "82c484d37a181cebf1797c47c143bb6e25766c6bab8398f364a92d7e92a1f2ea"
+bytes = 2171865
+declares = false
+indexed = true
+inside = ["comment", "regex"]
+sample = "Linguist's"
+coloured = "170/170"
+pack_sha256 = "f73684ff75b9c529d185e6babff227ffdb44f53a5bac6eef828bff718a799f61"
+release = 1
+
+[languages."vala"]
+title = "Vala"
+linguist = "Vala"
+kind = "programming"
+git = "https://github.com/vala-lang/tree-sitter-vala"
+rev = "97e6db3c8c73b15a9541a458d8e797a07f588ef4"
+grammar = "vala"
+files = ["vala", "vapi"]
+left_out = "its licence is LGPL"
+
+[languages."hare"]
+title = "Hare"
+linguist = "Hare"
+kind = "programming"
+git = "https://git.sr.ht/~ecs/tree-sitter-hare"
+rev = "07035a248943575444aa0b893ffe306e1444c0ab"
+grammar = "hare"
+files = ["ha"]
+left_out = "its licence is GPL"
+
+[languages."devicetree"]
+title = "Devicetree"
+git = "https://github.com/joelspadin/tree-sitter-devicetree"
+rev = "e78bf56f206cb47bee28a217423acb651e076848"
+grammar = "devicetree"
+files = ["dts", "dtsi"]
+licence = "MIT"
+sources_sha256 = "d2800c51eb8f763635cb108504ff0b8ec226adee1170acdde9ce0058b71e3430"
+parser_sha256 = "6e9beef185eb43e6d0ea6f17be9a47a6cf19549097fc44b63b41d5da0c01d081"
+bytes = 175351
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "46/46"
+pack_sha256 = "92d03b2731332a3ab1a9c553546b09adde260f3732c19c7d4f96c40c42a9b098"
+release = 1
+
+[languages."cairo"]
+title = "Cairo"
+linguist = "Cairo"
+kind = "programming"
+git = "https://github.com/starkware-libs/tree-sitter-cairo"
+rev = "4c6a25680546761b80a710ead1dd34e76c203125"
+grammar = "cairo"
+files = ["cairo"]
+licence = "Apache-2.0"
+sources_sha256 = "9cf1dbaaa73be02d93a8597de9ff67641d3898a575c5d45f655c847904fdb836"
+parser_sha256 = "56a20a12ae4732f03a80100b64d6506884e30173909aed33b33bf0cf221d8839"
+bytes = 400291
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "169/169"
+pack_sha256 = "a5f6cb4ffa1427e36ffe8bf13a0b04138988daa54af17acb0c20cbbe1e20494a"
+release = 1
+
+[languages."cpon"]
+title = "Cpon"
+git = "https://github.com/fvacek/tree-sitter-cpon"
+rev = "0d01fcdae5a53191df5b1349f9bce053833270e7"
+grammar = "cpon"
+files = ["cpon", "cp"]
+licence = "MIT"
+sources_sha256 = "df01ced53e304bca8b9ac8e2e47d690ada48df188565496c980b2d814ee09c5f"
+parser_sha256 = "7fbae979a4f4de9c704de356354f1f88daa2dc19026fab7fd7835649e1d5f0d8"
+bytes = 13707
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "28/40"
+pack_sha256 = "089af4eaf3bc28c03b886b9fbda6f366ddbbe2fc7a5dbf2cbeb1f47b30900c99"
+release = 1
+
+[languages."odin"]
+title = "Odin"
+linguist = "Odin"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-odin"
+rev = "6c6b07e354a52f8f2a9bc776cbc262a74e74fd26"
+grammar = "odin"
+files = ["odin"]
+licence = "MIT"
+sources_sha256 = "275efde51a2c12c25b3121e59fcda343e0f4b813d24e56a41d3c46511b6edac0"
+parser_sha256 = "205b10e47b25fe46f518bf6d687ca82b29b42c49498af1b1ef9acf0cb66899d1"
+bytes = 2226170
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "1313/1313"
+pack_sha256 = "88a635f59a5dfd3dd27359cab5409277d6a04a058e54e9a67c0a7fcff6644aa3"
+release = 1
+
+[languages."meson"]
+title = "Meson"
+linguist = "Meson"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-meson"
+rev = "c84f3540624b81fc44067030afce2ff78d6ede05"
+grammar = "meson"
+files = ["/meson.build", "/meson.options", "/meson_options.txt"]
+licence = "MIT"
+sources_sha256 = "bb0797a853014f574898dbdd3185980e79f0122df0ea2c50a346df2e50422f8e"
+parser_sha256 = "4b5d664941301c1648e0254e8dcd7c03685ca09badc89561442d1338eaaaf3cc"
+bytes = 117913
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "42/42"
+pack_sha256 = "53239b61ce0a0a3a034af066db97607fb718ac61dd329af9c774e841787d35b9"
+release = 1
+
+[languages."ssh_client_config"]
+title = "Ssh client config"
+git = "https://github.com/metio/tree-sitter-ssh-client-config"
+rev = "4abd07dc3884124d60e37e1f2dd98a1676859ae0"
+grammar = "ssh_client_config"
+not_said = [".ssh/config", "/etc/ssh/ssh_config", "ssh_config.d/*.conf"]
+left_out = "its licence is CC0-1.0"
+
+[languages."scheme"]
+title = "Scheme"
+linguist = "Scheme"
+kind = "programming"
+git = "https://github.com/6cdh/tree-sitter-scheme"
+rev = "c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece"
+grammar = "scheme"
+files = ["ss", "scm", "sld"]
+licence = "MIT"
+sources_sha256 = "44586168a3533e35257be9af552e0ea88271c07a12feabfa9db6efb8d77a3bcb"
+parser_sha256 = "e9a024763978ea36cde3b7c28ed125e93ea1ca3e6f65277647e5b242034da666"
+bytes = 123608
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "131/131"
+names = 31
+pack_sha256 = "b32964dc0d2794da95a14571cc25eded750e52acd36852b10763fbf43131879f"
+release = 1
+
+[languages."v"]
+title = "V"
+linguist = "V"
+kind = "programming"
+git = "https://github.com/vlang/v-analyzer"
+rev = "59a8889d84a293d7c0366d14c8dbb0eec24fe889"
+folder = "tree_sitter_v"
+grammar = "v"
+files = ["vv", "vsh"]
+lost = ["v to verilog"]
+licence = "MIT"
+sources_sha256 = "71f4fede9a66307be7f58cce93006704637058bd70ad14d09b91a95b4b8e9abe"
+parser_sha256 = "eb8206cb368536c9dee22c0e5fddbdfe87684b786d0978d3b9e61c05acaedb04"
+bytes = 1910491
+declares = false
+indexed = true
+code_in = ["sql_expression"]
+inside = ["comment", "sql"]
+sample = "its makers'"
+coloured = "148/149"
+pack_sha256 = "8931e32498ba1f7bc345ddc1788f1bbf326b089d408851660351e996558d1c40"
+release = 1
+
+[languages."verilog"]
+title = "Verilog"
+linguist = "Verilog"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-verilog"
+rev = "4457145e795b363f072463e697dfe2f6973c9a52"
+grammar = "verilog"
+files = ["v", "vh"]
+licence = "MIT"
+sources_sha256 = "14401b32cd3550122e2319cefae8427cd0d183741e2a8cc495bda1cb73d5dd2d"
+parser_sha256 = "f488ed5bb000b65e503681296a9a93dda57915062b2ed38daa74afc8815822ab"
+bytes = 18260285
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "280/280"
+pack_sha256 = "c9d67e496d1440e4ae4e63f43bed67da08f50e81ab5179d68fabb0e28f0cc8a4"
+release = 1
+
+[languages."systemverilog"]
+title = "SystemVerilog"
+linguist = "SystemVerilog"
+kind = "programming"
+git = "https://github.com/gmlarumbe/tree-sitter-systemverilog"
+rev = "5f7a4121ef40e8d38317833968fe861fd6913d28"
+grammar = "systemverilog"
+files = ["sv", "svh"]
+licence = "MIT"
+sources_sha256 = "7d4993e0d5d88728309f0e967e74a9c3afafa09b020e89b2addcb06a2b8ba996"
+parser_sha256 = "35d3df5a23d72c731e6625ebc5cd76ad364f4d22fab66b5d6a61c9330535c6d7"
+bytes = 21799747
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "185/185"
+pack_sha256 = "55a48c2b32a0643e1c40ae188d7e1a44702d2965f99e471bf9578168e6afc6d1"
+release = 1
+
+[languages."edoc"]
+title = "Edoc"
+git = "https://github.com/the-mikedavis/tree-sitter-edoc"
+rev = "74774af7b45dd9cefbf9510328fc6ff2374afc50"
+grammar = "edoc"
+files = ["edoc", "edoc.in"]
+licence = "MIT"
+sources_sha256 = "bb736f87a3081f4da198d3c87d4212d34a7317d5e6f16d649c2e36efdd0929d1"
+parser_sha256 = "7ef48bc81c96690deee1f4cad261812aa186d5f158e04f8764e19ee49a51a126"
+bytes = 35652
+declares = false
+indexed = true
+code_in = ["xhtml_tag"]
+family = "web"
+inside = ["erlang", "html"]
+sample = "its makers' tests"
+coloured = "40/41"
+pack_sha256 = "46d9c851cde345364cfed392e3a5394bbe6a2bfaadbd6edb66155426dea7b8c4"
+release = 1
+
+[languages."jsdoc"]
+title = "Jsdoc"
+git = "https://github.com/tree-sitter/tree-sitter-jsdoc"
+rev = "658d18dcdddb75c760363faa4963427a7c6b52db"
+grammar = "jsdoc"
+files = ["jsdoc"]
+licence = "MIT"
+sources_sha256 = "1183d050152eec6dd19ca8a6ec9a41eff356d6e86644e5688fce4d93147e5697"
+parser_sha256 = "e6f2dc85c44ffa512fdc5d9342172e0df52c710fa40a382b3de4a80fdecbb5df"
+bytes = 32931
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "33/47"
+pack_sha256 = "447629358d584ea7e95969ebbeb635b70317c656f9961bbc75026e797b70b998"
+release = 1
+
+[languages."openscad"]
+title = "OpenSCAD"
+linguist = "OpenSCAD"
+kind = "programming"
+git = "https://github.com/openscad/tree-sitter-openscad"
+rev = "4c36a4fb569688c97cfa28090031e039a6079244"
+grammar = "openscad"
+files = ["scad"]
+licence = "MIT"
+sources_sha256 = "6bcdfa68b425368f2ec5c5ab9257424938879206ea0009c6ecf3f20635d3e315"
+parser_sha256 = "d6694e680287a0f4c9727f0e2e99f213f7c7f21b595e404b6f1c6e2d5e47ddf3"
+bytes = 45595
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "12/12"
+pack_sha256 = "a61c354299d8dae9ea74e7cbadcbd18f5a11f9907e76975f6ea3a3b73a1c5d5a"
+release = 1
+
+[languages."prisma"]
+title = "Prisma"
+linguist = "Prisma"
+kind = "data"
+git = "https://github.com/victorhqc/tree-sitter-prisma"
+rev = "eca2596a355b1a9952b4f80f8f9caed300a272b5"
+grammar = "prisma"
+files = ["prisma"]
+licence = "MIT"
+sources_sha256 = "ae41bf4335ee7ce858e11ffbbe5c7b698e55aa17dd839ebb7dd4840264251ca1"
+parser_sha256 = "1f57d38f6a54f881c823962c94f4855f846b6753a9f02c311d82100333fe3ded"
+bytes = 38066
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "71/71"
+pack_sha256 = "f9cd9bfb8e948d1461bc146bcbc911574bc17139d860c21ad40a34fcbf887275"
+release = 1
+
+[languages."clojure"]
+title = "Clojure"
+linguist = "Clojure"
+kind = "programming"
+git = "https://github.com/sogaiu/tree-sitter-clojure"
+rev = "e43eff80d17cf34852dcd92ca5e6986d23a7040f"
+grammar = "clojure"
+files = ["clj", "cljs", "cljc", "clje", "cljr", "cljx", "edn", "boot"]
+left_out = "its licence is CC0-1.0"
+
+[languages."starlark"]
+title = "Starlark"
+linguist = "Starlark"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-python"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+grammar = "python"
+files = ["bzl", "bazel", "star", "bxl", "/BUILD", "/BUCK", "/BUILD.*", "/WORKSPACE", "/WORKSPACE.bzlmod", "/PACKAGE"]
+licence = "MIT"
+sources_sha256 = "cd4f39f510e2c81a4834c20bbdcb791494f32d735a37a13a57b0b1b5e1f80330"
+parser_sha256 = "8c87121bcdfc79cfeeb5befacc6c8ef1a88ba4f9671c82b132c6786fcfd34963"
+bytes = 459397
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "298/298"
+pack_sha256 = "a5f6cd3f93103bb0b5aa22cd6d80f00243251a1bb2449f09e744d662d8940511"
+release = 1
+
+[languages."elvish"]
+title = "Elvish"
+linguist = "Elvish"
+kind = "programming"
+git = "https://github.com/ckafi/tree-sitter-elvish"
+rev = "e50787cadd3bc54f6d9c0704493a79078bb8a4e5"
+grammar = "elvish"
+files = ["elv"]
+left_out = "its licence is 0BSD"
+
+[languages."idris"]
+title = "Idris"
+linguist = "Idris"
+kind = "programming"
+grammar = "idris"
+files = ["idr"]
+left_out = "the list has no grammar for it"
+
+[languages."fortran"]
+title = "Fortran"
+linguist = "Fortran"
+kind = "programming"
+git = "https://github.com/stadelmanma/tree-sitter-fortran"
+rev = "2880b7aab4fb7cc618de1ef3d4c6d93b2396c031"
+grammar = "fortran"
+files = ["f", "for", "f90", "f95", "f03", "F", "F90", "F95", "F03"]
+licence = "MIT"
+sources_sha256 = "3a1245d06942daf3ae1aadcb82c4a539f65fd18fe2e4127a07741ba517416e9b"
+parser_sha256 = "03dd66c60f520213afee8c6d5f911dc89da719ed33050d0fc598dedfe8a6215b"
+bytes = 6725481
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "40/40"
+pack_sha256 = "2312565af59a18bc4b325c137720051f28eba7ca87a2638254cb534700013ad7"
+release = 1
+
+[languages."ungrammar"]
+title = "Ungrammar"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-ungrammar"
+rev = "debd26fed283d80456ebafa33a06957b0c52e451"
+grammar = "ungrammar"
+files = ["ungram", "ungrammar"]
+licence = "MIT"
+sources_sha256 = "2e6ccf1fb025cfc51adaa1bbc2f3eba9390e234201b0dc46068c5dac8daa83a3"
+parser_sha256 = "63feabd3f4bdcee4e0d9e58454c2b06e0a6e453458c4ff2cd825c874aa80dac8"
+bytes = 4897
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "21/21"
+pack_sha256 = "a51c2b36c1d62254783b16b7283d7f1a6992b0aaf8f089593a134724a66b1554"
+release = 1
+
+[languages."dot"]
+title = "Graphviz (DOT)"
+linguist = "Graphviz (DOT)"
+kind = "data"
+git = "https://github.com/rydesun/tree-sitter-dot"
+rev = "917230743aa10f45a408fea2ddb54bbbf5fbe7b7"
+grammar = "dot"
+files = ["dot"]
+licence = "MIT"
+sources_sha256 = "f43d316fb79b159cf666a23f600d780a847fdbe0b04ff5b0e3074351a83ea131"
+parser_sha256 = "4bd1cb94a14299ccf959fbd130c8a001f55793249e141caac1017d792636abba"
+bytes = 41248
+declares = false
+indexed = true
+code_in = ["html_internal"]
+family = "web"
+inside = ["html"]
+sample = "Linguist's"
+coloured = "68/68"
+pack_sha256 = "1a4ed0381a829a513b9dc0ea2f83f0f171b54f221c97bf33ecd9b94b6b739f75"
+release = 1
+
+[languages."cue"]
+title = "CUE"
+linguist = "CUE"
+kind = "programming"
+git = "https://github.com/eonpatapon/tree-sitter-cue"
+rev = "8a5f273bfa281c66354da562f2307c2d394b6c81"
+grammar = "cue"
+files = ["cue"]
+licence = "MIT"
+sources_sha256 = "9925615df7423a480ba2f906c43cb49db52523516adb3a9320907e83fa20860e"
+parser_sha256 = "5fa9ee17d08fb52965dcaa53baf47bbebac6890b870f7cc27665000b9ece7288"
+bytes = 232471
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "591/591"
+pack_sha256 = "01eb5e23b4497e06c7d987b3abaed69f6e7c2929e7a35d4a0bed48c92f9521c3"
+release = 1
+
+[languages."slang"]
+title = "Slang"
+linguist = "Slang"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-slang"
+rev = "327b1b821c255867a4fb724c8eee48887e3d014b"
+grammar = "slang"
+files = ["slang"]
+licence = "MIT"
+sources_sha256 = "01b2a5595c809d0bb6f59c34d884a8c93a9ba2c18d94c913de3cf6070eb2a537"
+parser_sha256 = "b2d8e3d8ede01c183e2c21abf179e038836d78063a09460faa141929b1b7cbd7"
+bytes = 5454560
+declares = false
+indexed = true
+code_in = ["preproc_arg"]
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "70/70"
+pack_sha256 = "a49cafe43ebb325965eadd66f174751b74a209d9833e318fd22c235956be36df"
+release = 1
+
+[languages."slint"]
+title = "Slint"
+linguist = "Slint"
+kind = "markup"
+git = "https://github.com/slint-ui/tree-sitter-slint"
+rev = "f94f96ce093ec153f037228ac2fac5f1a3cd9ac6"
+grammar = "slint"
+files = ["slint"]
+left_out = "its makers check in no licence"
+
+[languages."task"]
+title = "Task"
+git = "https://github.com/alexanderbrevig/tree-sitter-task"
+rev = "f2cb435c5dbf3ee19493e224485d977cb2d36d8b"
+grammar = "task"
+files = ["task"]
+licence = "MIT"
+sources_sha256 = "5ced25c35a8e51bdb4919b095d5fcb0f902daa63739b4a6ef0cfcd9bf68b7659"
+parser_sha256 = "8a27097dd611e457934959874a99fa3e295c899d509d5badfb75e8508be9302a"
+bytes = 15853
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "22/22"
+pack_sha256 = "f2d50e81d9c515fa018a92705e5be87c66df548ecd5404a8d04ac7d029769f43"
+release = 1
+
+[languages."xit"]
+title = "Xit"
+git = "https://github.com/synaptiko/tree-sitter-xit"
+rev = "7d7902456061bc2ad21c64c44054f67b5515734c"
+grammar = "xit"
+files = ["xit"]
+licence = "MIT"
+sources_sha256 = "14a1e1ae0238c73ab9680ea47ce1f960edaa63053d0f7d1278ba4b938e670eb7"
+parser_sha256 = "ca0e087030980ebc9ac2d3a5ade8c235811a15b724eed78263e912a33bd8f39b"
+bytes = 5145
+declares = false
+indexed = false
+sample = "its makers'"
+coloured = "15/20"
+pack_sha256 = "73951902bc72ba0fe8fedbe1c6435d5f2f71ee915025fb4982f21fb98e659506"
+release = 1
+
+[languages."esdl"]
+title = "EdgeQL"
+linguist = "EdgeQL"
+kind = "programming"
+git = "https://github.com/hongquan/tree-sitter-esdl"
+rev = "c824fe2bbbed6b29e50c694420aa2b377782f80a"
+grammar = "esdl"
+files = ["gel", "esdl"]
+licence = "MIT"
+sources_sha256 = "cd4aa9cfe1808810269b7db0694327b78363ea07b4101ce272db67638ece5cee"
+parser_sha256 = "5d00054d23989115cbd051d208def8679c86457ff765745f081b569f74a6ef25"
+bytes = 220652
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "3/5"
+pack_sha256 = "e4bd5c59814c1c1d63ac06c05f8216635ed8294c5135c8a2eaf5e785e235861b"
+release = 1
+
+[languages."pascal"]
+title = "Pascal"
+linguist = "Pascal"
+kind = "programming"
+git = "https://github.com/Isopod/tree-sitter-pascal"
+rev = "042119eca2e18a60e56317fb06ee3ba5c32cb447"
+grammar = "pascal"
+files = ["pas", "lpr", "lfm"]
+lost = ["inc to sourcepawn"]
+licence = "MIT"
+sources_sha256 = "4a9f3f330ed5ed44c676162ed57f39a9f9aaa9a9dcbdee408d9a281870e47a55"
+parser_sha256 = "1bf12b2cb142b95d65bc1f15f0a2c068bfb02b623d407ac47c63c5a563eed882"
+bytes = 716437
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "74/74"
+pack_sha256 = "f3ce934841aead9d93d0b4e0889ff9e3f36b280e0644b8eb275e3703ef8342a7"
+release = 1
+
+[languages."sml"]
+title = "Standard ML"
+linguist = "Standard ML"
+kind = "programming"
+git = "https://github.com/Giorbo/tree-sitter-sml"
+rev = "bd4055d5554614520d4a0706b34dc0c317c6b608"
+grammar = "sml"
+files = ["sml", "sig", "fun"]
+licence = "MIT"
+sources_sha256 = "06b9a59ad741b2373df4ebe34da74fb16ea8a750b8016c1826ae72e364740daa"
+parser_sha256 = "c6c9fa3b375c1dae6e97403907f40f4b191641b5012aa3384e43afc93e4e7615"
+bytes = 2219022
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "307/309"
+pack_sha256 = "6f40dc5d91f263bc517f5a7edd35cb6b20713bab92da0e7fd5f82f229f8314ba"
+release = 1
+
+[languages."jsonnet"]
+title = "Jsonnet"
+linguist = "Jsonnet"
+kind = "programming"
+git = "https://github.com/sourcegraph/tree-sitter-jsonnet"
+rev = "ddd075f1939aed8147b7aa67f042eda3fce22790"
+grammar = "jsonnet"
+files = ["libsonnet", "jsonnet"]
+licence = "MIT"
+sources_sha256 = "cbfa47d844b9f8c3347fef3ab425bcc9dd1c66e027ef92b8a99b4305e1c6c23f"
+parser_sha256 = "fdfeda625a18f4fedfc4ad8eace0254c88388315cf2e8750f00eaf93b6350506"
+bytes = 66446
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "41/41"
+pack_sha256 = "05cf79b1f78b1c55decceab270675748319b8d654a964c6b4bb27de3bcec6bbc"
+release = 1
+
+[languages."ada"]
+title = "Ada"
+linguist = "Ada"
+kind = "programming"
+git = "https://github.com/briot/tree-sitter-ada"
+rev = "ba0894efa03beb70780156b91e28c716b7a4764d"
+grammar = "ada"
+files = ["adb", "ads"]
+licence = "MIT"
+sources_sha256 = "507678e12dc062fcf84c9f8acb4619c6b7e94eb211aed18efcb9019a77e2780d"
+parser_sha256 = "b280506864627c7fb86dfe46aba4c81893a37c0245cb95d6f2ea18ea370f0f8f"
+bytes = 320419
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "90/93"
+pack_sha256 = "dcc190594db70ed5d2524851d7ffeb7777c5a1670232449491a0fa85f82c317c"
+release = 1
+
+[languages."astro"]
+title = "Astro"
+linguist = "Astro"
+kind = "markup"
+grammar = "astro"
+read_as = "astro"
+ours = "astro"
+left_out = "one of ours reads it"
+
+[languages."bass"]
+title = "Bass"
+git = "https://github.com/vito/tree-sitter-bass"
+rev = "501133e260d768ed4e1fd7374912ed5c86d6fd90"
+grammar = "bass"
+files = ["bass"]
+licence = "MIT"
+sources_sha256 = "6fddbf3f46243765f5bcd1fb5592b87de898866140f4406a90727d2ddcf40a57"
+parser_sha256 = "85b75f3bfd94cf0402801a4779cae54aa6d849ce065e33d3afae2bed3411958a"
+bytes = 18064
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "136/136"
+pack_sha256 = "64b25d4d6e522775eb7cb97ee7957858eda058ffe7793c9c58613cdaa449578c"
+release = 1
+
+[languages."wat"]
+title = "Wat"
+linguist = "WebAssembly"
+kind = "programming"
+git = "https://github.com/wasm-lsp/tree-sitter-wasm"
+rev = "2ca28a9f9d709847bf7a3de0942a84e912f59088"
+folder = "wat"
+grammar = "wat"
+files = ["wat"]
+left_out = "its licence is Apache-2.0 WITH LLVM-exception"
+
+[languages."wast"]
+title = "Wast"
+linguist = "WebAssembly"
+kind = "programming"
+git = "https://github.com/wasm-lsp/tree-sitter-wasm"
+rev = "2ca28a9f9d709847bf7a3de0942a84e912f59088"
+folder = "wast"
+grammar = "wast"
+files = ["wast"]
+left_out = "its licence is Apache-2.0 WITH LLVM-exception"
+
+[languages."d"]
+title = "D"
+linguist = "D"
+kind = "programming"
+git = "https://github.com/gdamore/tree-sitter-d"
+rev = "8bcb13dbddf16ca44a42f8e98e8cf3d86b2b2e48"
+grammar = "d"
+files = ["d", "dd"]
+licence = "MIT"
+sources_sha256 = "1da3fb650fc59751058c167084bb63fe00c54c2b729ef8d660d68c9357055538"
+parser_sha256 = "1176b51c9f5c8320d2375761cedb357b3091a09696108024f164fe03c95a0b91"
+bytes = 3807586
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "374/374"
+pack_sha256 = "65a69fe122d23c1e5d35b1ac6b43603f4fea4ef85da202aeff07df3dbface719"
+release = 1
+
+[languages."vhs"]
+title = "Tape"
+linguist = "Tape"
+kind = "programming"
+git = "https://github.com/charmbracelet/tree-sitter-vhs"
+rev = "9534865e614c95eb9418e5e73f061c32fa4d9540"
+grammar = "vhs"
+files = ["tape"]
+licence = "MIT"
+sources_sha256 = "20da343a3a9cf60e9051d9fe9989c4c58512a2341a2f07e062004c450e3a94fb"
+parser_sha256 = "dfb95f4d03a84ddbd369bcf859d898ba6cc489e244825ab101da72509ced9963"
+bytes = 32533
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "39/40"
+pack_sha256 = "a6a11f0076d959fd90a97fd418f005f5ff38902d3e393157555bed4e94582e39"
+release = 1
+
+[languages."kdl"]
+title = "KDL"
+linguist = "KDL"
+kind = "data"
+git = "https://github.com/amaanq/tree-sitter-kdl"
+rev = "b37e3d58e5c5cf8d739b315d6114e02d42e66664"
+grammar = "kdl"
+files = ["kdl"]
+licence = "MIT"
+sources_sha256 = "fbbacd670591baefe73cb038008f9baa5909ed60447fa9c06c2415552ff258c8"
+parser_sha256 = "e02a1546b4c6a41e6506bf78b2e3a161dbb9aff7555d09c74b39e7246d8659e9"
+bytes = 64576
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "89/95"
+names = 99
+pack_sha256 = "cf7a2b8f7ada0bba2d16c7880a94494aea1be57b553f500025b291c17c9766b3"
+release = 1
+
+[languages."xml"]
+title = "XML"
+linguist = "XML"
+kind = "data"
+grammar = "xml"
+files = ["ascx", "atom", "axaml", "axml", "bpmn", "checkstyle", "cpt", "csl", "csproj.user", "dita", "ditamap", "dtml", "fods", "fodt", "fxml", "gir", "glif", "gml", "gpx", "iml", "isml", "itermcolors", "jmx", "kml", "launch", "menu", "mobileconfig", "mpd", "musicxml", "mxml", "ncx", "nuspec", "opml", "osc", "osm", "plist", "policy", "pproj", "pt", "publishsettings", "pubxml", "pubxml.user", "rbxlx", "rbxmx", "rng", "rss", "shproj", "smil", "storyboard", "sublime-snippet", "svg", "terminal", "tld", "tmx", "ui", "vbproj.user", "vcxproj", "vcxproj.filters", "wixproj", "wsdl", "wxi", "wxs", "xbl", "xib", "xlf", "xliff", "xmp", "xoml", "xpdl", "xrc", "xsd", "xsl", "xul"]
+not_said = ["*.tm[Ll]anguage", "*.tm[Pp]references", "*.tm[Tt]heme"]
+ours = "xml"
+left_out = "one of ours reads it"
+
+[languages."dtd"]
+title = "Dtd"
+git = "https://github.com/KMikeeU/tree-sitter-dtd"
+rev = "6116becb02a6b8e9588ef73d300a9ba4622e156f"
+grammar = "dtd"
+files = ["dtd", "ent"]
+licence = "MIT"
+sources_sha256 = "7ea6cab2cfd1fe1f39bed80a99ded3bd70ab2f2ded5196c639870b52172f32af"
+parser_sha256 = "e17b9222c8341da82936fd2412f136f244ef0c8720635b623df8125257f5bb64"
+bytes = 29288
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "14/14"
+pack_sha256 = "42d071d20090a429a5f8199de578757cbd7b8c7894a9ba37104c81d686612d06"
+release = 1
+
+[languages."wit"]
+title = "WebAssembly Interface Type"
+linguist = "WebAssembly Interface Type"
+kind = "data"
+git = "https://github.com/hh9527/tree-sitter-wit"
+rev = "c917790ab9aec50c5fd664cbfad8dd45110cfff3"
+grammar = "wit"
+files = ["wit"]
+licence = "MIT"
+sources_sha256 = "f4f39fbb512775e2260b9e6ce8271bb85ea8fc5110aaf30ca73e78b1e2baca4b"
+parser_sha256 = "1d801715a1e49ca8520ee316b3ae751536776b29a3f857bee4a85b735ab211cf"
+bytes = 19933
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "199/199"
+pack_sha256 = "f1ddd769ec568a915b4061bffe192b649c7e375c8f14cc43d3ac5568b4b60471"
+release = 1
+
+[languages."env"]
+title = "Env"
+git = "https://github.com/tree-sitter/tree-sitter-bash"
+rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
+grammar = "bash"
+files = ["/.env", "/.env.*", "/.envrc", "/.envrc.*", "/_environment", "/_environment-*", "/_environment.local", "/_environment.required", "/.bazeliskrc", "/.gitlab-ci-local-env"]
+licence = "MIT"
+sources_sha256 = "fbfa6fb552043e1711ec1d3934605d9b2f14e812ed26604d108585107fefd83a"
+parser_sha256 = "2d086bc0e2c67af3c1073e42e420b689bea45ef21799c77314e2568a42f06434"
+bytes = 1404270
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "204/204"
+pack_sha256 = "c918458333647bc7c43a3166648e87893abadb592ea8b00336717e54a8731ce5"
+release = 1
+
+[languages."systemd"]
+title = "Systemd"
+linguist = "INI"
+kind = "data"
+git = "https://github.com/justinmk/tree-sitter-ini"
+rev = "e4018b5176132b4f3c5d6e61cea383f42288d0f5"
+grammar = "ini"
+files = ["service", "automount", "device", "mount", "nspawn", "path", "scope", "slice", "socket", "swap", "target", "timer", "container", "kube", "network", "volume", "build", "image"]
+not_said = ["systemd/**/*.conf", "containers/systemd/**/*.pod"]
+licence = "Apache-2.0"
+sources_sha256 = "1088b20035c1ea2a2bab2f4e0115d87b543be0d5d2799735f813ea83070a3f68"
+parser_sha256 = "2c195a74a006a887796bc6ce0966f685c87f8e4802ee961d1a5c49e0883bc40c"
+bytes = 4846
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "44/44"
+names = 33
+pack_sha256 = "a6cd256c983f2cf47b9f42ac7aecae3673fb022ed5780e2520e14dcbf726097a"
+release = 1
+
+[languages."ini"]
+title = "INI"
+linguist = "INI"
+kind = "data"
+git = "https://github.com/justinmk/tree-sitter-ini"
+rev = "e4018b5176132b4f3c5d6e61cea383f42288d0f5"
+grammar = "ini"
+files = ["ini", "desktop", "/mimeapps.list", "/.editorconfig", "/.npmrc", "/hgrc", "/npmrc", "/rclone.conf", "cfg", "directory", "/.wslconfig", "/.buckconfig", "/.buckconfig.local"]
+not_said = [".aws/config", ".buckconfig.d/*", "/etc/buckconfig", "/etc/buckconfig.d/*", "aerc/*.conf"]
+licence = "Apache-2.0"
+sources_sha256 = "1088b20035c1ea2a2bab2f4e0115d87b543be0d5d2799735f813ea83070a3f68"
+parser_sha256 = "2c195a74a006a887796bc6ce0966f685c87f8e4802ee961d1a5c49e0883bc40c"
+bytes = 4846
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "10/10"
+names = 27
+pack_sha256 = "9b4fe876c76a91469d46a02524bb717aef33c638de38d3eb3ee3c3e6ea824bc3"
+release = 1
+
+[languages."inko"]
+title = "Inko"
+git = "https://github.com/inko-lang/tree-sitter-inko"
+rev = "f58a87ac4dc6a7955c64c9e4408fbd693e804686"
+grammar = "inko"
+files = ["inko"]
+left_out = "its licence is MPL-2.0"
+
+[languages."bicep"]
+title = "Bicep"
+linguist = "Bicep"
+kind = "programming"
+grammar = "bicep"
+read_as = "bicep"
+ours = "bicep"
+left_out = "one of ours reads it"
+
+[languages."qml"]
+title = "QML"
+linguist = "QML"
+kind = "programming"
+git = "https://github.com/yuja/tree-sitter-qmljs"
+rev = "de96ed62abded51fcdfcbeaaa120e0dd0d20c697"
+grammar = "qmljs"
+files = ["qml"]
+licence = "MIT"
+sources_sha256 = "4bf7b295a2ab7d8a1d7e4c57aa8c7199ecebcad9d08f896457071b23d08be3c6"
+parser_sha256 = "9a51d7ec5bd4e5797f6ffb546cd6960df2a71caa945e85373f4001a0afdc6171"
+bytes = 1641723
+declares = false
+indexed = true
+code_in = ["empty_statement", "expression_statement", "function_declaration", "generator_function_declaration", "statement_block", "switch_statement", "try_statement", "variable_declaration", "with_statement"]
+family = "web"
+inside = ["comment", "javascript"]
+sample = "its makers'"
+coloured = "84/84"
+pack_sha256 = "f0381f17bf3e94cf0e5715b45abb6de6cc59b02f606e9e44df39bc8e2fb235e6"
+release = 1
+
+[languages."mermaid"]
+title = "Mermaid"
+linguist = "Mermaid"
+kind = "markup"
+git = "https://github.com/monaqa/tree-sitter-mermaid"
+rev = "d787c66276e7e95899230539f556e8b83ee16f6d"
+grammar = "mermaid"
+files = ["mermaid", "mmd"]
+licence = "MIT"
+sources_sha256 = "a670124f1ff49ea2fdf5e32890ff9adde998e079d2d4cbba222183a2ec5102a8"
+parser_sha256 = "ec7e596aae3090cac6eee236ae4b804cd59a90a66902f756154bfe8b1a3c0151"
+bytes = 221737
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "61/61"
+pack_sha256 = "0cf157ec1c7b40e2faffbad4ccd1e44327f6ba9fee6703632870a7edd0662a56"
+release = 1
+
+[languages."matlab"]
+title = "MATLAB"
+linguist = "MATLAB"
+kind = "programming"
+git = "https://github.com/acristoffers/tree-sitter-matlab"
+rev = "c2390a59016f74e7d5f75ef09510768b4f30217e"
+grammar = "matlab"
+read_as = "objc"
+licence = "MIT"
+sources_sha256 = "11bb987ddb1e258b8b279452926c51800dbfb6c9a11203dcb18eb836a9e649e4"
+parser_sha256 = "8d7c5186f1cb2e24d01018d921c524b3807993c076d40f405d6baa5299d6895d"
+bytes = 425641
+declares = false
+indexed = true
+inside = ["comment"]
+pack_sha256 = "268ca3c920e8764ad4acb7a0e4d9fbc8aeeed5695c636c875c603916205cca70"
+release = 1
+
+[languages."ponylang"]
+title = "Pony"
+linguist = "Pony"
+kind = "programming"
+git = "https://github.com/mfelsche/tree-sitter-ponylang"
+rev = "ef66b151bc2604f431b5668fcec4747db4290e11"
+grammar = "ponylang"
+files = ["pony"]
+licence = "MIT"
+sources_sha256 = "e522c6ab8b657e755f2b5e32efb817f600a9dd698b9d6b5f263cda5740138144"
+parser_sha256 = "4c1744dc7c6f4f0ea9ee94c05b8cb0a85c94dcd0fb8b828abf177cdac6da4a02"
+bytes = 5386382
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "247/247"
+pack_sha256 = "344a99ca22a0ded2754f8a2186e82c361f0cfe7512464fcec53cf39d187203e3"
+release = 1
+
+[languages."dhall"]
+title = "Dhall"
+linguist = "Dhall"
+kind = "programming"
+git = "https://github.com/jbellerb/tree-sitter-dhall"
+rev = "affb6ee38d629c9296749767ab832d69bb0d9ea8"
+grammar = "dhall"
+files = ["dhall"]
+licence = "MIT"
+sources_sha256 = "d8bd3c4418df401ee7619c07289873eb31a51f6187ebfa66a882e0a385a92dda"
+parser_sha256 = "41371e055efa0af8651df91df8c02947dfa4c279ef0dd4e4f0836df72726c202"
+bytes = 286230
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "249/249"
+pack_sha256 = "2e07969ecf9e06e6737a33366d6bc60c10891d46047a6de81a7e76dd5c84fdc9"
+release = 1
+
+[languages."sage"]
+title = "Sage"
+linguist = "Sage"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-python"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+grammar = "python"
+files = ["sage"]
+licence = "MIT"
+sources_sha256 = "cd4f39f510e2c81a4834c20bbdcb791494f32d735a37a13a57b0b1b5e1f80330"
+parser_sha256 = "8c87121bcdfc79cfeeb5befacc6c8ef1a88ba4f9671c82b132c6786fcfd34963"
+bytes = 459397
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "218/218"
+pack_sha256 = "29407299536d79b0aa527653cb9865ccf2e14f881b03fda7f236d80efd48fb0e"
+release = 1
+
+[languages."msbuild"]
+title = "XML"
+linguist = "XML"
+kind = "data"
+git = "https://github.com/RenjiSann/tree-sitter-xml"
+rev = "48a7c2b6fb9d515577e115e6788937e837815651"
+grammar = "xml"
+files = ["proj", "vbproj", "fsproj"]
+licence = "MIT"
+sources_sha256 = "1b5c3413d88d25e6f771cd041e3b696e3fc16266d07d0afa064148aa09bc98a9"
+parser_sha256 = "b681c7d371f271eaf2e7b8cb79ef0428d81a2861dcc9ee744f7c0f687b25e729"
+bytes = 47142
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "274/274"
+pack_sha256 = "24cf9afdb6c1905c65b1fb69f200fabce5bc43314cb75098f7f13fa1580c54fd"
+release = 1
+
+[languages."pem"]
+title = "Pem"
+git = "https://github.com/mtoohey31/tree-sitter-pem"
+rev = "62842ea106ff66876f9af4cccdf87913d1ed912e"
+grammar = "pem"
+files = ["pem", "cert", "crt"]
+licence = "MIT"
+sources_sha256 = "ca5d1e842c66e506a8357a4855e79096a08f7465e087574dde8493d5ba9c687d"
+parser_sha256 = "ad92d09d7471b76805dcd8b9f23fe937e46caca43e3a028621982b3970ebc951"
+bytes = 5443
+declares = false
+indexed = false
+sample = "ours"
+coloured = "3/3"
+pack_sha256 = "3e3d13f44eab163b72a3624c2ac6e684d9ce9c9cd90e7672dbacb029b4039052"
+release = 1
+
+[languages."passwd"]
+title = "Passwd"
+git = "https://github.com/ath3/tree-sitter-passwd"
+rev = "20239395eacdc2e0923a7e5683ad3605aee7b716"
+grammar = "passwd"
+files = ["/passwd"]
+left_out = "its licence is Unlicense"
+
+[languages."hosts"]
+title = "Hosts File"
+linguist = "Hosts File"
+kind = "data"
+git = "https://github.com/ath3/tree-sitter-hosts"
+rev = "301b9379ce7dfc8bdbe2c2699a6887dcb73953f9"
+grammar = "hosts"
+files = ["/hosts"]
+left_out = "its licence is Unlicense"
+
+[languages."uxntal"]
+title = "Uxntal"
+git = "https://github.com/Jummit/tree-sitter-uxntal"
+rev = "1a44f8d31053096b79c52f10a39da12479edbf64"
+grammar = "uxntal"
+files = ["tal"]
+licence = "MIT"
+sources_sha256 = "28a99e4e56f8093d07ad4823d83d12d7b2a1546273694255fc33dcc56bf3b990"
+parser_sha256 = "9ae5aa12bb367c55e16ba952eb1e7e3a66c02331dc2cbe907142be63cda55959"
+bytes = 11509
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "19/19"
+pack_sha256 = "c589360963a7ed886cf4bcc9763136f3aaf6a2cf75b5d9cb3c3e997a0dc4afc8"
+release = 1
+
+[languages."yuck"]
+title = "Yuck"
+git = "https://github.com/Philipp-M/tree-sitter-yuck"
+rev = "6c60112b3b3e739fb1ca4a8ea4bea2b6ffe11318"
+grammar = "yuck"
+files = ["yuck"]
+licence = "MIT"
+sources_sha256 = "0cb7d8ec29417b88834918b53eb410d659ccb7e04b0e5a857ebfc981dfd68b95"
+parser_sha256 = "e3c0d22cc5d8ff07a810bb12ec8eb3efcf145c903d4863907eeeb01a6db993b8"
+bytes = 27154
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "12/12"
+pack_sha256 = "141840b7cedf3379bb3b862c5fbd996c112f5fff7df1ac3d3fec3bde5ffe1cac"
+release = 1
+
+[languages."prql"]
+title = "Prql"
+git = "https://github.com/PRQL/tree-sitter-prql"
+rev = "09e158cd3650581c0af4c49c2e5b10c4834c8646"
+grammar = "prql"
+files = ["prql"]
+licence = "MIT"
+sources_sha256 = "1379653aafb5406cf4940f81440d515411f202121dc3497a55c367cfc2c0b425"
+parser_sha256 = "471692104c2c3898f0a392bab81047fbcfdbb7af47bcd0da127b5a9fbf186f4b"
+bytes = 212914
+declares = false
+indexed = true
+code_in = ["s_string"]
+family = "sql"
+inside = ["json", "sql"]
+sample = "its makers' tests"
+coloured = "54/54"
+pack_sha256 = "89b0c920098b5335ba15118bd21336391b25d849678071a0ec4d1d611c1cd0e0"
+release = 1
+
+[languages."po"]
+title = "Gettext Catalog"
+linguist = "Gettext Catalog"
+kind = "prose"
+git = "https://github.com/erasin/tree-sitter-po"
+rev = "417cee9abb2053ed26b19e7de972398f2da9b29e"
+grammar = "po"
+files = ["po", "pot"]
+licence = "MIT"
+sources_sha256 = "31f833cb8e72fa1eedf313aa0c0be4e259b27aa9c91e99e32e5cd26eed4018b1"
+parser_sha256 = "6923f8059edfdfe9e03b7c050d3cf4332bbb578e2e9a39bcf1dc960d66c281a0"
+bytes = 11372
+declares = false
+indexed = false
+sample = "its makers'"
+coloured = "31/31"
+pack_sha256 = "7d36122794634d208a1fe54d0d2fc9eb8d652496846f5a192e0c9e9d6a67b724"
+release = 1
+
+[languages."nasm"]
+title = "Assembly"
+linguist = "Assembly"
+kind = "programming"
+git = "https://github.com/naclsn/tree-sitter-nasm"
+rev = "570f3d7be01fffc751237f4cfcf52d04e20532d1"
+grammar = "nasm"
+files = ["asm", "S", "nasm"]
+licence = "MIT"
+sources_sha256 = "67236a63fea2a2c6d0a797b354d5a55d870f4697065d9d992d28f907a2c9536f"
+parser_sha256 = "bc9c93a9a33d86a3c3805fd23775d21376a9d53411317e26ceae770cab56b2fa"
+bytes = 852189
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "2771/2824"
+pack_sha256 = "f899ea4858555041d9273926cdbbb6f5f33f82e801808e5a7df59d4da46bfb3b"
+release = 1
+
+[languages."gas"]
+title = "Unix Assembly"
+linguist = "Unix Assembly"
+kind = "programming"
+git = "https://github.com/sirius94/tree-sitter-gas"
+rev = "5d6c0a0b4d7b6f35913906ba922fe38064a9bede"
+grammar = "gas"
+files = ["s"]
+left_out = "its licence is GPL"
+
+[languages."rst"]
+title = "reStructuredText"
+linguist = "reStructuredText"
+kind = "prose"
+git = "https://github.com/stsewd/tree-sitter-rst"
+rev = "6322f2629f29d8b442f4ca897904d407672ebb78"
+grammar = "rst"
+files = ["rst"]
+licence = "MIT"
+sources_sha256 = "84d123da2e0393dd921ad4af9bcd89ed858f077dc0c0cafcd70d44e5fadd851c"
+parser_sha256 = "05b6fca4eff7c2c30d835e13e2616ea8386625c5d425e286b9482c9f8a172dbe"
+bytes = 59762
+declares = true
+indexed = true
+sample = "its makers'"
+coloured = "50/102"
+names = 26
+pack_sha256 = "47f9f1ff0c1f98f98e8059f69d9ac87abd430af47cefbecc30a5c7d1508f5c5c"
+release = 1
+
+[languages."capnp"]
+title = "Cap'n Proto"
+linguist = "Cap'n Proto"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-capnp"
+rev = "7b0883c03e5edd34ef7bcf703194204299d7099f"
+grammar = "capnp"
+files = ["capnp"]
+licence = "MIT"
+sources_sha256 = "d134a37174ba26abcbca7e2bd55a21da0f9861d68e7541e4cd9d101de03db83e"
+parser_sha256 = "e74f741aa4a8d85d23195ca142c621d0205f7c1129784668a287e11dc39a99c7"
+bytes = 66478
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers'"
+coloured = "34/34"
+pack_sha256 = "5cadfd55c769d22a3c142a55e2d9ee92430d33891b7472b41068543e26340c7e"
+release = 1
+
+[languages."smithy"]
+title = "Smithy"
+linguist = "Smithy"
+kind = "programming"
+git = "https://github.com/indoorvivants/tree-sitter-smithy"
+rev = "ec4fe14586f2b0a1bc65d6db17f8d8acd8a90433"
+grammar = "smithy"
+files = ["smithy"]
+licence = "MIT"
+sources_sha256 = "9aa750390dac319710d222ededfe960c06922a56ac0eedbb0c73f6769b808309"
+parser_sha256 = "d006e434ede1fbe2bd546d6390a1bca41bf49606f1853ffb6172597fb8e4684f"
+bytes = 49942
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "13/13"
+pack_sha256 = "271a84edbf5263131140e6a2e7ffb583a5757d9e4e27831c70aa53687821ac87"
+release = 1
+
+[languages."hdl"]
+title = "Hdl"
+git = "https://github.com/quantonganh/tree-sitter-hdl"
+rev = "2199fdf1d302100a53002ea2cf540999119836a0"
+grammar = "hdl"
+files = ["hdl"]
+licence = "MIT"
+sources_sha256 = "327150ba3aef972121db172f0584645273e465130be094114bd1211bec04640f"
+parser_sha256 = "aa8490a860e51051f52ac174ecd348a38a052a954fee0021ae8b015c406ed898"
+bytes = 9984
+declares = false
+indexed = true
+sample = "ours"
+coloured = "7/7"
+pack_sha256 = "56033ae56c0123bfb0033aed256e4fa732ee51f0b200155acd664c7cbdb0614d"
+release = 1
+
+[languages."vhdl"]
+title = "VHDL"
+linguist = "VHDL"
+kind = "programming"
+git = "https://github.com/jpt13653903/tree-sitter-vhdl"
+rev = "b8e31d110c6b039899d0f307792bdb0ff50ece2c"
+grammar = "vhdl"
+files = ["vhd", "vhdl"]
+licence = "MIT"
+sources_sha256 = "1e996e4f66df9e65c374ed9e2c7d025bb413f4c18f803f5c48e1dd66e5274de1"
+parser_sha256 = "54d0a4226ccd717fc23603311518c065379b76af0b7555d1e9fcd9cad9f26d16"
+bytes = 1581782
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "11/11"
+pack_sha256 = "576be1c1169aa6ee67e63bc791c2d0508a46ea7182f5cc2781c0d1dded7ec626"
+release = 1
+
+[languages."rego"]
+title = "Open Policy Agent"
+linguist = "Open Policy Agent"
+kind = "programming"
+git = "https://github.com/FallenAngel97/tree-sitter-rego"
+rev = "ddd39af81fe8b0288102a7cb97959dfce723e0f3"
+grammar = "rego"
+files = ["rego"]
+licence = "MIT"
+sources_sha256 = "414750929a78b2d9e60fe34a6236b80fe572557620dd590cbe86b6f1d4aaceaf"
+parser_sha256 = "c7f3a211fe17ad01668e2eff80860a6f16eb36f9fd06143055b7dda6f060c553"
+bytes = 130310
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "63/63"
+pack_sha256 = "371609167e42a7c12d23e5d63bca02be433b8b5168764247c7342bf332f5469a"
+release = 1
+
+[languages."nim"]
+title = "Nim"
+linguist = "Nim"
+kind = "programming"
+git = "https://github.com/alaviss/tree-sitter-nim"
+rev = "c5f0ce3b65222f5dbb1a12f9fe894524881ad590"
+grammar = "nim"
+files = ["nim", "nims", "nimble"]
+left_out = "its licence is MPL-2.0"
+
+[languages."cabal"]
+title = "Cabal Config"
+linguist = "Cabal Config"
+kind = "data"
+grammar = "cabal"
+files = ["cabal"]
+left_out = "the list has no grammar for it"
+
+[languages."hurl"]
+title = "Hurl"
+linguist = "Hurl"
+kind = "programming"
+git = "https://github.com/pfeiferj/tree-sitter-hurl"
+rev = "597efbd7ce9a814bb058f48eabd055b1d1e12145"
+grammar = "hurl"
+files = ["hurl"]
+licence = "Apache-2.0"
+sources_sha256 = "6fb42fccf0813a9c8803978e3383b412770a55d7d0190b9fa90f3ac26c680415"
+parser_sha256 = "350d0c04f5a08a857257997386c1e720f7e352ae101a1338a893a9aa5b78c1e6"
+bytes = 218894
+declares = false
+indexed = true
+inside = ["comment", "json", "xml"]
+sample = "Linguist's"
+coloured = "59/66"
+pack_sha256 = "f57efed97aaa4c0f4c758e6d3a304cb5ddb67043c20df53b0a37983ba86b14ae"
+release = 1
+
+[languages."markdoc"]
+title = "Markdoc"
+git = "https://github.com/markdoc-extra/tree-sitter-markdoc"
+rev = "e4211fe541a13350275e4684de79adfebe9a91f8"
+grammar = "markdoc"
+files = ["mdoc"]
+licence = "MIT"
+sources_sha256 = "5ee6a674bff8e1653b9c61632d6a2adc60db3f0ea1e9db84fd6784b475429e22"
+parser_sha256 = "74b3f04335de216a59fc5bb25d9bc9abfdf75d9cbff50f027afcde7ac1de28bf"
+bytes = 17220
+declares = false
+indexed = true
+inside = ["markdown"]
+sample = "its makers' tests"
+coloured = "44/44"
+pack_sha256 = "bf0c184a28c678654f3d2a707797ba08b8c4f8ad9a469d20a31a106a863b974a"
+release = 1
+
+[languages."opencl"]
+title = "OpenCL"
+linguist = "OpenCL"
+kind = "programming"
+git = "https://github.com/lefp/tree-sitter-opencl"
+rev = "8e1d24a57066b3cd1bb9685bbc1ca9de5c1b78fb"
+grammar = "opencl"
+files = ["cl"]
+licence = "MIT"
+sources_sha256 = "7ec3a7b9f3bfacbb7f559d508823691524a52d3035ef30e9180fd70b2f02077d"
+parser_sha256 = "a0b41c893a4fad23adf6c83ecab0043ee9593fbaba87e62717dc66529939d88a"
+bytes = 496099
+declares = false
+indexed = true
+code_in = ["preproc_arg"]
+family = "native"
+inside = ["c", "comment"]
+sample = "Linguist's"
+coloured = "23/23"
+pack_sha256 = "89dd4a8cd8c713fc58f960ea256a2a9bc6630ddcf74cd7a8360b6e756526d48c"
+release = 1
+
+[languages."just"]
+title = "Just"
+linguist = "Just"
+kind = "programming"
+git = "https://github.com/poliorcetics/tree-sitter-just"
+rev = "00859eebfb774d371af174ea1e582d46e697b469"
+grammar = "just"
+files = ["just", "/justfile", "/Justfile", "/.justfile", "/.Justfile"]
+licence = "MIT"
+sources_sha256 = "8afa190430536d1717b9fa0dd4406e7a627008aeb239ae9c4efbe09380ea0dbf"
+parser_sha256 = "ae877ae0506835e57454492213b12f1439d5993a54a7f1d4c9d466be8670d95d"
+bytes = 91752
+declares = true
+indexed = true
+inside = ["bash", "comment", "regex"]
+sample = "Linguist's"
+coloured = "166/166"
+names = 171
+pack_sha256 = "7b53070c4b42ee6ada373cff7116337be9628d0bb74e7af3076e6cdae0785c49"
+release = 1
+
+[languages."gn"]
+title = "GN"
+linguist = "GN"
+kind = "data"
+git = "https://github.com/willcassella/tree-sitter-gn"
+rev = "fbaa7b3d52b958e3ac06e15416e1785138bde063"
+grammar = "gn"
+files = ["gn", "gni"]
+licence = "Apache-2.0"
+sources_sha256 = "d32285d0bd8aa46cc02d602d0e1e3805d74cde2d26edeffc1ebc3537910736ee"
+parser_sha256 = "c156ff79ce8de36cc3ae465a51934d3bb57d12cb54afdba60afdbb9ee033be9c"
+bytes = 14178
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "3325/3325"
+pack_sha256 = "7c4d0f2b24b0199c2e92e24c941a64f7be71afa14422852cd04ea8e9d213c294"
+release = 1
+
+[languages."blueprint"]
+title = "Blueprint"
+linguist = "Blueprint"
+kind = "markup"
+git = "https://gitlab.com/gabmus/tree-sitter-blueprint"
+rev = "355ef84ef8a958ac822117b652cf4d49bac16c79"
+grammar = "blueprint"
+files = ["blp"]
+left_out = "its licence is GPL"
+
+[languages."forth"]
+title = "Forth"
+linguist = "Forth"
+kind = "programming"
+git = "https://github.com/alexanderbrevig/tree-sitter-forth"
+rev = "360ef13f8c609ec6d2e80782af69958b84e36cd0"
+grammar = "forth"
+files = ["forth", "fth", "4th"]
+lost = ["fs to fsharp"]
+licence = "MIT"
+sources_sha256 = "31403cac011cd36a053124322f50e0dadf0e7cdb302687337bce25f4206875a9"
+parser_sha256 = "b1925f876ed948e6d606796658f5872630cc89ef395bd88fb9d684d38ef15689"
+bytes = 119265
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "180/180"
+pack_sha256 = "c3e6e9b029f956f7e6f052035b58331347bf7e5f22867ff696afc07058c8afcd"
+release = 1
+
+[languages."fsharp"]
+title = "F#"
+linguist = "F#"
+kind = "programming"
+git = "https://github.com/ionide/tree-sitter-fsharp"
+rev = "cfc12456941da47b64b7a3994f8dccdc9fe7d2c9"
+folder = "fsharp"
+grammar = "fsharp"
+files = ["fs", "fsx", "fsi", "fsscript"]
+licence = "MIT"
+sources_sha256 = "67f5261a105554fd076dfebfcf943a95660771bd09be2164dc2e5bd036702f2e"
+parser_sha256 = "4dbbdd7da8d1e70b6b7c0cd3063fd22116213ba2d306bbdcb0d785e78bedcfbf"
+bytes = 11744044
+declares = false
+indexed = true
+inside = ["comment", "xml"]
+sample = "Linguist's"
+coloured = "242/245"
+pack_sha256 = "b782eadcb372627819982451219473e7e368fbd0e21ca724fd856c2accd81ba5"
+release = 1
+
+[languages."t32"]
+title = "T32"
+git = "https://gitlab.com/xasc/tree-sitter-t32"
+rev = "6da5e3cbabd376b566d04282005e52ffe67ef74a"
+grammar = "t32"
+files = ["cmm", "t32"]
+licence = "MIT"
+sources_sha256 = "c8e484733c5e5d0beb35d6eaa1a6cff21bb37091924fe0d317331d3876edb6d3"
+parser_sha256 = "6510d437c673f2f7ff19bd5676917df01199170288b7494cd553ac910edef9f6"
+bytes = 372777
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers'"
+coloured = "125/125"
+pack_sha256 = "80f46e9b0e0f007633b26cf0a19bd1c07b928cd8baa9e3771f35c9d87c271919"
+release = 1
+
+[languages."webc"]
+title = "Webc"
+git = "https://github.com/tree-sitter/tree-sitter-html"
+rev = "73a3947324f6efddf9e17c0ea58d454843590cc0"
+grammar = "html"
+files = ["webc"]
+licence = "MIT"
+sources_sha256 = "408d05b3bca07c6f80defea6baf9479d3f43732cec11e54049f669333a7f37bd"
+parser_sha256 = "c573403a5dff11fbce9d389d3d0084424b44d82f119de95825598e6bf6965dc4"
+bytes = 19594
+declares = false
+indexed = true
+code_in = ["raw_text"]
+family = "web"
+inside = ["comment", "javascript", "scss"]
+sample = "its makers' tests"
+coloured = "33/37"
+pack_sha256 = "06a30d3d959fc10289f2cdf2b3a1f2e757ca28bfe4f1faf3765567148e768e05"
+release = 1
+
+[languages."typst"]
+title = "Typst"
+linguist = "Typst"
+kind = "programming"
+git = "https://github.com/uben0/tree-sitter-typst"
+rev = "13863ddcbaa7b68ee6221cea2e3143415e64aea4"
+grammar = "typst"
+files = ["typst", "typ"]
+licence = "MIT"
+sources_sha256 = "4e7635c759288fcde41cced9efceb19d86ac6c8c9d96d127e20b83561ab99640"
+parser_sha256 = "14429d2e5cfe25e004389ad2a43ccee5f3eed02a1b95ba3adf91ab495c17747a"
+bytes = 793459
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "158/169"
+names = 3
+pack_sha256 = "d0da1d3dcc4666f9418c165ddbcbe7bbfdc2186c4cd3a9049bf076c0d6947f12"
+release = 1
+
+[languages."nunjucks"]
+title = "Nunjucks"
+linguist = "Nunjucks"
+kind = "markup"
+git = "https://github.com/varpeti/tree-sitter-jinja2"
+rev = "a533cd3c33aea6acb0f9bf9a56f35dcfe6a8eb53"
+grammar = "jinja2"
+files = ["njk"]
+left_out = "its licence is GPL"
+
+[languages."jinja"]
+title = "Jinja"
+linguist = "Jinja"
+kind = "markup"
+git = "https://github.com/varpeti/tree-sitter-jinja2"
+rev = "a533cd3c33aea6acb0f9bf9a56f35dcfe6a8eb53"
+grammar = "jinja2"
+files = ["jinja", "jinja2", "j2"]
+left_out = "its licence is GPL"
+
+[languages."jjconfig"]
+title = "Jjconfig"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-toml"
+rev = "64b56832c2cffe41758f28e05c756a3a98d16f41"
+grammar = "toml"
+not_said = ["jj/config.toml", "jj/**/*.toml", ".jj/repo/*.toml"]
+licence = "MIT"
+sources_sha256 = "ee8594346be6eb2e2641361ba9a7ba59a7c6f722010fbdb850a100f44da71cca"
+parser_sha256 = "2fbaac1c7f93ecfc6f7e3747a25a4f683f9e8cf247cb506b15677627c3e12a2b"
+bytes = 25454
+declares = false
+indexed = false
+inside = ["comment"]
+left_out = "its files are not told by their names alone"
+
+[languages."jjdescription"]
+title = "Jjdescription"
+git = "https://github.com/kareigu/tree-sitter-jjdescription"
+rev = "1613b8c85b6ead48464d73668f39910dcbb41911"
+grammar = "jjdescription"
+files = ["jjdescription"]
+licence = "MIT"
+sources_sha256 = "156ad6e3886333d69675ea109fa7e8debe653bcd52f66cd4c591c77c02da6e80"
+parser_sha256 = "36d7d11b11c1287f84ba6507293bbec05eef4e495844dea8c33fc60b39bc5331"
+bytes = 6322
+declares = false
+indexed = false
+inside = ["diff"]
+sample = "its makers'"
+coloured = "11/11"
+pack_sha256 = "51852c07af7ac7c16642cfab82b485fa66602d153e6eec64269f29bece97e60b"
+release = 1
+
+[languages."jjrevset"]
+title = "Jjrevset"
+git = "https://github.com/bryceberger/tree-sitter-jjrevset"
+rev = "d9af23944b884ec528b505f41d81923bb3136a51"
+grammar = "jjrevset"
+files = ["jjrevset"]
+licence = "MIT"
+sources_sha256 = "ee292d501c855ef1ee9aaed54d6e30278f88237c663cc3faeac057dc937c4ed8"
+parser_sha256 = "32995f13a1c3f2156e0be037fd4bd697578e88a0e42125f2a36736f054bebbc2"
+bytes = 13327
+declares = false
+indexed = true
+left_out = "there is no sample to try it on"
+
+[languages."jjtemplate"]
+title = "Jjtemplate"
+git = "https://github.com/bryceberger/tree-sitter-jjtemplate"
+rev = "4313eda8ac31c60e550e3ad5841b100a0a686715"
+grammar = "jjtemplate"
+files = ["jjtemplate"]
+licence = "MIT"
+sources_sha256 = "48d0459fcb9bcae39f0318b4f5adda62603e39b46b19201a297e5ebfaf9ff86d"
+parser_sha256 = "da54ef0ccd541319dd53ed3039bd514078d5b3666810ade39cdb43581fbb3863"
+bytes = 9413
+declares = false
+indexed = true
+left_out = "there is no sample to try it on"
+
+[languages."miseconfig"]
+title = "Miseconfig"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-toml"
+rev = "64b56832c2cffe41758f28e05c756a3a98d16f41"
+grammar = "toml"
+files = ["/mise.toml", "/.mise.toml"]
+not_said = ["mise.*.toml", ".mise.*.toml", "mise/config.toml", ".mise/config.toml", ".config/mise.toml", ".config/mise/conf.d/*.toml"]
+licence = "MIT"
+sources_sha256 = "ee8594346be6eb2e2641361ba9a7ba59a7c6f722010fbdb850a100f44da71cca"
+parser_sha256 = "2fbaac1c7f93ecfc6f7e3747a25a4f683f9e8cf247cb506b15677627c3e12a2b"
+bytes = 25454
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "37/37"
+pack_sha256 = "ac732870e20edb2e80e6f6e05c9e33e568deeaedf2e585cad8cef2e5a02b4b09"
+release = 1
+
+[languages."jq"]
+title = "Jq"
+linguist = "jq"
+kind = "programming"
+git = "https://github.com/flurie/tree-sitter-jq"
+rev = "13990f530e8e6709b7978503da9bc8701d366791"
+grammar = "jq"
+files = ["jq"]
+licence = "BSD-3-Clause"
+sources_sha256 = "72f5fcc9616553ca10d7552a7079379b8305d6c97e711d0f4ad2dc75b9a660de"
+parser_sha256 = "eac3b7e539814ad500dc1d61fc53e47c8d1eca706d69d00ccf0bcd51b8a505ef"
+bytes = 98580
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "267/267"
+pack_sha256 = "df30ecd747fbb8e942384c5059f54f06fb1b48dac45be2c4b3431a468fae931e"
+release = 1
+
+[languages."wren"]
+title = "Wren"
+linguist = "Wren"
+kind = "programming"
+git = "https://git.sr.ht/~jummit/tree-sitter-wren"
+rev = "6748694be32f11e7ec6b5faeb1b48ca6156d4e06"
+grammar = "wren"
+files = ["wren"]
+left_out = "its makers check in no licence"
+
+[languages."unison"]
+title = "Unison"
+git = "https://github.com/kylegoetz/tree-sitter-unison"
+rev = "3c97db76d3cdbd002dfba493620c2d5df2fd6fa9"
+grammar = "unison"
+files = ["u"]
+licence = "MIT"
+sources_sha256 = "56959636a504d37b597bee57c7db6edf4becef3dedb8c7ac77e506c0b40cdb89"
+parser_sha256 = "95f38fdf2222aeed5468d573e806e73ba8569f28580e9f92ceb2a8fd9438aea3"
+bytes = 1446384
+declares = true
+indexed = true
+inside = ["markdown"]
+sample = "its makers'"
+coloured = "5/6"
+names = 22
+pack_sha256 = "e4ba4acf3524f6b00d0d91ffa419ba6b4cda2314f730130966b7321f4d73e3fc"
+release = 1
+
+[languages."todotxt"]
+title = "Todotxt"
+git = "https://github.com/arnarg/tree-sitter-todotxt"
+rev = "3937c5cd105ec4127448651a21aef45f52d19609"
+grammar = "todotxt"
+files = ["todo.txt", "todotxt"]
+licence = "MIT"
+sources_sha256 = "08368c37b4277c772ceab47e8bb855d968634eadc7e0f817150035379500580b"
+parser_sha256 = "ea4a2a424278454b7d04ca9b56f61558d55aecb0b33e18192f5c1b157084f654"
+bytes = 5256
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "19/22"
+pack_sha256 = "4e5897a2660f92edeae8120e83627937853098b46bc35d717b5e93990ce15956"
+release = 1
+
+[languages."strace"]
+title = "Strace"
+git = "https://github.com/sigmaSd/tree-sitter-strace"
+rev = "2b18fdf9a01e7ec292cc6006724942c81beb7fd5"
+grammar = "strace"
+files = ["strace"]
+licence = "MIT"
+sources_sha256 = "4171bd6acac5e9c0cb0e96892b8134b32fe34b45ad72db7ab24d515956f4380a"
+parser_sha256 = "f657d33774d63930d7ea09a7d86fed683cd1094ada0e00e1d112619bb313a1ee"
+bytes = 18195
+declares = false
+indexed = false
+sample = "its makers'"
+coloured = "1087/1087"
+pack_sha256 = "fff5f5ff38f09e9534fcce34e5e7f1b018c7c95bec250aa214c8c32b96de5bd9"
+release = 1
+
+[languages."gemini"]
+title = "Gemini"
+linguist = "Gemini"
+kind = "prose"
+git = "https://git.sr.ht/~nbsp/tree-sitter-gemini"
+rev = "3cc5e4bdf572d5df4277fc2e54d6299bd59a54b3"
+grammar = "gemini"
+files = ["gmi"]
+licence = "MIT"
+sources_sha256 = "0cb792f1d26f5133cd5dd582505605b58e8b4b29483ade03fa190eda5c35330e"
+parser_sha256 = "02ac06f0fd163bb488342c22b73300e918ebba8b685c9c654a4f70cc82f69a00"
+bytes = 5598
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "39/49"
+pack_sha256 = "ad435d80a68addefd0fbb6a3e8ba2b8180a1eea80086d638f2f3c95e21649327"
+release = 1
+
+[languages."agda"]
+title = "Agda"
+linguist = "Agda"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-agda"
+rev = "e8d47a6987effe34d5595baf321d82d3519a8527"
+grammar = "agda"
+files = ["agda"]
+licence = "MIT"
+sources_sha256 = "98abb76c031a6c22f03f1063360722de46ec3f8d9992d934cdd14a5ac5d8de40"
+parser_sha256 = "658c2533888975d9bec19a3dd0f6036ac43c1b969e24d7e6e4776e193d846586"
+bytes = 2193760
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "29/29"
+pack_sha256 = "68188a394527999da8cf4c3754ca2ae8b4842a2f38382180ef59c4e0791778a5"
+release = 1
+
+[languages."templ"]
+title = "Templ"
+linguist = "templ"
+kind = "markup"
+git = "https://github.com/vrischmann/tree-sitter-templ"
+rev = "68d6707ed20159ae7525241b8161c126dc1c620c"
+grammar = "templ"
+files = ["templ"]
+licence = "MIT"
+sources_sha256 = "58a20392f5b723521905e262dd2744d37c7814a87e69281f5ad4669cb9adddef"
+parser_sha256 = "7ef98997f89f75a9356885efb9cc9b367ac2d956279ff24a198c581fd95d444c"
+bytes = 400970
+declares = true
+indexed = true
+code_in = ["script_block_text", "script_element_text", "style_element_text"]
+family = "web"
+inside = ["comment", "javascript", "markdown", "scss"]
+sample = "Linguist's"
+coloured = "44/44"
+names = 46
+pack_sha256 = "17ea09ad9a86f675c3ac9895ff01e797ae778216b7d752d5c1d44b8e9cdf8d3f"
+release = 1
+
+[languages."dbml"]
+title = "Dbml"
+git = "https://github.com/dynamotn/tree-sitter-dbml"
+rev = "2e2fa5640268c33c3d3f27f7e676f631a9c68fd9"
+grammar = "dbml"
+files = ["dbml"]
+licence = "MIT"
+sources_sha256 = "040e87bf42392533882fc8ae3179207f8b381cf43cc80973fef9af324ab0ab39"
+parser_sha256 = "e1c5d5bfc9baee5e96514c5f8e8114ea976f2b41943bf49fb40f5287e0ecd495"
+bytes = 30316
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "26/26"
+pack_sha256 = "81b9034169f14493879e089bb40a41f9c786edb0fb6bb3898a60440f5bcb9a3c"
+release = 1
+
+[languages."bitbake"]
+title = "BitBake"
+linguist = "BitBake"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-bitbake"
+rev = "10bacac929ff36a1e8f4056503fe4f8717b21b94"
+grammar = "bitbake"
+files = ["bb", "bbappend", "bbclass"]
+not_said = ["conf/*.conf", "conf/*/*.{inc,conf}", "recipe-*/*/*.inc"]
+licence = "MIT"
+sources_sha256 = "1dcfb7769d99abdfc3c5ff14c98c09573fb9d5ef794909bcb633d9e40ac87c58"
+parser_sha256 = "11ba51854fb785b06dc1257b59f0ee7fc2a296bd426052db6264be947f053889"
+bytes = 787118
+declares = false
+indexed = true
+code_in = ["block", "function_definition", "inline_python", "python_function_definition"]
+inside = ["bash", "comment", "python"]
+sample = "Linguist's"
+coloured = "206/207"
+pack_sha256 = "c884b5e500eb2933dfc0a1fb24c3ccbcbcebb52a7266b3aae64410c27cb30377"
+release = 1
+
+[languages."log"]
+title = "Log"
+git = "https://github.com/Tudyx/tree-sitter-log"
+rev = "62cfe307e942af3417171243b599cc7deac5eab9"
+grammar = "log"
+files = ["log"]
+licence = "MIT"
+sources_sha256 = "cae25cab52415d19182f272df346b6539b9b40b95e8713de8bd2928499f5f1de"
+parser_sha256 = "4391747fa7cb210553a29fbccc878fdf1ddeae3f3dfaf798aa98187c02d438a6"
+bytes = 221217
+declares = false
+indexed = false
+sample = "its makers'"
+coloured = "27/83"
+left_out = "it colours 27 of the 83 lines of its sample"
+
+[languages."hoon"]
+title = "Hoon"
+linguist = "hoon"
+kind = "programming"
+git = "https://github.com/urbit-pilled/tree-sitter-hoon"
+rev = "1545137aadcc63660c47db9ad98d02fa602655d0"
+grammar = "hoon"
+files = ["hoon"]
+licence = "BSD-3-Clause"
+sources_sha256 = "87846fadac1aeedcedd295aa4fc958790e74d29f7a9c4f6f872eb5f7f0a94f1d"
+parser_sha256 = "3ca6eab6885aba042879e0e5de75e579a1ef561981df08496d4f4c8385a6cfdc"
+bytes = 1191434
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "2332/2337"
+pack_sha256 = "98b318f651c3b88fd1fc4a740dd246112c78ac8015a3e3dfa61a571a2c3a48de"
+release = 1
+
+[languages."hocon"]
+title = "HOCON"
+linguist = "HOCON"
+kind = "data"
+git = "https://github.com/antosha417/tree-sitter-hocon"
+rev = "c390f10519ae69fdb03b3e5764f5592fb6924bcc"
+grammar = "hocon"
+not_said = ["**/src/*/resources/**/*.conf", "*scalafmt*.conf", "*scalafix*.conf"]
+licence = "MIT"
+sources_sha256 = "2e44726b49d2e923085d07bb21da22e665592e2bc32a1721a56e41e712b28f7c"
+parser_sha256 = "be6f307aef291c8c83c3f1c14c98c94d10c7c31d774efbee377343120dd51616"
+bytes = 106306
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."koka"]
+title = "Koka"
+linguist = "Koka"
+kind = "programming"
+git = "https://github.com/koka-community/tree-sitter-koka"
+rev = "fd3b482274d6988349ba810ea5740e29153b1baf"
+grammar = "koka"
+files = ["kk"]
+licence = "MIT"
+sources_sha256 = "6ccbec98a4cf339ed9548e231f61d9e43cfcb9af9b35c868436927c2ed880de7"
+parser_sha256 = "c5affc5b5424b07fb833bc0976d2156effc508b8807e1629f4fa4b040296f97b"
+bytes = 721683
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "541/548"
+pack_sha256 = "1281ec9238164130d9b47cfab44282a1680affd143c903207603f5677a0b7178"
+release = 1
+
+[languages."tolk"]
+title = "Tolk"
+linguist = "Tolk"
+kind = "programming"
+git = "https://github.com/ton-blockchain/ton-language-server"
+rev = "e90dbb89f8ec8fbf8a16b61a31d6cc19a840de4f"
+folder = "server/src/languages/tolk/tree-sitter-tolk"
+grammar = "tolk"
+files = ["tolk"]
+licence = "MIT"
+sources_sha256 = "25544d464bfa2a58c8245f6ecc41d7353c5205dafd28f49e2b80375f6e6a91b8"
+parser_sha256 = "24a28f973ca188175a7d59b18e54ec277bc4ad0fb6b7a423a032a97d3d5230d0"
+bytes = 161875
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "290/290"
+pack_sha256 = "dadd85037d1e1d1d56c19e2c935c08b2a1a1af4d74b8bea8053a137623e8f975"
+release = 1
+
+[languages."tact"]
+title = "Tact"
+linguist = "Tact"
+kind = "programming"
+git = "https://github.com/tact-lang/tree-sitter-tact"
+rev = "ec57ab29c86d632639726631fb2bb178d23e1c91"
+grammar = "tact"
+files = ["tact"]
+licence = "MIT"
+sources_sha256 = "23fc069bdafa158eff14d25c6f687e7b223609881e44bf7dbe85496258da4547"
+parser_sha256 = "463464724db7d032bc0fb9c49b7e3ce2d96a5887042e12b45712fb580b2e49a8"
+bytes = 46849
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "255/255"
+pack_sha256 = "27543a0c8bccecce2064a2eca54190e698884887cd4605ff718c5c86a1e52454"
+release = 1
+
+[languages."pkl"]
+title = "Pkl"
+linguist = "Pkl"
+kind = "programming"
+git = "https://github.com/apple/tree-sitter-pkl"
+rev = "c03f04a313b712f8ab00a2d862c10b37318699ae"
+grammar = "pkl"
+files = ["pkl", "pcf", "/PklProject"]
+licence = "Apache-2.0"
+sources_sha256 = "2594ee523704734759b04c5661e3e1f998c56ece5ffe68684f3cc4d3653f895e"
+parser_sha256 = "127c181b55370c65ac334170d92fb800b157347485fc1a7b6ad6baa620658363"
+bytes = 307493
+declares = false
+indexed = true
+inside = ["comment", "markdown"]
+sample = "Linguist's"
+coloured = "202/202"
+pack_sha256 = "987507dfd553a7f15acefe8ee5920fb80d2c63c704f860096a0f782e485c4de7"
+release = 1
+
+[languages."groovy"]
+title = "Groovy"
+linguist = "Groovy"
+kind = "programming"
+grammar = "groovy"
+files = ["jenkinsfile", "/Jenkinsfile.*"]
+ours = "groovy"
+left_out = "one of ours reads it"
+
+[languages."fidl"]
+title = "Fidl"
+git = "https://github.com/google/tree-sitter-fidl"
+rev = "0a8910f293268e27ff554357c229ba172b0eaed2"
+grammar = "fidl"
+files = ["fidl"]
+licence = "Apache-2.0"
+sources_sha256 = "07169db41f4db3eae49b019103fe1f9eaf3b14d81677d742c4357bc07a06bb45"
+parser_sha256 = "b334098218e12183fcddb366e9bbf9147c2f88cc0e53070029f6bddf29acab29"
+bytes = 91410
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "33/33"
+pack_sha256 = "9fcbb5502b66b3de3f84bf40f766123b81b16fc2399677cbb9e19984f28e30ac"
+release = 1
+
+[languages."powershell"]
+title = "PowerShell"
+linguist = "PowerShell"
+kind = "programming"
+grammar = "powershell"
+files = ["pscc", "psrc"]
+ours = "powershell"
+left_out = "one of ours reads it"
+
+[languages."ld"]
+title = "Linker Script"
+linguist = "Linker Script"
+kind = "programming"
+git = "https://github.com/mtoohey31/tree-sitter-ld"
+rev = "0e9695ae0ede47b8744a8e2ad44d4d40c5d4e4c9"
+grammar = "ld"
+files = ["ld"]
+licence = "MIT"
+sources_sha256 = "2193b692a6507a2277b415a2280aedce7884f8833f99f9b822b2baca02ea75d8"
+parser_sha256 = "a5a16ec7e54d032f2b9b6bc53b2ac7ac59b1eb6442fd90bbadc98f6c4587b6a8"
+bytes = 317886
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "8/8"
+pack_sha256 = "464dca245f03e14e6fb22c1d27e6ac5fd4039a729aac145e06b0d4c67e8baa30"
+release = 1
+
+[languages."hy"]
+title = "Hy"
+linguist = "Hy"
+kind = "programming"
+git = "https://github.com/6cdh/tree-sitter-scheme"
+rev = "c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece"
+grammar = "scheme"
+files = ["hy"]
+licence = "MIT"
+sources_sha256 = "44586168a3533e35257be9af552e0ea88271c07a12feabfa9db6efb8d77a3bcb"
+parser_sha256 = "e9a024763978ea36cde3b7c28ed125e93ea1ca3e6f65277647e5b242034da666"
+bytes = 123608
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "17/17"
+pack_sha256 = "e5367d9e27e8c557fab7ea21e7bd0ee29289fd887805efe6eab861deacd97a85"
+release = 1
+
+[languages."hyprlang"]
+title = "Hyprlang"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hyprlang"
+rev = "27af9b74acf89fa6bed4fb8cb8631994fcb2e6f3"
+grammar = "hyprlang"
+not_said = ["hypr/*.conf"]
+left_out = "its makers check in no licence"
+
+[languages."tcl"]
+title = "Tcl"
+linguist = "Tcl"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-tcl"
+rev = "56ad1fa6a34ba800e5495d1025a9b0fda338d5b8"
+grammar = "tcl"
+files = ["tcl"]
+licence = "MIT"
+sources_sha256 = "1c344000183a96d331cda12b77060e0c1dbfd72abdf0e79a8e757e7b9fbd7310"
+parser_sha256 = "c8559651514da0a6a9e28845ccb41c3c9ceb1bcfa272ab44eb377c1d7f2a0cd8"
+bytes = 91456
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "16/16"
+pack_sha256 = "293fe7e60d594b10e18601f9124c4e1162a313ac49aa947d7a7573846d57f478"
+release = 1
+
+[languages."supercollider"]
+title = "SuperCollider"
+linguist = "SuperCollider"
+kind = "programming"
+git = "https://github.com/madskjeldgaard/tree-sitter-supercollider"
+rev = "3b35bd0fded4423c8fb30e9585c7bacbcd0e8095"
+grammar = "supercollider"
+files = ["scd", "quark"]
+left_out = "its makers check in no licence"
+
+[languages."rpmspec"]
+title = "RPM Spec"
+linguist = "RPM Spec"
+kind = "data"
+git = "https://gitlab.com/cryptomilk/tree-sitter-rpmspec"
+rev = "d0275cd1316d9b7a2e0fae028ce95a5a18741e1d"
+grammar = "rpmspec"
+files = ["spec"]
+licence = "MIT"
+sources_sha256 = "1872ce54c4ae8d758550f6f8fd4fe8f12ff08e53017c6ae7055d15b734aa41de"
+parser_sha256 = "5f899d974198c2bef35cd22f81db51e6567bb79b4b6f7ecf937327784fedadde"
+bytes = 4715251
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "341/635"
+pack_sha256 = "fbfac9fd638036b73f3db85ed2d56a661d861535bffa579f7fab540b450ce82a"
+release = 1
+
+[languages."pkgbuild"]
+title = "Pkgbuild"
+git = "https://github.com/tree-sitter/tree-sitter-bash"
+rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
+grammar = "bash"
+files = ["/PKGBUILD"]
+licence = "MIT"
+sources_sha256 = "fbfa6fb552043e1711ec1d3934605d9b2f14e812ed26604d108585107fefd83a"
+parser_sha256 = "2d086bc0e2c67af3c1073e42e420b689bea45ef21799c77314e2568a42f06434"
+bytes = 1404270
+declares = false
+indexed = true
+inside = ["comment", "regex"]
+sample = "its makers' tests"
+coloured = "204/204"
+pack_sha256 = "69e99c9ec9dbb0d56ac408a9c2c9a77b0a5ac2f8ad41a1f5e0b52761693bdfe1"
+release = 1
+
+[languages."helm"]
+title = "Helm"
+git = "https://github.com/ngalaiko/tree-sitter-go-template"
+rev = "aa71f63de226c5592dfbfc1f29949522d7c95fac"
+grammar = "gotmpl"
+not_said = ["templates/*.yaml", "templates/*.yml", "templates/_*.tpl", "templates/NOTES.txt"]
+licence = "MIT"
+sources_sha256 = "25e5f3b8f9bc35c5861624e8e99dc44aace465f34ae5665b83472cfdb219a2a2"
+parser_sha256 = "8d5884c476a7edfffdcc57755d86d30afe3682cec9536f8a9506af2e737fb586"
+bytes = 69981
+declares = false
+indexed = true
+code_in = ["text"]
+family = "web"
+inside = ["comment", "html", "yaml"]
+left_out = "its files are not told by their names alone"
+
+[languages."glimmer"]
+title = "Glimmer"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer"
+rev = "88af85568bde3b91acb5d4c352ed094d0c1f9d84"
+grammar = "glimmer"
+not_said = ["{app,addon}/{components,templates}/*.hbs"]
+licence = "MIT"
+sources_sha256 = "17b011dd0c4d0bb83f65b4d367de7db52e58fe7fc5c8c4a2acd8137fa1ed6821"
+parser_sha256 = "cc7f4d3126e1df7aafbe1eb792a6eb0f2cdb284e5983d68bb7ff7efaf254e362"
+bytes = 36040
+declares = false
+indexed = true
+code_in = ["raw_text"]
+family = "web"
+inside = ["comment", "javascript", "scss"]
+pack_sha256 = "703ca0a09c8b2ec77140aa8d110eb54be7b7ddd32da49619a18279b2f09e7973"
+release = 1
+
+[languages."ohm"]
+title = "Ohm"
+git = "https://github.com/novusnota/tree-sitter-ohm"
+rev = "a1de3e748a185a335b446613aaeff1eb10e83cdf"
+grammar = "ohm"
+files = ["ohm"]
+licence = "MIT"
+sources_sha256 = "1e072b010ebe91e42e5ea372f9ee9410a4f355930f84bea2543f8cba70466844"
+parser_sha256 = "e9267b63617c7ee7214575d6fb0a440e1e9ef7ab9ce9d6bc198b7c51b45122f5"
+bytes = 37301
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers'"
+coloured = "94/94"
+pack_sha256 = "fd56d2e0170a0b25da3a5fb74aded4849c2b6a350dc1e91bd17dd7e0f5012fdf"
+release = 1
+
+[languages."earthfile"]
+title = "Earthly"
+linguist = "Earthly"
+kind = "programming"
+git = "https://github.com/glehmann/tree-sitter-earthfile"
+rev = "dbfb970a59cd87b628d087eb8e3fbe19c8e20601"
+grammar = "earthfile"
+files = ["/Earthfile"]
+licence = "MIT"
+sources_sha256 = "4277c2d874d09909ee600f5f500a3ab6ff24ede3907119eabbc296333c0c85e9"
+parser_sha256 = "c0564eed958391aee84149e2674a649a80062ffe4839d7a824b1b5931bcd0c75"
+bytes = 571512
+declares = false
+indexed = true
+code_in = ["shell_fragment"]
+inside = ["bash", "comment"]
+sample = "Linguist's"
+coloured = "18/18"
+pack_sha256 = "7961889b5db412095d12c842458e9c9a6a51d0c6e5dea60b27969e40ca5545f3"
+release = 1
+
+[languages."adl"]
+title = "Adl"
+git = "https://github.com/adl-lang/tree-sitter-adl"
+rev = "2787d04beadfbe154d3f2da6e98dc45a1b134bbf"
+grammar = "adl"
+files = ["adl"]
+left_out = "its makers check in no licence"
+
+[languages."ldif"]
+title = "Ldif"
+git = "https://github.com/kepet19/tree-sitter-ldif"
+rev = "0a917207f65ba3e3acfa9cda16142ee39c4c1aaa"
+grammar = "ldif"
+files = ["ldif"]
+licence = "MIT"
+sources_sha256 = "c5fd45cf44bb538bea3536d584976dd577e0c18f5f624a7572eb086f6bd7761a"
+parser_sha256 = "4e906fefbad72f28b711643526bdc4074d13315f7a895e7e6fc42d5faea841e1"
+bytes = 14412
+declares = false
+indexed = false
+sample = "its makers'"
+coloured = "17/17"
+pack_sha256 = "0f847f00b112de01d65c2fae5fbab488a7ba9d17077913e2f1997c7d7781277c"
+release = 1
+
+[languages."xtc"]
+title = "Xtc"
+git = "https://github.com/Alexis-Lapierre/tree-sitter-xtc"
+rev = "7bc11b736250c45e25cfb0215db2f8393779957e"
+grammar = "xtc"
+files = ["xtc", "xpc", "xoa"]
+licence = "MIT"
+sources_sha256 = "6f287487c8a11f44ea9b470a8760c67e5f1a28b8799ed4285e279c89c066180a"
+parser_sha256 = "94b5d263806858b5ccfab8619e53814fe865ef77a3508776435b4362945ca5eb"
+bytes = 8374
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "8/8"
+pack_sha256 = "c62dbcb52741ae7151420899c07d98a40d42f5d0c5eab62694c07f0784f0bfc3"
+release = 1
+
+[languages."move"]
+title = "Move"
+linguist = "Move"
+kind = "programming"
+git = "https://github.com/tzakian/tree-sitter-move"
+rev = "8bc0d1692caa8763fef54d48068238d9bf3c0264"
+grammar = "move"
+files = ["move"]
+licence = "MIT"
+sources_sha256 = "ec7c86a45a3f9a73ee1d85f49833e458ef6a7350ea37111db9228c073bc470f4"
+parser_sha256 = "d2b3f912066590eff47a3dc8cc47732ecba853c7f1f78e3ac782b6ac4bb1ba5f"
+bytes = 149044
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "177/177"
+pack_sha256 = "a8370c55394293cb243eb331794b5cab6dd4919dccee046d649e1bfa85810629"
+release = 1
+
+[languages."pest"]
+title = "Pest"
+git = "https://github.com/pest-parser/tree-sitter-pest"
+rev = "c19629a0c50e6ca2485c3b154b1dde841a08d169"
+grammar = "pest"
+files = ["pest"]
+licence = "MIT"
+sources_sha256 = "1ae6b8dbfeba11b5103192c17a1260d7755aa6b43d211a7c60a7dac5c244ee63"
+parser_sha256 = "91c3d1f03fd468ed0938df67b3ada31ea443f1f2b6c6e2ad6c060b34380da6bb"
+bytes = 17728
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers'"
+coloured = "178/178"
+pack_sha256 = "a6ed2ab3ad4868db13da38506d09bf5cd0173933d3204146e60501641e3a60aa"
+release = 1
+
+[languages."elisp"]
+title = "Emacs Lisp"
+linguist = "Emacs Lisp"
+kind = "programming"
+git = "https://github.com/Wilfred/tree-sitter-elisp"
+rev = "29b4e49275f4a947ce17c8533bc20a1f97768c70"
+grammar = "elisp"
+files = ["el"]
+licence = "MIT"
+sources_sha256 = "e98894bf2e22761c672220def8c2331f080ab3249326ebbb0fd26ffe5fc4d9a5"
+parser_sha256 = "14fc52a1bc2993a3b654755c7247a3ca0e2d74a8eda6a4dd3c274c305ad47e68"
+bytes = 64274
+declares = true
+indexed = true
+sample = "Linguist's"
+coloured = "408/408"
+names = 13
+pack_sha256 = "6935fc77d61ce9d60fae32f62221158f4d42a13dfc7593af4e8e194b58ccbd0a"
+release = 1
+
+[languages."gjs"]
+title = "Glimmer JS"
+linguist = "Glimmer JS"
+kind = "programming"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer-javascript"
+rev = "d9cf7a2f1dad3c6b660148eaf77e955d418fdb8b"
+grammar = "glimmer_javascript"
+files = ["gjs"]
+licence = "MIT"
+sources_sha256 = "948cb254a4a4e51e448d1fdb346d9f77f0bfb04937e765fb8e497dcbc3002878"
+parser_sha256 = "4849445499e431f9c0055640c0cd04e06fd4fb442d09c8bd3e795d6676cad10c"
+bytes = 344456
+declares = true
+indexed = true
+code_in = ["glimmer_template"]
+family = "web"
+inside = ["glimmer", "regex"]
+sample = "Linguist's"
+coloured = "89/89"
+names = 15
+pack_sha256 = "8b4cc2b012a3ef19069054a858543956fe68d2602ad7693a5a50af4a1e355343"
+release = 1
+
+[languages."gts"]
+title = "Glimmer TS"
+linguist = "Glimmer TS"
+kind = "programming"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer-typescript"
+rev = "12d98944c1d5077b957cbdb90d663a7c4d50118c"
+grammar = "glimmer_typescript"
+files = ["gts"]
+licence = "MIT"
+sources_sha256 = "9b2fe9391b9996325c4887d3135158a8d8d84cccbbcaa2b48c09cf0d334af1d4"
+parser_sha256 = "add0a869bbc9ea04d69d53d969a2b2809294fef44b90fc286cd8cb0f724ad79e"
+bytes = 1435033
+declares = true
+indexed = true
+code_in = ["glimmer_template"]
+family = "web"
+inside = ["glimmer", "regex"]
+sample = "Linguist's"
+coloured = "87/88"
+names = 32
+pack_sha256 = "29e65bb293cf8f157a2b85f5a0d401f1c2a47a224c78672eadb200137ea8b42e"
+release = 1
+
+[languages."gherkin"]
+title = "Gherkin"
+linguist = "Gherkin"
+kind = "programming"
+git = "https://github.com/SamyAB/tree-sitter-gherkin"
+rev = "43873ee8de16476635b48d52c46f5b6407cb5c09"
+grammar = "gherkin"
+files = ["feature"]
+licence = "MIT"
+sources_sha256 = "be604ec1818ba45578d8275cd1f04cbf13dbb2011229cffefecfba35f1c80805"
+parser_sha256 = "4c56c62f656c46e6f600c67ae0eefb6204aae2434f7736bb065199691614f69b"
+bytes = 22100
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "13/13"
+pack_sha256 = "f0feae90177a1c40b24993012c16419ef1d7551d152aa91259bebcd096752196"
+release = 1
+
+[languages."thrift"]
+title = "Thrift"
+linguist = "Thrift"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-thrift"
+rev = "68fd0d80943a828d9e6f49c58a74be1e9ca142cf"
+grammar = "thrift"
+files = ["thrift"]
+licence = "MIT"
+sources_sha256 = "f26d7072ba77c851d3a3629c50fd8c218268f233fa7b69058ab706a70ea36063"
+parser_sha256 = "92fe6b0dcbaeb8416e566cae432f38b8f03d9bbf0aab23841579b84470909079"
+bytes = 111531
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "2/2"
+pack_sha256 = "b86bbffe9d33733f3162bd071dc022e7bb9d181d3521a55899fab5fba11456f4"
+release = 1
+
+[languages."circom"]
+title = "Circom"
+linguist = "Circom"
+kind = "programming"
+git = "https://github.com/Decurity/tree-sitter-circom"
+rev = "02150524228b1e6afef96949f2d6b7cc0aaf999e"
+grammar = "circom"
+files = ["circom"]
+licence = "MIT"
+sources_sha256 = "30ce0250a83653fa68e7cc2df2896c9c3024b3601a2b154bc6ab55c7b8f9b149"
+parser_sha256 = "5f8a2c211b1e1d1afb5fcceadaf5121da0966efbc0f82aebd24848d1605cd367"
+bytes = 53187
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "110/110"
+pack_sha256 = "3a0a6cff598f5f8574878e89d7b2e1c76b9b9f6edbc1da864bf9632b34681894"
+release = 1
+
+[languages."snakemake"]
+title = "Snakemake"
+linguist = "Snakemake"
+kind = "programming"
+git = "https://github.com/osthomas/tree-sitter-snakemake"
+rev = "e909815acdbe37e69440261ebb1091ed52e1dec6"
+grammar = "snakemake"
+files = ["smk", "/Snakefile"]
+licence = "MIT"
+sources_sha256 = "53b59169d172912d29f6a6738caf18abe1949dd4735e8fbcb79ee843a9a32d29"
+parser_sha256 = "4cb4d950696eccde16b26e8bef1e65312cd244872555457563f54f2a9426be29"
+bytes = 838153
+declares = false
+indexed = true
+inside = ["comment", "regex"]
+sample = "Linguist's"
+coloured = "176/176"
+pack_sha256 = "4dc81bb83e3d112f2e4d77308e05034cf0bcd6a582fa0eed5cf399d92f006ed5"
+release = 1
+
+[languages."cylc"]
+title = "Cylc"
+linguist = "Cylc"
+kind = "data"
+git = "https://github.com/elliotfontaine/tree-sitter-cylc"
+rev = "6d1d81137112299324b526477ce1db989ab58fb8"
+grammar = "cylc"
+files = ["cylc", "/suite.rc"]
+licence = "MIT"
+sources_sha256 = "253d96ac5e0e6dfe01a866a87b18c78f0740a658ca8fc0421db1eb88375b123c"
+parser_sha256 = "2830130420d5ad9dbde3327afdd30a730d16c1f017bcd647e0e44fffd6360b7a"
+bytes = 61965
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "304/305"
+pack_sha256 = "fd83adc0e7f1fb088cb746c5b38c7055c78a79fa90f4a98ee1e87df50d3c7ad4"
+release = 1
+
+[languages."quint"]
+title = "Quint"
+linguist = "Quint"
+kind = "programming"
+git = "https://github.com/gruhn/tree-sitter-quint"
+rev = "eebbd01edfeff6404778c92efe5554e42e506a18"
+grammar = "quint"
+files = ["qnt"]
+licence = "Apache-2.0"
+sources_sha256 = "4d3ea611dea7af952dbf89c2aaf8217cbc54b0ffe7fabd2af566cb94385d8b92"
+parser_sha256 = "d6db8e947f95b70955abea8a9a31298cbe0b6b7e31058f662a599c8637078e2c"
+bytes = 121688
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "472/473"
+pack_sha256 = "c981b4b94c486ae73744da031094dde4537e8a1ba50f1481eda0e204dc4c3593"
+release = 1
+
+[languages."spade"]
+title = "Spade"
+git = "https://codeberg.org/spade-lang/tree-sitter-spade"
+rev = "4eb2fc0173e48564421721f8e4f25a0fde89ac70"
+grammar = "spade"
+files = ["spade"]
+licence = "MIT"
+sources_sha256 = "8fcf1ba4b31872ce7b2497851969b71dbd9d19e243f2d879e27efbe8ad1c7f0c"
+parser_sha256 = "105505c27a26bd02fe06c34190e80c44d2f7f25af82382f7c7f3d0ec480df20e"
+bytes = 176861
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "67/76"
+pack_sha256 = "2cb755fe0e97104f91de2ea7560343378aa8c404cfad7d9447447de650ade72f"
+release = 1
+
+[languages."amber"]
+title = "Amber"
+git = "https://github.com/amber-lang/tree-sitter-amber"
+rev = "107c6d4a420fb0c5962b62ebd9347b7eb0015957"
+grammar = "amber"
+files = ["ab"]
+licence = "MIT"
+sources_sha256 = "73442ad025d2ac2e2b2cbf64cd1ea207ae88661ff78cc119ed0b8263b4e13994"
+parser_sha256 = "996be809cbab8d5284d00fb700026fa427b55352e5e387221ae7fe9cc17687e8"
+bytes = 234241
+declares = true
+indexed = true
+code_in = ["command_content"]
+family = "bash"
+inside = ["bash"]
+sample = "its makers'"
+coloured = "6/6"
+names = 5
+pack_sha256 = "8fda9eccb4983983c4288e3d4127e0755e24fffa6e21cb017f5d93ae9f28b250"
+release = 1
+
+[languages."koto"]
+title = "Koto"
+git = "https://github.com/koto-lang/tree-sitter-koto"
+rev = "633744bca404ae4edb961a3c2d7bc947a987afa4"
+grammar = "koto"
+files = ["koto"]
+licence = "MIT"
+sources_sha256 = "62a2459fe63f2908223c3a4c0518c770716d5b3b8129bacfe53f42012117c6b3"
+parser_sha256 = "937ad1f92aa049dd859ad460daf660d836a277411737c172b88d74ee155c7267"
+bytes = 4376898
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "104/104"
+pack_sha256 = "59d0bc9391b9e78aec667bb41e4853248e7d09b49af741f177d57591a7cbe3e1"
+release = 1
+
+[languages."gpr"]
+title = "Gpr"
+git = "https://github.com/brownts/tree-sitter-gpr"
+rev = "cea857d3c18d1385d1f5b66cd09ea1e44173945c"
+grammar = "gpr"
+files = ["gpr"]
+licence = "MIT"
+sources_sha256 = "8fccc28788d679e7874bd1b89bf3e66640d95f5e3d49793b79597def3ff1d13e"
+parser_sha256 = "8be30614dc06b3337669ec595c9390ac7720e5486d1b4f65bec1794549f26d00"
+bytes = 36304
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "21/21"
+pack_sha256 = "fde4f79d03a55ae47aebdba380da27b7dc78334316e77453b1452c02190d0865"
+release = 1
+
+[languages."vento"]
+title = "Vento"
+linguist = "Vento"
+kind = "markup"
+git = "https://github.com/ventojs/tree-sitter-vento"
+rev = "3b32474bc29584ea214e4e84b47102408263fe0e"
+grammar = "vento"
+files = ["vto"]
+licence = "MIT"
+sources_sha256 = "745bb5298c88e66ad7e7278db7d605f2c978f16da43c06a9a16f9ce7dab79cd9"
+parser_sha256 = "27664e7654a988b5ac80c7aa8a28442e69705ca4742a6bd4aae298ec21e9b709"
+bytes = 7736
+declares = false
+indexed = true
+code_in = ["code", "content"]
+family = "web"
+inside = ["comment", "html", "javascript"]
+sample = "Linguist's"
+coloured = "53/58"
+pack_sha256 = "8095c590ed7e02634eeeda913ccee394de70e7415d640fe57f078c21f8bfcfc7"
+release = 1
+
+[languages."nginx"]
+title = "Nginx"
+linguist = "Nginx"
+kind = "data"
+git = "https://gitlab.com/joncoole/tree-sitter-nginx"
+rev = "f6d13cf6281b25f2ce342a49a41a10a0381e00f0"
+grammar = "nginx"
+files = ["/nginx.conf"]
+not_said = ["sites-available/*.conf", "sites-enabled/*.conf", "conf.d/*.conf"]
+left_out = "its licence is GPL"
+
+[languages."codeql"]
+title = "CodeQL"
+linguist = "CodeQL"
+kind = "programming"
+git = "https://github.com/tree-sitter/tree-sitter-ql"
+rev = "1fd627a4e8bff8c24c11987474bd33112bead857"
+grammar = "ql"
+files = ["ql", "qll"]
+licence = "MIT"
+sources_sha256 = "19aa8eaaeade044b5fc1938b1b1bd6e478c9b8c00a98f18d910f33e649da614d"
+parser_sha256 = "57a8858766afba059e4b30483d4e8e4bb7053a8fd0c5e72cc63a664f78e8fa70"
+bytes = 312584
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "40/40"
+pack_sha256 = "b746c4502233f9b22133572aac0ca4cd65bbf944e0ab9fc3d5dc5b2db9725695"
+release = 1
+
+[languages."gren"]
+title = "Gren"
+git = "https://github.com/MaeBrooks/tree-sitter-gren"
+rev = "76554f4f2339f5a24eed19c58f2079b51c694152"
+grammar = "gren"
+files = ["gren"]
+licence = "MIT"
+sources_sha256 = "3bd1901b4eb43916c540382af7712516b4765e2260a60ffcd74a2d13985cf619"
+parser_sha256 = "4b922b89cd098644e0800940a7c03ada97c0be7be983e2d3acff1bb77f2bdcec"
+bytes = 168049
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "40/40"
+pack_sha256 = "a1aeb375169e1cecb04aa8e968bc2f6088c279be4f6fcdb7835af6bbc5351348"
+release = 1
+
+[languages."ghostty"]
+title = "Ghostty"
+git = "https://github.com/bezhermoso/tree-sitter-ghostty"
+rev = "4a0fd2ae492c6bbfd13a134067ee4258f0e0f189"
+grammar = "ghostty"
+files = ["ghostty"]
+not_said = ["ghostty/config"]
+licence = "MIT"
+sources_sha256 = "53ecb743d0be2cd59cb7a87c1eddc1b9db7b147a950e7ff8d30863fde309eca3"
+parser_sha256 = "3daf6374651ba46d7472879467c3453b3edf8562acdb8b14a6d09b42fb581a1f"
+bytes = 175474
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "148/148"
+pack_sha256 = "ef20ab38c417ec2386999b025d79ca640952b0398c240d681c53e03700ba97eb"
+release = 1
+
+[languages."tera"]
+title = "Tera"
+git = "https://github.com/uncenter/tree-sitter-tera"
+rev = "3a38c368e806268daac9923a27e72bcafbbc16bb"
+grammar = "tera"
+files = ["tera"]
+licence = "MIT"
+sources_sha256 = "de1a019c0a4c57b6ccd7fa1be05be3a5f208ab50d917ba713df7687f6e767491"
+parser_sha256 = "ddc5f6cd804f777c1b764c7b694360ff221b972d93a82d3b3b89235a9d975a14"
+bytes = 46306
+declares = false
+indexed = true
+code_in = ["content"]
+family = "yaml"
+inside = ["yaml"]
+sample = "its makers'"
+coloured = "128/150"
+pack_sha256 = "61835df915619253bd71e668adecb886d9a8ad219486aa41bf5210ecb94c6eda"
+release = 1
+
+[languages."fga"]
+title = "Fga"
+git = "https://github.com/matoous/tree-sitter-fga"
+rev = "ce72d1c484ba133a18e966d67be66bce85695451"
+grammar = "fga"
+files = ["fga", "/fga.mod"]
+licence = "MIT"
+sources_sha256 = "354e46984c42120d9d90c192ffae56e05baa4d9b77d25171338e6c673314de51"
+parser_sha256 = "67396e3df494aabda51b2cf5dd2faa60e3c9f0ad329e96fe6815ae5c327f5b19"
+bytes = 19765
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "81/81"
+pack_sha256 = "0009be323c46b295ba488105dff3da21fb7ddbc7220552347a2a8a937c96e2a1"
+release = 1
+
+[languages."csv"]
+title = "CSV"
+linguist = "CSV"
+kind = "data"
+git = "https://github.com/weartist/rainbow-csv-tree-sitter"
+rev = "d3dbf916446131417e4c2ea9eb8591b23b466d27"
+grammar = "csv"
+files = ["csv"]
+licence = "MIT"
+sources_sha256 = "0a4f1f12ee7449fe441e277a8e316fe0a8030e32020a7494c9017233768e1bc0"
+parser_sha256 = "e35d26ad3967f04759b61ca239da30817262f0ec9aa4e6ecf12ff859f4b00251"
+bytes = 5242
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "3/3"
+pack_sha256 = "85792718fb1218275100bd71340897d632bc3fa4262d2431066837b4be7b1c71"
+release = 1
+
+[languages."yara"]
+title = "YARA"
+linguist = "YARA"
+kind = "programming"
+git = "https://github.com/egibs/tree-sitter-yara"
+rev = "eb3ede203275c38000177f72ec0f9965312806ef"
+grammar = "yara"
+files = ["yara", "yar"]
+licence = "Apache-2.0"
+sources_sha256 = "aedc6cc8cfde17dfc5367e029c6f0d80efe77bd36ac6723eff38051fefd5054c"
+parser_sha256 = "2c7facb25d19260f45ccf0ce9b96706bb481b2b90709f6cc31476e902195b8ce"
+bytes = 31553
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "27/27"
+pack_sha256 = "0dc339abecdb2d3e1ce1b396910559f572c175508db08144088aac88fd4ff770"
+release = 1
+
+[languages."ink"]
+title = "Ink"
+linguist = "Ink"
+kind = "programming"
+git = "https://github.com/wldmr/tree-sitter-ink"
+rev = "632072bab485ab4c705c39cb9aae9eaeac6893ba"
+grammar = "ink"
+files = ["ink"]
+left_out = "its licence is MPL-2.0"
+
+[languages."sourcepawn"]
+title = "SourcePawn"
+linguist = "SourcePawn"
+kind = "programming"
+git = "https://github.com/nilshelmig/tree-sitter-sourcepawn"
+rev = "5a8fdd446b516c81e218245c12129c6ad4bccfa2"
+grammar = "sourcepawn"
+files = ["sp", "inc"]
+licence = "MIT"
+sources_sha256 = "50653ed1d3ed5d8bb01a7de39847709c7617cc24f088f36aa6473aed0e815216"
+parser_sha256 = "95fc5f50db6d5eadc0a43bd7ad13f6ec45e3155fe595edbf3198756723da98e9"
+bytes = 532897
+declares = false
+indexed = true
+inside = ["jsdoc"]
+sample = "Linguist's"
+coloured = "1808/1808"
+pack_sha256 = "6f4b4a6b1bd9e574e777e5abd0eaf4a6c005e18cbe013401cbebe97937f2abd4"
+release = 1
+
+[languages."vim"]
+title = "Vim script"
+linguist = "Vim script"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-vim"
+rev = "f3cd62d8bd043ef20507e84bb6b4b53731ccf3a7"
+grammar = "vim"
+files = ["vim", "/.vimrc", "/.nvimrc", "/.exrc"]
+licence = "MIT"
+sources_sha256 = "35630704c2785e0999d2e77bff8ce217df604d74e5a3fabca1e10b15fb3ff9ab"
+parser_sha256 = "e053c8c16bc7449957fdc87ef5d0e4735fba6ef93384b4ee0037145c318944ce"
+bytes = 1368518
+declares = false
+indexed = true
+code_in = ["body", "chunk"]
+inside = ["comment", "lua", "python", "regex", "ruby"]
+sample = "Linguist's"
+coloured = "26/26"
+pack_sha256 = "2a1a438fd200967fe83af3a735a492e3750d941df3aa85717a133d2e91109cb0"
+release = 1
+
+[languages."tlaplus"]
+title = "TLA"
+linguist = "TLA"
+kind = "programming"
+git = "https://github.com/tlaplus-community/tree-sitter-tlaplus"
+rev = "add40814fda369f6efd989977b2c498aaddde984"
+grammar = "tlaplus"
+files = ["tla"]
+licence = "MIT"
+sources_sha256 = "b053f3c8cb5537f5b9b32fb51196c68ad26687690ed84ddb4c846e7aa682004e"
+parser_sha256 = "fbf60ad4ef9f5a926bd96d206b921ada1ebaa74590cd89dd70102f8df27916b6"
+bytes = 4913851
+declares = false
+indexed = true
+sample = "Linguist's"
+coloured = "46/46"
+pack_sha256 = "807fbc5f0d91909d8f16e86580dcc0667ffb2339814db34904d4e14c8a082f50"
+release = 1
+
+[languages."werk"]
+title = "Werk"
+git = "https://github.com/little-bonsai/tree-sitter-werk"
+rev = "92b0f7fe98465c4c435794a58e961306193d1c1e"
+grammar = "werk"
+files = ["werk", "/Werkfile"]
+licence = "MIT"
+sources_sha256 = "99f99e3916b0c704cea4252ce57df623b71c06f71618fce4370cd2a29c406e03"
+parser_sha256 = "cac7a22f811e431e7d6b44c023e41d2083d217311aefabf576fa52bb9e8d3bfc"
+bytes = 53941
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "93/93"
+pack_sha256 = "7879b6bbb4ca460ae58d96b4c7bb5d7c03203c0040743d0aa1f0a1addb6e393f"
+release = 1
+
+[languages."debian"]
+title = "Debian"
+git = "https://gitlab.com/MggMuggins/tree-sitter-debian"
+rev = "9b3f4b78c45aab8a2f25a5f9e7bbc00995bc3dde"
+grammar = "debian"
+files = ["dsc", "changes"]
+not_said = ["debian/control", "debian/copyright", "debian/watch", "debian/changelog", "debian/source/format", "debian/source/options", "debian/source/local-options", "debian/tests/control", "debian/upstream/metadata", "debian/rules", "etc/apt/sources.list.d/*.sources"]
+licence = "MIT"
+sources_sha256 = "eedc9c972dc4ad7fca26dd3bf0d97695bf483889c7c2cdebeeb105cafb8906b9"
+parser_sha256 = "e74a6ba1f46cb42393890e4786eb829188022b0084e1fc30545073732681ea54"
+bytes = 3175
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "27/46"
+pack_sha256 = "16fa36ebe970251e4f3b4974f872428703b26ae875ab7f40ed50ea8684c92c04"
+release = 1
+
+[languages."pug"]
+title = "Pug"
+linguist = "Pug"
+kind = "markup"
+git = "https://github.com/zealot128/tree-sitter-pug"
+rev = "13e9195370172c86a8b88184cc358b23b677cc46"
+grammar = "pug"
+files = ["pug"]
+licence = "MIT"
+sources_sha256 = "838de9da90963de48ca0f22dd2163c172a2a0c131e22084bd251af3c0ce07ce3"
+parser_sha256 = "a4633a7dc70867d7aaeaca10fc2a6cb017a6d7993e27fe82b6e195a95db20d7d"
+bytes = 325346
+declares = false
+indexed = true
+code_in = ["javascript"]
+family = "web"
+inside = ["javascript"]
+sample = "Linguist's"
+coloured = "9/9"
+pack_sha256 = "5849075cc4e5c500905241f92f16449b352054419e906f0f72d7cc2bfdb41e10"
+release = 1
+
+[languages."dunstrc"]
+title = "Dunstrc"
+git = "https://github.com/rotmh/tree-sitter-dunstrc"
+rev = "9cb9d5cc51cf5e2a47bb2a0e2f2e519ff11c1431"
+grammar = "dunstrc"
+not_said = ["dunst/dunstrc"]
+licence = "MIT"
+sources_sha256 = "460cf1e21eeef2be70cf83aa64917e56d3c8055b9b45341577b9974c7ccfc507"
+parser_sha256 = "7a6d9cfa1cf52380b067b46432d3f8dce63f5f25919728784c34484d3609ff2a"
+bytes = 5044
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."rust-format-args"]
+title = "Rust format args"
+git = "https://github.com/nik-rev/tree-sitter-rust-format-args"
+rev = "84ffe550e261cf5ea40a0ec31849ba2443bae99f"
+grammar = "rust_format_args"
+licence = "MIT"
+sources_sha256 = "1cfb747618369e4fac07559e46a6575ff31988829f0304050c7be2ae8d89201b"
+parser_sha256 = "77225f632ff547db3f246181e660b084c878eec504d312f02072cc7cee6ca3b9"
+bytes = 16370
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."rust-format-args-macro"]
+title = "Rust format args macro"
+git = "https://github.com/tree-sitter/tree-sitter-rust"
+rev = "77a3747266f4d621d0757825e6b11edcbf991ca5"
+grammar = "rust"
+licence = "MIT"
+sources_sha256 = "628a8aa878574a584f786086c54518ee13992f46409282ddbdd4c52b9294991b"
+parser_sha256 = "a997485cac736c8c8979e481c0f24a2556932862e966b8aeb577ece3b2396c14"
+bytes = 1117301
+declares = false
+indexed = true
+inside = ["comment", "rust"]
+left_out = "its files are not told by their names alone"
+
+[languages."clarity"]
+title = "Clarity"
+linguist = "Clarity"
+kind = "programming"
+git = "https://github.com/xlittlerag/tree-sitter-clarity"
+rev = "1436da3946359fcd7ac2d81917aaa78ef1e01755"
+grammar = "clarity"
+files = ["clar"]
+licence = "MIT"
+sources_sha256 = "66922bea59bdcfb0e88ba1f7bdb4fcc834b8164661b86bdba5c5a714b1e3754a"
+parser_sha256 = "9a98f8787a08f5831bd2d9a591c7a630fb3bd8873d9aa0f00ea7e55ac47faa4c"
+bytes = 64834
+declares = true
+indexed = true
+sample = "Linguist's"
+coloured = "1616/1670"
+names = 222
+pack_sha256 = "4ff8da0b1cc21bab45c2b92c96118e402a62fb890b85a08f048bc16582d84ed8"
+release = 1
+
+[languages."alloy"]
+title = "Alloy"
+linguist = "Alloy"
+kind = "programming"
+git = "https://github.com/mattsre/tree-sitter-alloy"
+rev = "58d462b1cdb077682b130caa324f3822aeb00b8e"
+grammar = "alloy"
+files = ["alloy"]
+licence = "MIT"
+sources_sha256 = "2327480dd5d46977f47b68c7b9c11e1d842c93f6178913d8a3c8cc5b5fe2eff3"
+parser_sha256 = "7e0db1e6a77fe2faf3275c212e248364c73a3882d7ec8e7c2de9271dfd4431bc"
+bytes = 9345
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "32/32"
+pack_sha256 = "df001b4340f254ce5470cdbee98e8f58a263169f74f16987ad30b340d9449bbb"
+release = 1
+
+[languages."luau"]
+title = "Luau"
+linguist = "Luau"
+kind = "programming"
+git = "https://github.com/polychromatist/tree-sitter-luau"
+rev = "ec187cafba510cddac265329ca7831ec6f3b9955"
+grammar = "luau"
+files = ["luau"]
+licence = "MIT"
+sources_sha256 = "95c7e3344bacd2d90086c3fb3b401110f3590eaf9815a5cd5a89efa2cee271ae"
+parser_sha256 = "c8898798f5f08c5e8e2489c1846710959b3eed3b8f7be6a82a643203854aca3c"
+bytes = 442653
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "309/309"
+pack_sha256 = "b813af4976f3e92861400d1f41f9bb9688f02775ce84721a3fb5bd88373a9cdb"
+release = 1
+
+[languages."caddyfile"]
+title = "Caddyfile"
+linguist = "Caddyfile"
+kind = "data"
+git = "https://github.com/caddyserver/tree-sitter-caddyfile"
+rev = "15437433b7deec0f0431fb4a5bedb64ecae01513"
+grammar = "caddyfile"
+files = ["Caddyfile", "/Caddyfile", "/Caddyfile.*", "caddyfile", "/caddyfile", "/caddyfile.*"]
+licence = "MIT"
+sources_sha256 = "9723840549b31b568ab90ec9eb920fc777c9901b4176d4ea852ec22c2b2eb0e8"
+parser_sha256 = "5cc0e588c1b8a8f8fafcaaaac67b3cab4e4857bafb8ac75dcb3f9d300636db87"
+bytes = 674339
+declares = false
+indexed = true
+code_in = ["cel_expression"]
+family = "cel"
+inside = ["cel", "comment"]
+sample = "Linguist's"
+coloured = "55/55"
+pack_sha256 = "9e895e9ec87fcd6a42f96e1fd125400f00e47f6a3af736e628165efc755ff2f6"
+release = 1
+
+[languages."properties"]
+title = "Properties"
+grammar = "properties"
+files = ["prefs"]
+ours = "properties"
+left_out = "one of ours reads it"
+
+[languages."robots.txt"]
+title = "Robots Exclusion Rules"
+linguist = "Robots Exclusion Rules"
+kind = "data"
+git = "https://github.com/opa-oz/tree-sitter-robots-txt"
+rev = "0c066107e3548de79316a6a4ec771e2f7cf7c468"
+grammar = "robots_txt"
+files = ["/robots.txt"]
+licence = "MIT"
+sources_sha256 = "48f1225b6a468d3c3016c77f173ba659a88b730698961e89a80fc9c2a56b1afe"
+parser_sha256 = "4678951509aca75828155b4c8aa9f1932277a3120b47d6efcaf66f979cb10c33"
+bytes = 30087
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "11/11"
+names = 18
+pack_sha256 = "b9c956ce288e0eb45603db3bc5531cb638ef7220a73d55739d7c2ba4cfc2a0c3"
+release = 1
+
+[languages."pip-requirements"]
+title = "Pip Requirements"
+linguist = "Pip Requirements"
+kind = "data"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-requirements"
+rev = "2c3bb291f497258ba417d052faa14a2dfee6d401"
+grammar = "requirements"
+files = ["/requirements.txt", "/constraints.txt"]
+licence = "MIT"
+sources_sha256 = "2e39e4395707a048aa1115dd416bd481367c9b28149a34c8c14ee5592d4fb0cb"
+parser_sha256 = "5aaf7fbc1de0cc62e778c5bd93086c2d3c1cf00f92d108964753c7df6242a4e7"
+bytes = 31810
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "19/19"
+pack_sha256 = "d4f6658ca30837fdef2bc47f11ccf7604785c1f7c425b120abb35aefa8d4e1e2"
+release = 1
+
+[languages."kconfig"]
+title = "Kconfig"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-kconfig"
+rev = "9ac99fe4c0c27a35dc6f757cef534c646e944881"
+grammar = "kconfig"
+files = ["Kconfig", "/Kconfig.*"]
+licence = "MIT"
+sources_sha256 = "75b36f1530fc8ebfee7021e5c33532d11a7594f4ca39cc4d851346ad161aa1ca"
+parser_sha256 = "cd4389a72bb91110fc00759824f4065fe072f18be4785e380c4597ce12753017"
+bytes = 55764
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "ours"
+coloured = "6/6"
+pack_sha256 = "f3af64626081f53279b984f4be2c83be4c36f563fd6c983d0670d7e2a77a712d"
+release = 1
+
+[languages."doxyfile"]
+title = "Doxyfile"
+git = "https://github.com/tingerrr/tree-sitter-doxyfile/"
+rev = "18e44c6da639632a4e42264c7193df34be915f34"
+grammar = "doxyfile"
+files = ["/Doxyfile"]
+licence = "MIT"
+sources_sha256 = "f139f3a20c367bea14aea15fd7ca642c92874407432a54bb9810f62e1008d071"
+parser_sha256 = "3631f16ab84cfa0b5fae89ecf3648a1f249d63995216b757e9cc075143382288"
+bytes = 4764
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "14/14"
+names = 10
+pack_sha256 = "ac59d6272db962b0cbfdc8a0b98b36dd3c4b9989a76d4c2ec287f85b32d50685"
+release = 1
+
+[languages."cross-config"]
+title = "Cross config"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-toml"
+rev = "64b56832c2cffe41758f28e05c756a3a98d16f41"
+grammar = "toml"
+files = ["/Cross.toml"]
+licence = "MIT"
+sources_sha256 = "ee8594346be6eb2e2641361ba9a7ba59a7c6f722010fbdb850a100f44da71cca"
+parser_sha256 = "2fbaac1c7f93ecfc6f7e3747a25a4f683f9e8cf247cb506b15677627c3e12a2b"
+bytes = 25454
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "37/37"
+pack_sha256 = "b08f97bd07d1eca5aaa556fbecae1d238d29d89a1384e47f3fef641a1ae5415c"
+release = 1
+
+[languages."git-cliff-config"]
+title = "Git cliff config"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-toml"
+rev = "64b56832c2cffe41758f28e05c756a3a98d16f41"
+grammar = "toml"
+files = ["/cliff.toml"]
+licence = "MIT"
+sources_sha256 = "ee8594346be6eb2e2641361ba9a7ba59a7c6f722010fbdb850a100f44da71cca"
+parser_sha256 = "2fbaac1c7f93ecfc6f7e3747a25a4f683f9e8cf247cb506b15677627c3e12a2b"
+bytes = 25454
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "37/37"
+pack_sha256 = "4f907a417dac78ab35817718b75333ce8935b11cdcd7cba498852a7074c9229a"
+release = 1
+
+[languages."cython"]
+title = "Cython"
+linguist = "Cython"
+kind = "programming"
+git = "https://github.com/b0o/tree-sitter-cython"
+rev = "62f44f5e7e41dde03c5f0a05f035e293bcf2bcf8"
+grammar = "cython"
+files = ["pxd", "pxi", "pyx"]
+licence = "MIT"
+sources_sha256 = "c68d9b53b4b5d1b10cc79989dc0da9b858cbfd2880084ec8fb0d832544576c09"
+parser_sha256 = "973f929c308b2f45620b14baac93633f7c7b9ec6447b6d80f447b867708b0123"
+bytes = 2600864
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "its makers'"
+coloured = "19/19"
+names = 29
+pack_sha256 = "d0ddc0d47f07ef0227437b860622135af9f7536d5e66993a3cc7bab6897b2360"
+release = 1
+
+[languages."shellcheckrc"]
+title = "ShellCheck Config"
+linguist = "ShellCheck Config"
+kind = "data"
+git = "https://codeberg.org/kpbaks/tree-sitter-shellcheckrc"
+rev = "ad3da4e8f7fd72dcc5e93a6b89822c59a7cd10ff"
+grammar = "shellcheckrc"
+files = ["/shellcheckrc", "/.shellcheckrc"]
+left_out = "its licence is MIT-0"
+
+[languages."strictdoc"]
+title = "Strictdoc"
+git = "https://github.com/manueldiagostino/tree-sitter-strictdoc"
+rev = "bba07bd4d41835e3e5f456a9603ce601b1be1937"
+grammar = "strictdoc"
+files = ["sdoc", "sgra"]
+licence = "MIT"
+sources_sha256 = "63bd670d8c097b4927d086a94212c104afaec2d7e9c261966beec4a63b7f9083"
+parser_sha256 = "4a6a7361b3a73c587362644668b78791298ebc731eaeb9af4d75fdbe40c3da1d"
+bytes = 230657
+declares = true
+indexed = true
+code_in = ["single_line_text_part", "text_part"]
+family = "rst"
+inside = ["rst"]
+sample = "its makers'"
+coloured = "99/103"
+names = 16
+pack_sha256 = "97334f6377da93ad2cdcf71582542b075f0e18a2e2045e70fc9f1b166ad3dd11"
+release = 1
+
+[languages."docker-bake"]
+title = "Docker bake"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+rev = "64ad62785d442eb4d45df3a1764962dafd5bc98b"
+grammar = "hcl"
+files = ["/docker-bake.hcl", "/docker-bake.override.hcl"]
+licence = "Apache-2.0"
+sources_sha256 = "810d08554887ba4272e87123c4e986f90d85754fccddab3a9fb7a3b5f8baa916"
+parser_sha256 = "504a38c769fb5f1654d715f3c922efb3acd29e44a7575351a8c27a4db7e74f71"
+bytes = 95583
+declares = false
+finds_none = true
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "54/54"
+pack_sha256 = "a0a7c34a6690f6e22b0246fa0866dfdb8a983b7f0fbbcfc510040b7db53a5203"
+release = 1
+
+[languages."gitlab-ci"]
+title = "Gitlab ci"
+git = "https://github.com/ikatyang/tree-sitter-yaml"
+rev = "0e36bed171768908f331ff7dff9d956bae016efb"
+grammar = "yaml"
+files = ["/.gitlab-ci.yml"]
+left_out = "its scanner is C++"
+
+[languages."wikitext"]
+title = "Wikitext"
+linguist = "Wikitext"
+kind = "prose"
+git = "https://github.com/santhoshtr/tree-sitter-wikitext"
+rev = "444214b31695e9dd4d32fb06247397fb8778a9d2"
+grammar = "wikitext"
+files = ["wikimedia", "mediawiki", "wikitext"]
+licence = "MIT"
+sources_sha256 = "f7eef1521e3e0e48d8166c80e80b16ce20c62f30414020e6e44d53e69c330a6c"
+parser_sha256 = "8029e51bdae0323fcd0e188e4ee284c82923d6c0ead7476c0cf395396f2a8a0a"
+bytes = 191019
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "22/47"
+pack_sha256 = "d49949e62bb069478ce12faf24b025af2d72a95c2c2a0eccaaf4be3bd22ed58e"
+release = 1
+
+[languages."slisp"]
+title = "Slash"
+linguist = "Slash"
+kind = "programming"
+git = "https://git.sr.ht/~xguerin/tree-sitter-slisp"
+rev = "e14f62169145d9661c1ab16790f527770d157bb8"
+grammar = "slisp"
+files = ["sl"]
+licence = "BSD-2-Clause"
+sources_sha256 = "43852491e7d052e3c3d255861e39cc529ec91747e31fbc3f0f5566611bdb323f"
+parser_sha256 = "6b4585b0baa2cd4222d2c561124a1b2ac84133f346c273977f3fadce9bbb6873"
+bytes = 26232
+declares = true
+indexed = true
+sample = "Linguist's"
+coloured = "53/70"
+names = 31
+pack_sha256 = "9bb619ec48504c854c699bb00d373aa5f864c3fb76280f7b4091b487e89aff9d"
+release = 1
+
+[languages."nearley"]
+title = "Nearley"
+linguist = "Nearley"
+kind = "programming"
+git = "https://github.com/mi2ebi/tree-sitter-nearley"
+rev = "12d01113e194c8e83f6341aab8c2a5f21db9cac9"
+grammar = "nearley"
+files = ["ne"]
+licence = "MIT"
+sources_sha256 = "93cc9d4a4b6efbd974b942e831efd83419e397a581720dd580a1f8600858b559"
+parser_sha256 = "dc7e9bcf20413097871282d299752c3f7ecf22243f89a80f4d21ae9dd17880eb"
+bytes = 17816
+declares = false
+indexed = true
+code_in = ["cont"]
+inside = ["javascript"]
+sample = "Linguist's"
+coloured = "72/74"
+pack_sha256 = "d7ef3182389dd83f09944f26960630de8136461c82225ca0a35f0469168b7178"
+release = 1
+
+[languages."kcl"]
+title = "KCL"
+linguist = "KCL"
+kind = "programming"
+git = "https://github.com/KittyCAD/tree-sitter-kcl"
+rev = "8905e0bdbf5870b50bc3f24345f1af27746f42e8"
+grammar = "kcl"
+files = ["kcl"]
+licence = "MIT"
+sources_sha256 = "8bffb108a792d59b6f90a289f6814ce5e8d385881d912d78793377c5d4083207"
+parser_sha256 = "1e0cee1fc5b0d77842cfae35f25b8efbdd3adc31aeb0758bc4807401b1ffd469"
+bytes = 38177
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "14/14"
+pack_sha256 = "cb25516aafb224ee72a87a5c0d1c84d3c2707d96d638a30a39e58e6be23da2d3"
+release = 1
+
+[languages."bovex"]
+title = "Bovex"
+grammar = "bovex"
+files = ["bovex", "bibvex"]
+left_out = "the list has no grammar for it"
+
+[languages."haxe"]
+title = "Haxe"
+linguist = "Haxe"
+kind = "programming"
+git = "https://github.com/vantreeseba/tree-sitter-haxe"
+rev = "f2a2394d9ca7a6099f78d8b0d178530e7c9a8e26"
+grammar = "haxe"
+files = ["hx"]
+licence = "MIT"
+sources_sha256 = "1d3347abed778453f7df56bf741d3edce200b11209cd79eb8457223da372871a"
+parser_sha256 = "5e49674b83ba3ddb2f749476175f16af75fa00c226684c938a6cd78203a06e58"
+bytes = 584410
+declares = true
+indexed = true
+code_in = ["interpolation"]
+inside = ["jsdoc"]
+sample = "its makers'"
+coloured = "40/40"
+names = 70
+pack_sha256 = "03826c49bd543a1bebc1ea505c2bfdddeba80b47f85bdb3545a2e2d299bbcdcb"
+release = 1
+
+[languages."basic"]
+title = "BASIC"
+linguist = "BASIC"
+kind = "programming"
+git = "https://github.com/Ra77a3l3-jar/tree-sitter-basic"
+rev = "a98449c11d6c688b54c1ca132148a62d7e586a2a"
+grammar = "basic"
+lost = ["bas to freebasic"]
+licence = "MIT"
+sources_sha256 = "15b60897a69afbea46f8bfa27573836fcae42b268f0fc44729af82bbace4dd17"
+parser_sha256 = "6a904c06824aa293cb37e70358490dc57a54caa810bc48a8e4d2b5a08d3d631d"
+bytes = 37992
+declares = true
+indexed = true
+left_out = "its files are not told by their names alone"
+
+[languages."freebasic"]
+title = "FreeBASIC"
+linguist = "FreeBASIC"
+kind = "programming"
+git = "https://github.com/Ra77a3l3-jar/tree-sitter-freebasic"
+rev = "dbf696adb4c0b9c020074e75043c90592981ee7f"
+grammar = "freebasic"
+files = ["bas", "bi"]
+licence = "MIT"
+sources_sha256 = "e98ec92c92ced4db7cf933a3fa3f249e68194f4f3f583d7a95f5b8c963659036"
+parser_sha256 = "c74309cccff80aee3ad2a05d5c993567fb96692e999b8520acc8b00e19c3e68d"
+bytes = 93877
+declares = true
+indexed = true
+sample = "Linguist's"
+coloured = "403/403"
+names = 12
+pack_sha256 = "527e8211e081a63a665ff0b9e30ae1cbd928bfcc9058ffa9327b5cd312e902d1"
+release = 1
+
+[languages."scfg"]
+title = "Scfg"
+git = "https://github.com/rockorager/tree-sitter-scfg"
+rev = "d850fd470445d73de318a21d734d1e09e29b773c"
+grammar = "scfg"
+not_said = ["kanshi/config"]
+licence = "MIT"
+sources_sha256 = "21a81f951aa00b143f1eb79c2b51a380a512bcbcc7bc7f93f30df5e356352029"
+parser_sha256 = "1c1029fed12b98b953e32639b2870c6d7434e79652a72bc72175ba9aa4d1b53f"
+bytes = 6661
+declares = false
+indexed = false
+left_out = "its files are not told by their names alone"
+
+[languages."sgf"]
+title = "Sgf"
+git = "https://github.com/lykahb/tree-sitter-sgf"
+rev = "b7e0fb713b29495722e056fdc3dc4f889f6d6ed2"
+grammar = "sgf"
+files = ["sgf"]
+licence = "MIT"
+sources_sha256 = "89efd3dfc34a1b5bb59e24d32c38c540ad29e3fc9d62f93bd62662c3c475cb22"
+parser_sha256 = "a22f913b77ff4ecca33b9f0c963951b65bcf968d1a72e1e87a286c7c6aa595ee"
+bytes = 3559
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "24/24"
+pack_sha256 = "ebe0bb22093c2de8f3747cb5c7d4219d6a0e742ed48416368247f41e7cc1261d"
+release = 1
+
+[languages."ripple"]
+title = "Ripple"
+git = "https://github.com/Ripple-TS/ripple"
+rev = "49762f0a63de0d1845fcd2e6632639c095995336"
+folder = "packages/tree-sitter"
+grammar = "ripple"
+files = ["ripple"]
+licence = "MIT"
+sources_sha256 = "8331f5408771aa8939d0eccea2b0193c21c12e88fe5fe5e544118e067a24361e"
+parser_sha256 = "9c6f628081cd991a804bb0a562631907151ff1bdd33b9ade1d21c0b35f84e543"
+bytes = 670211
+declares = true
+indexed = true
+code_in = ["expression", "raw_text"]
+family = "web"
+inside = ["scss", "typescript"]
+sample = "its makers'"
+coloured = "120/401"
+names = 72
+left_out = "it colours 120 of the 401 lines of its sample"
+
+[languages."woodpecker-ci"]
+title = "Woodpecker ci"
+git = "https://github.com/ikatyang/tree-sitter-yaml"
+rev = "0e36bed171768908f331ff7dff9d956bae016efb"
+grammar = "yaml"
+files = ["/.woodpecker.yaml"]
+not_said = [".woodpecker/*.yaml", ".woodpecker/*.yml"]
+left_out = "its scanner is C++"
+
+[languages."chuck"]
+title = "ChucK"
+linguist = "ChucK"
+kind = "programming"
+git = "https://github.com/tymbalodeon/tree-sitter-chuck"
+rev = "68fb7bdba480915d87177feaa5593a666c0bb602"
+grammar = "chuck"
+files = ["ck"]
+licence = "MIT"
+sources_sha256 = "bf72c00618ca79f2ef39e22b2230d529359c521007d9a17205513f41b4958b0f"
+parser_sha256 = "524728de90be38efae2d5f87dcdf5cb1095916dc12c4db8603c144960e479a05"
+bytes = 144638
+declares = false
+indexed = true
+sample = "its makers' tests"
+coloured = "146/150"
+pack_sha256 = "3a9dffd5ddbcb10bec3488b6d085c3e6212a23234a794c708f10107d7f857368"
+release = 1
+
+[languages."qmv"]
+title = "Qmv"
+grammar = "qmv"
+not_said = ["/tmp/qmv*"]
+left_out = "the list has no grammar for it"
+
+[languages."klog"]
+title = "Klog"
+git = "https://github.com/Ansimorph/tree-sitter-klog/"
+rev = "0b215fe75bdeb8368546e3cee36aca8c19212d06"
+grammar = "klog"
+files = ["klg"]
+licence = "MIT"
+sources_sha256 = "c12577f7c9b4380a337ddcd2430bf42b107821d83f4107d81357c5133bd5ad9d"
+parser_sha256 = "50185f70049a98523d78e63c694dd389c8396dc3e12db37c2e7c16311a9fc8ae"
+bytes = 22528
+declares = false
+indexed = false
+sample = "its makers' tests"
+coloured = "4/19"
+left_out = "it colours 4 of the 19 lines of its sample"
+
+[languages."styx"]
+title = "Styx"
+git = "https://github.com/bearcove/styx"
+rev = "51feb2a67f211e806e5e2764bc5c06738a6c40d7"
+folder = "crates/tree-sitter-styx"
+grammar = "styx"
+files = ["styx"]
+licence = "Apache-2.0"
+sources_sha256 = "b7710f280106ed444f1e1f0d9931b909ba1d37e68515d0605585801e1d870e80"
+parser_sha256 = "8bdb196eed686ac13ca4f6a6ef1bc24834c35045684a2b0f297d34514e2e506d"
+bytes = 37230
+declares = false
+indexed = false
+inside = ["comment"]
+sample = "its makers'"
+coloured = "20/20"
+pack_sha256 = "e1662e0243516cabfdd66c49fe7fb89a86a0f933751c1a2060b9c44c1057ac3c"
+release = 1
+
+[languages."tilt"]
+title = "Tilt"
+git = "https://github.com/tree-sitter/tree-sitter-python"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+grammar = "python"
+files = ["/Tiltfile", "tiltfile"]
+licence = "MIT"
+sources_sha256 = "cd4f39f510e2c81a4834c20bbdcb791494f32d735a37a13a57b0b1b5e1f80330"
+parser_sha256 = "8c87121bcdfc79cfeeb5befacc6c8ef1a88ba4f9671c82b132c6786fcfd34963"
+bytes = 459397
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "its makers' tests"
+coloured = "218/218"
+pack_sha256 = "9b2f247ba4cd4ae600cefbe46cf73fd69b60bf45838ebca709ebd6ae884f5c90"
+release = 1
+
+[languages."gnuplot"]
+title = "Gnuplot"
+linguist = "Gnuplot"
+kind = "programming"
+git = "https://codeberg.org/maribu/tree-sitter-gnuplot"
+rev = "21a3a3929facb964b3592daeb69119294ff84cf2"
+grammar = "gnuplot"
+files = ["gnuplot", "plot", "plt"]
+left_out = "its licence is 0BSD"
+
+[languages."ebnf"]
+title = "EBNF"
+linguist = "EBNF"
+kind = "data"
+git = "https://github.com/RubixDev/ebnf/"
+rev = "8e635b0b723c620774dfb8abf382a7f531894b40"
+folder = "crates/tree-sitter-ebnf"
+grammar = "ebnf"
+files = ["ebnf"]
+licence = "MIT"
+sources_sha256 = "65d5ee993f92c6bbe1223a35e9d29e98a06b8c5961b08ae7c324233fac0c7406"
+parser_sha256 = "8186f1d9d01678f6534e0caf681815afb8bf012f0106140c5b4d5ad3521385b2"
+bytes = 4397
+declares = false
+indexed = false
+sample = "Linguist's"
+coloured = "85/85"
+pack_sha256 = "2fb5dbb7b9a208301498288b6c10c17260ae0fdf51aa708e34f88f58bb838e3d"
+release = 1
+
+[languages."drools"]
+title = "Drools"
+git = "https://github.com/iByteABit256/tree-sitter-drools"
+rev = "f1404d2a3974dfcfd4193246e763edeeb4b399c1"
+grammar = "drools"
+files = ["drl"]
+left_out = "its licence is AGPL"
+
+[languages."proverif"]
+title = "Proverif"
+git = "https://codeberg.org/maribu/tree-sitter-proverif"
+rev = "7741807092c4009c1fe4c3648da60ca72b1b80f1"
+grammar = "proverif"
+files = ["pv"]
+left_out = "its licence is 0BSD"
+
+[languages."ptx"]
+title = "Ptx"
+git = "https://codeberg.org/jer-gremlin/tree-sitter-ptx"
+rev = "3dfa6758d4c15832d051f933101992b9e01d6611"
+grammar = "ptx"
+files = ["ptx"]
+left_out = "its makers check in no licence"
+
+[languages."tql"]
+title = "Tql"
+git = "https://github.com/tenzir/tree-sitter-tql"
+rev = "477e8ba230867b9135deb7af88ea96f160900173"
+grammar = "tql"
+files = ["tql"]
+licence = "MIT"
+sources_sha256 = "1df1f18963d2d3057daec3f25089232bf0c9ad360e0755c0ceb05fd4975a8901"
+parser_sha256 = "0f31a580f5f8e8bf588f929cee64ecb8810e882f4f4dd7888d1fbc5cf90111fa"
+bytes = 114907
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "25/25"
+pack_sha256 = "e318ffe102746a69cfe2de2230ff05e3b1cf9da4b864dacbf46b5e916dbff0f0"
+release = 1
+
+[languages."moonbit"]
+title = "MoonBit"
+linguist = "MoonBit"
+kind = "programming"
+git = "https://github.com/moonbitlang/tree-sitter-moonbit"
+rev = "36191d7fe4ec4298c8c1f251af6a82939f8e9a67"
+grammar = "moonbit"
+files = ["mbt", "mbti"]
+licence = "Apache-2.0"
+sources_sha256 = "e1e15c4d010f11b437e5e52699efb334c81afccd473d7793c18499750bff8e70"
+parser_sha256 = "e7264b659c21f6a8ecc4f06c60af96a855c5d9c6071f1795b4596c10299e51f1"
+bytes = 718382
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "213/213"
+names = 75
+pack_sha256 = "136d99040a0d9a477b0f8287227324185f45c7a89ef7b3edeeed89aed0abd773"
+release = 1
+
+[languages."concerto"]
+title = "Concerto"
+git = "https://github.com/accordproject/concerto-tree-sitter"
+rev = "920ba23ea93af56b19dfc38fcddf80b3ddc62685"
+grammar = "concerto"
+files = ["cto"]
+licence = "Apache-2.0"
+sources_sha256 = "4c2a1402de7b6590bb4408cade34f3ef8d95f2638380bf60880fd32047f52f68"
+parser_sha256 = "3a252ff37283ff1e39a87a02fc9acd1480a96e7f228d76a0815f66e2d2689164"
+bytes = 50114
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "86/86"
+pack_sha256 = "e63694eab3bca63d01c630258bde0258479e9457c595704fcc4b598f97a216a7"
+release = 1
+
+[languages."puppet"]
+title = "Puppet"
+linguist = "Puppet"
+kind = "programming"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-puppet"
+rev = "15f192929b7d317f5914de2b4accd37b349182a6"
+grammar = "puppet"
+files = ["pp"]
+licence = "MIT"
+sources_sha256 = "18be1a66f45d60358e9f2aa37abe88a4941e2c7753f84ddd8afb476fabeeafeb"
+parser_sha256 = "40a61f3d8b4578dd613f03d1275edc20a8f7d3f6d381aa650446f5c0b6873b93"
+bytes = 132669
+declares = false
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "318/318"
+pack_sha256 = "0e2796704832a0135014e466e5ef008c09d5fd2973f0ac665f345759383222a6"
+release = 1
+
+[languages."p"]
+title = "P"
+git = "https://github.com/battesonb/tree-sitter-p"
+rev = "701dcc1c72f425f78bc128d2b8031686a60ae058"
+grammar = "p"
+files = ["p"]
+left_out = "its makers check in no licence"
+
+[languages."xwiki"]
+title = "Xwiki"
+git = "https://github.com/battesonb/tree-sitter-xwiki"
+rev = "58010c62c63fabbf5a94762bfa8849d4733d1f6c"
+grammar = "xwiki"
+files = ["xwiki"]
+left_out = "its makers check in no licence"
+
+[languages."varlink"]
+title = "Varlink"
+git = "https://github.com/bachorp/tree-sitter-varlink"
+rev = "a80ecffda60b28612cbda652e38d97c1d8b90568"
+grammar = "varlink"
+files = ["varlink"]
+licence = "MIT"
+sources_sha256 = "2c0ac49283a1dbacbad76421be68d2a35ccfff58c7232ad2bd37a98277f03ba3"
+parser_sha256 = "d3fab5c0caf6d1022c70d3456d9100571a49ec475592c90cba1d1f73f50f6303"
+bytes = 25306
+declares = false
+indexed = true
+sample = "its makers'"
+coloured = "46/46"
+pack_sha256 = "3ae6649529af47fe6996788b994231ec1814018ae69d24782a282cd438dd8cd4"
+release = 1
+
+[languages."metamath"]
+title = "Metamath"
+git = "https://git.sr.ht/~m4dh0rs3/tree-sitter-metamath"
+rev = "d6a57b0ddb4feba4a88f8cbb2f497b718e0c5c1d"
+grammar = "metamath"
+read_as = "objc"
+left_out = "its licence is CC0-1.0"
+
+[languages."batch"]
+title = "Batchfile"
+linguist = "Batchfile"
+kind = "programming"
+git = "https://github.com/wharflab/tree-sitter-batch"
+rev = "5fc5f54267ef9a78e7a5319b80e092194252aabf"
+grammar = "batch"
+files = ["bat", "cmd", "btm"]
+licence = "MIT"
+sources_sha256 = "a5c7918adab9be97870c956b83914c2bfd150e4725ac90e243031837670b486e"
+parser_sha256 = "3eb10a4b9000132f9d38924941175e6473561bbf77c5488829bea0a755c0e7a7"
+bytes = 214053
+declares = true
+indexed = true
+inside = ["comment"]
+sample = "Linguist's"
+coloured = "230/230"
+names = 51
+pack_sha256 = "08b56ea2ca02408aad5e961be444f85b3791538e79390c4b16c3c146770a4776"
+release = 1
+
+[ours."astro"]
+pack_sha256 = "f1bd00b8028820fe0060a9b9462dc27640b052e501272f65122f191a3c91e863"
+release = 1
+
+[ours."dart"]
+pack_sha256 = "398b1a6a7a19aa5596bccf33066244e677f1adad6e1645157656712dfeb6a4a4"
+release = 1
+
+[ours."dockerfile"]
+pack_sha256 = "e4f0b04774790f9b2daec958a4c796648529ec75fb4070b439f113f7ebf5cd03"
+release = 1
+
+[ours."graphql"]
+pack_sha256 = "0a0d0171ac696f7a712ba74a760bdaccdb0a6f47efea2b78b364525d8ccd3b7b"
+release = 1
+
+[ours."powershell"]
+pack_sha256 = "2e14b5cf1fa2dc61e5bef593a897fa798a7a9ed455efdf956752c2e37a708e7d"
+release = 1
+
+[ours."sql"]
+pack_sha256 = "7ac0f7a50706fb3950ccd90972690919c206daa1baa519a48a89b7e7d3b63cd9"
+release = 1
+
+[ours."svelte"]
+pack_sha256 = "e641a38cadf8fb676cb8bf0586ad30c59041f99cbdf81f9856456f80e565ef80"
+release = 1
+
+[ours."vue"]
+pack_sha256 = "b0bf9ca52f42e7a846face483af6c3a6eb070f1c2f921c54e8bac9fe1abed451"
+release = 1

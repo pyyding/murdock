@@ -1,0 +1,14 @@
+format = 1
+name = "elm"
+version = "1"
+grammar = "elm"
+parser_sha256 = "5216c47109dc4bb9c1ddbad5d9be78f1680053dd30e5c6f11b95d3bd0a11058b"
+extensions = ["elm"]
+indexed = true
+text_nodes = ["glsl_content"]
+
+[source]
+title = "Elm"
+git = "https://github.com/elm-tooling/tree-sitter-elm"
+rev = "6d9511c28181db66daee4e883f811f6251220943"
+license = "MIT"

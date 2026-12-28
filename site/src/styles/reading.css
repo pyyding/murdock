@@ -1,0 +1,280 @@
+:root {
+  --side: 248px;
+}
+* {
+  scrollbar-color: var(--thumb) transparent;
+}
+.rail,
+.tree {
+  scrollbar-width: thin;
+}
+.rail {
+  position: sticky;
+  top: 64px;
+  align-self: start;
+  max-height: calc(100dvh - 64px);
+  padding: 32px 0 48px;
+  overflow-y: auto;
+}
+.links h2 {
+  margin: 26px 0 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.links h2:first-child {
+  margin-top: 0;
+}
+.links ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.links a {
+  display: block;
+  padding: 5px 12px 5px 0;
+  color: var(--soft);
+  font-size: 14.5px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.links a:is(:hover, [aria-current]) {
+  color: var(--ink);
+}
+/* Safari before scrollbar-color, where a mouse keeps the bars in sight. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 5px;
+    background: var(--thumb) content-box;
+  }
+}
+
+html {
+  scroll-padding-top: 84px;
+}
+::selection {
+  background: var(--red);
+  color: var(--bg);
+}
+
+.prose {
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.prose > * {
+  margin: 0 0 1.1em;
+}
+.prose h2,
+.prose h3,
+.prose h4 {
+  position: relative;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.prose h2 {
+  margin: 2.2em 0 0.6em;
+  font-size: 24px;
+}
+.prose h3 {
+  margin: 1.9em 0 0.5em;
+  font-size: 18px;
+}
+.prose h4 {
+  margin: 1.6em 0 0.4em;
+  font-size: 16px;
+}
+.prose a {
+  color: inherit;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.prose a:hover {
+  color: var(--red);
+}
+.prose :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.prose li + li {
+  margin-top: 0.35em;
+}
+.prose li::marker {
+  color: var(--soft);
+}
+.prose code {
+  font: 0.9em/1.5 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+.prose :not(pre) > code {
+  white-space: nowrap;
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
+  background: var(--code);
+}
+.prose .long:not(pre *) {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.prose a > code {
+  color: inherit;
+}
+.prose pre {
+  position: relative;
+  margin: 0 0 1.3em;
+  padding: 14px 16px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--code) !important;
+  font-size: 14.5px;
+}
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.prose :is(th, td) {
+  padding: 9px 20px 9px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  color: var(--soft);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.prose td:first-child code {
+  white-space: nowrap;
+}
+.prose.cli-reference table {
+  display: table;
+  width: 100%;
+}
+.prose.cli-reference th:first-child {
+  width: 38%;
+}
+.prose.cli-reference :is(th, td) {
+  padding-right: clamp(8px, 2vw, 18px);
+}
+.prose.cli-reference :is(th, td):last-child {
+  padding-right: 0;
+}
+.prose.cli-reference td:first-child code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.prose blockquote {
+  padding-left: 18px;
+  border-left: 3px solid var(--red);
+}
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose :is(img, video) {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.prose table:has(td img) {
+  display: table;
+  table-layout: fixed;
+  width: 100%;
+}
+.prose table:has(td img) :is(th, td) {
+  padding-inline: 6px;
+}
+.prose .if-light {
+  display: var(--if-light);
+}
+.prose .if-dark {
+  display: var(--if-dark);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: 500 14px/1.4 var(--font-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.button:hover {
+  border-color: currentColor;
+}
+
+.prose .prompt {
+  margin: 1.6em 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+}
+.prompt figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.35;
+}
+.prompt button {
+  flex: none;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--bg);
+  font: 600 14px/1.4 var(--font-text);
+  cursor: pointer;
+}
+.prompt button:hover {
+  background: var(--red);
+}
+.prose .prompt pre {
+  max-height: 340px;
+  margin: 0;
+  background: none !important;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+.copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--soft);
+  font: 500 12.5px/1.5 var(--font-text);
+  cursor: pointer;
+  opacity: 0;
+}
+.code:hover .copy,
+.copy:focus-visible {
+  opacity: 1;
+}
+.copy:hover {
+  color: var(--ink);
+}
+.prose .code {
+  position: relative;
+}

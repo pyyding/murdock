@@ -1,0 +1,13 @@
+format = 1
+name = "typespec"
+version = "1"
+grammar = "typespec"
+parser_sha256 = "173e88d25e8cc640aaf999bf20bc2b43cc93cfd468de87ab1de0118e3a432f74"
+extensions = ["tsp"]
+indexed = true
+
+[source]
+title = "TypeSpec"
+git = "https://github.com/happenslol/tree-sitter-typespec"
+rev = "0ee05546d73d8eb64635ed8125de6f35c77759fe"
+license = "MIT"

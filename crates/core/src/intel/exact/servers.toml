@@ -1,0 +1,468 @@
+# The languages' own tools that are asked where a name is declared (`docs/code-intelligence.md`, "The language's own
+# tool"). One is data: no code of ours names a language.
+#
+# name, title, version  its folder on disk, what a person calls it, and the one release of it that is ever run
+# languages             the packs whose files it reads, each with the protocol's name for the language
+# also                  endings of other files that decide what it answers, each with the protocol's name for them
+# told                  other files it reads from disk, by name: it is told when one changes
+# libraries             what changes in a folder when its libraries do: it is started again then
+# from_disk             it knows no file that is not on disk: one that only a commit has is not asked about
+# program, args         how it is started: the program in its folder. In these, in init, settings, env and files `{tool}` is
+#                       its folder, `{home}` its home, `{data}` a folder it has for this project alone, `{toolchain}` the
+#                       folder of what it `needs`, and the rest are `theirs` and the `words` of the system
+# as_person             it runs the project's build, so it has the person's own home, settings, sign-ins and programs, and
+#                       `{data}` to write in. Any other has a made-up home, no program in its `PATH` and nothing of theirs
+# env, files            what its environment has beside that, and files in `{data}`
+# leaves                folders it makes beside its program, which go before it is started
+# theirs                a folder that a variable of the person's names, and what stands for it where there is none
+# needs                 the toolchain of the person's it cannot do without: what they call it, its program, what that is
+#                       asked in the project, and the environment that keeps it from fetching anything when it is asked.
+#                       `project`: what it is asked beside that, where it does not mind a version that is missing.
+#                       `names`: finds that version in what it says, for the person
+#                       `kept`: how it says where it has a version that it fetched for the person before (`setup.rs`)
+#                       `also`: what the tool itself runs on, where a project may ask for less: a pattern in what the
+#                       program prints for `args`
+# build                 it comes as source, and that toolchain builds it: in `from`, `{program}` is what is to be made, and
+#                       `{tmp}` a folder that goes when it is done
+# measured              its answers were read by hand and stand alone. Until then they stand over our own
+# init, settings        what it is told first, and what it is told when it asks. JSON
+# most_memory_mb        over this it is stopped, and that project goes without until the app starts again
+# slowest_secs          so long it may take to answer, where that is not a minute
+# reads                 how it is asked for the text of a library that is no file: the method, what its address says, and
+#                       the ending of such a text
+# complains             what it says where it cannot read all of a project, and what that means in our words, which are said
+#                       where it has no answer. The first that is said counts
+# parts, fetch          its makers' own packages, those for every system and those for each. A part opens `into` a folder,
+#                       without its `outer` ones and only what is `under` one, or is one `plain` file. It is a tar.gz, or its `archive` is "zip" or "gz",
+#                       one file. `fetch.any` is for every system. `fetch.*.sha256` is of all that is in the folder
+# own                   the person's own programs that this row's care holds for, by their names in `listed.toml`: what it is told, its
+#                       `env`, `files`, `reads`, `complains` and the rest. `args`, `init` and `settings` stand for the row's
+#                       own. `other`: it is another program, whose `args` and `settings` are the list's
+# `[as_person]` is in the environment of every tool that runs as the person, and of all it is asked and built with: none of
+# them ever installs a language or a version of one by itself. A row's own stands over it.
+
+[as_person]
+# What stands for `go` or `cargo` in a person's `PATH` may be of a program that installs what a project names: mise's do.
+MISE_AUTO_INSTALL = "0"
+# Go fetches the version a project asks for.
+GOTOOLCHAIN = "local"
+# So does an old `rustup`, whatever it is told, unless nobody is at the address. A newer one does as it is told.
+RUSTUP_AUTO_INSTALL = "0"
+RUSTUP_DIST_SERVER = "http://127.0.0.1:9"
+
+[[server]]
+name = "typescript"
+title = "TypeScript"
+version = "7.1.2"
+licence = "Apache-2.0"
+languages = { typescript = "typescript", tsx = "typescriptreact", javascript = "javascript" }
+also = { json = "json" }
+libraries = ["node_modules", "node_modules/.package-lock.json", "node_modules/.yarn-state.yml", "node_modules/.modules.yaml"]
+program = "lib/tsc"
+args = ["--lsp", "--stdio"]
+# `runExternalCode` starts the `contentMappers` of a project's tsconfig.json, which are programs. This alone stops them:
+# `contentMappers.enabled` below does not. `scripts/exact-real.py` holds that nothing starts them.
+init = '{"runExternalCode":false}'
+# Without this it runs `npm install` for a JavaScript project's missing types.
+settings = '{"js/ts":{"tsserver":{"automaticTypeAcquisition":{"enabled":false}},"contentMappers":{"enabled":false}}}'
+most_memory_mb = 2048
+measured = true
+
+# Without this it fetches a JavaScript project's missing types.
+[server.own.typescript-language-server]
+other = true
+init = '{"disableAutomaticTypingAcquisition":true}'
+
+[server.fetch.linux-x86_64]
+sha256 = "730b5516a0850c1812ceec01e9fe4332efaeb05776b4ab2cfb1bf5bed88a1a46"
+parts = [{ url = "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.1.2.tgz", sha256 = "aebf2043dea481bfe914e5c5243c3cd988ab3b390a412340de0f96583938e866", bytes = 11185715 }]
+
+[server.fetch.linux-aarch64]
+sha256 = "bb91a92bbb494a4eef70d8d984d3438c207df8f65faef869a5a0ca293715e60d"
+parts = [{ url = "https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.1.2.tgz", sha256 = "4a04ab4ee5df406b2de7fa09e8c32bdb6992d759cb7d646e176e19bbd8f2d7ea", bytes = 10239631 }]
+
+[server.fetch.macos-x86_64]
+sha256 = "37ea7e7fffe9685f9fd8484e7a31ea7a442aeaca54ba0872c1cde78a8edf167d"
+parts = [{ url = "https://registry.npmjs.org/@typescript/typescript-darwin-x64/-/typescript-darwin-x64-7.1.2.tgz", sha256 = "d1765962e9176fda231636bcf6e7b42ac0db538dcf52f01c93786a6cd27a1c60", bytes = 11622209 }]
+
+[server.fetch.macos-aarch64]
+sha256 = "2a6a47ea46ada301416adfbd065f6cb1dea3161bfad674f5f05105ad425aab2a"
+parts = [{ url = "https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.1.2.tgz", sha256 = "2b7fe05be9042551561fe37c9e5e9056d2dd44682593e236246a99c45698e673", bytes = 10658185 }]
+
+[[server]]
+name = "java"
+title = "Java"
+version = "1.64.0"
+# The server's. Its Java is GPL-2.0 with the Classpath exception, Lombok MIT.
+licence = "EPL-2.0"
+languages = { java = "java" }
+told = ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.properties", "gradle-wrapper.properties", "libs.versions.toml", "lombok.config"]
+from_disk = true
+as_person = true
+program = "jre/bin/java"
+args = [
+    # Java asks the system for the person's home, whatever HOME says.
+    "-Duser.home={home}",
+    # Nor does it ask `TMPDIR`. The switch is for a file that `jps` reads, always in `/tmp`.
+    "-Djava.io.tmpdir={data}/tmp",
+    "-XX:-UsePerfData",
+    "-Declipse.application=org.eclipse.jdt.ls.core.id1",
+    "-Declipse.product=org.eclipse.jdt.ls.core.product",
+    "-Dosgi.bundles.defaultStartLevel=4",
+    "-Dosgi.checkConfiguration=true",
+    "-Dosgi.sharedConfiguration.area={tool}/server/{config}",
+    "-Dosgi.sharedConfiguration.area.readOnly=true",
+    "-Dosgi.configuration.cascaded=true",
+    # Else it writes in its own folder.
+    "-Dosgi.configuration.area={data}/configuration",
+    # Else it writes `.project`, `.classpath` and `.settings` in the project.
+    "-Djava.import.generatesMetadataFilesAtProjectRoot=false",
+    "-Djdk.xml.maxGeneralEntitySizeLimit=0",
+    "-Djdk.xml.totalEntitySizeLimit=0",
+    "-javaagent:{tool}/lombok.jar",
+    "--add-modules=ALL-SYSTEM",
+    "--add-opens", "java.base/java.util=ALL-UNNAMED",
+    "--add-opens", "java.base/java.lang=ALL-UNNAMED",
+    # Gradle would write `.gradle` and a report of problems in the project, and the daemon that the person's own Gradle uses
+    # would be ended with this one, or stay for three hours. Not in `arguments`, which not every build it starts is given.
+    "-Dorg.gradle.projectcachedir={data}/gradle",
+    "-Dorg.gradle.daemon.registry.base={data}/daemon",
+    "-Dorg.gradle.daemon.idletimeout=10000",
+    "-Dorg.gradle.vfs.watch=false",
+    "-Dorg.gradle.problems.report=false",
+    # A project may ask for more than all of it may take.
+    "-Dorg.gradle.jvmargs=-Xmx1g",
+    "-Xms128m",
+    "-Xmx1536m",
+    "-jar", "{tool}/server/plugins/org.eclipse.equinox.launcher_1.8.0.v20260804-1928.jar",
+    "-data", "{data}/workspace",
+]
+init = '{"settings":{"java":{"autobuild":{"enabled":false},"configuration":{"updateBuildConfiguration":"automatic"},"eclipse":{"downloadSources":true},"maven":{"downloadSources":true},"import":{"maven":{"enabled":true},"gradle":{"enabled":true,"annotationProcessing":{"enabled":false},"arguments":["--init-script","{data}/elsewhere.gradle","-PlanguageToolBuilds={data}/builds","-Porg.gradle.java.installations.auto-download=false"],"java":{"home":"{java}"}}}}},"extendedClientCapabilities":{"classFileContentsSupport":true}}'
+# `autobuild` writes what the build makes in the project. `annotationProcessing` starts a build that is not given `arguments`.
+settings = '{"java":{"autobuild":{"enabled":false},"configuration":{"updateBuildConfiguration":"automatic"},"eclipse":{"downloadSources":true},"maven":{"downloadSources":true},"import":{"maven":{"enabled":true},"gradle":{"enabled":true,"annotationProcessing":{"enabled":false},"arguments":["--init-script","{data}/elsewhere.gradle","-PlanguageToolBuilds={data}/builds","-Porg.gradle.java.installations.auto-download=false"],"java":{"home":"{java}"}}}}}'
+# 2500 for itself with a full heap, and 1300 each for Gradle and for the compiler that Kotlin in a build starts.
+most_memory_mb = 5120
+measured = true
+# The first time it fetches the project's libraries.
+slowest_secs = 600
+reads = { method = "java/classFileContents", address = '^jdt://contents/(?<package>[^/?]+?)(-(?<version>[0-9][^/?]*?))?(\.jar)?/(?<folder>[^/?]*)/(?<file>[^/?]+)\.(java|class)(\?|$)', ending = "java" }
+
+[[server.complains]]
+says = 'languageVersion=([0-9]+)'
+means = "The Java this project asks for, {}, is not on this computer"
+
+# A script of its makers' that finds the rest of `args` by itself.
+[server.own.jdtls]
+args = [
+    "--jvm-arg=-Djava.io.tmpdir={data}/tmp",
+    "--jvm-arg=-XX:-UsePerfData",
+    "--jvm-arg=-Dosgi.configuration.area={data}/configuration",
+    "--jvm-arg=-Djava.import.generatesMetadataFilesAtProjectRoot=false",
+    "--jvm-arg=-Dorg.gradle.projectcachedir={data}/gradle",
+    "--jvm-arg=-Dorg.gradle.daemon.registry.base={data}/daemon",
+    "--jvm-arg=-Dorg.gradle.daemon.idletimeout=10000",
+    "--jvm-arg=-Dorg.gradle.vfs.watch=false",
+    "--jvm-arg=-Dorg.gradle.problems.report=false",
+    "--jvm-arg=-Dorg.gradle.jvmargs=-Xmx1g",
+    "--jvm-arg=-Xmx1536m",
+    "-data", "{data}/workspace",
+]
+
+# The older Java is what Gradle 8 needs. A folder that is not there counts as none.
+[server.theirs]
+java = { var = "JAVA_HOME", or = "{tool}/jre21" }
+
+[server.files]
+# `buildSrc` and the builds a build includes are built to read it. What they make goes here. The build that is read is not
+# built, and what the person built of it is found where they have it, with what its annotation processors made.
+"elsewhere.gradle" = """
+if (gradle.parent != null) {
+    def first = gradle
+    while (first.parent != null) first = first.parent
+    def builds = first.startParameter.projectProperties['languageToolBuilds']
+    beforeProject { p -> p.layout.buildDirectory.set(new File(builds, p.projectDir.path.md5())) }
+} else {
+    afterProject { p ->
+        p.extensions.findByName('sourceSets')?.each { set ->
+            def made = new File(p.projectDir, "build/generated/sources/annotationProcessor/java/${set.name}")
+            if (made.directory) set.java.srcDir(made)
+        }
+    }
+}
+"""
+
+[[server.parts]]
+url = "https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz"
+sha256 = "3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd"
+bytes = 50600952
+into = "server"
+outer = 0
+
+[[server.parts]]
+url = "https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.48/lombok-1.18.48.jar"
+sha256 = "85477a4655ebb2c074a9099cfb749be454449fee564d4282610df1b85f7c508b"
+bytes = 2055065
+into = "lombok.jar"
+plain = true
+
+[server.fetch.linux-x86_64]
+sha256 = "564d2085ca5d936941aaa221fabe6cb9a81026d13d333e6d5d5bfa72b48d412a"
+words = { config = "config_linux" }
+parts = [
+    { into = "jre", outer = 0, url = "https://download.eclipse.org/justj/jres/25/downloads/20261124_0953/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-25.0.5.1-linux-x86_64.tar.gz", sha256 = "623673a1c88f2c514b07ba3cc90f8bfc08be00000be5528159c31c55aace3dab", bytes = 83492469 },
+    { into = "jre21", outer = 0, url = "https://download.eclipse.org/justj/jres/21/downloads/20261121_1434/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-21.0.13.1-linux-x86_64.tar.gz", sha256 = "3c7cf22aea0cf962dbb915c33943164e1a4e99e9bf3eec65f67ae58197bfa4cd", bytes = 77424141 },
+]
+
+[server.fetch.linux-aarch64]
+sha256 = "3b0850e37296f43671692c6ecc04cce28d9d55cc14bd1dc74dc64848082f7e84"
+words = { config = "config_linux_arm" }
+parts = [
+    { into = "jre", outer = 0, url = "https://download.eclipse.org/justj/jres/25/downloads/20261124_0953/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-25.0.5.1-linux-aarch64.tar.gz", sha256 = "91eeb04d02793def02e24cc51a92697afb55672004ed1104b41dd7b50e33e269", bytes = 82658157 },
+    { into = "jre21", outer = 0, url = "https://download.eclipse.org/justj/jres/21/downloads/20261121_1434/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-21.0.13.1-linux-aarch64.tar.gz", sha256 = "a86906ea3cb94ec7e29c59e667ae7ae7116c18e64b1ab5b634d2dea0bcee006c", bytes = 76929210 },
+]
+
+[server.fetch.macos-x86_64]
+sha256 = "c634f11c23d14e098e1f5f8fa93873c2391f2e4352c0af3c2070a4c7092aecd4"
+words = { config = "config_mac" }
+parts = [
+    { into = "jre", outer = 0, url = "https://download.eclipse.org/justj/jres/25/downloads/20261124_0953/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-25.0.5.1-macosx-x86_64.tar.gz", sha256 = "9aa5bb5fdf84a74169466c2c4a0e0cd63b3bae2456970b441e74487451b517fe", bytes = 79786984 },
+    { into = "jre21", outer = 0, url = "https://download.eclipse.org/justj/jres/21/downloads/20261121_1434/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-21.0.13.1-macosx-x86_64.tar.gz", sha256 = "141dbff81859ca4212bc8a5275f4679d412f735a0833a40121e659216b9e0203", bytes = 74692424 },
+]
+
+[server.fetch.macos-aarch64]
+sha256 = "e9b05415153b2c4184392284b1af4bd020b3d2a0fdef7dc40a364768db917b95"
+words = { config = "config_mac_arm" }
+parts = [
+    { into = "jre", outer = 0, url = "https://download.eclipse.org/justj/jres/25/downloads/20261124_0953/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-25.0.5.1-macosx-aarch64.tar.gz", sha256 = "577c70a2c77f6bedc672e686b0a9057687b44a129734bbc06507af98844c0f97", bytes = 78402787 },
+    { into = "jre21", outer = 0, url = "https://download.eclipse.org/justj/jres/21/downloads/20261121_1434/org.eclipse.justj.openjdk.hotspot.jre.full.stripped-21.0.13.1-macosx-aarch64.tar.gz", sha256 = "c84dcd5da1df39f66a9822dba7454d35b426a9098501c37c10ab1a08abf85239", bytes = 73508477 },
+]
+
+[[server]]
+name = "angular"
+title = "Angular"
+version = "22.3.4"
+# Node and Angular's own. TypeScript is Apache-2.0.
+licence = "MIT"
+languages = { angular = "html" }
+also = { ts = "typescript", json = "json" }
+libraries = ["node_modules", "node_modules/.package-lock.json", "node_modules/.yarn-state.yml", "node_modules/.modules.yaml"]
+program = "node/bin/node"
+# It would load the last two from the project, whose code they are then. Node's own wall: it writes nothing, starts nothing
+# and reaches nobody, also where the project got it to run something.
+args = ["--permission", "--allow-fs-read=*", "--max-old-space-size=1536", "{tool}/node_modules/@angular/language-server/bin/ngserver", "--stdio", "--tsProbeLocations", "{tool}/node_modules", "--ngProbeLocations", "{tool}/node_modules"]
+most_memory_mb = 2048
+measured = true
+
+[[server.parts]]
+url = "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz"
+sha256 = "33cd0ee1beaa8c9e9d15a9da836c62ddea4c34a42d7c2d349dbc80d94165d22a"
+bytes = 4515854
+into = "node_modules/typescript"
+
+[[server.parts]]
+url = "https://registry.npmjs.org/@angular/language-server/-/language-server-22.3.4.tgz"
+sha256 = "8a4aef27bdcc42349ef4b43edf31effa8deb0214d724a3f34300519c3ba25794"
+bytes = 2085988
+into = "node_modules/@angular/language-server"
+
+[[server.parts]]
+url = "https://registry.npmjs.org/@angular/language-service/-/language-service-22.3.4.tgz"
+sha256 = "7773a9270be07abf53b3294d1e0dff65b8e989321804f6ed3b38a151274774ba"
+bytes = 2970147
+into = "node_modules/@angular/language-service"
+
+[server.fetch.linux-x86_64]
+sha256 = "b390b62ed3493107474478ab636cf229dc98fd9ddd8ce3558724370802b9ff95"
+parts = [{ into = "node", only = ["bin/node", "LICENSE"], url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz", sha256 = "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd", bytes = 64168271 }]
+
+[server.fetch.linux-aarch64]
+sha256 = "0bedd8888021783aa824fb9324d0059e625a7501689d49c14473b5644b7f0eff"
+parts = [{ into = "node", only = ["bin/node", "LICENSE"], url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz", sha256 = "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5", bytes = 63387939 }]
+
+[server.fetch.macos-x86_64]
+sha256 = "0a060a4d3ad6be56e2d74570616f27841ea92944285e5e6e06a12787b073133d"
+parts = [{ into = "node", only = ["bin/node", "LICENSE"], url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz", sha256 = "e03baed9ebdf74d98987bff133984d3546458ace517fe6669c6e995ff0c61a32", bytes = 60010689 }]
+
+[server.fetch.macos-aarch64]
+sha256 = "0de31bf68c4c08e48c3d2e11c83c4b5bfaf98f3061330a995f6d0af8008afbb7"
+parts = [{ into = "node", only = ["bin/node", "LICENSE"], url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz", sha256 = "61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515", bytes = 58495756 }]
+
+[[server]]
+name = "go"
+title = "Go"
+version = "0.25.0"
+licence = "BSD-3-Clause"
+languages = { go = "go" }
+also = { mod = "go.mod", sum = "go.sum", work = "go.work" }
+libraries = ["go.work", "vendor/modules.txt"]
+as_person = true
+program = "gopls"
+args = ["serve"]
+most_memory_mb = 4096
+slowest_secs = 600
+measured = true
+
+[server.own.gopls]
+
+[server.needs]
+title = "Go"
+program = "go"
+args = ["version"]
+project = ["list", "-mod=readonly", "-m"]
+names = 'requires go >= ([0-9][^\s;)]*) \(running'
+env = { GOPROXY = "off" }
+# The person's own `go build` may have fetched that version before, and `go` then runs it.
+kept = { args = ["env", "GOROOT"], program = "bin/go", as_theirs = ["GOTOOLCHAIN"] }
+
+[[server.complains]]
+says = 'requires go >= ([0-9][^\s;)]*) \(running'
+means = "A part of this project asks for Go {}, and an older one reads it"
+
+[[server.complains]]
+says = 'but go\.work lists go'
+means = "go.work names an older Go than a part of this project does, which “go work use” puts right"
+
+# It never says that this is over, so nobody waits for it.
+[[server.complains]]
+says = '^Error loading workspace'
+means = "Go cannot read this project as it is now"
+
+[server.build]
+from = "golang.org/x/tools/gopls@v0.25.0"
+args = ["build", "-trimpath", "-o", "{program}", "."]
+# It may need a newer Go than the person's, which then goes with the rest. `go.sum` pins the libraries.
+env = { GOTOOLCHAIN = "auto", GOFLAGS = "-modcacherw", GOWORK = "off", CGO_ENABLED = "0", GOPATH = "{tmp}/path", GOMODCACHE = "{tmp}/mod", GOCACHE = "{tmp}/cache", GOTMPDIR = "{tmp}" }
+
+[server.fetch.any]
+sha256 = "ac7b10830b2fc912e2acf63470913d3b16eeda3331b62e8183767a80f0fead16"
+parts = [{ outer = 0, archive = "zip", url = "https://proxy.golang.org/golang.org/x/tools/gopls/@v/v0.25.0.zip", sha256 = "07e7a834cfa319a379f66e178a82937980c58f740154ab760e8dde905f2bd809", bytes = 2645336 }]
+
+[[server]]
+name = "rust"
+title = "Rust"
+version = "2026-12-21"
+licence = "MIT OR Apache-2.0"
+languages = { rust = "rust" }
+also = { toml = "toml" }
+told = ["Cargo.lock"]
+libraries = ["Cargo.lock"]
+as_person = true
+program = "rust-analyzer"
+# Building goes elsewhere, and checking for mistakes is nobody's wish here. Without `--locked` it writes `Cargo.lock`.
+init = '{"cargo":{"targetDir":"{data}/target","extraArgs":["--locked"],"metadataExtraArgs":["--locked"]},"checkOnStart":false,"cachePriming":{"enable":false},"files":{"watcher":"client"}}'
+settings = '{"rust-analyzer":{"cargo":{"targetDir":"{data}/target","extraArgs":["--locked"],"metadataExtraArgs":["--locked"]},"checkOnStart":false,"cachePriming":{"enable":false},"files":{"watcher":"client"}}}'
+most_memory_mb = 6144
+slowest_secs = 600
+measured = true
+
+[server.own.rust-analyzer]
+
+[server.needs]
+title = "Rust"
+program = "cargo"
+args = ["--version"]
+# As a newer `rustup` says it, and an old one.
+names = "toolchain '(.+?)-(?:x86_64|aarch64)|channel-rust-([0-9][^/]*?)\\.toml"
+
+[[server.complains]]
+says = 'because --locked was passed'
+means = "Cargo.lock does not fit this project, so names from its libraries are not known until you build it"
+
+[[server.complains]]
+says = '^Failed to load workspaces'
+means = "Rust cannot read this project as it is now"
+
+[server.fetch.linux-x86_64]
+sha256 = "76faf9c6119a189499341f4e4f1c697c3906aa49fa20b61d761f5f345f77b183"
+parts = [{ into = "rust-analyzer", archive = "gz", url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-x86_64-unknown-linux-gnu.gz", sha256 = "bd94a6cf8f3487179a19b5d3f398670ea21054b0e27c75ca69fae6f2dbd6c84c", bytes = 15782390 }]
+
+[server.fetch.linux-aarch64]
+sha256 = "4a8af793742798551db6fd7892381e71843f487b53e8f2b5019af8bab2b04a6f"
+parts = [{ into = "rust-analyzer", archive = "gz", url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-aarch64-unknown-linux-gnu.gz", sha256 = "4f541d0f7a0d2960bceb84429d4bf572ae50bc5aca9dc05034cb5529e3ab257d", bytes = 15277638 }]
+
+[server.fetch.macos-x86_64]
+sha256 = "44aab8c35a132756df68a2966c095ae700479423677184648f3def1154726b54"
+parts = [{ into = "rust-analyzer", archive = "gz", url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-x86_64-apple-darwin.gz", sha256 = "fab6a5fbfcfd6acfd5367de920f25b2cc48a2be6fb20eb3e6a15afdd1db04bd1", bytes = 15263093 }]
+
+[server.fetch.macos-aarch64]
+sha256 = "2915de0c754c0a809312739ce13a6a8b9a45a8ddccd127993a55d679db7f17dc"
+parts = [{ into = "rust-analyzer", archive = "gz", url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-21/rust-analyzer-aarch64-apple-darwin.gz", sha256 = "eb71f5344cb3ab3c91ebd392390388d829c82fe2629a421871cc7247534aad7d", bytes = 14555362 }]
+
+[[server]]
+name = "csharp"
+title = "C#"
+version = "5.13.0-1.26514.10"
+licence = "MIT"
+languages = { csharp = "csharp" }
+also = { csproj = "xml", props = "xml", targets = "xml", sln = "text", slnx = "xml" }
+told = ["global.json", "packages.lock.json"]
+as_person = true
+program = "Microsoft.CodeAnalysis.LanguageServer"
+args = ["--stdio", "--autoLoadProjects", "--telemetryLevel", "off", "--logLevel", "Error", "--extensionLogDirectory", "{data}/log"]
+# The second keeps programs of the build from staying for a quarter of an hour, and the third is read by every project.
+env = { DOTNET_ROOT = "{dotnet}", MSBUILDDISABLENODEREUSE = "1", CustomBeforeDirectoryBuildProps = "{data}/elsewhere.props", DOTNET_CLI_TELEMETRY_OPTOUT = "1", DOTNET_NOLOGO = "1", DOTNET_GENERATE_ASPNET_CERTIFICATE = "false" }
+leaves = ["cache"]
+# Its programs share half of what each is said to take: 3500 for 41 projects are 1900.
+most_memory_mb = 6144
+slowest_secs = 600
+measured = true
+
+[server.own.roslyn-language-server]
+
+[server.theirs]
+dotnet = { var = "DOTNET_ROOT", or = "{toolchain}" }
+
+[server.needs]
+title = ".NET"
+program = "dotnet"
+args = ["--version"]
+names = 'Requested SDK version: (\S+)'
+env = { DOTNET_CLI_TELEMETRY_OPTOUT = "1", DOTNET_NOLOGO = "1", DOTNET_GENERATE_ASPNET_CERTIFICATE = "false" }
+
+# It is built for .NET 10 and runs on any later one.
+[server.needs.also]
+title = ".NET 10"
+args = ["--list-runtimes"]
+says = '(?m)^Microsoft\.NETCore\.App [1-9][0-9]+\.'
+
+[[server.complains]]
+says = 'Requested SDK version: (\S+)'
+means = "The .NET this project asks for, {}, is not on this computer"
+
+[[server.complains]]
+says = 'packages lock file is inconsistent'
+means = "packages.lock.json does not fit this project, so names from its libraries are not known until you restore it"
+
+[server.files]
+# It would write `obj` and `bin` in every project, and the lock of its libraries, which is only read where there is one. What the person's own build left there would be read as code of theirs.
+"elsewhere.props" = """
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>{data}/obj/$(MSBuildProjectName)-$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)').ToString('x'))/</BaseIntermediateOutputPath>
+    <BaseOutputPath>{data}/bin/$(MSBuildProjectName)-$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)').ToString('x'))/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(MSBuildProjectDirectory)/packages.lock.json')">
+    <RestoreLockedMode>true</RestoreLockedMode>
+  </PropertyGroup>
+  <PropertyGroup Condition="!Exists('$(MSBuildProjectDirectory)/packages.lock.json')">
+    <NuGetLockFilePath>$(BaseIntermediateOutputPath)packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+</Project>
+"""
+
+[server.fetch.linux-x86_64]
+sha256 = "318ec6f9fc9b221c3cdc54130b1ff09ef921c0469e776fd87dbb9d0f37e3c51e"
+parts = [{ outer = 0, archive = "zip", under = "tools/net10.0/linux-x64", url = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.linux-x64/5.13.0-1.26514.10/roslyn-language-server.linux-x64.5.13.0-1.26514.10.nupkg", sha256 = "f8f880a763af02082ea07bd70923eace61bc2c5d03ed762fa5b2db95877ccf14", bytes = 66639284 }]
+
+[server.fetch.linux-aarch64]
+sha256 = "29fb889486a40f497da4c2368c13fd031046854193337d799e7f4be850434ba8"
+parts = [{ outer = 0, archive = "zip", under = "tools/net10.0/linux-arm64", url = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.linux-arm64/5.13.0-1.26514.10/roslyn-language-server.linux-arm64.5.13.0-1.26514.10.nupkg", sha256 = "7358caa7b7bf678e9b6f952afeaa95d4f5e899926b99edf82852f57b382d3a1a", bytes = 63250046 }]
+
+[server.fetch.macos-x86_64]
+sha256 = "d22904d5972cfe79387569605f8d402921359950546bb749b349bf7024ced068"
+parts = [{ outer = 0, archive = "zip", under = "tools/net10.0/osx-x64", url = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.osx-x64/5.13.0-1.26514.10/roslyn-language-server.osx-x64.5.13.0-1.26514.10.nupkg", sha256 = "3062334acffc69cdeeda606455e48a1f6e41714c5f93ad76e92be6f3d65ccbff", bytes = 66880259 }]
+
+[server.fetch.macos-aarch64]
+sha256 = "fb8bab28451df994d62cc0c879679ca76bebeabf1fa2c09692481f81c03d9564"
+parts = [{ outer = 0, archive = "zip", under = "tools/net10.0/osx-arm64", url = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.osx-arm64/5.13.0-1.26514.10/roslyn-language-server.osx-arm64.5.13.0-1.26514.10.nupkg", sha256 = "2f90ba6f8cc80462d8dc166e910d40301f912eaf5202cded7de8511ac5e13304", bytes = 63391176 }]

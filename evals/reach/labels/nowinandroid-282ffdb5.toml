@@ -1,0 +1,21 @@
+repo = "nowinandroid"
+commit = "282ffdb5652c4464dcae957e21cba00404aa0d0f"
+subject = "Merge pull request #2017 from SimonMarquis/fix-todo-aapt2"
+
+[[door]]
+label = "screen BookmarksNavKey"
+path = "feature/bookmarks/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/bookmarks/impl/navigation/BookmarksEntryProvider.kt"
+real = false
+why = "a Gradle convention plugin build-logic change; screens reach it only through Kotlin apply {} by name"
+
+[[door]]
+label = "screen ForYouNavKey"
+path = "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/navigation/ForYouEntryProvider.kt"
+real = false
+why = "a Gradle convention plugin build-logic change; screens reach it only through Kotlin apply {} by name"
+
+[[door]]
+label = "screen SearchNavKey"
+path = "feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/navigation/SearchEntryProvider.kt"
+real = false
+why = "a Gradle convention plugin build-logic change; screens reach it only through Kotlin apply {} by name"

@@ -1,0 +1,13 @@
+format = 1
+name = "git-attributes"
+version = "1"
+grammar = "gitattributes"
+parser_sha256 = "2bb5af02b093f007395ffb510f1cb15189ae65913ec3519eebf51fafbcd585bf"
+extensions = ["/.gitattributes"]
+indexed = false
+
+[source]
+title = "Git Attributes"
+git = "https://github.com/mtoohey31/tree-sitter-gitattributes"
+rev = "3dd50808e3096f93dccd5e9dc7dc3dba2eb12dc4"
+license = "MIT"

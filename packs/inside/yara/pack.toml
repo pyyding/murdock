@@ -1,0 +1,13 @@
+format = 1
+name = "yara"
+version = "1"
+grammar = "yara"
+parser_sha256 = "2c7facb25d19260f45ccf0ce9b96706bb481b2b90709f6cc31476e902195b8ce"
+extensions = ["yara", "yar"]
+indexed = true
+
+[source]
+title = "YARA"
+git = "https://github.com/egibs/tree-sitter-yara"
+rev = "eb3ede203275c38000177f72ec0f9965312806ef"
+license = "Apache-2.0"

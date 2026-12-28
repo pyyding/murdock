@@ -1,0 +1,13 @@
+format = 1
+name = "msbuild"
+version = "1"
+grammar = "xml"
+parser_sha256 = "b681c7d371f271eaf2e7b8cb79ef0428d81a2861dcc9ee744f7c0f687b25e729"
+extensions = ["proj", "vbproj", "fsproj"]
+indexed = false
+
+[source]
+title = "XML"
+git = "https://github.com/RenjiSann/tree-sitter-xml"
+rev = "48a7c2b6fb9d515577e115e6788937e837815651"
+license = "MIT"

@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a141e0daa8968389ecbe0de11c31ae7e4dbe12d07956f9f1c3a1dd610fa9d93a # shrinks to (conds, target) = ([Retargeted], 0), trunk_moved = true
+cc 6d2b87b9d9ee548cde358f6b8af0c89e5f38c626e4964f6a5432f449fa48d071 # shrinks to (conds, target) = ([Fine], 0), trunk_moved = true, host_rebases = false, on_release = true
+cc 86e9a7340872a1433d1d3c18aa6548cd5c60b57dda50b2b1452a6f1fef720767 # shrinks to (conds, target) = ([Fine, Fine], 1), trunk_moved = false, host_rebases = false, on_release = true, bottom_merged = true
+cc 9f0552ac7009f772b4748e4d77414aafdd161ffcac9cf2e9862c9ca3fbe65541 # shrinks to (conds, target) = ([Fine, Retargeted], 1), trunk_moved = false, host_rebases = false, on_release = false, bottom_merged = true
+cc 715c4ff5538ad40d490c2aa36cff2a403108c60227321193eafbb05865e3a2f4 # shrinks to case = Asked { n: 1, at: 0, host: Linking, carried: false, way: Rebase, says: Merged, lands: Never, between: Nothing, nth: 0 }
+cc 05de71f2e4ebbc5a28db65b1a6bad6abacccaa86940529f5f78e95994d8cc689 # shrinks to case = Asked { n: 2, at: 0, host: GitLab, carried: false, way: Rebase, says: Merged, lands: Never, between: Pushes, nth: 1 }
+cc 3afd236dba1af904eeed6881d1d6dd6dbbfc8968c779f158ba3e5d639182c385 # shrinks to line = (3, 1), (host, carried) = (Bitbucket, true), first = Lost, refused = false
+cc 44da95d4c16e474e3bac1de22b271e8dfbc495b778bcc6c36a753b04042a7aa1 # shrinks to line = (2, 0, 1), kind = (Linking, false), way = Rebase, change = Retargeted

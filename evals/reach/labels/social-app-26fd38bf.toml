@@ -1,0 +1,57 @@
+repo = "social-app"
+commit = "26fd38bfda146b3f35f15ccb315db0e3ea5ed1d4"
+subject = "Add translator context for limited replies feed messages (#12461)"
+
+[[door]]
+label = "screen CustomFeed"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen Home"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen NotificationsActivityList"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen Start"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen Profile"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen ProfileList"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen StarterPack"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen StarterPackShort"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"
+
+[[door]]
+label = "screen MyProfileTab"
+path = "src/Navigation.tsx"
+real = true
+why = "renders PostFeed, which shows RepliesFeedLimited"

@@ -1,0 +1,13 @@
+format = 1
+name = "c3"
+version = "1"
+grammar = "c3"
+parser_sha256 = "a3802493063eec10705c43810b2c4c981e602f4f2a0c9b9d92aec743d897f3f7"
+extensions = ["c3", "c3i", "c3t"]
+indexed = true
+
+[source]
+title = "C3"
+git = "https://github.com/c3lang/tree-sitter-c3"
+rev = "15d3502510af0a6c888c663ec8d6aca8791216ce"
+license = "MIT"

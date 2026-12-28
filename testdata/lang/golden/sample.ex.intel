@@ -1,0 +1,14 @@
+symbol Acme.Invoice mod 1-9 @1
+symbol Acme.Invoice.total fn 6-8 @6
+mention Acme 1 text
+mention Invoice 1 text
+mention __MODULE__ 6 reference
+mention def 6 reference
+mention defmodule 1 reference
+mention defstruct 3 reference
+mention moduledoc 2 reference
+mention net 6 reference
+mention net 7 reference
+mention tax 6 reference
+mention tax 7 reference
+mention total 6 declaration

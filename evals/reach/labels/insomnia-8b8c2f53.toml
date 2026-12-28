@@ -1,0 +1,45 @@
+repo = "insomnia"
+commit = "8b8c2f53a0932dff34663aec6328b5a5aaebb8f1"
+subject = "fix(git): auto-resolve conflicts in non-Insomnia YAML files on pull [INS-3872] (#10766)"
+
+[[door]]
+label = "ipc git.continueMerge"
+path = "packages/insomnia/src/main/git-service.ts"
+real = true
+why = "the git IPC handlers call GitVCS merge and pull code the change edits"
+
+[[door]]
+label = "ipc git.mergeGitBranch"
+path = "packages/insomnia/src/main/git-service.ts"
+real = true
+why = "the git IPC handlers call GitVCS merge and pull code the change edits"
+
+[[door]]
+label = "ipc git.pullFromGitRemote"
+path = "packages/insomnia/src/main/git-service.ts"
+real = true
+why = "the git IPC handlers call GitVCS merge and pull code the change edits"
+
+[[door]]
+label = "ipc show-nunjucks-context-menu"
+path = "packages/insomnia/src/main/ipc/electron.ts"
+real = false
+why = "a dropdown action named like the IPC, not the context menu"
+
+[[door]]
+label = "ipc run-tests"
+path = "packages/insomnia/src/main/ipc/main.ts"
+real = false
+why = "mocha runner .run matched to an unrelated dialog by name"
+
+[[door]]
+label = "page /organization/:organizationId/project"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.tsx"
+real = true
+why = "renders SyncBar → GitProjectSyncDropdown, whose handlePull the change edits to toast the auto-resolved files (git-project-sync-dropdown.tsx:377)"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/mcp"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.mcp.tsx"
+real = true
+why = "renders WorkspaceSyncDropdown → GitProjectSyncDropdown, whose handlePull the change edits (git-project-sync-dropdown.tsx:377)"

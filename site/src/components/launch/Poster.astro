@@ -1,0 +1,31 @@
+---
+import { allDocs } from '../../lib/docs';
+import Burst from './Burst.astro';
+
+interface Props {
+  id: string;
+  kicker: string;
+  colors: { bg: string; red: string; burst?: string };
+  more?: { doc: string; text: string };
+  first?: boolean;
+}
+const { id, kicker, colors, more, first = false } = Astro.props;
+const doc = more && (await allDocs()).find((d) => d.id === more.doc);
+const Title = first ? 'h1' : 'h2';
+---
+
+<section id={id} class:list={['poster', { first }]} data-bg={colors.bg} style={`--bg:${colors.bg};--red:${colors.red};--burst:${colors.burst ?? '#ff4c24'}`}>
+  <div class="words">
+    <div class="kicker">{kicker}</div>
+    <Title class="title"><slot name="title" /></Title>
+    <p><slot /></p>
+    <slot name="actions">
+      {doc && <div class="pills"><a class="pill full" href={doc.path}>{more!.text} →</a></div>}
+    </slot>
+    <div class="aside"><slot name="aside" /></div>
+  </div>
+  <div class="picture">
+    <Burst />
+    <slot name="picture" />
+  </div>
+</section>

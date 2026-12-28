@@ -1,0 +1,17 @@
+format = 1
+name = "opencl"
+version = "1"
+grammar = "opencl"
+parser_sha256 = "a0b41c893a4fad23adf6c83ecab0043ee9593fbaba87e62717dc66529939d88a"
+extensions = ["cl"]
+indexed = true
+text_nodes = ["preproc_arg"]
+
+[conventions]
+family = "native"
+
+[source]
+title = "OpenCL"
+git = "https://github.com/lefp/tree-sitter-opencl"
+rev = "8e1d24a57066b3cd1bb9685bbc1ca9de5c1b78fb"
+license = "MIT"

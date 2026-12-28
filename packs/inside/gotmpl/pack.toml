@@ -1,0 +1,17 @@
+format = 1
+name = "gotmpl"
+version = "1"
+grammar = "gotmpl"
+parser_sha256 = "8d5884c476a7edfffdcc57755d86d30afe3682cec9536f8a9506af2e737fb586"
+extensions = ["gotmpl"]
+indexed = true
+text_nodes = ["text"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Go Template"
+git = "https://github.com/ngalaiko/tree-sitter-go-template"
+rev = "aa71f63de226c5592dfbfc1f29949522d7c95fac"
+license = "MIT"

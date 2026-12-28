@@ -1,0 +1,13 @@
+format = 1
+name = "rego"
+version = "1"
+grammar = "rego"
+parser_sha256 = "c7f3a211fe17ad01668e2eff80860a6f16eb36f9fd06143055b7dda6f060c553"
+extensions = ["rego"]
+indexed = true
+
+[source]
+title = "Open Policy Agent"
+git = "https://github.com/FallenAngel97/tree-sitter-rego"
+rev = "ddd39af81fe8b0288102a7cb97959dfce723e0f3"
+license = "MIT"

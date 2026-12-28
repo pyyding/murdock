@@ -1,0 +1,25 @@
+# What a released Murdock is built with. Nothing here is secret; docs/release.md says how each
+# is filled in. While `manifest_url` or `public_key` is empty a release build never looks for
+# updates. A build's environment wins over this file: MURDOCK_MANIFEST_URL, MURDOCK_PUBLIC_KEY,
+# MURDOCK_FILES_URL, MURDOCK_TEAM_ID, MURDOCK_REPORTS_URL.
+
+# The one address every installed copy asks, for good: pick one you can keep. Its signature is
+# read from the same address with `.minisig` after it.
+#   GitHub: https://github.com/OWNER/REPO/releases/latest/download/manifest.json
+manifest_url = ""
+
+# Where a version's files are, written into its manifest. `{version}` is the version.
+#   GitHub: https://github.com/OWNER/REPO/releases/download/v{version}
+files_url = ""
+
+# The line under the comment in murdock.pub (`cargo run -p murdock-release -- keygen DIR`).
+public_key = ""
+
+# The Apple Developer team the macOS app is signed by: ten letters and digits. An update signed
+# by anyone else is refused.
+team_id = ""
+
+# Where the app sends feedback and crash reports: the site's address, `https://example.com`.
+# Empty, the app offers neither. The key that goes with it is MURDOCK_REPORTS_KEY in the
+# environment of the build (a secret on GitHub), never here.
+reports_url = ""

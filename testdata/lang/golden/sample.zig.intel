@@ -1,0 +1,15 @@
+symbol std const 1-1 @1
+symbol Invoice struct 4-10 @4
+symbol Invoice.net field 5-5 @5
+symbol Invoice.total method 7-9 @7
+mention @import 1 reference
+mention Invoice 4 declaration
+mention Invoice 7 reference
+mention net 5 declaration
+mention net 8 member
+mention self 7 reference
+mention self 8 member
+mention std 1 declaration
+mention tax 7 reference
+mention tax 8 reference
+mention total 7 declaration

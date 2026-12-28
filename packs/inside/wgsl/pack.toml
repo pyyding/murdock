@@ -1,0 +1,13 @@
+format = 1
+name = "wgsl"
+version = "1"
+grammar = "wgsl"
+parser_sha256 = "5db3d6d00e66924e5a0a16874bd9eb67917c0cc6776974ef8f72c8cc61240fd7"
+extensions = ["wgsl"]
+indexed = true
+
+[source]
+title = "WGSL"
+git = "https://github.com/szebniok/tree-sitter-wgsl"
+rev = "272e89ef2aeac74178edb9db4a83c1ffef80a463"
+license = "MIT"

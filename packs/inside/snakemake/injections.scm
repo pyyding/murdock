@@ -1,0 +1,20 @@
+; Colours, languages inside and declarations of Helix's (https://github.com/helix-editor/helix, runtime/queries, at ffcec2edeb99),
+; under the Mozilla Public License 2.0: https://mozilla.org/MPL/2.0/. Put together and changed by scripts/packs-lists.py.
+((comment) @injection.content
+ (#set! injection.language "comment"))
+
+; Match all 9 functions in the `re` module from the standard library that
+; that takes a regex pattern as first argument.
+; https://docs.python.org/3/library/re.html#functions
+(call
+  function: (attribute
+    object: (identifier) @_module (#eq? @_module "re")
+    attribute: (identifier) @_function (#any-of? @_function "compile" "search" "match" "fullmatch" "sub" "subn" "findall" "finditer" "split"))
+  arguments: (argument_list
+    . (string
+        (string_content) @injection.content))
+  (#set! injection.language "regex"))
+
+(wildcard
+  (constraint) @injection.content
+  (#set! injection.language "regex"))

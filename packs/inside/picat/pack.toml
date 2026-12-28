@@ -1,0 +1,13 @@
+format = 1
+name = "picat"
+version = "1"
+grammar = "picat"
+parser_sha256 = "e5319f263d386e04f5664bf3359ff21cb38fd0eae8620fed66b8d9ec1f815f4b"
+extensions = ["pi", "picat"]
+indexed = true
+
+[source]
+title = "Picat"
+git = "https://github.com/dlr-ft/tree-sitter-picat"
+rev = "ecb6b07d280f2cef8214bc4b999ad83ac1d9205c"
+license = "MIT"

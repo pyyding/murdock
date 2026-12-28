@@ -1,0 +1,13 @@
+format = 1
+name = "wikitext"
+version = "1"
+grammar = "wikitext"
+parser_sha256 = "8029e51bdae0323fcd0e188e4ee284c82923d6c0ead7476c0cf395396f2a8a0a"
+extensions = ["wikimedia", "mediawiki", "wikitext"]
+indexed = false
+
+[source]
+title = "Wikitext"
+git = "https://github.com/santhoshtr/tree-sitter-wikitext"
+rev = "444214b31695e9dd4d32fb06247397fb8778a9d2"
+license = "MIT"

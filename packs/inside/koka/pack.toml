@@ -1,0 +1,13 @@
+format = 1
+name = "koka"
+version = "1"
+grammar = "koka"
+parser_sha256 = "c5affc5b5424b07fb833bc0976d2156effc508b8807e1629f4fa4b040296f97b"
+extensions = ["kk"]
+indexed = true
+
+[source]
+title = "Koka"
+git = "https://github.com/koka-community/tree-sitter-koka"
+rev = "fd3b482274d6988349ba810ea5740e29153b1baf"
+license = "MIT"

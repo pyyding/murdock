@@ -1,0 +1,13 @@
+format = 1
+name = "gomod"
+version = "1"
+grammar = "gomod"
+parser_sha256 = "2aad4609e0920f54ffde7c5c43862789a179bdd11c03f3cd1e06c6dcd65bbbd6"
+extensions = ["/go.mod"]
+indexed = false
+
+[source]
+title = "Go Module"
+git = "https://github.com/camdencheek/tree-sitter-go-mod"
+rev = "6efb59652d30e0e9cd5f3b3a669afd6f1a926d3c"
+license = "MIT"

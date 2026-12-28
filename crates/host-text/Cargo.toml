@@ -1,0 +1,13 @@
+[package]
+name = "murdock-host-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Finds the Mermaid charts of a markdown text, and makes the one kind of text that can be sent to a host that draws none."
+
+[dependencies]
+pulldown-cmark = { version = "0.13.6", default-features = false }
+serde.workspace = true
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

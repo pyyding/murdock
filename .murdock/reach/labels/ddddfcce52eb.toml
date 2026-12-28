@@ -1,0 +1,34 @@
+commit = "ddddfcce52ebd22e489cd669b7df9b912977f3bd"
+subject = "Four more Settings panes say what each thing is, why the app needs it, and where it lives"
+
+[[door]]
+label = "settings agents_pane"
+path = "crates/desktop/src/settings/agent_prompt.rs"
+real = true
+
+[[door]]
+label = "settings languages_pane"
+path = "crates/desktop/src/settings/languages.rs"
+real = true
+
+[[door]]
+label = "settings media_pane"
+path = "crates/desktop/src/settings/media.rs"
+real = true
+
+[[door]]
+label = "settings t3_pane"
+path = "crates/desktop/src/settings/t3.rs"
+real = true
+
+[[door]]
+label = "settings html_pane"
+path = "crates/desktop/src/settings/html.rs"
+real = true
+
+[[door]]
+label = "window artifacts_panel"
+path = "crates/desktop/src/app/detail/artifacts/panel.rs"
+real = true
+gap = true
+why = "not reached yet"

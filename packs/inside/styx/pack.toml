@@ -1,0 +1,13 @@
+format = 1
+name = "styx"
+version = "1"
+grammar = "styx"
+parser_sha256 = "8bdb196eed686ac13ca4f6a6ef1bc24834c35045684a2b0f297d34514e2e506d"
+extensions = ["styx"]
+indexed = false
+
+[source]
+title = "Styx"
+git = "https://github.com/bearcove/styx"
+rev = "51feb2a67f211e806e5e2764bc5c06738a6c40d7"
+license = "Apache-2.0"

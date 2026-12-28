@@ -1,0 +1,10 @@
+format = 1
+name = "express"
+version = "1.0.0"
+covers = "express >=4, socket.io >=2"
+note = "Express routes registered on an app or router, and socket.io event handlers"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"express\"", "\"socket.io\""]

@@ -1,0 +1,22 @@
+format = 1
+name = "make"
+version = "1.1.1"
+grammar = "make"
+parser_sha256 = "1254d1e5787be8bb944d55d1f6552b6b2b7908272ed498013bfdc07bd7d042dd"
+extensions = ["mk", "mak", "Makefile", "GNUmakefile"]
+indexed = true
+note = "Makefiles: colours, and where a name comes from"
+# The grammar calls its names something else than an identifier.
+text_nodes = ["word"]
+
+[source]
+# The grammar's own release parser, downloaded by `packs add make` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary: the grammar's own colour no assignment.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-make"
+release = "v1.1.1"
+rev = "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-make/releases/download/v1.1.1/tree-sitter-make.wasm"
+license = "MIT"
+
+[conventions]
+types_capitalised = false

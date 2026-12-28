@@ -1,0 +1,23 @@
+format = 1
+name = "swift"
+version = "0.7.3"
+grammar = "swift"
+parser_sha256 = "0258a7ef17303a8079ffe0748b3583d59656b5c3e8653fca7b6451b3e6689eb2"
+extensions = ["swift"]
+indexed = true
+note = "Swift: SwiftUI and UIKit apps, Swift packages"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add swift` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary. tags.scm is Murdock's own: the grammar's
+# marks a whole class as each method's span.
+git = "https://github.com/alex-pinkus/tree-sitter-swift"
+release = "0.7.3"
+rev = "b8b22bffbb3441780e6471665bacfb263741c86a"
+license = "MIT"
+wasm = "https://github.com/alex-pinkus/tree-sitter-swift/releases/download/0.7.3/tree-sitter-swift.wasm"
+
+[conventions]
+family = "native"
+constructs_by_call = true
+constructors = ["init"]

@@ -1,0 +1,13 @@
+format = 1
+name = "textproto"
+version = "1"
+grammar = "textproto"
+parser_sha256 = "6fea7747eef7f44507e11a99bed16a641da6877bce892499f18e6a846f864b0f"
+extensions = ["txtpb", "textpb", "textproto"]
+indexed = false
+
+[source]
+title = "Protocol Buffer Text Format"
+git = "https://github.com/PorterAtGoogle/tree-sitter-textproto"
+rev = "568471b80fd8793d37ed01865d8c2208a9fefd1b"
+license = "ISC"

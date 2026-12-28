@@ -1,0 +1,103 @@
+commit = "928cc9378862df4f26bdece4363f216b86d28691"
+subject = "A merged branch behind its pull request is deleted like any other"
+
+[[door]]
+label = "command sync"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command merge"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "POST /v1/act"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "phone screen Confirm"
+path = "apps/mobile/src/app/confirm.tsx"
+real = true
+
+[[door]]
+label = "window run_menu"
+path = "crates/desktop/src/app/menu.rs"
+real = true
+
+[[door]]
+label = "window dialog merge_modal"
+path = "crates/desktop/src/app/ops.rs"
+real = true
+
+[[door]]
+label = "window render_prs"
+path = "crates/desktop/src/app/list.rs"
+real = true
+
+[[door]]
+label = "phone screen Build"
+path = "apps/mobile/src/app/build.tsx"
+real = false
+
+[[door]]
+label = "phone screen File"
+path = "apps/mobile/src/app/file.tsx"
+real = false
+
+[[door]]
+label = "phone screen Source"
+path = "apps/mobile/src/app/source.tsx"
+real = false
+
+[[door]]
+label = "phone screen Threads"
+path = "apps/mobile/src/app/about.tsx"
+real = false
+
+[[door]]
+label = "phone screen Artifact"
+path = "apps/mobile/src/app/artifact.tsx"
+real = false
+
+[[door]]
+label = "phone screen Assets"
+path = "apps/mobile/src/app/assets.tsx"
+real = false
+
+[[door]]
+label = "phone screen EditText"
+path = "apps/mobile/src/app/edit.tsx"
+real = false
+
+[[door]]
+label = "phone screen People"
+path = "apps/mobile/src/app/people.tsx"
+real = false
+
+[[door]]
+label = "phone screen Photo"
+path = "apps/mobile/src/app/photo.tsx"
+real = false
+
+[[door]]
+label = "phone screen SubmitReview"
+path = "apps/mobile/src/app/verdict.tsx"
+real = false
+
+[[door]]
+label = "phone screen Task"
+path = "apps/mobile/src/app/task.tsx"
+real = false
+
+[[door]]
+label = "phone screen Write"
+path = "apps/mobile/src/app/write.tsx"
+real = false
+
+[[door]]
+label = "command delete"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+why = "it asks which pull request a branch has, which the change edits"

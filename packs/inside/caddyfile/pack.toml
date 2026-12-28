@@ -1,0 +1,17 @@
+format = 1
+name = "caddyfile"
+version = "1"
+grammar = "caddyfile"
+parser_sha256 = "5cc0e588c1b8a8f8fafcaaaac67b3cab4e4857bafb8ac75dcb3f9d300636db87"
+extensions = ["Caddyfile", "/Caddyfile", "/Caddyfile.*", "caddyfile", "/caddyfile", "/caddyfile.*"]
+indexed = true
+text_nodes = ["cel_expression"]
+
+[conventions]
+family = "cel"
+
+[source]
+title = "Caddyfile"
+git = "https://github.com/caddyserver/tree-sitter-caddyfile"
+rev = "15437433b7deec0f0431fb4a5bedb64ecae01513"
+license = "MIT"

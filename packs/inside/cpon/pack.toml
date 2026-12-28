@@ -1,0 +1,13 @@
+format = 1
+name = "cpon"
+version = "1"
+grammar = "cpon"
+parser_sha256 = "7fbae979a4f4de9c704de356354f1f88daa2dc19026fab7fd7835649e1d5f0d8"
+extensions = ["cpon", "cp"]
+indexed = false
+
+[source]
+title = "Cpon"
+git = "https://github.com/fvacek/tree-sitter-cpon"
+rev = "0d01fcdae5a53191df5b1349f9bce053833270e7"
+license = "MIT"

@@ -1,0 +1,155 @@
+format = 1
+name = "node"
+label = "npm"
+languages = ["typescript", "tsx", "javascript"]
+# Packages in node_modules, nearest first, and their @types.
+extensions = ["d.ts", "d.mts", "d.cts", "ts", "tsx", "js", "mjs", "cjs"]
+hint = '\b(?:class|interface|type|function|const|let|var|enum|namespace|module)\s+{name}\b|\b{name}\s*[(<:?]'
+files = [
+  "{module/}.d.ts", "{module/}/index.d.ts", "{module/}.ts", "{module/}/index.ts",
+  "index.d.ts", "dist/index.d.ts", "lib/index.d.ts", "types/index.d.ts", "src/index.ts", "index.js", "lib/index.js",
+]
+# `export default dayjs`, `export = dayjs`, `module.exports = dayjs`, `export { dayjs as default }`
+itself = [
+  '(?m)^[ \t]*(?:export[ \t]+default|export[ \t]*=|module\.exports[ \t]*=)[ \t]*(?:(?:async|abstract|declare|function\*?|class)[ \t]+)*(?P<name>[\w$]+)?',
+  '(?m)^[ \t]*export[ \t]*\{[^}]*?\b(?P<name>[\w$]+)\s+as\s+default\b',
+]
+docs = ["https://www.npmjs.com/package/{package}/v/{version}", "https://www.npmjs.com/package/{package}"]
+fetch = "npm install"
+# What every file has without importing it: the language's own, the browser's and Node's.
+builtins = [
+  "AbortController", "AbortSignal", "Array", "ArrayBuffer", "BigInt", "Blob", "Boolean", "Buffer", "CustomEvent", "DataView",
+  "Date", "Document", "DOMRect", "Element", "Error", "Event", "EventTarget", "File", "FileReader", "Float32Array", "Float64Array",
+  "FormData", "Function", "Headers", "HTMLElement", "Infinity", "Int32Array", "IntersectionObserver", "Intl", "Iterable",
+  "Iterator", "JSON", "KeyboardEvent", "Map", "Math", "MouseEvent", "MutationObserver", "NaN", "Node", "NodeJS", "Number",
+  "Object", "Promise", "Proxy", "RangeError", "ReadableStream", "Reflect", "RegExp", "Request", "ResizeObserver", "Response",
+  "Set", "String", "Symbol", "SyntaxError", "TextDecoder", "TextEncoder", "TypeError", "URL", "URLSearchParams", "Uint8Array",
+  "WeakMap", "WeakRef", "WeakSet", "WebSocket", "Window", "Worker", "XMLHttpRequest",
+  "Awaited", "ConstructorParameters", "Exclude", "Extract", "InstanceType", "NonNullable", "Omit", "Parameters", "Partial",
+  "Pick", "PromiseLike", "Readonly", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Required", "ReturnType",
+  "alert", "atob", "btoa", "cancelAnimationFrame", "clearInterval", "clearTimeout", "console", "crypto",
+  "decodeURIComponent", "document", "encodeURIComponent", "exports", "fetch", "globalThis", "history", "isFinite", "isNaN",
+  "localStorage", "location", "module", "navigator", "parseFloat", "parseInt", "performance", "process", "queueMicrotask",
+  "requestAnimationFrame", "require", "sessionStorage", "setInterval", "setTimeout", "structuredClone", "undefined", "window",
+]
+# `#/x`, `@/x` and `~/x`: npm allows no such name.
+shortcut_only = '^(?:#|[@~](?:/|$))'
+folder_file = "index"
+outside = "needed"
+fixed_members = { typescript = "all", tsx = "all", javascript = "all" }
+forms = ["d", "web", "native", "ios", "android", "macos", "windows"]
+
+# "imports": { "#/*": "./src/*" }
+[[shortcut]]
+file = ["package.json"]
+map = "imports"
+libraries = true
+
+# "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["src/*"] } }
+[[shortcut]]
+file = ["tsconfig.json", "jsconfig.json"]
+map = "compilerOptions.paths"
+base = "compilerOptions.baseUrl"
+extends = "extends"
+parts = "references.path"
+own_folder = "${configDir}"
+
+[standard]
+of = "Node.js"
+paths = '^(?:node:.*|(?:assert|async_hooks|buffer|child_process|cluster|console|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(?:/.*)?)$'
+
+[[import]]
+# import X from 'pkg';  import X, { a, b as c } from "pkg/sub";  import * as ns from 'pkg';
+# import type { T } from '@scope/pkg';
+pattern = '''^import\s+(?:type\s+)?(?:(?P<default>[\w$]+)\s*,?\s*)?(?:\*\s+as\s+(?P<namespace>[\w$]+)\s*)?(?:\{(?P<names>[^}]*)\}\s*)?from\s+['"](?P<package>@[^/'"]+/[^/'"]+|[^./'"][^/'"]*)(?:/(?P<module>[^'"]+))?['"]'''
+separator = "/"
+
+[[import]]
+# export { a, b as c } from 'pkg';  export * from "pkg/sub": what a package's entry
+# re-exports, followed when the package itself declares nothing of the name.
+pattern = '''^export\s+(?:type\s+)?(?:\{(?P<names>[^}]*)\}|(?P<name>\*))\s*from\s+['"](?P<package>@[^/'"]+/[^/'"]+|[^./'"][^/'"]*)(?:/(?P<module>[^'"]+))?['"]'''
+separator = "/"
+
+# `const dayjs = require("dayjs")`, `import dayjs = require("dayjs")`
+[[import]]
+pattern = '''^(?:const|let|var|import)\s+(?:(?P<default>[\w$]+)|\{(?P<names>[^}]*)\})\s*=\s*require\(\s*['"](?P<package>@[^/'"]+/[^/'"]+|[^./'"][^/'"]*)(?:/(?P<module>[^'"]+))?['"]'''
+separator = "/"
+
+[[own]]
+file = ["package.json"]
+pattern = '(?m)^\s*"name"\s*:\s*"(?P<package>[^"]+)"'
+
+[[needed]]
+file = ["package.json"]
+pattern = '''"(?P<package>[^"\s]+)"\s*:\s*"(?:[\^~<>=v]*\s*\d|npm:|catalog:|git[+:@]|github:|https?:|patch:|\*|latest)[^"]*"'''
+
+[[source]]
+path = "{up}/node_modules/{package}"
+version = { file = "package.json", pattern = '"version"\s*:\s*"(?P<version>[^"]+)"' }
+
+[[source]]
+path = "{up}/node_modules/@types/{package|npm-types}"
+package = "@types/{package|npm-types}"
+version = { file = "package.json", pattern = '"version"\s*:\s*"(?P<version>[^"]+)"' }
+
+[[lock]]
+file = ["package-lock.json", "npm-shrinkwrap.json"]
+kind = "npm"
+
+[[lock]]
+file = ["pnpm-lock.yaml"]
+kind = "pnpm"
+
+[[lock]]
+file = ["yarn.lock"]
+kind = "yarn"
+
+[registry]
+public = ["registry.npmjs.org", "registry.yarnpkg.com"]
+address = "https://registry.npmjs.org/{name}/-/{base}-{version}.tgz"
+hosts = ["registry.npmjs.org"]
+packed = "tar-gz"
+outer = "*"
+# No owner is `known`: a company whose packages are public may have private ones under the same name.
+
+[[registry.setting]]
+env = ["npm_config_registry", "npm_config_*:registry", "yarn_registry", "yarn_npm_registry_server", "pnpm_config_registry", "bun_config_registry"]
+
+[[registry.setting]]
+file = [
+  "{up}/.npmrc", "{above}/.npmrc", "~/.npmrc", "/etc/npmrc", "{env:NPM_CONFIG_USERCONFIG|/nonexistent}", "{env:npm_config_userconfig|/nonexistent}",
+  # npm's own for all projects lies beside the node that runs it.
+  "{prefix}/etc/npmrc", "/usr/local/etc/npmrc", "/opt/homebrew/etc/npmrc", "~/.nvm/versions/node/*/etc/npmrc",
+  "{env:NPM_CONFIG_PREFIX|/nonexistent}/etc/npmrc", "{env:NPM_CONFIG_GLOBALCONFIG|/nonexistent}", "{env:npm_config_globalconfig|/nonexistent}",
+  "~/.config/pnpm/rc", "{env:XDG_CONFIG_HOME|/nonexistent}/pnpm/rc", "~/Library/Preferences/pnpm/rc",
+]
+# registry=https://…   @acme:registry=https://…   //npm.acme.dev/:_authToken=…
+pattern = '(?m)^[ \t]*(?:(?:(?P<scope>@[^:\s]+):)?registry[ \t]*=[ \t]*(?P<address>\S+)|//(?P<other>[^/\s=]+)[^\s=]*[ \t]*=)'
+
+# registry "https://…"   "@acme:registry" "https://…"
+[[registry.setting]]
+file = ["{up}/.yarnrc", "{above}/.yarnrc", "~/.yarnrc"]
+pattern = '(?m)^[ \t]*"?(?:(?P<scope>@[^:\s"]+):)?registry"?[ \t]+(?P<address>\S+)'
+
+# npmRegistryServer: "https://…"   npmRegistries: "//npm.acme.dev": npmAuthToken: …
+[[registry.setting]]
+file = ["{up}/.yarnrc.yml", "{above}/.yarnrc.yml", "~/.yarnrc.yml"]
+pattern = '''(?m)^(?:npmRegistryServer:[ \t]*(?P<address>\S+)|[ \t]+["']?(?:https?:)?//(?P<other>[^/"'\s:]+)[^"'\s]*["']?:[ \t\r]*(?:#.*)?$)'''
+
+# npmScopes: acme: npmRegistryServer: "https://…"
+[[registry.setting]]
+file = ["{up}/.yarnrc.yml", "{above}/.yarnrc.yml", "~/.yarnrc.yml"]
+by_owner = ["npmScopes", "npmRegistryServer"]
+
+# registries: default: https://…  "@acme": https://…
+[[registry.setting]]
+file = ["{up}/pnpm-workspace.yaml"]
+pattern = '''(?m)^[ \t]+["']?(?:default|(?P<scope>@[^:\s"']+))["']?:[ \t]*(?P<address>["']?https?://\S+)'''
+
+[[registry.setting]]
+file = ["{up}/pnpm-workspace.yaml", "~/.config/pnpm/config.yaml", "~/Library/Preferences/pnpm/config.yaml"]
+pattern = '(?m)^registry:[ \t]*(?P<address>\S+)'
+
+[[registry.setting]]
+file = ["{up}/bunfig.toml", "~/.bunfig.toml"]
+pattern = '(?m)^[ \t]*registry[ \t]*=[^"\n]*"(?P<address>[^"]+)"'

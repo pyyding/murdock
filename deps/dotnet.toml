@@ -1,0 +1,57 @@
+format = 1
+name = "dotnet"
+label = "NuGet"
+languages = ["csharp"]
+# What every file has without importing it.
+builtins = [
+  "bool", "byte", "char", "decimal", "double", "dynamic", "float", "int", "long", "nameof", "nint", "nuint", "object",
+  "sbyte", "short", "string", "uint", "ulong", "ushort",
+]
+# NuGet ships compiled assemblies, not source: a library name opens the member in the XML doc file beside its assembly, and its docs.
+extensions = ["cs"]
+# The SDK's implicit usings (`<ImplicitUsings>enable</ImplicitUsings>`).
+implicit = [
+  "using System;",
+  "using System.Collections.Generic;",
+  "using System.IO;",
+  "using System.Linq;",
+  "using System.Net.Http;",
+  "using System.Threading;",
+  "using System.Threading.Tasks;",
+]
+# What a source holds is `<member>`s of the assemblies' doc files, not code.
+values = true
+xmldoc = ["lib/*/*.xml", "ref/*/*.xml"]
+# A package's own page where the package is known; Microsoft's API reference for the rest,
+# which is the framework's.
+docs = ["https://www.nuget.org/packages/{package}/{version}", "https://learn.microsoft.com/dotnet/api/{module.}.{name}"]
+
+[[import]]
+# using Newtonsoft.Json;   using static System.Math;   using J = Newtonsoft.Json;
+pattern = '^(?:global\s+)?using\s+(?:static\s+)?(?:(?P<alias>\w+)\s*=\s*)?(?P<module>[\w.]+)\s*;$'
+separator = "."
+whole = true
+
+[[source]]
+# A package's folder is its id in lower case, one folder per version.
+path = "{env:NUGET_PACKAGES|~/.nuget/packages}/{package}/{version}"
+
+[[source]]
+# The framework's own reference assemblies and their docs, as the SDK installs them.
+path = "{env:DOTNET_ROOT|/usr/share/dotnet}/packs/Microsoft.NETCore.App.Ref/{version}"
+package = "Microsoft.NETCore.App.Ref"
+group = "System Microsoft"
+
+[[source]]
+path = "/usr/lib/dotnet/packs/Microsoft.NETCore.App.Ref/{version}"
+package = "Microsoft.NETCore.App.Ref"
+group = "System Microsoft"
+
+[[source]]
+path = "/usr/local/share/dotnet/packs/Microsoft.NETCore.App.Ref/{version}"
+package = "Microsoft.NETCore.App.Ref"
+group = "System Microsoft"
+
+[[declared]]
+file = ["*.csproj", "Directory.Packages.props"]
+pattern = '<Package(?:Reference|Version)\s+Include="(?P<package>[^"]+)"\s+Version="(?P<version>[^"]+)"'

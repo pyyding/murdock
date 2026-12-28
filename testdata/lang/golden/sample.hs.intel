@@ -1,0 +1,20 @@
+symbol Invoice type 4-4 @4
+symbol Invoice.Invoice variant 4-4 @4
+symbol Invoice.name field 4-4 @4
+symbol Invoice.net field 4-4 @4
+symbol total fn 6-6 @6
+mention Int 4 text
+mention Int 6 text
+mention Invoice 1 text
+mention Invoice 4 declaration
+mention Invoice 6 text
+mention String 4 text
+mention div 7 text
+mention i 7 text
+mention name 4 declaration
+mention net 4 declaration
+mention net 7 text
+mention tax 7 text
+mention total 1 text
+mention total 6 declaration
+mention total 7 text

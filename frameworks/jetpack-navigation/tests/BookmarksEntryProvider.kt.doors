@@ -1,0 +1,4 @@
+screen 4     screen BookmarksNavKey             verb=entry path=BookmarksNavKey  (jetpack-navigation)
+screen 10    screen TopicRoute                  verb=composable path=TopicRoute  (jetpack-navigation)
+screen 11    screen settings                    verb=composable path=settings  (jetpack-navigation)
+screen 12    screen ConfirmRoute                verb=dialog path=ConfirmRoute  (jetpack-navigation)

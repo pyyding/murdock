@@ -1,0 +1,239 @@
+---
+---
+
+<button type="button" class="search" id="search-open" aria-keyshortcuts="/ Control+K Meta+K">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+    <circle cx="7" cy="7" r="4.6"></circle><path d="m10.5 10.5 3.6 3.6"></path>
+  </svg>
+  <span>Search the docs</span><kbd>/</kbd>
+</button>
+
+<dialog id="search" aria-label="Search the docs">
+  <form method="dialog">
+    <input type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off" spellcheck="false" />
+    <button>Close</button>
+  </form>
+  <div class="found" hidden>
+    <div role="status"></div>
+    <ol></ol>
+  </div>
+</dialog>
+
+<style>
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(340px, 100%);
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: none;
+    color: var(--soft);
+    font: 14.5px/1.4 var(--font-text);
+    cursor: pointer;
+  }
+  .search:hover {
+    border-color: currentColor;
+  }
+  .search svg {
+    width: 16px;
+  }
+  kbd {
+    margin-left: auto;
+    font: 12.5px ui-monospace, monospace;
+  }
+  dialog {
+    width: min(620px, calc(100vw - 24px));
+    margin: 10dvh auto 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--ink);
+    box-shadow: 0 12px 48px #0005;
+  }
+  dialog::backdrop {
+    background: #0007;
+  }
+  form {
+    display: flex;
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 18px;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: inherit;
+    font: 17px var(--font-text);
+  }
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+  form button {
+    padding: 0 18px;
+    border: 0;
+    background: none;
+    color: var(--soft);
+    font: 14px var(--font-text);
+    cursor: pointer;
+  }
+  /* One height for a search that runs, finds or finds nothing, so the box opens once and stays. */
+  .found {
+    height: min(440px, 70dvh);
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+  }
+  [role='status'] {
+    padding: 14px 18px;
+    color: var(--soft);
+  }
+  [role='status']:empty {
+    display: none;
+  }
+  ol {
+    margin: 0;
+    padding: 6px;
+    list-style: none;
+  }
+  ol :global(a) {
+    display: block;
+    padding: 10px 12px;
+    border-radius: 6px;
+    color: inherit;
+    line-height: 1.45;
+    text-decoration: none;
+  }
+  ol :global(a:is(:hover, :focus)) {
+    background: var(--code);
+    outline: 0;
+  }
+  ol :global(b) {
+    display: block;
+  }
+  ol :global(span) {
+    color: var(--soft);
+    font-size: 14.5px;
+  }
+  ol :global(mark) {
+    background: none;
+    color: var(--red);
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    .search {
+      width: auto;
+      padding: 9px;
+    }
+    .search {
+      position: relative;
+      overflow: hidden;
+    }
+    .search span {
+      position: absolute;
+      opacity: 0;
+    }
+    .search kbd {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  interface Found {
+    url: string;
+    meta: { title: string };
+    excerpt: string;
+    sub_results: { title: string; url: string; excerpt: string }[];
+  }
+  interface Pagefind {
+    init(): Promise<void>;
+    debouncedSearch(words: string, options: object, wait: number): Promise<{ results: { data(): Promise<Found> }[] } | null>;
+  }
+
+  const dialog = document.querySelector<HTMLDialogElement>('#search')!;
+  const input = dialog.querySelector('input')!;
+  const found = dialog.querySelector<HTMLElement>('.found')!;
+  const status = dialog.querySelector('[role=status]')!;
+  const list = dialog.querySelector('ol')!;
+
+  const index = '/pagefind/pagefind.js';
+  let loading: Promise<Pagefind> | undefined;
+  const load = () => (loading ??= import(/* @vite-ignore */ index) as Promise<Pagefind>);
+
+  function show(text: string, items: HTMLElement[] = []) {
+    status.textContent = text;
+    list.replaceChildren(...items);
+    found.hidden = !text && !input.value.trim();
+    found.scrollTop = 0;
+  }
+  function failed() {
+    loading = undefined;
+    show('Search could not be loaded. Check the connection and open it again.');
+  }
+
+  function open() {
+    if (dialog.open) return;
+    dialog.showModal();
+    input.select();
+    load()
+      .then((pagefind) => pagefind.init())
+      .then(() => input.value.trim() || show(''), failed);
+  }
+
+  async function search(words: string) {
+    const results = await (await load()).debouncedSearch(words, {}, 80);
+    return results && Promise.all(results.results.slice(0, 8).map((r) => r.data())); // null: more was typed since.
+  }
+
+  function row(page: Found) {
+    const part = page.sub_results.toSorted((a, b) => b.excerpt.split('<mark>').length - a.excerpt.split('<mark>').length)[0];
+    const item = document.createElement('li');
+    const link = item.appendChild(document.createElement('a'));
+    link.href = (part?.url ?? page.url).replace('.html', '');
+    link.appendChild(document.createElement('b')).textContent =
+      part && part.title !== page.meta.title ? `${page.meta.title} › ${part.title}` : page.meta.title;
+    // Pagefind escapes the page's text and adds only <mark>.
+    link.appendChild(document.createElement('span')).innerHTML = part?.excerpt ?? page.excerpt;
+    return item;
+  }
+
+  let slow: ReturnType<typeof setTimeout> | undefined;
+  input.addEventListener('input', async () => {
+    clearTimeout(slow);
+    const words = input.value.trim();
+    if (!words) return show('');
+    found.hidden = false;
+    // What was found stays until then: most searches are done sooner, and saying so would only flicker.
+    slow = setTimeout(show, 250, 'Searching…');
+    const pages = await search(words).catch(() => undefined);
+    if (words !== input.value.trim() || pages === null) return;
+    clearTimeout(slow);
+    if (!pages) failed();
+    else show(pages.length ? '' : `Nothing about “${words}”.`, pages.map(row));
+  });
+
+  dialog.addEventListener('keydown', (event) => {
+    const links = [...list.querySelectorAll('a')];
+    const at = links.indexOf(document.activeElement as HTMLAnchorElement);
+    if (event.key === 'ArrowDown') (links[at + 1] ?? links[0])?.focus();
+    else if (event.key === 'ArrowUp') (at > 0 ? links[at - 1]! : input).focus();
+    else if (event.key === 'Enter' && document.activeElement === input) links[0]?.click();
+    else return;
+    event.preventDefault();
+  });
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog || (event.target as Element).closest('a')) dialog.close();
+  });
+  document.querySelector('#search-open')!.addEventListener('click', open);
+  document.addEventListener('keydown', (event) => {
+    const typing = (event.target as Element).matches('input:not([type=radio]), textarea, [contenteditable]');
+    if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) {
+      event.preventDefault();
+      open();
+    }
+  });
+</script>

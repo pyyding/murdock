@@ -1,0 +1,13 @@
+format = 1
+name = "robot"
+version = "1"
+grammar = "robot"
+parser_sha256 = "4870e9b0d5a72641a87abe0e50a1e25b323210bd78a4a2b0a3958b29e1448e37"
+extensions = ["robot", "resource"]
+indexed = true
+
+[source]
+title = "RobotFramework"
+git = "https://github.com/Hubro/tree-sitter-robot"
+rev = "93c48ca74274a60688a3beda7f6c8ae3145efce7"
+license = "ISC"

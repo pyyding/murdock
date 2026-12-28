@@ -1,0 +1,21 @@
+format = 1
+name = "graphql-codegen"
+version = "1.0.0"
+covers = "@graphql-codegen/cli >=2"
+note = "GraphQL clients whose documents GraphQL Code Generator turns into typed documents and hooks"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"@graphql-codegen/cli\""]
+
+[[clients]]
+door = "graphql"
+documents = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx", "**/*.graphql", "**/*.gql", "**/*.vue", "**/*.svelte"]
+exclude = ["**/test/**", "**/tests/**", "**/e2e/**", "**/generated/**", "**/generated-*/**", "**/__generated__/**", "**/*.generated.*", "**/gql/**", "**/*.stories.*", "**/__stories__/**", "**/*.test.*", "**/*.spec.*", "**/__mocks__/**"]
+operations = ["query", "mutation", "subscription", "fragment"]
+names = [
+  "{op}Document", "{op}FragmentDoc",
+  "use{op}Query", "use{op}LazyQuery", "use{op}SuspenseQuery", "use{op}Mutation", "use{op}Subscription",
+  "{op}QueryResult", "{op}MutationResult",
+]

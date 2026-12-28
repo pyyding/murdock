@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4f7f6c49c7cf34c054ba0c4d4cd41179482294dee22576f0086b81460ce78dde # shrinks to status = 200, body = "{\"merge_when_pipeline_succeeds\":true,\"sha\":\"aaaaaaaaaaa\",\"state\":\"opened\"}", (_, req) = ("main", MergeRequest { strategy: Squash, message: None, close_source_branch: false, head: Some("aaaaaaaaaaaabbbbbbbbbbbbccccccccccccdddd") })
+cc a77c11ecef440972f7371fc6332b7f8c24bf0a0e7600648e0c35f7c81ba7037a # shrinks to mr = Object {"autoMergeEnabled": Bool(false), "diffHeadSha": String("aaaaaaaaaaaabbbbbbbbbbbbccccccccccccdddd"), "draft": Bool(false), "state": String("opened"), "targetBranch": String("main")}, status = "CI_STILL_RUNNING", running = true, more = [("STATUS_CHECKS_MUST_PASS", "A_WORD_OF_NEXT_YEAR")], may = true, (into, req) = ("main", MergeRequest { strategy: Squash, message: None, close_source_branch: false, head: Some("aaaaaaaaaaaabbbbbbbbbbbbccccccccccccdddd") })

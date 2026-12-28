@@ -1,0 +1,3 @@
+# Codex reads this once the person trusts the project. Bash fills in the path as each command starts.
+[shell_environment_policy.set]
+BASH_ENV = "$(git rev-parse --show-toplevel 2>/dev/null)/scripts/hooks/codex-shell.sh"

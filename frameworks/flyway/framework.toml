@@ -1,0 +1,21 @@
+format = 1
+name = "flyway"
+version = "1.0.0"
+covers = "flyway >=5"
+note = "Flyway SQL and Java migrations, at the default location or where Spring's settings put them"
+
+[detect]
+files = ["pom.xml", "build.gradle", "build.gradle.kts", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts"]
+matches = ["flyway-core", "flyway-database", "org.flywaydb"]
+
+[paths]
+migrations = ["**/db/migration/**"]
+
+[[paths.settings]]
+key = "spring.flyway.locations"
+files = [
+  "src/main/resources/application.yml",
+  "src/main/resources/application.yaml",
+  "src/main/resources/application.properties",
+]
+classpath = "src/main/resources"

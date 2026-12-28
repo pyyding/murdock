@@ -1,0 +1,47 @@
+commit = "2137a6bca2368aae9281eaf11bc4068ebeb9de5b"
+subject = "Every menu is one menu, and it behaves like one"
+
+[[door]]
+label = "window dialog fold_modal"
+path = "crates/desktop/src/app/ops.rs"
+real = true
+
+[[door]]
+label = "window dialog review_modal"
+path = "crates/desktop/src/app/review.rs"
+real = true
+
+[[door]]
+label = "window dialog stack_merge_modal"
+path = "crates/desktop/src/app/ops.rs"
+real = true
+
+[[door]]
+label = "window run_menu"
+path = "crates/desktop/src/app/menu.rs"
+real = true
+
+[[door]]
+label = "window render_home"
+path = "crates/desktop/src/app/home.rs"
+real = true
+
+[[door]]
+label = "window render_prs"
+path = "crates/desktop/src/app/list.rs"
+real = true
+
+[[door]]
+label = "window render_top"
+path = "crates/desktop/src/app/mod.rs"
+real = true
+
+[[door]]
+label = "window artifacts_panel"
+path = "crates/desktop/src/app/detail/artifacts/panel.rs"
+real = true
+
+[[door]]
+label = "command auth"
+path = "crates/desktop/src/cli/mod.rs"
+real = false

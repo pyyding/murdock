@@ -1,0 +1,25 @@
+format = 1
+name = "rust"
+version = "0.24.2"
+grammar = "rust"
+parser_sha256 = "7a16cade1d0cf028e57ccda3bbfb286f567e162ad1edd48897e62b3ccdc054fd"
+extensions = ["rs"]
+indexed = true
+
+[source]
+crate = "tree-sitter-rust"
+crate_sha256 = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
+license = "MIT"
+
+[conventions]
+constructors = []
+methods_need_receiver = true
+types_span_files = true
+holders = ["Box", "Arc", "Rc"]
+# The standard library's, then gpui's.
+hands_on = [
+  "map", "and_then", "is_some_and", "is_none_or", "is_ok_and", "filter", "inspect", "retain", "retain_mut",
+  "sort_by_key", "sort_by_cached_key",
+  "listener", "processor", "update", "update_in", "read_with", "observe", "observe_in", "subscribe", "subscribe_in", "defer_in",
+]
+openers = ["Result", "Option"]

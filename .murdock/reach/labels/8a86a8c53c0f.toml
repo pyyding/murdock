@@ -1,0 +1,17 @@
+commit = "8a86a8c53c0fdef1afb40bd5977671cd5173c043"
+subject = "`auto-merge` names the branch it merges into"
+
+[[door]]
+label = "command pr"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command pr auto-merge"
+path = "crates/desktop/src/cli/host.rs"
+real = true
+
+[[door]]
+label = "command pr checks"
+path = "crates/desktop/src/cli/host.rs"
+real = true

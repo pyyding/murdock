@@ -1,0 +1,8 @@
+use shop
+
+let limit = 100
+
+let first = total(Order { number = 7, state = Open })
+if paid?(first) then
+  print("over the \"limit\": fun", limit)
+end

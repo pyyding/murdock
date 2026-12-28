@@ -1,0 +1,33 @@
+repo = "insomnia"
+commit = "f6fed826cf65d0d3d66e11ac5c870622ccfca2ef"
+subject = "feat(lint): introduce lint via cli button (#10744)"
+
+[[door]]
+label = "ipc showOpenDialog"
+path = "packages/insomnia/src/main/ipc/electron.ts"
+real = false
+why = "the env name, not the preload env object the change edits"
+
+[[door]]
+label = "ipc ensureCompiledRuleset"
+path = "packages/insomnia/src/main/ipc/main.ts"
+real = true
+why = "the IPC handler the change adds"
+
+[[door]]
+label = "ipc open-channel-to-hidden-browser-window"
+path = "packages/insomnia/src/main/window-utils.ts"
+real = false
+why = "the env name, not the preload env object the change edits"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/debug/runner"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.debug.runner.tsx"
+real = true
+why = "renders the CLI preview modal or spec view the change edits"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/debug"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.debug.tsx"
+real = true
+why = "renders the CLI preview modal or spec view the change edits"

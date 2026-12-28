@@ -1,0 +1,1364 @@
+//! Sync and tidy: what the stack does once something below it has merged.
+
+use std::path::Path;
+
+use murdock_core::flow::Next;
+use murdock_core::forge::cache::Cached;
+use murdock_core::forge::fake::{FakeForge, opens};
+use murdock_core::forge::{Forge, MergeRequest, PrState, ProviderKind};
+use murdock_core::stack::{
+    Action, BranchState, PutsBack, branch_states, plan, push_branch, push_over, restack, submit_up_to, tidy,
+    update,
+};
+use murdock_core::stack::{
+    Store, dismiss_offer, retire_worktree, submit_all, submit_current_branch, sync, sync_after_merge,
+    sync_agreed, tidy_agreed, track, untrack,
+};
+
+mod support;
+use support::*;
+
+#[test]
+fn sync_after_parent_merge_reparents_retargets_and_restacks() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+
+    // Squash-merge feat-a on the "host": main gets one commit with feat-a's tree.
+    squashes_here(&work, "feat-a");
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    forge.set_state("feat-a", PrState::Merged);
+    sh(&work, &["checkout", "-q", "feat-b"]);
+
+    let log = sync(&git, &forge).unwrap();
+    assert!(log.iter().any(|l| l.contains("feat-a: merged, branch deleted")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("feat-b: destination feat-a → main")), "{log:?}");
+    assert!(log.iter().any(|l| l == "#2 feat-b: restacked and pushed"), "{log:?}");
+
+    assert!(!git.branch_exists("feat-a"));
+    assert_eq!(git.current_branch().unwrap(), "feat-b");
+    assert_eq!(sh(&work, &["rev-parse", "main"]), sh(&work, &["rev-parse", "origin/main"]));
+    assert_eq!(sh(&work, &["rev-list", "--count", "main..feat-b"]), "1");
+    assert_eq!(sh(&work, &["log", "-1", "--format=%s", "feat-b"]), "b: add bee");
+    let store = Store::load(&git).unwrap();
+    assert!(store.get("feat-a").is_none());
+    assert_eq!(store.get("feat-b").unwrap().parent, "main");
+    assert_eq!(store.get("feat-b").unwrap().base, sh(&work, &["rev-parse", "main"]));
+    assert_eq!(forge.pr("feat-b").destination_branch, "main");
+    assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), sh(&work, &["rev-parse", "feat-b"]));
+    assert_eq!(
+        store.get("feat-b").unwrap().upstream.as_ref().unwrap().head,
+        sh(&work, &["rev-parse", "feat-b"])
+    );
+}
+
+/// It told the host nothing, so it can be undone, and the plan of that says what stays as it is.
+#[test]
+fn the_undo_of_a_sync_says_that_what_merged_stays_merged() {
+    use murdock_core::git::journal::{By, recorded};
+    let (t, work, git) = repo();
+    commit(&work, "main.txt", "main\n", "main");
+    sh(&work, &["push", "-q", "origin", "main"]);
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    commit(&work, "feat.txt", "feat\n", "feat");
+    track(&git, "feat", "main").unwrap();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    merges(&t.path().join("origin.git"), &forge, "feat");
+    let plain = murdock_core::git::Git::open(&work).unwrap();
+    let (ran, record) = recorded(&plain, By::Command, "sync", |git| sync(git, &forge)).unwrap();
+    let ran = ran.unwrap();
+    assert!(ran.done.contains(&"The checkout is on main now, as feat is deleted".to_string()), "{ran:?}");
+    let entry = record.back().expect("only this clone changed");
+    let says = "feat stays merged on the host: no undo takes a merge back";
+    assert!(entry.says(&plain).iter().any(|l| l == says), "{:?}", entry.says(&plain));
+}
+
+/// main ← alpha ← beta ← gamma ← delta, and sigma on alpha. Alpha is squash merged and its branch deleted,
+/// which GitHub and GitLab answer by moving what went there and Bitbucket does not.
+#[test]
+fn a_sync_and_a_fold_after_a_squash_merge_end_the_same_on_every_host() {
+    use murdock_core::stack::{fold, merge};
+    let runs = ProviderKind::ALL.into_iter().flat_map(|kind| [(kind, false), (kind, true)]);
+    let ends = runs.map(|(kind, through_cache)| {
+        let (t, work, git) = repo();
+        family(&work, &git, [2; 5]);
+        let forge = std::sync::Arc::new(FakeForge::new(kind));
+        let host: std::sync::Arc<dyn Forge> = match through_cache {
+            true => std::sync::Arc::new(Cached::new(forge.clone())),
+            false => forge.clone(),
+        };
+        forge.moves_refs(&t.path().join("origin.git"));
+        submit_all(&git, host.as_ref(), &asks_nobody(&git)).unwrap();
+        for branch in ["alpha", "beta", "gamma"] {
+            forge.open_from_fork("bob", branch, "main");
+        }
+        merges_there(&work, &forge, "alpha", true);
+        let moved = forge.pr("beta").destination_branch == "main";
+        assert_eq!(moved, kind != ProviderKind::Bitbucket, "{kind:?}");
+        host.invalidate_cache();
+        let rows = branch_states(&git, host.as_ref(), &Store::load(&git).unwrap(), &[]).unwrap();
+        let of_alpha: Vec<_> = rows.iter().filter(|r| r.branch == "alpha").map(|r| &r.state).collect();
+        assert_eq!(of_alpha, [&BranchState::Merged], "{kind:?}");
+        assert_eq!(
+            merge::chain_of(&rows, &forge.get_pr(7).unwrap()),
+            [""; 0],
+            "bob's beta takes none of mine"
+        );
+        assert_eq!(merge::chain_of(&rows, &forge.pr("beta")), ["beta"]);
+        let synced = sync(&git, host.as_ref()).unwrap();
+        assert!(!git.branch_exists("alpha"), "{kind:?}: {synced:?}");
+        let plan = fold::plan(&git, host.as_ref(), "gamma").unwrap();
+        let folded = fold::run(&git, host.as_ref(), &plan, None).unwrap();
+        assert!(folded.stopped.is_none(), "{kind:?}: {folded:?}");
+        let prs: Vec<_> = (1..=8)
+            .map(|id| forge.get_pr(id).unwrap())
+            .map(|p| (p.source_branch, p.from_fork, p.state, p.destination_branch))
+            .collect();
+        let trees = ["main", "beta", "delta", "sigma"].map(|b| {
+            let there = git.remote_tip("origin", b).unwrap();
+            assert_eq!(there, sh(&work, &["rev-parse", b]), "{kind:?}: {b}");
+            sh(&work, &["rev-parse", &format!("{b}^{{tree}}")])
+        });
+        let parents: Vec<_> =
+            Store::load(&git).unwrap().branches.iter().map(|(b, t)| (b.clone(), t.parent.clone())).collect();
+        (prs, trees, parents)
+    });
+    let ends: Vec<_> = ends.collect();
+    let of = |branch: &str| ends[0].0.iter().find(|p| p.0 == branch && !p.1).unwrap();
+    assert_eq!((of("gamma").2, &*of("delta").3, &*of("sigma").3), (PrState::Declined, "beta", "main"));
+    assert!(ends[0].0.iter().filter(|p| p.1).all(|p| p.2 == PrState::Open && p.3 == "main"));
+    for end in &ends[1..] {
+        assert_eq!(*end, ends[0]);
+    }
+}
+
+/// `branch -D` refuses a branch a linked worktree has checked out. The worktree is the user's
+/// directory, so the branch is kept rather than forced, and one refusal must not stop the
+/// branches after it from being retired.
+#[test]
+fn tidy_keeps_a_merged_branch_a_worktree_holds_and_retires_the_rest() {
+    let (tmp, work, git) = repo();
+    for (b, file) in [("feat-a", "a2.txt"), ("feat-b", "b2.txt")] {
+        sh(&work, &["checkout", "-q", "-b", b, "main"]);
+        commit(&work, file, "x\n", &format!("{b}: add"));
+        track(&git, b, "main").unwrap();
+    }
+    sh(&work, &["checkout", "-q", "main"]);
+    for b in ["feat-a", "feat-b"] {
+        sh(&work, &["merge", "--squash", "-q", b]);
+        sh(&work, &["commit", "-q", "-m", &format!("Merged in {b}")]);
+    }
+    sh(&work, &["push", "-q", "origin", "main"]);
+    let held = tmp.path().join("wt-a");
+    sh(&work, &["worktree", "add", "-q", held.to_str().unwrap(), "feat-a"]);
+
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    let log = tidy(&git, &forge).unwrap();
+    // git prints the worktree's canonical path, which on macOS is not the one the test made.
+    let kept = "feat-a: merged, kept — checked out in the worktree at ";
+    assert!(log.iter().any(|l| l.starts_with(kept) && l.ends_with("wt-a")), "{log:?}");
+    assert!(git.branch_exists("feat-a"));
+    assert!(held.join("a2.txt").exists());
+    assert!(log.iter().any(|l| l == "feat-b: merged, branch deleted"), "{log:?}");
+    assert!(!git.branch_exists("feat-b"));
+    let store = Store::load(&git).unwrap();
+    assert!(store.get("feat-a").is_some());
+    assert!(store.get("feat-b").is_none());
+
+    let live = vec!["main".to_string(), "feat-a".to_string()];
+    let row = |live: &[String]| {
+        branch_states(&git, &forge, &Store::load(&git).unwrap(), live)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.branch == "feat-a")
+            .expect("listed")
+    };
+    let a = row(&live);
+    assert_eq!(a.state, BranchState::Merged);
+    assert!(a.offer);
+    assert!(a.worktree.as_ref().is_some_and(|p| p.ends_with("wt-a")), "{:?}", a.worktree);
+    dismiss_offer(&git, "feat-a").unwrap();
+    assert!(!row(&live).offer);
+
+    std::fs::write(held.join("a2.txt"), "edited, not committed\n").unwrap();
+    let blocked = plan::remove_worktree(&git, "feat-a").unwrap().blocked.unwrap_or_default();
+    assert!(blocked.contains("a2.txt"), "{blocked}");
+    let err = retire_worktree(&git, "feat-a").unwrap_err().to_string();
+    assert!(err.contains("a2.txt") && err.contains("nobody committed"), "{err}");
+    assert!(git.branch_exists("feat-a"));
+    assert!(held.join("a2.txt").exists());
+    sh(&held, &["checkout", "-q", "--", "a2.txt"]);
+    assert_eq!(plan::remove_worktree(&git, "feat-a").unwrap().blocked, None);
+    let said = retire_worktree(&git, "feat-a").unwrap();
+    assert!(said.starts_with("feat-a: worktree at ") && said.ends_with("removed, branch deleted"), "{said}");
+    assert!(!held.exists());
+    assert!(!git.branch_exists("feat-a"));
+    let listed =
+        std::process::Command::new("git").args(["worktree", "list"]).current_dir(&work).output().unwrap();
+    assert!(!String::from_utf8_lossy(&listed.stdout).contains("wt-a"), "git still lists the worktree");
+    assert!(Store::load(&git).unwrap().get("feat-a").is_none());
+}
+
+#[test]
+fn sync_carries_on_when_trunk_has_commits_of_its_own() {
+    let (_t, work, git) = repo();
+
+    // A commit made straight on trunk (decision 18), with the branch of the change taken off
+    // it: the host's squash swallows trunk's commit along with the branch's, so trunk can
+    // never fast-forward onto origin again and is not patch-equivalent to anything there.
+    sh(&work, &["checkout", "-q", "main"]);
+    commit(&work, "t.txt", "trunk\n", "on trunk");
+    sh(&work, &["checkout", "-q", "-b", "feat-a"]);
+    commit(&work, "a.txt", "one\ntwo\n", "a: add two");
+    track(&git, "feat-a", "main").unwrap();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
+
+    // Squash-land feat-a on origin/main without moving local main.
+    sh(&work, &["checkout", "-q", "-b", "host", "origin/main"]);
+    sh(&work, &["merge", "--squash", "-q", "feat-a"]);
+    sh(&work, &["commit", "-q", "-m", "Merged in feat-a (pull request #1)"]);
+    sh(&work, &["push", "-q", "origin", "host:main"]);
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["branch", "-q", "-D", "host"]);
+    forge.set_state("feat-a", PrState::Merged);
+
+    let log = sync(&git, &forge).unwrap();
+    assert!(log.iter().any(|l| l.contains("main has commits that are not on origin/main")), "{log:?}");
+    assert!(log.iter().any(|l| l.contains("feat-a: merged, branch deleted")), "{log:?}");
+    assert!(!git.branch_exists("feat-a"));
+    assert!(Store::load(&git).unwrap().get("feat-a").is_none());
+    assert_eq!(sh(&work, &["log", "-1", "--format=%s", "main"]), "on trunk");
+}
+
+#[test]
+fn commits_past_a_merged_pr_are_a_new_draft_that_sync_restacks_onto_trunk() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    forge.set_source_commit("feat-a", &sh(&work, &["rev-parse", "feat-a"]));
+
+    squashes_here(&work, "feat-a");
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    forge.set_state("feat-a", PrState::Merged);
+
+    sh(&work, &["checkout", "-q", "feat-a"]);
+    commit(&work, "late.txt", "late\n", "a: late commit");
+    sh(&work, &["checkout", "-q", "feat-b"]);
+
+    let merged = sh(&work, &["rev-parse", "--short=12", "origin/feat-a"]);
+    let log = sync(&git, &forge).unwrap();
+    let said = format!("feat-a: #1 merged at {merged}; 1 commit since are a new draft");
+    assert!(log.contains(&said), "{log:?}");
+    assert!(git.branch_exists("feat-a"));
+    // Only the late commit survives the restack; the merged ones are trunk's squash now.
+    assert_eq!(sh(&work, &["log", "--format=%s", "main..feat-a"]), "a: late commit");
+    assert_eq!(sh(&work, &["log", "--format=%s", "feat-a..feat-b"]), "b: add bee");
+    assert_eq!(Store::load(&git).unwrap().get("feat-b").unwrap().parent, "feat-a");
+    assert_eq!(forge.pr("feat-b").destination_branch, "feat-a");
+    assert!(
+        states(&git, &forge).iter().any(|(b, _, s)| b == "feat-a" && *s == BranchState::Local { commits: 1 })
+    );
+}
+
+#[test]
+fn a_branch_recreated_under_a_merged_prs_name_is_a_fresh_draft() {
+    let (_t, work, git) = repo();
+    sh(&work, &["checkout", "-q", "-b", "feat-a"]);
+    commit(&work, "a.txt", "one\ntwo\n", "a: add two");
+    track(&git, "feat-a", "main").unwrap();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
+    forge.set_source_commit("feat-a", &sh(&work, &["rev-parse", "feat-a"]));
+
+    squashes_here(&work, "feat-a");
+    forge.set_state("feat-a", PrState::Merged);
+    let log = tidy(&git, &forge).unwrap();
+    assert!(log.iter().any(|l| l == "feat-a: merged, branch deleted"), "{log:?}");
+
+    sh(&work, &["checkout", "-q", "-b", "feat-a"]);
+    commit(&work, "c.txt", "sea\n", "a: second life");
+    let st = states(&git, &forge);
+    assert!(
+        st.iter().any(|(b, p, s)| b == "feat-a" && p.is_empty() && *s == BranchState::Branch { commits: 1 }),
+        "{st:?}"
+    );
+    assert!(tidy(&git, &forge).unwrap().is_empty());
+    assert!(git.branch_exists("feat-a"));
+    let submitted = submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
+    let pr = submitted.last().unwrap().pr().unwrap();
+    assert_eq!((pr.id, pr.state), (2, PrState::Open));
+}
+
+#[test]
+fn sync_declines_a_parent_whose_child_was_merged_over_it() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+
+    // feat-b squash-merged straight into main, carrying feat-a's commit with it.
+    squashes_here(&work, "feat-b");
+    forge.update_pr_destination(forge.pr("feat-b").id, "main").unwrap();
+    forge.set_state("feat-b", PrState::Merged);
+
+    let asked = sync(&git, &forge).unwrap();
+    assert_eq!((asked.asks.len(), forge.declined()), (1, vec![]), "{asked:?}");
+    assert!(git.branch_exists("feat-a"));
+    let log = sync_agreed(&git, &forge, &asked.asks).unwrap();
+    assert!(log.iter().any(|l| l.contains("feat-a: declined")), "{log:?}");
+    assert_eq!(forge.declined(), vec![1]);
+    assert!(!git.branch_exists("feat-a"));
+    assert!(!git.branch_exists("feat-b"));
+    assert!(Store::load(&git).unwrap().branches.is_empty());
+    assert_eq!(git.current_branch().unwrap(), "main");
+}
+
+#[test]
+fn a_declined_parent_with_commits_its_pull_request_never_had_is_kept() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    forge.set_source_commit("feat-a", &sh(&work, &["rev-parse", "feat-a"]));
+    sh(&work, &["checkout", "-q", "feat-a"]);
+    commit(&work, "late.txt", "late\n", "a: not pushed");
+    let unpushed = sh(&work, &["rev-parse", "feat-a"]);
+
+    squashes_here(&work, "feat-b");
+    forge.update_pr_destination(forge.pr("feat-b").id, "main").unwrap();
+    forge.set_state("feat-b", PrState::Merged);
+
+    let asks = sync(&git, &forge).unwrap().asks;
+    let log = sync_agreed(&git, &forge, &asks).unwrap();
+    assert_eq!(forge.declined(), vec![1]);
+    assert!(
+        log.iter().any(|l| l == "feat-a: merged, but kept — the local branch has commits the PR did not"),
+        "{log:?}"
+    );
+    assert_eq!(sh(&work, &["rev-parse", "feat-a"]), unpushed);
+    assert!(!git.branch_exists("feat-b"));
+}
+
+#[test]
+fn a_merged_branch_behind_its_pull_request_is_not_said_to_have_commits_of_its_own() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+
+    let other = work.parent().unwrap().join("other");
+    sh(work.parent().unwrap(), &["clone", "-q", "-b", "feat-a", "origin.git", "other"]);
+    commit(&other, "theirs.txt", "theirs\n", "a: theirs");
+    sh(&other, &["push", "-q", "origin", "feat-a"]);
+    forge.set_source_commit("feat-a", &sh(&other, &["rev-parse", "feat-a"]));
+    sh(&other, &["checkout", "-q", "main"]);
+    sh(&other, &["merge", "--squash", "-q", "feat-a"]);
+    sh(&other, &["commit", "-q", "-m", "Merged in feat-a (pull request #1)"]);
+    sh(&other, &["push", "-q", "origin", "main"]);
+    forge.set_state("feat-a", PrState::Merged);
+    sh(&work, &["fetch", "-q", "origin"]);
+
+    let log = sync(&git, &forge).unwrap();
+    assert!(!log.iter().any(|l| l.contains("the local branch has commits the PR did not")), "{log:?}");
+    // Everything on it is in what was merged, so it goes as any merged branch does.
+    assert!(!git.branch_exists("feat-a"), "{log:?}");
+}
+
+#[test]
+fn a_merged_branch_whose_pull_request_ended_on_a_commit_not_here_is_kept_and_says_so() {
+    let (_t, _work, git, forge) = pushed(ProviderKind::Bitbucket);
+    forge.set_source_commit("feat-a", "1234567890abcdef1234567890abcdef12345678");
+    forge.set_state("feat-a", PrState::Merged);
+
+    let log = sync(&git, &forge).unwrap();
+    assert!(git.branch_exists("feat-a"), "{log:?}");
+    assert!(
+        log.iter()
+            .any(|l| l.contains("feat-a: merged, but kept — #1 ended on 1234567890ab, which is not here")),
+        "{log:?}"
+    );
+}
+
+/// Its branch was deleted here, and what its pull request ended on never came: there is nothing to keep.
+#[test]
+fn the_record_of_a_merged_branch_that_is_not_here_goes_without_a_word() {
+    for above in [false, true] {
+        let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+        let gone = if above { "feat-a" } else { "feat-b" };
+        forge.set_source_commit(gone, "1234567890abcdef1234567890abcdef12345678");
+        forge.set_state(gone, PrState::Merged);
+        sh(&work, &["checkout", "-q", "main"]);
+        sh(&work, &["branch", "-qD", gone]);
+
+        let log = tidy(&git, &forge).unwrap().lines();
+        assert!(!log.iter().any(|l| l.contains("merged, but kept")), "{log:?}");
+        let store = Store::load(&git).unwrap();
+        // Where what sits on it goes is not decided: it stays as it is.
+        assert_eq!(store.is_tracked(gone), above, "{log:?}");
+    }
+}
+
+/// A merge elsewhere, of a stack that the card of this one had no word of, is for the next tidy to follow.
+#[test]
+fn a_sync_after_a_merge_says_nothing_of_another_stack_that_merged() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    sh(&work, &["checkout", "-q", "-b", "other", "main"]);
+    commit(&work, "other.txt", "other\n", "other: one");
+    sh(&work, &["push", "-qu", "origin", "other"]);
+    track(&git, "other", "main").unwrap();
+    sh(&work, &["checkout", "-q", "main"]);
+    let pr = forge.create_pr(&murdock_core::forge::fake::opens("other", "main")).unwrap();
+    forge.set_head(pr.id, &sh(&work, &["rev-parse", "other"]));
+    let mut agreed = murdock_core::stack::effect::Agreed::standing(&git, &forge, None).unwrap();
+    agreed.tips.remove("other");
+    forge.set_state("other", PrState::Merged);
+
+    let synced = sync_after_merge(&git, &forge, &agreed, true).unwrap();
+    assert!(synced.stopped.is_none(), "{:?}", synced.lines());
+    assert!(!synced.lines().iter().any(|l| l.contains("other")), "{:?}", synced.lines());
+    assert!(git.branch_exists("other"), "it does nothing to it either");
+
+    // On a stack this merge is about it is said still.
+    agreed.tips.remove("feat-a");
+    forge.set_state("feat-a", PrState::Merged);
+    let synced = sync_after_merge(&git, &forge, &agreed, true).unwrap();
+    let why = synced.stopped.map(|s| s.reason).unwrap_or_default();
+    assert!(why.contains("the merge was shown without it") && !why.contains("other"), "{why}");
+
+    tidy(&git, &forge).unwrap();
+    assert!(!git.branch_exists("other"), "the next tidy follows it");
+}
+
+/// What sat on a base of the merge is said too, although the base itself is let go of first.
+#[test]
+fn a_sync_after_a_merge_names_what_joined_on_a_base_that_merged() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    for (name, onto) in [("release", "main"), ("fix", "release")] {
+        sh(&work, &["checkout", "-q", "-b", name, onto]);
+        commit(&work, &format!("{name}.txt"), "one\n", &format!("{name}: one"));
+        sh(&work, &["push", "-qu", "origin", name]);
+        track(&git, name, onto).unwrap();
+        let pr = forge.create_pr(&murdock_core::forge::fake::opens(name, onto)).unwrap();
+        forge.set_head(pr.id, &sh(&work, &["rev-parse", name]));
+    }
+    sh(&work, &["checkout", "-q", "main"]);
+    forge.set_shared(&["release"]);
+    let mut agreed = murdock_core::stack::effect::Agreed::standing(&git, &forge, None).unwrap();
+    agreed.tips.remove("fix");
+    for name in ["release", "fix"] {
+        forge.set_state(name, PrState::Merged);
+    }
+    let synced = sync_after_merge(&git, &forge, &agreed, true).unwrap();
+    let lines = synced.lines();
+    assert!(git.branch_exists("release"), "a base stays: {lines:?}");
+    let why = synced.stopped.map(|s| format!("{} {}", s.at.unwrap_or_default(), s.reason));
+    assert!(why.as_ref().is_some_and(|w| w.contains("fix")), "{why:?} {lines:?}");
+}
+
+#[test]
+fn tidy_retires_a_merged_parent_without_rewriting_and_update_finishes_the_job() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+
+    squashes_here(&work, "feat-a");
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    forge.set_state("feat-a", PrState::Merged);
+    sh(&work, &["checkout", "-q", "feat-b"]);
+    let remote_before = sh(&work, &["rev-parse", "origin/feat-b"]);
+
+    let log = tidy(&git, &forge).unwrap();
+    assert!(log.iter().any(|l| l.contains("feat-a: merged, branch deleted")), "{log:?}");
+    assert!(!log.iter().any(|l| l.contains("restacked")), "{log:?}");
+    assert_eq!(forge.pr("feat-b").destination_branch, "main");
+    assert_eq!(sh(&work, &["rev-list", "--count", "main..feat-b"]), "2", "not rebased yet");
+    assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), remote_before);
+    let infos = branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
+    let b = infos.iter().find(|i| i.branch == "feat-b").unwrap();
+    assert_eq!(b.state, BranchState::NeedsUpdate);
+    assert_eq!(b.state.action(), Some(Action::Update));
+
+    let log = update(&git, &forge, "feat-b").unwrap();
+    assert_eq!(log.lines(), vec!["#2 feat-b: restacked and pushed"]);
+    assert_eq!(sh(&work, &["rev-list", "--count", "main..feat-b"]), "1");
+    assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), sh(&work, &["rev-parse", "feat-b"]));
+    let infos = branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
+    assert_eq!(
+        infos.iter().find(|i| i.branch == "feat-b").unwrap().state,
+        BranchState::Open { approved: false, draft: false }
+    );
+}
+
+#[test]
+fn my_open_prs_with_a_local_branch_are_adopted_on_tidy() {
+    let (_t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    sh(&work, &["checkout", "-q", "-b", "feat-a"]);
+    commit(&work, "a.txt", "one\ntwo\n", "a: add two");
+    submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
+    assert!(!Store::load(&git).unwrap().is_tracked("feat-a"));
+
+    let log = tidy(&git, &forge).unwrap();
+    assert!(log.iter().any(|l| l.starts_with("feat-a: tracked onto main")), "{log:?}");
+    let t = Store::load(&git).unwrap().get("feat-a").cloned().unwrap();
+    assert_eq!(t.parent, "main");
+    assert_eq!(t.base, sh(&work, &["rev-parse", "main"]));
+    assert!(tidy(&git, &forge).unwrap().is_empty());
+
+    forge.set_author("feat-a", "someone-else");
+    sh(&work, &["checkout", "-q", "-b", "feat-c", "main"]);
+    commit(&work, "c.txt", "c\n", "c");
+    untrack(&git, "feat-a").unwrap();
+    assert!(tidy(&git, &forge).unwrap().is_empty());
+    assert!(!Store::load(&git).unwrap().is_tracked("feat-a"));
+}
+
+/// `sync --dry-run` is the sync itself on a copy: it says what the real one then does, and
+/// leaves every ref, origin and the host as they were.
+#[test]
+fn a_rehearsed_sync_says_what_the_real_one_does_and_changes_nothing() {
+    use murdock_core::stack::rehearse::rehearse_sync;
+    let (tmp, work, git) = repo();
+    two_level(&work, &git);
+    sh(&work, &["checkout", "-q", "-b", "held", "main"]);
+    commit(&work, "h.txt", "h\n", "held: add");
+    track(&git, "held", "main").unwrap();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    sh(&work, &["checkout", "-q", "main"]);
+    for b in ["feat-a", "held"] {
+        sh(&work, &["merge", "--squash", "-q", b]);
+        sh(&work, &["commit", "-q", "-m", &format!("Merged in {b}")]);
+        forge.set_state(b, PrState::Merged);
+    }
+    sh(&work, &["push", "-q", "origin", "main"]);
+    sh(&work, &["reset", "-q", "--hard", "HEAD~2"]);
+    sh(&work, &["checkout", "-q", "feat-b"]);
+    let wt = tmp.path().join("wt-held");
+    sh(&work, &["worktree", "add", "-q", wt.to_str().unwrap(), "held"]);
+
+    let refs = || sh(&work, &["for-each-ref"]);
+    let origin = || sh(&work, &["ls-remote", "origin"]);
+    let (was, origin_was) = (refs(), origin());
+    let rehearsed = rehearse_sync(&git, &forge).unwrap();
+    assert_eq!((refs(), origin()), (was, origin_was));
+    assert_eq!(forge.pr("feat-b").destination_branch, "feat-a");
+    assert_eq!(git.current_branch().unwrap(), "feat-b");
+    let pushed: Vec<(&str, usize)> =
+        rehearsed.pushed.iter().map(|p| (p.branch.as_str(), p.replaced)).collect();
+    assert_eq!(pushed, [("feat-b", 2)], "feat-a's commit and its own");
+
+    let real = sync(&git, &forge).unwrap();
+    assert!(real.done.iter().any(|l| l.contains("wt-held")), "{:?}", real.done);
+    assert_eq!(rehearsed.report.done, real.done);
+}
+
+/// A clone beside `work`, where a branch is rebased on main and trunk moves on, as somebody else has it.
+struct Elsewhere(std::path::PathBuf);
+
+impl Elsewhere {
+    fn of(work: &Path) -> Self {
+        let beside = work.parent().unwrap();
+        sh(beside, &["clone", "-q", "origin.git", "elsewhere"]);
+        Self(beside.join("elsewhere"))
+    }
+
+    fn trunk_moves(&self, file: &str, text: &str) {
+        sh(&self.0, &["fetch", "-q"]);
+        sh(&self.0, &["checkout", "-q", "-B", "main", "origin/main"]);
+        commit(&self.0, file, text, &format!("main: {file}"));
+        sh(&self.0, &["push", "-q", "origin", "main"]);
+    }
+
+    fn rebases(&self, branch: &str, under: &str) -> String {
+        sh(&self.0, &["fetch", "-q"]);
+        sh(&self.0, &["checkout", "-q", "-B", branch, &format!("origin/{branch}")]);
+        sh(&self.0, &["rebase", "-q", "--force-rebase", "--onto", "origin/main", under]);
+        sh(&self.0, &["push", "-q", "-f", "origin", branch]);
+        sh(&self.0, &["rev-parse", branch])
+    }
+}
+
+/// With no pull request nothing is pushed after it, and origin's copy is where the branch was all the same.
+#[test]
+fn a_branch_rebased_elsewhere_can_be_pushed_after_sync() {
+    let (_t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    commit(&work, "f.txt", "f\n", "feat: one");
+    track(&git, "feat", "main").unwrap();
+    push_branch(&git, "feat").unwrap();
+    let elsewhere = Elsewhere::of(&work);
+    elsewhere.trunk_moves("two.txt", "2\n");
+    let theirs = elsewhere.rebases("feat", "origin/main~1");
+    elsewhere.trunk_moves("three.txt", "3\n");
+
+    let report = sync(&git, &forge).unwrap();
+    assert_eq!(report.stopped, None);
+    assert!(
+        report.done.contains(&"feat: taken as it was rebased on origin".to_string()),
+        "{:?}",
+        report.done
+    );
+    assert_eq!(git.rev_parse("feat").unwrap(), theirs);
+    assert_eq!(Store::load(&git).unwrap().get("feat").unwrap().upstream.as_ref().unwrap().head, theirs);
+    push_branch(&git, "feat").unwrap();
+    restack(&git, "feat").unwrap();
+    commit(&work, "f.txt", "f\nf\n", "feat: two");
+    push_branch(&git, "feat").unwrap();
+    assert_eq!(sh(&work, &["log", "--format=%s", "main..origin/feat"]), "feat: two\nfeat: one");
+}
+
+/// A teammate's branch ends where origin has it, and mine on top of it holds my commits alone.
+#[test]
+fn a_teammates_branch_rebased_under_mine_is_left_as_origin_has_it() {
+    for later in [false, true] {
+        let (_t, work, git) = repo();
+        two_level(&work, &git);
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+        forge.set_author("feat-a", "mate");
+        let elsewhere = Elsewhere::of(&work);
+        elsewhere.trunk_moves("two.txt", "2\n");
+        let theirs = elsewhere.rebases("feat-a", "origin/main~1");
+        if later {
+            elsewhere.trunk_moves("three.txt", "3\n");
+        }
+        for _ in 0..2 {
+            assert_eq!(sync(&git, &forge).unwrap().stopped, None);
+            assert_eq!(git.rev_parse("feat-a").unwrap(), theirs);
+            sh(&work, &["fetch", "-q"]);
+            assert_eq!(git.rev_parse("origin/feat-a").unwrap(), theirs);
+            let mine = sh(&work, &["log", "--format=%s", "origin/feat-a..origin/feat-b"]);
+            assert_eq!(mine, "b: add bee", "{later}");
+        }
+    }
+}
+
+/// What landed since conflicts with what the host rebased: the advice is for the host's copy, which is here
+/// by then, and once it is followed Restack pushes.
+#[test]
+fn a_conflict_after_the_hosts_rebase_is_one_to_resolve() {
+    let (_t, work, git) = repo();
+    two_level(&work, &git);
+    sh(&work, &["checkout", "-q", "feat-a"]);
+    commit(&work, "a.txt", "one\ntwo\ntwo and a half\n", "a: more");
+    restack(&git, "feat-a").unwrap();
+    let forge = FakeForge::new(ProviderKind::GitHub);
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    let was = git.rev_parse("feat-a").unwrap();
+    forge.set_source_commit("feat-a", &was);
+    let elsewhere = Elsewhere::of(&work);
+    sh(&elsewhere.0, &["merge", "-q", "--squash", "origin/feat-a"]);
+    sh(&elsewhere.0, &["commit", "-q", "-m", "a: add two (#1)"]);
+    sh(&elsewhere.0, &["push", "-q", "origin", "main"]);
+    forge.set_state("feat-a", PrState::Merged);
+    forge.set_destination("feat-b", "main");
+    let theirs = elsewhere.rebases("feat-b", &was);
+    elsewhere.trunk_moves("b.txt", "wasp\n");
+    sh(&work, &["checkout", "-q", "main"]);
+
+    let report = sync(&git, &forge).unwrap();
+    assert_eq!(git.rev_parse("feat-b").unwrap(), theirs, "{:?}", report.done);
+    let Next::Resolve { brief, .. } = report.stopped.unwrap().next else { panic!("no conflict") };
+    assert!(!brief.contains("no branch moved"), "{brief}");
+    let (_, says) = brief.split_once("`git rebase --onto ").expect("the line to run");
+    let says = says.split('`').next().unwrap();
+    let out = std::process::Command::new("git")
+        .current_dir(&work)
+        .args(["rebase", "--onto"])
+        .args(says.split_whitespace())
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    std::fs::write(work.join("b.txt"), "wasp and bee\n").unwrap();
+    sh(&work, &["add", "b.txt"]);
+    sh(&work, &["-c", "core.editor=true", "rebase", "--continue"]);
+    let report = update(&git, &forge, "feat-b").unwrap();
+    assert_eq!(report.stopped, None);
+    assert_eq!(sh(&work, &["log", "--format=%s", "main..feat-b"]), "b: add bee");
+    let there = sh(&work, &["ls-remote", "origin", "feat-b"]);
+    assert!(there.starts_with(&git.rev_parse("feat-b").unwrap()), "{there}");
+}
+
+/// A branch that is in the way of its copy does not hide the conflict of another stack.
+#[test]
+fn each_stack_that_stops_a_sync_is_said() {
+    let (_t, work, git) = repo();
+    for (b, on, text) in [("low", "main", "low\n"), ("high", "low", "high\n"), ("feat", "main", "f\n")] {
+        sh(&work, &["checkout", "-q", "-b", b, on]);
+        commit(&work, if b == "feat" { "f.txt" } else { "l.txt" }, text, b);
+        track(&git, b, on).unwrap();
+        push_branch(&git, b).unwrap();
+    }
+    let elsewhere = Elsewhere::of(&work);
+    elsewhere.trunk_moves("two.txt", "2\n");
+    elsewhere.rebases("feat", "origin/main~1");
+    sh(&work, &["checkout", "-q", "low"]);
+    std::fs::write(work.join("l.txt"), "lower\n").unwrap();
+    sh(&work, &["commit", "-q", "--amend", "-a", "-m", "low"]);
+    sh(&work, &["checkout", "-q", "feat"]);
+    std::fs::write(work.join("two.txt"), "mine\n").unwrap();
+
+    let stopped = sync(&git, &FakeForge::new(ProviderKind::Bitbucket)).unwrap().stopped.unwrap();
+    assert!(stopped.reason.contains("uncommitted two.txt"), "{stopped:?}");
+    assert!(
+        stopped.reason.contains("high does not apply onto low: “high” conflicts in l.txt"),
+        "{stopped:?}"
+    );
+    assert!(matches!(stopped.next, Next::Resolve { .. }), "{stopped:?}");
+}
+
+#[test]
+fn a_commit_made_on_a_merged_branch_while_sync_runs_keeps_the_branch() {
+    let (_t, work, git) = repo();
+    two_level(&work, &git);
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["merge", "--squash", "-q", "feat-a"]);
+    sh(&work, &["commit", "-q", "-m", "a by hand"]);
+    sh(&work, &["push", "-q", "origin", "main", "feat-b"]);
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    forge.open_as("me", "feat-b", "feat-a");
+    let at = work.clone();
+    forge.before_next("get_pr", 1, move || {
+        let made = sh(&at, &["commit-tree", "feat-a^{tree}", "-p", "feat-a", "-m", "since"]);
+        sh(&at, &["update-ref", "refs/heads/feat-a", &made]);
+    });
+    let log = tidy_agreed(&git, &forge, &tidy(&git, &forge).unwrap().asks).unwrap();
+    assert_eq!(forge.pr("feat-b").destination_branch, "main", "{log:?}");
+    assert!(log.iter().any(|l| l == "feat-a: merged, but kept — it has a commit since"), "{log:?}");
+    assert_eq!(sh(&work, &["log", "-1", "--format=%s", "feat-a"]), "since");
+}
+
+#[test]
+fn a_parent_that_goes_elsewhere_is_not_offered_to_close_and_takes_nobody_back_under_it() {
+    let (_t, work, git) = repo();
+    greek(&work, &git, true);
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    sh(&work, &["push", "-q", "origin", "feat-b:main"]);
+    forge.set_destination("feat-b", "main");
+    forge.set_state("feat-b", PrState::Merged);
+    forge.set_destination("feat-a", "release");
+
+    let synced = sync(&git, &forge).unwrap();
+    assert!(synced.stopped.is_none() && synced.asks.is_empty(), "{synced:?}");
+    assert!(forge.declined().is_empty());
+    assert!(git.branch_exists("feat-a") && !git.branch_exists("feat-b"), "{synced:?}");
+    assert_eq!(Store::load(&git).unwrap().get("feat-c").unwrap().parent, "main");
+    assert_eq!(forge.pr("feat-c").destination_branch, "main");
+    assert_eq!(git.subjects("main", "feat-c").unwrap(), vec!["c: sea"]);
+}
+
+#[test]
+fn a_yes_to_a_teammates_move_holds_when_two_below_it_merged() {
+    for (offers, does) in [("sync", "sync"), ("sync", "tidy"), ("tidy", "sync"), ("tidy", "tidy")] {
+        let (_t, work, git) = repo();
+        greek(&work, &git, true);
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+        sh(&work, &["checkout", "-q", "main"]);
+        for b in ["feat-a", "feat-b"] {
+            let squashed = sh(&work, &["commit-tree", &format!("{b}^{{tree}}"), "-p", "main", "-m", b]);
+            sh(&work, &["reset", "-q", "--hard", &squashed]);
+            forge.set_source_commit(b, &sh(&work, &["rev-parse", b]));
+            forge.set_state(b, PrState::Merged);
+        }
+        sh(&work, &["push", "-q", "origin", "main"]);
+        forge.set_author("feat-c", "alice");
+
+        let run = |how: &str, agreed: &[_]| match how {
+            "sync" => sync_agreed(&git, &forge, agreed).unwrap(),
+            _ => tidy_agreed(&git, &forge, agreed).unwrap(),
+        };
+        let asked = run(offers, &[]);
+        assert_eq!((asked.asks.len(), &*forge.pr("feat-c").destination_branch), (1, "feat-b"), "{asked:?}");
+        let done = run(does, &asked.asks);
+        assert_eq!(forge.pr("feat-c").destination_branch, "main", "{offers}, then {does}: {done:?}");
+        assert!(!git.branch_exists("feat-a") && !git.branch_exists("feat-b"), "{done:?}");
+    }
+}
+
+/// `family` of two commits each on the host, with a pull request each, and alpha squashed into trunk.
+struct Merged {
+    _t: tempfile::TempDir,
+    work: std::path::PathBuf,
+    origin: std::path::PathBuf,
+    git: murdock_core::git::journal::Recording,
+    forge: FakeForge,
+}
+
+fn alpha_merged() -> Merged {
+    let m = all_open();
+    merges(&m.origin, &m.forge, "alpha");
+    m
+}
+
+fn all_open() -> Merged {
+    all_open_on(ProviderKind::Bitbucket, 2)
+}
+
+/// `family` with so many commits each, all of it in open pull requests.
+fn all_open_on(kind: ProviderKind, commits: usize) -> Merged {
+    let (_t, work, git) = repo();
+    family(&work, &git, [commits; 5]);
+    let (forge, origin) = (FakeForge::new(kind), _t.path().join("origin.git"));
+    forge.moves_refs(&origin);
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    Merged { _t, work, origin, git, forge }
+}
+
+/// The host merges the pull request of `branch` as it is here.
+fn merges_there(work: &Path, forge: &FakeForge, branch: &str, close_source_branch: bool) {
+    let head = Some(sh(work, &["rev-parse", branch]));
+    let req = MergeRequest { head, close_source_branch, ..Default::default() };
+    forge.merge(forge.pr(branch).id, &req).unwrap();
+}
+
+impl Merged {
+    fn there(&self, branch: &str) -> Vec<String> {
+        sh(&self.origin, &["ls-tree", "--name-only", branch]).lines().map(str::to_string).collect()
+    }
+
+    fn at(&self, branch: &str) -> (String, String) {
+        (sh(&self.work, &["rev-parse", branch]), sh(&self.origin, &["rev-parse", branch]))
+    }
+}
+
+/// The branch stays, and so does what sits on it, and it says which commit and what to do. All else is done. Once
+/// the commit is dropped here, or put back there on purpose, the next sync does the rest.
+#[test]
+fn a_sync_leaves_a_branch_that_somebody_took_a_commit_off_on_origin() {
+    for (fetched, put_back) in [(false, false), (true, false), (false, true)] {
+        let m = alpha_merged();
+        takes_off(&m.origin, "beta");
+        if fetched {
+            sh(&m.work, &["fetch", "-q"]);
+        }
+        let was = ["beta", "gamma", "delta"].map(|b| m.at(b));
+        let report = sync(&m.git, &m.forge).unwrap();
+        let why = &report.stopped.as_ref().unwrap().reason;
+        assert!(why.contains("took 1 commit off origin/beta") && why.contains("beta-2"), "{why}");
+        assert!(why.contains("gamma, delta") && why.contains("drop it here"), "{why}");
+        assert_eq!(["beta", "gamma", "delta"].map(|b| m.at(b)), was);
+        assert!(!m.git.branch_exists("alpha"), "{:?}", report.done);
+        assert!(report.done.contains(&"#5 sigma: restacked and pushed".to_string()), "{:?}", report.done);
+
+        match put_back {
+            true => drop(puts_back(&m.git, "beta").unwrap()),
+            false => drop(sh(&m.work, &["branch", "-f", "beta", "origin/beta"])),
+        }
+        assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);
+        assert_eq!(m.there("beta").contains(&"beta-2".to_string()), put_back);
+        for b in ["beta", "gamma", "delta", "sigma"] {
+            assert!(m.git.is_ancestor("main", b) && m.at(b).0 == m.at(b).1, "{b}");
+        }
+    }
+}
+
+/// It is dropped here as well, and the branch under it has it now and is on origin without it.
+#[test]
+fn a_sync_brings_back_nothing_by_what_the_branch_sits_on() {
+    let m = alpha_merged();
+    let lost = m.at("gamma").0;
+    takes_off(&m.origin, "gamma");
+    sh(&m.work, &["fetch", "-q"]);
+    sh(&m.work, &["branch", "-f", "gamma", "origin/gamma"]);
+    sh(&m.work, &["checkout", "-q", "beta"]);
+    sh(&m.work, &["cherry-pick", &lost]);
+    sh(&m.work, &["checkout", "-q", "main"]);
+    let explained = murdock_core::stack::restack_explain(&m.git, Some(&m.forge), "gamma").unwrap();
+    assert!(matches!(explained, murdock_core::stack::Restacked::Left { .. }), "{explained:?}");
+    let report = sync(&m.git, &m.forge).unwrap();
+    let why = report.stopped.unwrap().reason;
+    assert!(why.contains("origin/gamma") && why.contains("gamma-2") && why.contains("beta"), "{why}");
+    assert!(!m.there("gamma").contains(&"gamma-2".to_string()));
+    // beta went, so it is under gamma there now, and lost nowhere.
+    assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);
+    assert!(m.git.is_ancestor("beta", "gamma"));
+}
+
+/// Only a push that says so brings it back.
+#[test]
+fn a_branch_that_somebody_deleted_on_origin_is_left_with_what_sits_on_it() {
+    for fetched in [false, true] {
+        let m = alpha_merged();
+        sh(&m.origin, &["update-ref", "-d", "refs/heads/beta"]);
+        if fetched {
+            sh(&m.work, &["fetch", "-q", "--prune"]);
+        }
+        let heads = || ["beta", "gamma", "delta"].map(|b| m.git.rev_parse(b).unwrap());
+        let is_there = || m.git.remote_heads("origin", &["beta"]).unwrap().contains_key("beta");
+        let was = heads();
+        let said = "somebody deleted beta on origin";
+        let report = sync(&m.git, &m.forge).unwrap();
+        let why = report.stopped.as_ref().unwrap().reason.clone();
+        assert!(why.contains(said) && why.contains("gamma, delta"), "{why}");
+        assert!(why.contains("Push beta to put it back there, which asks first"), "{why}");
+        assert!(report.done.contains(&"#5 sigma: restacked and pushed".to_string()), "{:?}", report.done);
+        adds(&m.work, "trunk");
+        let left = restack(&m.git, "beta").unwrap();
+        assert!(format!("{left:?}").contains("Deleted"), "{left:?}");
+        let why = update(&m.git, &m.forge, "beta").unwrap().stopped.unwrap().reason;
+        assert!(why.contains(said), "{why}");
+        assert!(heads() == was && !is_there());
+        assert!(push_branch(&m.git, "beta").unwrap_err().is::<PutsBack>());
+        let told = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
+        assert!(
+            told.notes.contains(&"Puts beta back on origin, where somebody deleted it".to_string()),
+            "{told:?}"
+        );
+        submit_up_to(&m.git, &m.forge, "gamma", false, &told.asks).unwrap();
+        assert!(is_there());
+        assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);
+        assert!(m.git.is_ancestor("main", "delta"));
+    }
+}
+
+/// Git itself pushed it, so that it follows its own there is all that says it was. The dry run says what the sync says.
+#[test]
+fn a_dry_run_of_sync_says_that_a_branch_was_deleted_on_origin() {
+    use murdock_core::stack::rehearse::rehearse_sync;
+    let (t, work, git) = repo();
+    let (odd, origin) = ("a\"b/c.d", t.path().join("origin.git"));
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    forge.moves_refs(&origin);
+    for (b, on) in [("low", "main"), (odd, "low")] {
+        sh(&work, &["checkout", "-q", "-b", b, on]);
+        commit(&work, &b[..1], b, b);
+        track(&git, b, on).unwrap();
+        sh(&work, &["push", "-q", "-u", "origin", b]);
+        forge.create_pr(&opens(b, on)).unwrap();
+    }
+    sh(&work, &["checkout", "-q", "main"]);
+    merges(&origin, &forge, "low");
+    sh(&origin, &["update-ref", "-d", &format!("refs/heads/{odd}")]);
+    let would = rehearse_sync(&git, &forge).unwrap();
+    let did = sync(&git, &forge).unwrap();
+    assert_eq!(would.report.lines(), did.lines());
+    let why = did.stopped.unwrap_or_else(|| panic!("{:?}", did.done)).reason;
+    assert!(why.contains(&format!("somebody deleted {odd} on origin")) && would.pushed.is_empty(), "{why}");
+}
+
+/// The host deletes a branch as it merges it. Nobody is stopped by that, nor by an undo of a first push.
+#[test]
+fn a_branch_that_went_by_a_merge_or_an_undo_is_not_called_deleted() {
+    use murdock_core::git::journal::{By, recorded, undo};
+    for squashed in [false, true] {
+        let m = all_open();
+        if squashed {
+            merges(&m.origin, &m.forge, "alpha");
+        } else {
+            sh(&m.origin, &["update-ref", "refs/heads/main", "alpha"]);
+            m.forge.set_state("alpha", PrState::Merged);
+        }
+        sh(&m.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+        sh(&m.work, &["fetch", "-q", "--prune"]);
+        assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None, "squashed: {squashed}");
+        for b in ["beta", "gamma", "delta", "sigma"] {
+            assert!(m.git.is_ancestor("main", b) && m.at(b).0 == m.at(b).1, "{b}");
+        }
+    }
+    let m = all_open();
+    sh(&m.work, &["checkout", "-q", "-b", "new"]);
+    adds(&m.work, "new-1");
+    track(&m.git, "new", "main").unwrap();
+    let (_, record) = recorded(&m.git, By::Command, "push", |git| push_branch(git, "new")).unwrap();
+    undo(&m.git, &record.entry.unwrap()).unwrap();
+    assert!(!m.git.remote_heads("origin", &["new"]).unwrap().contains_key("new"));
+    sh(&m.work, &["checkout", "-q", "main"]);
+    adds(&m.work, "trunk");
+    let done = restack(&m.git, "new").unwrap();
+    assert!(matches!(done, murdock_core::stack::Restacked::Done(_)), "{done:?}");
+    push_branch(&m.git, "new").unwrap();
+}
+
+/// It went down into what is under the branch, on origin alone and not fetched: it is lost nowhere, and this is asked
+/// of origin, as what was heard last of the one under it says otherwise.
+#[test]
+fn a_commit_moved_down_on_origin_is_not_called_taken_off() {
+    let m = all_open();
+    let theirs = sh(&m.origin, &["rev-parse", "beta"]);
+    sh(&m.origin, &["update-ref", "refs/heads/alpha", &theirs]);
+    takes_off(&m.origin, "beta");
+    let done = restack(&m.git, "beta").unwrap();
+    assert!(matches!(done, murdock_core::stack::Restacked::Done(_)), "{done:?}");
+}
+
+/// Two commits of one name: the stop says which by its ID.
+#[test]
+fn a_commit_that_was_taken_off_is_told_from_one_of_the_same_name() {
+    let m = all_open();
+    sh(&m.work, &["checkout", "-q", "beta"]);
+    for file in ["one", "two"] {
+        commit(&m.work, file, file, "wip");
+    }
+    sh(&m.work, &["checkout", "-q", "main"]);
+    restack(&m.git, "beta").unwrap();
+    submit_all(&m.git, &m.forge, &asks_nobody(&m.git)).unwrap();
+    takes_off(&m.origin, "beta");
+    let (gone, stays) = (m.at("beta").0, m.git.rev_parse("beta~1").unwrap());
+    let why = update(&m.git, &m.forge, "beta").unwrap().stopped.unwrap().reason;
+    assert!(why.contains(&format!("{} \"wip\"", &gone[..12])) && !why.contains(&stays[..12]), "{why}");
+}
+
+/// Trunk has its work, and no host is there to say that it merged.
+#[test]
+fn a_branch_whose_work_landed_is_not_called_deleted_where_no_host_says_so() {
+    for squashed in [false, true] {
+        let m = all_open();
+        let made = ["commit-tree", "alpha^{tree}", "-p", "main", "-m", "Merged alpha"];
+        let made = if squashed { sh(&m.origin, &made) } else { m.at("alpha").1 };
+        sh(&m.origin, &["update-ref", "refs/heads/main", &made]);
+        sh(&m.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+        sh(&m.work, &["fetch", "-q", "--prune"]);
+        let done = restack(&m.git, "alpha").unwrap();
+        assert!(matches!(done, murdock_core::stack::Restacked::Done(_)), "squashed: {squashed}: {done:?}");
+    }
+}
+
+/// The answer to a fold was lost, and it was undone here. What origin has is ours, and nobody is blamed for it.
+#[test]
+fn a_push_whose_answer_was_lost_is_not_called_somebody_elses() {
+    let m = all_open();
+    sh(&m.work, &["checkout", "-q", "alpha"]);
+    sh(&m.work, &["reset", "-q", "--soft", "HEAD~2"]);
+    // A fold writes a commit of another day: of one time with what was there, it would pass for an amend.
+    let me = ["-c", "user.email=test@example.com", "commit", "-q", "-m", "alpha as one"];
+    sh(&m.work, &[&me[..], &["--date", "2020-01-01T00:00:00Z"]].concat());
+    // Origin takes it, and nothing here hears of that.
+    unheard(&m.work, true, || {
+        push_branch(&m.git, "alpha").unwrap_err();
+        Ok(())
+    });
+    let sent = m.at("alpha").1;
+    sh(&m.work, &["reset", "-q", "--hard", "origin/alpha"]);
+    assert!(m.at("alpha").0 != sent && m.at("alpha").1 == sent);
+    sh(&m.work, &["checkout", "-q", "main"]);
+    adds(&m.work, "trunk");
+    let done = restack(&m.git, "alpha").unwrap();
+    assert!(matches!(done, murdock_core::stack::Restacked::Done(_)), "{done:?}");
+    submit_all(&m.git, &m.forge, &asks_nobody(&m.git)).unwrap();
+    assert!(m.at("alpha").0 == m.at("alpha").1);
+}
+
+/// Whatever moves a branch and then pushes it, or moves it for a push to send.
+#[test]
+fn no_restack_puts_back_what_was_taken_off() {
+    use murdock_core::config::SyncHow;
+    use murdock_core::stack::sync_pr;
+    type Press = fn(&Merged) -> anyhow::Result<murdock_core::flow::Report>;
+    let each: [(&str, Press); 3] = [
+        ("restack and push", |m| update(&m.git, &m.forge, "alpha")),
+        ("sync of one, by rebase", |m| sync_pr(&m.git, &m.forge, "alpha", SyncHow::Rebase, None)),
+        ("sync of one, by merge", |m| sync_pr(&m.git, &m.forge, "alpha", SyncHow::Merge, None)),
+    ];
+    for (how, press) in each {
+        let m = all_open();
+        adds(&m.work, "trunk");
+        takes_off(&m.origin, "alpha");
+        let was = m.at("alpha");
+        let said = match press(&m) {
+            Ok(r) => r.stopped.unwrap_or_else(|| panic!("{how}: {:?}", r.done)).reason,
+            Err(e) => format!("{e:#}"),
+        };
+        assert!(said.contains("took 1 commit off origin/alpha") && said.contains("alpha-2"), "{how}: {said}");
+        assert_eq!(m.at("alpha"), was, "{how}");
+        sh(&m.work, &["fetch", "-q"]);
+        let how = if how.ends_with("merge") { SyncHow::Merge } else { SyncHow::Rebase };
+        for p in [plan::sync_pr(&m.git, &m.forge, "alpha", how), plan::restack(&m.git, &m.forge, "alpha")] {
+            let p = p.unwrap();
+            assert!(p.blocked.as_ref().is_some_and(|b| b.contains("took 1 commit off")), "{p:?}");
+        }
+    }
+}
+
+/// A push of it puts it back on purpose, and says so.
+#[test]
+fn a_push_plan_says_what_it_puts_back() {
+    let m = alpha_merged();
+    let lost = m.at("beta").0;
+    takes_off(&m.origin, "beta");
+    sh(&m.work, &["fetch", "-q"]);
+    m.forge.set_state("alpha", PrState::Open);
+    let says = format!("Puts {} \"beta-2\" back on beta, which lost it on origin", &lost[..12]);
+    for p in [
+        plan::push(&m.git, &m.forge, "gamma", None),
+        plan::push_stack(&m.git, &m.forge, "gamma"),
+        plan::push_all(&m.git, &m.forge),
+    ] {
+        let p = p.unwrap();
+        assert!(p.notes.contains(&says), "{p:?}");
+    }
+}
+
+/// Whoever heard of it here and whoever did not, no push puts it back that nobody was told of.
+#[test]
+fn a_push_puts_back_nothing_that_nobody_was_told_of() {
+    let m = all_open();
+    takes_off(&m.origin, "beta");
+    for press in [
+        |m: &Merged| push_branch(&m.git, "beta").map(drop),
+        |m: &Merged| submit_all(&m.git, &m.forge, &asks_nobody(&m.git)).map(drop),
+        |m: &Merged| submit_up_to(&m.git, &m.forge, "gamma", false, &asks_nobody(&m.git)).map(drop),
+        |m: &Merged| push_over(&m.git, "beta").map(drop),
+    ] {
+        for heard in ["beta", "beta^"] {
+            let was = sh(&m.origin, &["for-each-ref"]);
+            sh(&m.work, &["update-ref", "refs/remotes/origin/beta", heard]);
+            let e = press(&m).unwrap_err();
+            assert!(e.is::<PutsBack>(), "{e:#}");
+            let said = format!("{e:#}");
+            assert!(said.contains("took 1 commit off origin/beta") && said.contains("beta-2"), "{said}");
+            assert_eq!(sh(&m.origin, &["for-each-ref"]), was);
+        }
+    }
+    sh(&m.work, &["update-ref", "refs/remotes/origin/beta", "beta"]);
+    let p = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
+    assert!(p.notes.iter().any(|n| n.contains("back on beta, which lost it on origin")), "{p:?}");
+    // A yes to one commit is none to the next that went.
+    takes_off(&m.origin, "beta");
+    let was = sh(&m.origin, &["for-each-ref"]);
+    let e = submit_up_to(&m.git, &m.forge, "gamma", false, &p.asks).unwrap_err();
+    assert!(e.is::<PutsBack>() && format!("{e:#}").contains("beta-1"), "{e:#}");
+    assert_eq!(sh(&m.origin, &["for-each-ref"]), was);
+    let p = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
+    submit_up_to(&m.git, &m.forge, "gamma", false, &p.asks).unwrap();
+    assert!(m.there("beta").contains(&"beta-2".to_string()));
+}
+
+/// The new name would have it on origin, and nobody asked for that.
+#[test]
+fn a_rename_takes_nothing_up_again_that_somebody_took_off() {
+    use murdock_core::stack::rename;
+    let m = all_open();
+    takes_off(&m.origin, "beta");
+    let e = format!("{:#}", rename::plan(&m.git, Some(&m.forge), "beta", "better").unwrap_err());
+    assert!(e.contains("beta-2") && e.contains("Push beta to put back"), "{e}");
+    sh(&m.work, &["branch", "-f", "beta", "beta^"]);
+    rename::plan(&m.git, Some(&m.forge), "beta", "better").unwrap();
+}
+
+/// A rename here closes nothing of theirs.
+#[test]
+fn a_strangers_fork_with_the_same_name_stops_no_rename() {
+    use murdock_core::stack::rename;
+    let m = all_open();
+    let theirs = m.forge.open_from_fork("bob", "beta", "main");
+    let plan = rename::plan(&m.git, Some(&m.forge), "beta", "better").unwrap();
+    let report = rename::run(&m.git, Some(&m.forge), &plan, true).unwrap();
+    assert!(report.stopped.is_none(), "{report:?}");
+    let left = m.forge.get_pr(theirs).unwrap();
+    assert_eq!((left.state, &*left.destination_branch), (PrState::Open, "main"));
+}
+
+/// The look is of what is under the branch too, and that is not what the restack was shown or went onto.
+#[test]
+fn a_restack_says_nothing_of_the_parent_it_did_not_go_onto() {
+    let m = all_open();
+    amends(&m.work, "alpha", "alpha-2");
+    push_branch(&m.git, "alpha").unwrap();
+    let heard = m.git.remote_tip("origin", "alpha");
+    puts_on(&m.origin, "alpha", "theirs");
+    let report = update(&m.git, &m.forge, "beta").unwrap();
+    assert!(report.stopped.is_none() && m.git.is_ancestor("alpha", "beta"), "{report:?}");
+    assert_eq!(m.git.remote_tip("origin", "alpha"), heard);
+}
+
+/// Whatever the host does not answer, what was done is said and the rest goes on.
+#[test]
+fn a_yes_that_is_not_due_costs_the_sync_nothing() {
+    use murdock_core::stack::deed::Deed;
+    // The third read is of the yes: each of the two that go to trunk is read as it goes.
+    for fails in [0, 3] {
+        let m = alpha_merged();
+        m.forge.set_author("delta", "alice");
+        let early = Deed::moves(&m.forge.pr("delta"), "main");
+        if fails > 0 {
+            m.forge.fail_next("get_pr", fails, "try again later");
+        }
+        let Ok(report) = sync_agreed(&m.git, &m.forge, &[early]) else { panic!("{fails}: no report") };
+        let why = report.stopped.as_ref().map(|s| s.reason.clone()).unwrap_or_default();
+        assert!(why.contains("alice's #4 goes to main instead of gamma"), "{fails}: {report:?}");
+        assert_eq!(m.forge.pr("delta").destination_branch, "gamma");
+        assert!(report.done.contains(&"#2 beta: restacked and pushed".to_string()), "{fails}: {report:?}");
+    }
+}
+
+/// A host may close what goes to a branch that is deleted, as one report says of Bitbucket. Its work stays, and whether it gets
+/// another pull request is for the person to say.
+#[test]
+fn what_the_host_closed_as_its_parent_merged_keeps_its_work_and_gets_no_other_pull_request() {
+    let Merged { _t, work, git, forge, .. } = all_open();
+    let tip = sh(&work, &["rev-parse", "beta"]);
+    merges_there(&work, &forge, "alpha", true);
+    forge.set_source_commit("beta", &tip);
+    forge.set_state("beta", PrState::Declined);
+    let said = sync(&git, &forge).unwrap().done;
+    let line = "#2 is closed, and went to alpha, which merged; beta stays here with no open pull request";
+    assert_eq!(said.iter().filter(|l| *l == line).count(), 1, "{said:?}");
+    assert!(states(&git, &forge).contains(&(
+        "beta".into(),
+        "main".into(),
+        BranchState::Local { commits: 2 }
+    )));
+    assert_eq!(git.remote_tip("origin", "beta"), Some(tip));
+    assert_eq!((forge.pr("beta").state, forge.calls("create_pr")), (PrState::Declined, 5));
+}
+
+/// GitHub moves the next one of a linked stack itself. To move it again would release the whole stack.
+#[test]
+fn a_sync_leaves_the_rest_of_a_linked_stack_linked() {
+    for (merged, close_source_branch) in [("alpha", true), ("alpha", false), ("beta", true), ("beta", false)]
+    {
+        let (t, work, git) = repo();
+        family(&work, &git, [2; 5]);
+        let forge = FakeForge::new(ProviderKind::GitHub);
+        forge.links_stacks();
+        forge.moves_refs(&t.path().join("origin.git"));
+        submit_all(&git, &forge, &asks_as_planned(&git, &forge)).unwrap();
+        merges_there(&work, &forge, merged, close_source_branch);
+        let report = sync(&git, &forge).unwrap();
+        let linked = |b: &str| forge.pr(b).stack.map(|s| s.number);
+        assert!(linked("gamma").is_some() && linked("gamma") == linked("delta"), "{merged}: {report:?}");
+        assert_eq!(forge.pr("gamma").destination_branch, if merged == "beta" { "main" } else { "beta" });
+    }
+}
+
+/// alpha merged into `staging` and its branch stays, so no host moved what sat on it: a person pointed beta there.
+/// No refresh takes it back, and a sync says so. The question about a teammate's names what merged.
+#[test]
+fn a_pull_request_moved_by_hand_stays_and_a_question_names_what_merged() {
+    for kind in ProviderKind::ALL {
+        for gone in [false, true] {
+            let Merged { _t, work, origin, git, forge } = all_open_on(kind, 1);
+            sh(&origin, &["branch", "staging", "main"]);
+            forge.set_destination("alpha", "staging");
+            if gone {
+                forge.set_author("beta", "bob");
+            }
+            merges_there(&work, &forge, "alpha", gone);
+            if gone {
+                let asks = sync(&git, &forge).unwrap().asks;
+                let says = match kind {
+                    ProviderKind::Bitbucket => {
+                        "alpha merged, and bob's #2 still goes there. Move it to main?"
+                    }
+                    _ => "alpha merged, and bob's #2 goes to staging. Move it to main?",
+                };
+                assert_eq!(asks.iter().map(|d| d.offer()).collect::<Vec<_>>(), [says], "{kind:?}");
+                continue;
+            }
+            forge.set_destination("beta", "staging");
+            tidy(&git, &forge).unwrap();
+            assert_eq!(forge.pr("beta").destination_branch, "staging", "{kind:?}");
+            let done = sync(&git, &forge).unwrap().done;
+            assert_eq!(forge.pr("beta").destination_branch, "staging", "{kind:?}: {done:?}");
+            let line = "#2 goes to staging, and beta sits on main here";
+            assert!(done.iter().any(|l| l == line), "{kind:?}: {done:?}");
+        }
+    }
+}
+
+/// alpha merged into `staging`, and beta goes there: the host moved it, or a person did before. A refresh leaves it
+/// and keeps what shows that alpha merged. The sync that somebody asks for moves it.
+#[test]
+fn only_a_sync_moves_a_pull_request_the_host_may_have_moved() {
+    for (kind, by_hand) in
+        [(ProviderKind::GitHub, false), (ProviderKind::GitHub, true), (ProviderKind::GitLab, false)]
+    {
+        let Merged { _t, work, origin, git, forge } = all_open_on(kind, 1);
+        sh(&origin, &["branch", "staging", "main"]);
+        forge.set_destination("alpha", "staging");
+        if by_hand {
+            forge.set_destination("beta", "staging");
+        }
+        merges_there(&work, &forge, "alpha", true);
+        let moves = forge.calls("update_pr_destination");
+        for _ in 0..2 {
+            tidy(&git, &forge).unwrap();
+        }
+        assert_eq!(forge.calls("update_pr_destination"), moves, "{kind:?}: a refresh moved one");
+        assert_eq!(forge.pr("beta").destination_branch, "staging", "{kind:?}");
+        let done = sync(&git, &forge).unwrap().done;
+        assert!(done.contains(&"#2 beta: destination staging → main".to_string()), "{kind:?}: {done:?}");
+        assert!(!git.branch_exists("alpha"), "{kind:?}: {done:?}");
+    }
+}
+
+/// beta has two open pull requests, mine and one of ann's, who works in this repository. alpha merges and its
+/// branch goes. Whichever of them went there, a sync names the one that goes nowhere.
+#[test]
+fn a_sync_says_of_each_of_two_from_one_branch() {
+    for mine_to_alpha in [true, false] {
+        let Merged { _t, work, origin, git, forge } = all_open_on(ProviderKind::Bitbucket, 1);
+        sh(&origin, &["branch", "staging", "main"]);
+        let anns = forge.open_as("ann", "beta", "staging");
+        if !mine_to_alpha {
+            forge.update_pr_destination(2, "staging").unwrap();
+            forge.update_pr_destination(anns, "alpha").unwrap();
+        }
+        merges_there(&work, &forge, "alpha", true);
+        let done = sync(&git, &forge).unwrap().done;
+        for pr in forge.list_open_prs().unwrap().iter().filter(|p| p.is_of("beta")) {
+            let says = done.iter().any(|l| l.starts_with(&format!("#{} goes to ", pr.id)));
+            assert_eq!(says, pr.destination_branch != "main", "#{}: {done:?}", pr.id);
+        }
+    }
+}
+
+#[test]
+fn an_open_pr_that_shares_no_commit_with_its_target_stops_no_sync() {
+    let (_t, work, git) = repo();
+    sh(&work, &["checkout", "-q", "--orphan", "alone"]);
+    commit(&work, "alone.txt", "x\n", "alone");
+    sh(&work, &["checkout", "-q", "-b", "mine", "main"]);
+    commit(&work, "mine.txt", "x\n", "mine");
+    sh(&work, &["push", "-q", "origin", "alone", "mine"]);
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    for b in ["alone", "mine"] {
+        forge.create_pr(&murdock_core::forge::fake::opens(b, "main")).unwrap();
+    }
+    let report = tidy(&git, &forge).unwrap();
+    assert!(report.stopped.is_none(), "{:?}", report.stopped);
+    let store = Store::load(&git).unwrap();
+    assert!(store.is_tracked("mine") && !store.is_tracked("alone"));
+    sync(&git, &forge).unwrap();
+}
+
+/// `mid` sits on `low`, which merged before, and `top` merges into it: its checkout is asked once, for where it is now.
+#[test]
+fn a_base_that_a_merge_brings_up_is_said_to_stay_or_to_move_and_never_both() {
+    use murdock_core::forge::MergeStrategy;
+    use murdock_core::stack::effect::{Effect, after_merge};
+    for (edited, unreadable) in [(false, false), (true, false), (false, true)] {
+        let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+        for (name, onto, file) in
+            [("low", "main", "low.txt"), ("mid", "low", "mid.txt"), ("top", "mid", "mid.txt")]
+        {
+            sh(&work, &["checkout", "-q", "-b", name, onto]);
+            commit(&work, file, &format!("{name}\n"), &format!("{name}: one"));
+            sh(&work, &["push", "-qu", "origin", name]);
+            track(&git, name, onto).unwrap();
+            let pr = forge.create_pr(&murdock_core::forge::fake::opens(name, onto)).unwrap();
+            forge.set_head(pr.id, &sh(&work, &["rev-parse", name]));
+        }
+        sh(&work, &["checkout", "-q", "main"]);
+        sh(&work, &["merge", "-q", "--squash", "low"]);
+        sh(&work, &["commit", "-qm", "low squashed"]);
+        sh(&work, &["push", "-q", "origin", "main"]);
+        forge.set_state("low", PrState::Merged);
+        let tree = work.parent().unwrap().join("mid-tree");
+        sh(&work, &["worktree", "add", "-q", tree.to_str().unwrap(), "mid"]);
+        if edited {
+            std::fs::write(tree.join("mid.txt"), "mine\n").unwrap();
+        }
+        if unreadable {
+            std::fs::write(tree.join(".git"), "gitdir: /nowhere\n").unwrap();
+        }
+        let infos =
+            murdock_core::stack::branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
+        let open = forge.list_open_prs().unwrap();
+        let on = (&*git, &forge as &dyn Forge, true);
+        let plan = after_merge(on, &open, &infos, &["top"], MergeStrategy::Squash, &[]).unwrap();
+        let moves = plan.effects.iter().any(
+            |e| matches!(e, Effect::Restack { branch, .. } | Effect::BringUp { branch } if branch == "mid"),
+        );
+        let stays: Vec<_> = plan.notes.iter().filter(|n| n.starts_with("mid stays where it is")).collect();
+        assert_eq!(
+            (moves, stays.len()),
+            (!(edited || unreadable), usize::from(edited || unreadable)),
+            "{plan:?}"
+        );
+        if edited {
+            assert!(stays[0].contains("you have uncommitted changes in mid.txt, in "), "{stays:?}");
+        }
+    }
+}

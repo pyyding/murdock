@@ -1,0 +1,13 @@
+format = 1
+name = "robots-txt"
+version = "1"
+grammar = "robots_txt"
+parser_sha256 = "4678951509aca75828155b4c8aa9f1932277a3120b47d6efcaf66f979cb10c33"
+extensions = ["/robots.txt"]
+indexed = true
+
+[source]
+title = "Robots Exclusion Rules"
+git = "https://github.com/opa-oz/tree-sitter-robots-txt"
+rev = "0c066107e3548de79316a6a4ec771e2f7cf7c468"
+license = "MIT"

@@ -1,0 +1,48 @@
+# The repositories the labels are written against, each at the revision it was checked out at
+# when they were: Reach indexes the checkout, not the commit under test, so the checkout is part
+# of the answer. run.py clones each into the corpus folder and checks this revision out.
+
+[[repo]]
+name = "ghostfolio"
+url = "https://github.com/ghostfolio/ghostfolio.git"
+rev = "618e6c9d27d2a271f0c44885d52c578be34cda93"
+
+[[repo]]
+name = "IceCubesApp"
+url = "https://github.com/Dimillian/IceCubesApp.git"
+rev = "98098b9c4b5928f89f338203193c2bf40ab7f38c"
+
+[[repo]]
+name = "insomnia"
+url = "https://github.com/Kong/insomnia.git"
+rev = "911271895758e20ba4eb95ddbb00436510057c8f"
+
+[[repo]]
+name = "nowinandroid"
+url = "https://github.com/android/nowinandroid.git"
+rev = "2982e63cb691ad49cd009aab43dc206fee6699c2"
+
+[[repo]]
+name = "social-app"
+url = "https://github.com/bluesky-social/social-app.git"
+rev = "17393322eec4f22bfb0d07bd27c3d2af1db8d398"
+
+[[repo]]
+name = "twenty"
+url = "https://github.com/twentyhq/twenty.git"
+rev = "cc90c95e40e0e1deb7a3b20b6de7af7b0cbf45b8"
+
+[[repo]]
+name = "uptime-kuma"
+url = "https://github.com/louislam/uptime-kuma.git"
+rev = "fefb019d89620f0070c46358a43604dd9c707e63"
+
+[[repo]]
+name = "fineract"
+url = "https://github.com/apache/fineract.git"
+rev = "9154ef4a3f44a9b1e293df166fc666c7c21464bf"
+
+[[repo]]
+name = "spring-petclinic-rest"
+url = "https://github.com/spring-petclinic/spring-petclinic-rest.git"
+rev = "3c1dadd3bcc6a1f2280382244d3681e6a23802a1"

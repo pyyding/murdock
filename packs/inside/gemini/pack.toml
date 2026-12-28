@@ -1,0 +1,13 @@
+format = 1
+name = "gemini"
+version = "1"
+grammar = "gemini"
+parser_sha256 = "02ac06f0fd163bb488342c22b73300e918ebba8b685c9c654a4f70cc82f69a00"
+extensions = ["gmi"]
+indexed = false
+
+[source]
+title = "Gemini"
+git = "https://git.sr.ht/~nbsp/tree-sitter-gemini"
+rev = "3cc5e4bdf572d5df4277fc2e54d6299bd59a54b3"
+license = "MIT"

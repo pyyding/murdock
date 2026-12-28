@@ -1,0 +1,13 @@
+format = 1
+name = "gpr"
+version = "1"
+grammar = "gpr"
+parser_sha256 = "8be30614dc06b3337669ec595c9390ac7720e5486d1b4f65bec1794549f26d00"
+extensions = ["gpr"]
+indexed = true
+
+[source]
+title = "Gpr"
+git = "https://github.com/brownts/tree-sitter-gpr"
+rev = "cea857d3c18d1385d1f5b66cd09ea1e44173945c"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "tlaplus"
+version = "1"
+grammar = "tlaplus"
+parser_sha256 = "fbf60ad4ef9f5a926bd96d206b921ada1ebaa74590cd89dd70102f8df27916b6"
+extensions = ["tla"]
+indexed = true
+
+[source]
+title = "TLA"
+git = "https://github.com/tlaplus-community/tree-sitter-tlaplus"
+rev = "add40814fda369f6efd989977b2c498aaddde984"
+license = "MIT"

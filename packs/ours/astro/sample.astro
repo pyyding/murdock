@@ -1,0 +1,13 @@
+---
+import Layout from "../Layout.astro";
+const invoices: string[] = await load();
+---
+
+<!-- What is owed. -->
+<Layout title="Invoices">
+  {invoices.map((id) => <li class="row">{id}</li>)}
+</Layout>
+
+<style>
+  .row { color: red; }
+</style>

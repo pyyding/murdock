@@ -1,0 +1,13 @@
+format = 1
+name = "rst"
+version = "1"
+grammar = "rst"
+parser_sha256 = "05b6fca4eff7c2c30d835e13e2616ea8386625c5d425e286b9482c9f8a172dbe"
+extensions = ["rst"]
+indexed = true
+
+[source]
+title = "reStructuredText"
+git = "https://github.com/stsewd/tree-sitter-rst"
+rev = "6322f2629f29d8b442f4ca897904d407672ebb78"
+license = "MIT"

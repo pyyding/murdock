@@ -1,0 +1,23 @@
+format = 1
+name = "objc"
+version = "3.0.2"
+grammar = "objc"
+parser_sha256 = "155bf61fc94941fa9d07c86cd46895f14dfb2549fb7f646faeb83765af05c970"
+extensions = ["m", "mm"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add objc` (packs/catalog.toml). The
+# colours are the grammar's at that release, after those of tree-sitter-c (MIT, Max Brunsfeld),
+# which it extends; tags.scm is Murdock's own. All of them travel in the binary.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-objc"
+release = "v3.0.2"
+rev = "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-objc/releases/download/v3.0.2/tree-sitter-objc.wasm"
+license = "MIT"
+
+[conventions]
+family = "native"
+constructors = ["init"]
+self_words = ["self", "super"]

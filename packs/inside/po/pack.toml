@@ -1,0 +1,13 @@
+format = 1
+name = "po"
+version = "1"
+grammar = "po"
+parser_sha256 = "6923f8059edfdfe9e03b7c050d3cf4332bbb578e2e9a39bcf1dc960d66c281a0"
+extensions = ["po", "pot"]
+indexed = false
+
+[source]
+title = "Gettext Catalog"
+git = "https://github.com/erasin/tree-sitter-po"
+rev = "417cee9abb2053ed26b19e7de972398f2da9b29e"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "bibtex"
+version = "1"
+grammar = "bibtex"
+parser_sha256 = "7e33a10a958551c0129199b4e43ffcca95aa30844d01f87631bf2b1c0a306b7f"
+extensions = ["bib"]
+indexed = false
+
+[source]
+title = "BibTeX"
+git = "https://github.com/latex-lsp/tree-sitter-bibtex"
+rev = "8d04ed27b3bc7929f14b7df9236797dab9f3fa66"
+license = "MIT"

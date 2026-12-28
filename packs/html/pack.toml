@@ -1,0 +1,17 @@
+format = 1
+name = "html"
+version = "0.23.2"
+grammar = "html"
+parser_sha256 = "0a9e1d46ccc2df616d77e7c07bb744e92ee5b2257d4364ea327c09c0ee067058"
+extensions = ["html", "htm"]
+indexed = true
+text_nodes = ["text", "attribute_value"]
+note = "Tags and attributes. Names inside (click)=\"save()\" and {{ }} are found as plain words. An Angular *.component.html is read by the angular pack instead"
+
+[source]
+crate = "tree-sitter-html"
+crate_sha256 = "261b708e5d92061ede329babaaa427b819329a9d427a1d710abb0f67bbef63ee"
+license = "MIT"
+
+[conventions]
+family = "web"

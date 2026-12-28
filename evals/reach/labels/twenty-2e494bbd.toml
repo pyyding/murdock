@@ -1,0 +1,9 @@
+repo = "twenty"
+commit = "2e494bbd27da029b2dda6aca6ce99905add2c1e1"
+subject = "Replace three more AI chat effects with the app's existing patterns (#31118)"
+
+[[door]]
+label = "ipc companion:command"
+path = "packages/twenty-companion/src/main/main.ts"
+real = false
+why = "a companion command reached through onSelect and handleSelect by name; the AI chat scroll the change edits is web UI with no door"

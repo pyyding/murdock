@@ -1,0 +1,6 @@
+# The service.
+name: billing
+replicas: 2
+ports:
+  - "8080:80"
+debug: false

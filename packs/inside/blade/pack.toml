@@ -1,0 +1,17 @@
+format = 1
+name = "blade"
+version = "1"
+grammar = "blade"
+parser_sha256 = "6c8ad96f9281a8b1c495b746b6e8f7563f7fec28f09d61d39d67eb4abff7678c"
+extensions = ["blade.php", "blade"]
+indexed = true
+text_nodes = ["parameter", "php_only", "raw_text"]
+
+[conventions]
+family = "php"
+
+[source]
+title = "Blade"
+git = "https://github.com/EmranMR/tree-sitter-blade"
+rev = "5dbdcb0ccbe91e64b038b41545d3acc26c74907a"
+license = "MIT"

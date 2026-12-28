@@ -1,0 +1,13 @@
+format = 1
+name = "uxntal"
+version = "1"
+grammar = "uxntal"
+parser_sha256 = "9ae5aa12bb367c55e16ba952eb1e7e3a66c02331dc2cbe907142be63cda55959"
+extensions = ["tal"]
+indexed = true
+
+[source]
+title = "Uxntal"
+git = "https://github.com/Jummit/tree-sitter-uxntal"
+rev = "1a44f8d31053096b79c52f10a39da12479edbf64"
+license = "MIT"

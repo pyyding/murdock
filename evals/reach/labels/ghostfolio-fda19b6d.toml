@@ -1,0 +1,9 @@
+repo = "ghostfolio"
+commit = "fda19b6d239d8ece5872352772b0afb1d85e51d8"
+subject = "Bugfix/duplicate data point of today in chart of holding detail dialog (#8432)"
+
+[[door]]
+label = "app root GfAppComponent"
+path = "apps/client/src/main.ts"
+real = true
+why = "the app root opens the holding detail dialog whose chart the change fixes"

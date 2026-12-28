@@ -1,0 +1,19 @@
+format = 1
+name = "tsx"
+version = "0.23.2"
+grammar = "tsx"
+parser_sha256 = "1a7806e76606e677dffb10a49d538976ea7a208be3b3e19243f15d82126d5b64"
+extensions = ["tsx"]
+indexed = true
+
+[source]
+crate = "tree-sitter-typescript"
+crate_sha256 = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+subdir = "tsx"
+license = "MIT"
+
+[conventions]
+family = "web"
+constructors = ["constructor"]
+keys_through = ["pair", "object", "arguments", "call_expression", "parenthesized_expression", "as_expression", "satisfies_expression"]
+openers = ["Promise"]

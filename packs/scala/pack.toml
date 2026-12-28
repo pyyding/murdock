@@ -1,0 +1,23 @@
+format = 1
+name = "scala"
+version = "0.26.15"
+grammar = "scala"
+parser_sha256 = "25c4c27e5bf60ccfae0b4dc7a986b3f18de59ebfb809259583f9fb7ca348669d"
+extensions = ["scala", "sbt", "sc"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add scala` (packs/catalog.toml). The
+# colours are the grammar's at that release; the other queries are Murdock's own. All travel
+# in the binary.
+git = "https://github.com/tree-sitter/tree-sitter-scala"
+release = "v0.26.15"
+rev = "2fa089df25c34d701f8cf1a3182c1cb6e5db72b3"
+wasm = "https://github.com/tree-sitter/tree-sitter-scala/releases/download/v0.26.15/tree-sitter-scala.wasm"
+license = "MIT"
+
+[conventions]
+family = "jvm"
+constructs_by_call = true
+constructors = []

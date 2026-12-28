@@ -1,0 +1,14 @@
+symbol Invoice const 2-2 @2
+symbol total fn 4-7 @4
+mention Invoice 2 declaration
+mention Invoice 4 reference
+mention Invoice 9 reference
+mention net 5 reference
+mention net 6 reference
+mention self 4 reference
+mention self 5 reference
+mention self 6 reference
+mention tax 4 reference
+mention tax 5 reference
+mention tax 6 reference
+mention total 4 declaration

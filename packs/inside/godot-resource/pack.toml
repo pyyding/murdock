@@ -1,0 +1,13 @@
+format = 1
+name = "godot-resource"
+version = "1"
+grammar = "godot_resource"
+parser_sha256 = "7ca6efa78e8a5da59522f685d8b597cdb5254abff9bf9b191c70bf5fde405569"
+extensions = ["tscn", "tres", "godot", "gdextension"]
+indexed = true
+
+[source]
+title = "Godot Resource"
+git = "https://github.com/PrestonKnopp/tree-sitter-godot-resource"
+rev = "2ffb90de47417018651fc3b970e5f6b67214dc9d"
+license = "MIT"

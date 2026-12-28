@@ -1,0 +1,19 @@
+[package]
+name = "murdock-kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "how the window's parts behave, with no word of what they show"
+publish = false
+
+# Never core, the desktop app, or anything for git or a host: a part that needs one does not belong here.
+[dependencies]
+gpui.workspace = true
+# Its text field (`field.rs`): the same gpui snapshot, so its widgets share our window.
+gpui-base = { version = "=0.12.0", default-features = false, features = ["gpui-fast"] }
+tracing = "0.1.44"
+unicode-width = "0.2.3"
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+gpui = { workspace = true, features = ["test-support"] }

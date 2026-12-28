@@ -1,0 +1,13 @@
+format = 1
+name = "clarity"
+version = "1"
+grammar = "clarity"
+parser_sha256 = "9a98f8787a08f5831bd2d9a591c7a630fb3bd8873d9aa0f00ea7e55ac47faa4c"
+extensions = ["clar"]
+indexed = true
+
+[source]
+title = "Clarity"
+git = "https://github.com/xlittlerag/tree-sitter-clarity"
+rev = "1436da3946359fcd7ac2d81917aaa78ef1e01755"
+license = "MIT"

@@ -1,0 +1,27 @@
+repo = "IceCubesApp"
+commit = "b558bd09f6905c9a26f74a462a70f738a6388436"
+subject = "Fix custom server emojis displaying as raw shortcodes in headers (#2496)"
+
+[[door]]
+label = "screen accountDetail"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders the toolbar, media grid or settings view the change edits"
+
+[[door]]
+label = "screen accountDetailWithAccount"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders the toolbar, media grid or settings view the change edits"
+
+[[door]]
+label = "screen accountMediaGridView"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders the toolbar, media grid or settings view the change edits"
+
+[[door]]
+label = "screen accountSettingsWithAccount"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders the toolbar, media grid or settings view the change edits"

@@ -1,0 +1,13 @@
+format = 1
+name = "ocaml-interface"
+version = "1"
+grammar = "ocaml_interface"
+parser_sha256 = "b1d5d53fc5671cc8ffbe0b51e783e7ae722ade5604b0692eae4c8ac89a192dd4"
+extensions = ["mli"]
+indexed = true
+
+[source]
+title = "OCaml interface"
+git = "https://github.com/tree-sitter/tree-sitter-ocaml"
+rev = "59e2b9f63526db8b95cf59dde6b2402ec2e48b52"
+license = "MIT"

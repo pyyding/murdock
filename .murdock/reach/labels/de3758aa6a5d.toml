@@ -1,0 +1,225 @@
+commit = "de3758aa6a5df6492b78223cc011a71e01f4fcf0"
+subject = "A comment on a removed line goes to the line that was read, or nowhere"
+
+[[door]]
+label = "window dialog composer_card"
+path = "crates/desktop/src/app/writing.rs"
+real = true
+
+[[door]]
+label = "window dialog review_modal"
+path = "crates/desktop/src/app/review.rs"
+real = true
+
+[[door]]
+label = "POST /v1/comment"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "POST /v1/review/add"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "POST /v1/review/send"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "phone screen Write"
+path = "apps/mobile/src/app/write.tsx"
+real = true
+
+[[door]]
+label = "phone screen SubmitReview"
+path = "apps/mobile/src/app/verdict.tsx"
+real = true
+
+[[door]]
+label = "command pr"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command auth"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+
+[[door]]
+label = "command sync"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+
+[[door]]
+label = "command fold"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+
+[[door]]
+label = "command rename"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+
+[[door]]
+label = "window dialog fold_modal"
+path = "crates/desktop/src/app/ops.rs"
+real = false
+
+[[door]]
+label = "window dialog rewrite_modal"
+path = "crates/desktop/src/app/stacksetup.rs"
+real = false
+
+[[door]]
+label = "window key SearchFiles"
+path = "crates/desktop/src/app/mod.rs"
+real = false
+
+[[door]]
+label = "window key OpenPalette"
+path = "crates/desktop/src/app/mod.rs"
+real = false
+
+[[door]]
+label = "window clock start_watch"
+path = "crates/desktop/src/app/load.rs"
+real = false
+
+[[door]]
+label = "command check"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only which commit a comment was read at moved, which it does not say"
+
+[[door]]
+label = "command comments"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only which commit a comment was read at moved, which it does not say"
+
+[[door]]
+label = "command diff"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only which commit a comment was read at moved, which it does not say"
+
+[[door]]
+label = "command browse"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only which commit a comment was read at moved, which it does not say"
+
+[[door]]
+label = "command highlight"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "it reads the change's detail, and of that only which commit a comment was read at moved, which it does not say"
+
+[[door]]
+label = "command issues"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "Vec::new() was read as the constructor the change adds"
+
+[[door]]
+label = "command pr attach"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr auto-merge"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr draft"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr reviewers"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr title"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr title, description"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr checks"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr description"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command pr show"
+path = "crates/desktop/src/cli/host.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command asset"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command merge"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through a host that a test module makes"
+
+[[door]]
+label = "command media"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"
+
+[[door]]
+label = "command browser"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"
+
+[[door]]
+label = "command builds"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"
+
+[[door]]
+label = "command decline"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"
+
+[[door]]
+label = "command members"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"
+
+[[door]]
+label = "command prs"
+path = "crates/desktop/src/cli/mod.rs"
+real = false
+why = "the way goes through the fake host"

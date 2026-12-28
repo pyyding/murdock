@@ -1,0 +1,13 @@
+format = 1
+name = "batch"
+version = "1"
+grammar = "batch"
+parser_sha256 = "3eb10a4b9000132f9d38924941175e6473561bbf77c5488829bea0a755c0e7a7"
+extensions = ["bat", "cmd", "btm"]
+indexed = true
+
+[source]
+title = "Batchfile"
+git = "https://github.com/wharflab/tree-sitter-batch"
+rev = "5fc5f54267ef9a78e7a5319b80e092194252aabf"
+license = "MIT"

@@ -1,0 +1,14 @@
+symbol acme.billing mod 2-2 @2
+symbol Invoice class 5-8 @5
+symbol Invoice.id field 6-6 @6
+symbol Invoice.lines field 7-7 @7
+symbol Billing interface 10-12 @10
+symbol Billing.Get method 11-11 @11
+mention Billing 10 declaration
+mention Get 11 declaration
+mention Invoice 11 type
+mention Invoice 5 declaration
+mention acme 2 reference
+mention billing 2 reference
+mention id 6 declaration
+mention lines 7 declaration

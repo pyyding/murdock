@@ -1,0 +1,13 @@
+format = 1
+name = "debian"
+version = "1"
+grammar = "debian"
+parser_sha256 = "e74a6ba1f46cb42393890e4786eb829188022b0084e1fc30545073732681ea54"
+extensions = ["dsc", "changes"]
+indexed = false
+
+[source]
+title = "Debian"
+git = "https://gitlab.com/MggMuggins/tree-sitter-debian"
+rev = "9b3f4b78c45aab8a2f25a5f9e7bbc00995bc3dde"
+license = "MIT"

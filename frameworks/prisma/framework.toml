@@ -1,0 +1,13 @@
+format = 1
+name = "prisma"
+version = "1.0.0"
+covers = "prisma >=2"
+note = "Prisma migrations and the schema they come from"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"prisma\"", "\"@prisma/client\""]
+
+[paths]
+migrations = ["**/prisma/migrations/**", "**/schema.prisma"]

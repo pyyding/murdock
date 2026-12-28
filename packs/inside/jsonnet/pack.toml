@@ -1,0 +1,13 @@
+format = 1
+name = "jsonnet"
+version = "1"
+grammar = "jsonnet"
+parser_sha256 = "fdfeda625a18f4fedfc4ad8eace0254c88388315cf2e8750f00eaf93b6350506"
+extensions = ["libsonnet", "jsonnet"]
+indexed = true
+
+[source]
+title = "Jsonnet"
+git = "https://github.com/sourcegraph/tree-sitter-jsonnet"
+rev = "ddd075f1939aed8147b7aa67f042eda3fce22790"
+license = "MIT"

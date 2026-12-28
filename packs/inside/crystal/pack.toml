@@ -1,0 +1,13 @@
+format = 1
+name = "crystal"
+version = "1"
+grammar = "crystal"
+parser_sha256 = "2bc1b2ac1e6261f56b14241ae7c41d59e72af7263c20929be8237dd555156f86"
+extensions = ["cr"]
+indexed = true
+
+[source]
+title = "Crystal"
+git = "https://github.com/crystal-lang-tools/tree-sitter-crystal"
+rev = "50ca9e6fcfb16a2cbcad59203cfd8ad650e25c49"
+license = "MIT"

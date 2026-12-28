@@ -1,0 +1,13 @@
+format = 1
+name = "pest"
+version = "1"
+grammar = "pest"
+parser_sha256 = "91c3d1f03fd468ed0938df67b3ada31ea443f1f2b6c6e2ad6c060b34380da6bb"
+extensions = ["pest"]
+indexed = false
+
+[source]
+title = "Pest"
+git = "https://github.com/pest-parser/tree-sitter-pest"
+rev = "c19629a0c50e6ca2485c3b154b1dde841a08d169"
+license = "MIT"

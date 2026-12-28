@@ -1,0 +1,17 @@
+format = 1
+name = "tera"
+version = "1"
+grammar = "tera"
+parser_sha256 = "ddc5f6cd804f777c1b764c7b694360ff221b972d93a82d3b3b89235a9d975a14"
+extensions = ["tera"]
+indexed = true
+text_nodes = ["content"]
+
+[conventions]
+family = "yaml"
+
+[source]
+title = "Tera"
+git = "https://github.com/uncenter/tree-sitter-tera"
+rev = "3a38c368e806268daac9923a27e72bcafbbc16bb"
+license = "MIT"

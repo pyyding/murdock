@@ -1,0 +1,13 @@
+format = 1
+name = "scheme"
+version = "1"
+grammar = "scheme"
+parser_sha256 = "e9a024763978ea36cde3b7c28ed125e93ea1ca3e6f65277647e5b242034da666"
+extensions = ["ss", "scm", "sld"]
+indexed = true
+
+[source]
+title = "Scheme"
+git = "https://github.com/6cdh/tree-sitter-scheme"
+rev = "c6cb7c7d7a04b3f5d999c28e2e9c0c31b2d50ece"
+license = "MIT"

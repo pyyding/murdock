@@ -1,0 +1,13 @@
+format = 1
+name = "devicetree"
+version = "1"
+grammar = "devicetree"
+parser_sha256 = "6e9beef185eb43e6d0ea6f17be9a47a6cf19549097fc44b63b41d5da0c01d081"
+extensions = ["dts", "dtsi"]
+indexed = true
+
+[source]
+title = "Devicetree"
+git = "https://github.com/joelspadin/tree-sitter-devicetree"
+rev = "e78bf56f206cb47bee28a217423acb651e076848"
+license = "MIT"

@@ -1,0 +1,14 @@
+format = 1
+name = "bitbake"
+version = "1"
+grammar = "bitbake"
+parser_sha256 = "11ba51854fb785b06dc1257b59f0ee7fc2a296bd426052db6264be947f053889"
+extensions = ["bb", "bbappend", "bbclass"]
+indexed = true
+text_nodes = ["block", "function_definition", "inline_python", "python_function_definition"]
+
+[source]
+title = "BitBake"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-bitbake"
+rev = "10bacac929ff36a1e8f4056503fe4f8717b21b94"
+license = "MIT"

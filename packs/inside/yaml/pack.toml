@@ -1,0 +1,14 @@
+format = 1
+name = "yaml"
+version = "0.7.2"
+grammar = "yaml"
+parser_sha256 = "0a0e5ebcfeb0b2bf272d071396eeed107b2c4b2617b69d5959b13f78b357a4d6"
+extensions = ["yml", "yaml"]
+indexed = false
+note = "Colours, by the rules the parser's makers publish"
+
+[source]
+git = "https://github.com/tree-sitter-grammars/tree-sitter-yaml"
+release = "v0.7.2"
+rev = "7708026449bed86239b1cd5bce6e3c34dbca6415"
+license = "MIT"

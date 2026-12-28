@@ -1,0 +1,29 @@
+---
+import { COMING_SOON, offered } from '../lib/releases';
+---
+
+{
+  offered.length ? (
+    <p class="downloads">
+      {offered.map((d) => (
+        <a class="button" href={d.to}>
+          Download for {d.name}
+        </a>
+      ))}
+    </p>
+  ) : (
+    <p class="downloads soon">{COMING_SOON}</p>
+  )
+}
+
+<style>
+  .downloads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 28px;
+  }
+  .soon {
+    color: var(--soft);
+  }
+</style>

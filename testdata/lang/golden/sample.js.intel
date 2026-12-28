@@ -1,0 +1,48 @@
+symbol path const 3-3 @3
+symbol VERSION const 5-5 @5
+symbol counter const 6-6 @6
+symbol ids fn 8-8 @8
+symbol read fn 10-12 @10
+symbol Cache class 14-18 @14
+symbol Cache.#items field 15-15 @15
+symbol Cache.get method 16-16 @16
+symbol Cache.create method 17-17 @17
+symbol api const 20-23 @20
+symbol api.fetch fn 21-21 @21
+symbol api.done fn 22-22 @22
+mention #items 15 declaration
+mention #items 16 member
+mention Cache 14 declaration
+mention Cache 17 construction
+mention Map 15 construction
+mention VERSION 25 reference
+mention VERSION 5 declaration
+mention __dirname 11 reference
+mention api 20 declaration
+mention console 25 member
+mention counter 25 reference
+mention counter 6 declaration
+mention counter 8 reference
+mention create 17 declaration
+mention done 22 declaration
+mention fetch 21 declaration
+mention file 10 reference
+mention file 11 reference
+mention fs 11 member
+mention fs 2 import
+mention get 16 declaration
+mention ids 8 declaration
+mention join 11 call
+mention json 21 call
+mention key 16 reference
+mention log 25 call
+mention path 11 member
+mention path 3 declaration
+mention read 10 declaration
+mention read 25 compared-result call
+mention readFileSync 11 call
+mention require 3 call
+mention test 22 call
+mention url 21 reference
+import import fs from 'node:fs';
+import const path = require('path');

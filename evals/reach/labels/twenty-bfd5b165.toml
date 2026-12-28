@@ -1,0 +1,9 @@
+repo = "twenty"
+commit = "bfd5b16535e7d826351c52e498c6549328ac2268"
+subject = "Return only the invite page fields from findWorkspaceFromInviteHash (#31108)"
+
+[[door]]
+label = "query findWorkspaceFromInviteHash"
+path = "packages/twenty-server/src/engine/core-modules/auth/auth.resolver.ts"
+real = true
+why = "the resolver the change edits, and its DTO"

@@ -1,0 +1,188 @@
+---
+import { render } from 'astro:content';
+import { site } from '../../../site.config';
+import Downloads from '../../components/Downloads.astro';
+import Reading from '../../layouts/Reading.astro';
+import { absolute, allDocs, type Doc } from '../../lib/docs';
+
+export async function getStaticPaths() {
+  const docs = await allDocs();
+  return docs.map((doc, i) => ({
+    params: { slug: doc.id === 'index' ? undefined : doc.id },
+    props: { doc, previous: docs[i - 1], next: docs[i + 1] },
+  }));
+}
+interface Props {
+  doc: Doc;
+  previous?: Doc;
+  next?: Doc;
+}
+const { doc, previous, next } = Astro.props;
+const { Content, headings } = await render(doc.entry);
+const contents = headings.filter((h) => h.depth === 2 || h.depth === 3);
+
+const structured = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'TechArticle',
+      headline: doc.title,
+      description: doc.description,
+      url: absolute(doc.path),
+      ...(doc.checked && { dateModified: doc.checked }),
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Docs', item: absolute('/docs') },
+        ...(doc.id === 'index' ? [] : [{ '@type': 'ListItem', position: 2, name: doc.nav, item: absolute(doc.path) }]),
+      ],
+    },
+  ],
+};
+const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+---
+
+<Reading title={doc.title} description={doc.description} image={`/og/${doc.id}.png`}>
+  <Fragment slot="head">
+    <link rel="alternate" type="text/markdown" href={`${doc.path}.md`} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(structured).replaceAll('<', '\\u003c')} />
+  </Fragment>
+
+  <main id="main">
+    <article data-pagefind-body>
+      <h1>{doc.title}</h1>
+      <div class="tools" data-pagefind-ignore>
+        <button type="button" class="button" data-copy-page={`${doc.path}.md`}>Copy as Markdown</button>
+        <a class="button" href={`${doc.path}.md`}>View as Markdown</a>
+      </div>
+      {doc.downloads && <Downloads />}
+      <div class:list={['prose', { 'cli-reference': doc.id === 'reference/cli' }]}><Content /></div>
+    </article>
+
+    <footer>
+      <p>
+        {doc.checked && <>Checked against the code on <time datetime={doc.checked}>{date(doc.checked)}</time>.</>}
+        {site.github && <a href={`${site.github}/blob/main/${doc.source}`}>This page's source</a>}
+      </p>
+      <nav aria-label="Previous and next">
+        {previous && <a href={previous.path} rel="prev"><span>Previous</span>{previous.nav}</a>}
+        {next && <a href={next.path} rel="next" class="next"><span>Next</span>{next.nav}</a>}
+      </nav>
+    </footer>
+  </main>
+
+  {
+    contents.length > 1 && (
+      <aside class="rail">
+        <nav class="links" aria-label="On this page">
+          <h2>On this page</h2>
+          <ul>
+            {contents.map((h) => (
+              <li class={`d${h.depth}`}>
+                <a href={`#${h.slug}`}>{h.text}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+    )
+  }
+</Reading>
+
+<style>
+  aside .d3 a {
+    padding-left: 14px;
+  }
+  aside a[aria-current] {
+    font-weight: 600;
+  }
+
+  main {
+    padding: 48px 0 72px;
+  }
+  h1 {
+    margin: 0 0 18px;
+    font-size: clamp(30px, 3.4vw, 42px);
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  .tools {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 30px;
+  }
+  .prose > :global(p:first-child) {
+    font-size: 19px;
+    line-height: 1.5;
+  }
+  footer {
+    margin-top: 64px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    font-size: 14.5px;
+  }
+  footer p {
+    margin: 0 0 24px;
+  }
+  footer p a {
+    color: inherit;
+  }
+  footer nav {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  footer nav a {
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  footer nav a:hover {
+    text-decoration: underline;
+  }
+  footer nav span {
+    display: block;
+    color: var(--soft);
+    font-size: 13.5px;
+    font-weight: 400;
+  }
+  .next {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  @media (max-width: 1160px) {
+    aside {
+      display: none;
+    }
+  }
+  @media (max-width: 760px) {
+    main {
+      padding: 28px 0 56px;
+    }
+    .prose > :global(p:first-child) {
+      font-size: 17.5px;
+    }
+  }
+</style>
+
+<script>
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('aside a')];
+  const headings = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1)))!);
+  let current = -1;
+  const mark = () => {
+    const at = Math.max(headings.findLastIndex((h) => h.getBoundingClientRect().top < 120), 0);
+    if (at === current) return;
+    links[current]?.removeAttribute('aria-current');
+    links[(current = at)]?.setAttribute('aria-current', 'true');
+    links[at]?.scrollIntoView({ block: 'nearest' });
+  };
+  if (links.length && matchMedia('(min-width: 1161px)').matches) {
+    addEventListener('scroll', () => requestAnimationFrame(mark), { passive: true });
+    mark();
+  }
+</script>

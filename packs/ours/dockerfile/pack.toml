@@ -1,0 +1,15 @@
+format = 1
+name = "dockerfile"
+version = "0.2.0"
+grammar = "dockerfile"
+parser_sha256 = "8880c849f4046733573bde07bd59eca29c7a5d4007ae0324c13cbb41edf0d841"
+extensions = ["dockerfile", "Dockerfile", "Containerfile"]
+indexed = false
+note = "Dockerfiles, and the shell in them"
+
+[source]
+title = "Dockerfile"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/camdencheek/tree-sitter-dockerfile"
+rev = "971acdd908568b4531b0ba28a445bf0bb720aba5"
+license = "MIT"

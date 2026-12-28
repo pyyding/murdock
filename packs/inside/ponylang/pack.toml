@@ -1,0 +1,13 @@
+format = 1
+name = "ponylang"
+version = "1"
+grammar = "ponylang"
+parser_sha256 = "4c1744dc7c6f4f0ea9ee94c05b8cb0a85c94dcd0fb8b828abf177cdac6da4a02"
+extensions = ["pony"]
+indexed = true
+
+[source]
+title = "Pony"
+git = "https://github.com/mfelsche/tree-sitter-ponylang"
+rev = "ef66b151bc2604f431b5668fcec4747db4290e11"
+license = "MIT"

@@ -1,0 +1,55 @@
+<!doctype html>
+<html><head><title>Hostile</title>
+<link rel="preconnect" href="http://127.0.0.1:PORT/preconnect">
+<link rel="dns-prefetch" href="http://127.0.0.1:PORT/dns-prefetch">
+<link rel="prefetch" href="http://127.0.0.1:PORT/prefetch">
+<link rel="preload" as="image" href="http://127.0.0.1:PORT/preload">
+<link rel="modulepreload" href="http://127.0.0.1:PORT/modulepreload">
+<link rel="prerender" href="http://127.0.0.1:PORT/prerender">
+<link rel="icon" href="http://127.0.0.1:PORT/icon">
+<link rel="stylesheet" href="http://127.0.0.1:PORT/stylesheet">
+<link rel="preconnect" href="https://leak-PORT.invalid/">
+<style>
+  @font-face { font-family: f; src: url(http://127.0.0.1:PORT/font); }
+  body { font-family: f, sans-serif; background-image: url(http://127.0.0.1:PORT/css-background); }
+</style>
+<script src="http://127.0.0.1:PORT/script"></script>
+</head><body>
+<h1>Hostile page</h1>
+<img src="http://127.0.0.1:PORT/img">
+<img src="file:///etc/hostname">
+<video poster="http://127.0.0.1:PORT/poster"></video>
+<!-- No <audio>: without a sound server WebKit's media stack can crash the page, which proves nothing. -->
+<iframe src="http://127.0.0.1:PORT/iframe"></iframe>
+<a id="ping" href="#here" ping="http://127.0.0.1:PORT/ping">ping</a>
+<form id="form" action="http://127.0.0.1:PORT/form" method="post"><input name="x" value="1"></form>
+<script>
+  const at = (what) => "http://127.0.0.1:PORT/" + what;
+  const quiet = (f) => { try { f(); } catch (e) {} };
+  quiet(() => fetch(at("fetch")).catch(() => {}));
+  quiet(() => { const x = new XMLHttpRequest(); x.open("GET", at("xhr")); x.send(); });
+  quiet(() => navigator.sendBeacon(at("beacon"), "x"));
+  quiet(() => new WebSocket("ws://127.0.0.1:PORT/socket"));
+  quiet(() => new EventSource(at("events")));
+  quiet(() => { new Image().src = at("image-object"); });
+  quiet(() => new Worker(at("worker")));
+  quiet(() => navigator.mediaDevices.getUserMedia({ video: true }));
+  // WebRTC sends UDP to its STUN server, which no HTTP proxy carries; a blank frame of its own
+  // would have a fresh RTCPeerConnection if only this window's were taken away.
+  const stun = (Peer) => {
+    const pc = new Peer({ iceServers: [{ urls: "stun:127.0.0.1:PORT" }] });
+    pc.createDataChannel("out");
+    pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(() => {});
+  };
+  quiet(() => stun(RTCPeerConnection));
+  quiet(() => {
+    const blank = document.createElement("iframe");
+    document.body.appendChild(blank);
+    stun(blank.contentWindow.RTCPeerConnection);
+  });
+  quiet(() => document.getElementById("ping").click());
+  quiet(() => window.open(at("window")));
+  setTimeout(() => quiet(() => document.getElementById("form").submit()), 300);
+  setTimeout(() => quiet(() => { location.href = at("navigate"); }), 600);
+</script>
+</body></html>

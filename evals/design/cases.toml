@@ -1,0 +1,146 @@
+[sizes]
+mbp14 = "1512x982"
+d27 = "2560x1440"
+mbp14-tall = "1512x3000"
+
+themes = ["paper", "github-dark"]
+
+[[scene]]
+id = "components"
+lab = "components"
+source = "every control in every state: buttons, pills, checkboxes, fields, rows, loading, empty, modal"
+
+[[scene]]
+id = "pr-page"
+lab = "description"
+source = "a pull request's page, long description with table, code, quote, tasks"
+
+[[scene]]
+id = "pr-page-short"
+lab = "description"
+env = { MURDOCK_LAB_BODY = "short" }
+source = "a pull request whose description is two sentences: the page must not look empty"
+holdout = true
+
+[[scene]]
+id = "pr-page-conversation"
+lab = "description"
+env = { MURDOCK_LAB_FIT = "comments" }
+source = "the conversation beside the description on a wide page"
+holdout = true
+
+[[scene]]
+id = "states"
+lab = "states"
+source = "the list with no repositories, nothing in flight, failed to load (401) and loading; four toasts"
+
+[[scene]]
+id = "merge-card"
+lab = "merge"
+source = "the stack's merge card: ready, waiting on a build, stopping in the middle and at the bottom, loading"
+
+[[scene]]
+id = "review"
+lab = "review"
+source = "my review before it goes: its comments and verdict, sent and not"
+
+[[scene]]
+id = "menus"
+lab = "menus"
+source = "every menu and picker: aligned icon and label rows"
+
+[[scene]]
+id = "list-rows"
+lab = "rows"
+source = "the home list's rows in every state, and the card of each"
+
+[[scene]]
+id = "app-home"
+app = []
+source = "the list as it opens: mine, a local one, a teammate's waiting on me, a draft; nothing open"
+
+[[scene]]
+id = "app-palette"
+app = ["key ctrl+shift+o", "wait 1"]
+source = "the palette over the list"
+
+[[scene]]
+id = "app-keys"
+app = ["key question", "wait 1"]
+source = "the keyboard sheet"
+
+[[scene]]
+id = "app-pr"
+app = ["open {repo}", "wait 3"]
+source = "my pull request, first of a stack of two: long description, a running build, an approval, an inline thread"
+
+[[scene]]
+id = "app-diff"
+app = ["open {repo}/src/limits/rate_limiter.rs:14", "wait 3"]
+source = "the change's diff on a teammate's inline question"
+
+[[scene]]
+id = "app-stacked"
+app = ["checkout pay-412-retry-after", "open {repo}", "wait 3"]
+source = "the second of the stack: a failing build, changes requested"
+
+[[scene]]
+id = "app-review"
+app = ["checkout chart-tooltip-dates", "open {repo}", "wait 3"]
+source = "a teammate's pull request waiting on my review"
+holdout = true
+
+[[scene]]
+id = "app-draft"
+app = ["checkout pay-398-empty-invoices", "open {repo}", "wait 3"]
+source = "my draft with no description"
+
+[[scene]]
+id = "app-local"
+app = ["checkout node-22-runners", "open {repo}", "wait 3"]
+source = "a local pull request: on this machine only, never pushed"
+
+[[scene]]
+id = "app-settings-connection"
+app = ["open murdock://settings/connection", "wait 2"]
+source = "Settings: adding a connection"
+
+[[scene]]
+id = "app-settings-repositories"
+app = ["open murdock://settings/repositories", "wait 2"]
+source = "Settings: repositories"
+
+[[scene]]
+id = "app-settings-appearance"
+app = ["open murdock://settings/appearance", "wait 2"]
+source = "Settings: appearance and themes"
+
+[[scene]]
+id = "app-settings-agents"
+app = ["open murdock://settings/agents", "wait 2"]
+source = "Settings: setting up your agent"
+holdout = true
+
+[[scene]]
+id = "app-settings-pr-page"
+app = ["open murdock://settings/pull-request-page", "wait 2"]
+source = "Settings: what a pull request's page shows"
+
+[[scene]]
+id = "app-settings-languages"
+app = ["open murdock://settings/languages", "wait 2"]
+source = "Settings: language packs"
+
+[[scene]]
+id = "app-settings-usage"
+app = ["open murdock://settings/usage", "wait 2"]
+source = "Settings: how it's going"
+
+[[scene]]
+id = "app-settings-editor"
+app = ["open murdock://settings/editor", "wait 2"]
+source = "Settings: editor and terminal"
+
+[[missing]]
+id = "onboarding"
+source = "first run: no config, connect a host"

@@ -1,0 +1,13 @@
+format = 1
+name = "meson"
+version = "1"
+grammar = "meson"
+parser_sha256 = "4b5d664941301c1648e0254e8dcd7c03685ca09badc89561442d1338eaaaf3cc"
+extensions = ["/meson.build", "/meson.options", "/meson_options.txt"]
+indexed = true
+
+[source]
+title = "Meson"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-meson"
+rev = "c84f3540624b81fc44067030afce2ff78d6ede05"
+license = "MIT"

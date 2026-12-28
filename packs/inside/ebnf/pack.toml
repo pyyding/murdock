@@ -1,0 +1,13 @@
+format = 1
+name = "ebnf"
+version = "1"
+grammar = "ebnf"
+parser_sha256 = "8186f1d9d01678f6534e0caf681815afb8bf012f0106140c5b4d5ad3521385b2"
+extensions = ["ebnf"]
+indexed = false
+
+[source]
+title = "EBNF"
+git = "https://github.com/RubixDev/ebnf/"
+rev = "8e635b0b723c620774dfb8abf382a7f531894b40"
+license = "MIT"

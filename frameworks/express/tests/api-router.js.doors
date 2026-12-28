@@ -1,0 +1,6 @@
+route  4     GET /api/entry-page                verb=get path=/api/entry-page  (express)
+route  8     ANY /api/push/:pushToken           verb=all path=/api/push/:pushToken  (express)
+route  12    POST /api/badge/:id                verb=post path=/api/badge/:id  (express)
+route  14    GET /api/users                     verb=get path=/api/users  (express)
+listener 19    listener connection                verb=- path=connection  (express)
+listener 20    listener addMonitor                verb=- path=addMonitor  (express)

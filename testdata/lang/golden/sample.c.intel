@@ -1,0 +1,8 @@
+symbol add fn 4-4 @4
+symbol main fn 6-9 @6
+mention a 4 reference
+mention add 4 declaration
+mention add 7 call
+mention b 4 reference
+mention main 6 declaration
+mention printf 7 call

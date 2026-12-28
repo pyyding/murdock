@@ -1,0 +1,13 @@
+format = 1
+name = "git-ignore"
+version = "1"
+grammar = "gitignore"
+parser_sha256 = "daf6a872a7df3787732d1a4b816625a31d47094e02cbf4548d37cf33f736a865"
+extensions = ["/.gitignore_global", "/.ignore", "/CODEOWNERS", "/.git-blame-ignore-revs"]
+indexed = false
+
+[source]
+title = "Ignore List"
+git = "https://github.com/shunsambongi/tree-sitter-gitignore"
+rev = "f4685bf11ac466dd278449bcfe5fd014e94aa504"
+license = "MIT"

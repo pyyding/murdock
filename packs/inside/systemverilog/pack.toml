@@ -1,0 +1,13 @@
+format = 1
+name = "systemverilog"
+version = "1"
+grammar = "systemverilog"
+parser_sha256 = "35d3df5a23d72c731e6625ebc5cd76ad364f4d22fab66b5d6a61c9330535c6d7"
+extensions = ["sv", "svh"]
+indexed = true
+
+[source]
+title = "SystemVerilog"
+git = "https://github.com/gmlarumbe/tree-sitter-systemverilog"
+rev = "5f7a4121ef40e8d38317833968fe861fd6913d28"
+license = "MIT"

@@ -1,0 +1,8 @@
+format = 1
+name = "swiftui-navigation"
+version = "1.0.0"
+covers = "SwiftUI NavigationStack (iOS 16+)"
+note = "SwiftUI destinations: each case of the switch a navigationDestination or sheet router renders"
+
+[detect]
+files = ["Package.swift", "**/Package.swift", "**/project.pbxproj"]

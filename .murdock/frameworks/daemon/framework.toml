@@ -1,0 +1,14 @@
+format = 1
+name = "daemon"
+version = "1.0.0"
+note = "What the daemon answers, and the phone's calls that ask for it by the same path"
+
+[detect]
+files = ["crates/core/Cargo.toml", "apps/mobile/package.json"]
+scope = "package"
+
+[scope]
+files = ["crates/core/src/remote/server.rs", "crates/core/src/remote/phone/mod.rs", "apps/mobile/src/**"]
+
+[labels]
+daemon = "the daemon, on every request"

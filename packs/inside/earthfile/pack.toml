@@ -1,0 +1,14 @@
+format = 1
+name = "earthfile"
+version = "1"
+grammar = "earthfile"
+parser_sha256 = "c0564eed958391aee84149e2674a649a80062ffe4839d7a824b1b5931bcd0c75"
+extensions = ["/Earthfile"]
+indexed = true
+text_nodes = ["shell_fragment"]
+
+[source]
+title = "Earthly"
+git = "https://github.com/glehmann/tree-sitter-earthfile"
+rev = "dbfb970a59cd87b628d087eb8e3fbe19c8e20601"
+license = "MIT"

@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 21b078b51b727e87202a367c3f6019fd3a90542f08bab98dcf70411e83045933 # shrinks to all = {3: "FAILED", 4: "CHECKING"}, status = "MERGEABLE", may = false, objects = true
+cc b36956eb0c73dc2f7b46079aa847dc1f64ca5286dfa40609c825d28b46f367c5 # shrinks to left_open = true, steps = [Wait(10), Wait(1), Open, Pushed(3), Open, Wait(31)], last = Some(Pushed(1))
+cc 62477b8941bd61a74a3a135b3b79bdb7b1de8b1294b40dd4eb60b355a0c00c92 # shrinks to left_open = false, steps = [Open, Wait(20), Pushed(2), Open, Wait(10), Open, Draft(true)], last = None

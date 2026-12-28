@@ -1,0 +1,13 @@
+format = 1
+name = "dhall"
+version = "1"
+grammar = "dhall"
+parser_sha256 = "41371e055efa0af8651df91df8c02947dfa4c279ef0dd4e4f0836df72726c202"
+extensions = ["dhall"]
+indexed = true
+
+[source]
+title = "Dhall"
+git = "https://github.com/jbellerb/tree-sitter-dhall"
+rev = "affb6ee38d629c9296749767ab832d69bb0d9ea8"
+license = "MIT"

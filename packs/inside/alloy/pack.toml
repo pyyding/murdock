@@ -1,0 +1,13 @@
+format = 1
+name = "alloy"
+version = "1"
+grammar = "alloy"
+parser_sha256 = "7e0db1e6a77fe2faf3275c212e248364c73a3882d7ec8e7c2de9271dfd4431bc"
+extensions = ["alloy"]
+indexed = true
+
+[source]
+title = "Alloy"
+git = "https://github.com/mattsre/tree-sitter-alloy"
+rev = "58d462b1cdb077682b130caa324f3822aeb00b8e"
+license = "MIT"

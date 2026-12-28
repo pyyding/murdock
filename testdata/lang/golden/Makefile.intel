@@ -1,0 +1,23 @@
+symbol CC const 2-2 @2
+symbol OUT const 3-4 @3
+symbol all fn 10-11 @10
+symbol clean fn 15-16 @15
+mention 1 5 text
+mention CC 13 text
+mention CC 2 declaration
+mention CFLAGS 13 text
+mention CFLAGS 6 text
+mention DEBUG 5 text
+mention OUT 10 text
+mention OUT 12 text
+mention OUT 16 text
+mention OUT 3 declaration
+mention PHONY 9 text
+mention all 10 declaration
+mention all 9 text
+mention billing 10 text
+mention billing 12 text
+mention clean 15 declaration
+mention clean 9 text
+mention main 12 text
+mention o 12 text

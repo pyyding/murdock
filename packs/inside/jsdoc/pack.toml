@@ -1,0 +1,13 @@
+format = 1
+name = "jsdoc"
+version = "1"
+grammar = "jsdoc"
+parser_sha256 = "e6f2dc85c44ffa512fdc5d9342172e0df52c710fa40a382b3de4a80fdecbb5df"
+extensions = ["jsdoc"]
+indexed = false
+
+[source]
+title = "Jsdoc"
+git = "https://github.com/tree-sitter/tree-sitter-jsdoc"
+rev = "658d18dcdddb75c760363faa4963427a7c6b52db"
+license = "MIT"

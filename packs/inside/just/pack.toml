@@ -1,0 +1,13 @@
+format = 1
+name = "just"
+version = "1"
+grammar = "just"
+parser_sha256 = "ae877ae0506835e57454492213b12f1439d5993a54a7f1d4c9d466be8670d95d"
+extensions = ["just", "/justfile", "/Justfile", "/.justfile", "/.Justfile"]
+indexed = true
+
+[source]
+title = "Just"
+git = "https://github.com/poliorcetics/tree-sitter-just"
+rev = "00859eebfb774d371af174ea1e582d46e697b469"
+license = "MIT"

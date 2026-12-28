@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5861ff191eb15d8d90f349a0998e7f0b412e40a030328f6ccb580259e66f76e3 # shrinks to at = At { on: 2, staged: false, edited: false, loose: false, beside: 1 }, c = Fold(2), cuts = [Cut { kind: Index(0), nth: Index(317195181283), fails: true, written: Index(3380768024866137406) }, Cut { kind: Index(15401625784554308906), nth: Index(16225862788144872087), fails: true, written: Index(67886207444907487) }, Cut { kind: Index(66689253833406650), nth: Index(2703954331686412343), fails: false, written: Index(4426420558922081) }]

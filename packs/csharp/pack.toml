@@ -1,0 +1,23 @@
+format = 1
+name = "csharp"
+version = "0.23.5"
+grammar = "c_sharp"
+parser_sha256 = "6f69e1cae44e1c32c1eccc170dc5a9778fb94ff716f71113fe1f8c4299aa2f40"
+extensions = ["cs", "csx"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add csharp` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary.
+git = "https://github.com/tree-sitter/tree-sitter-c-sharp"
+release = "v0.23.5"
+rev = "cac6d5fb595f5811a076336682d5d595ac1c9e85"
+wasm = "https://github.com/tree-sitter/tree-sitter-c-sharp/releases/download/v0.23.5/tree-sitter-c_sharp.wasm"
+license = "MIT"
+
+[conventions]
+# A constructor is declared by its class's name, which `new` writes before it.
+constructors = []
+self_words = ["this", "base"]
+annotation = "["

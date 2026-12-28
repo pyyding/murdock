@@ -1,0 +1,14 @@
+format = 1
+name = "haxe"
+version = "1"
+grammar = "haxe"
+parser_sha256 = "5e49674b83ba3ddb2f749476175f16af75fa00c226684c938a6cd78203a06e58"
+extensions = ["hx"]
+indexed = true
+text_nodes = ["interpolation"]
+
+[source]
+title = "Haxe"
+git = "https://github.com/vantreeseba/tree-sitter-haxe"
+rev = "f2a2394d9ca7a6099f78d8b0d178530e7c9a8e26"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "ld"
+version = "1"
+grammar = "ld"
+parser_sha256 = "a5a16ec7e54d032f2b9b6bc53b2ac7ac59b1eb6442fd90bbadc98f6c4587b6a8"
+extensions = ["ld"]
+indexed = true
+
+[source]
+title = "Linker Script"
+git = "https://github.com/mtoohey31/tree-sitter-ld"
+rev = "0e9695ae0ede47b8744a8e2ad44d4d40c5d4e4c9"
+license = "MIT"

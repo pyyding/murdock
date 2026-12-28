@@ -1,0 +1,37 @@
+# fmt, clippy, the design ratchet and the tests, on every push to main and every pull request.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: ./scripts/ci-linux-deps.sh
+      - run: ./scripts/ci-page-deps.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: site/package.json
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/check
+          key: check-${{ hashFiles('Cargo.lock') }}
+      - run: git config --global user.name ci && git config --global user.email ci@localhost
+      # The tests run in a network of their own (scripts/no-network.py), which Ubuntu refuses.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The licence check reads the Mac's crates too, which a build here does not fetch.
+      - run: cargo fetch --locked
+      - run: ./scripts/check.sh

@@ -1,0 +1,15 @@
+repo = "ghostfolio"
+commit = "157e425ffea3f0ad616ca4713ec19417d7d1fbca"
+subject = "Feature/support MCP OAuth discovery and metadata endpoints (#8401)"
+
+[[door]]
+label = "GET /.well-known"
+path = "apps/api/src/app/endpoints/oauth/oauth-metadata.controller.ts"
+real = true
+why = "the two endpoints the change adds"
+
+[[door]]
+label = "GET /.well-known/oauth-authorization-server"
+path = "apps/api/src/app/endpoints/oauth/oauth-metadata.controller.ts"
+real = true
+why = "the two endpoints the change adds"

@@ -1,0 +1,104 @@
+# What `scripts/packs-lists.py` is told by hand. A language is never named in the script: what one needs is a row here.
+
+# The commits of github.com/helix-editor/helix and github.com/github-linguist/linguist that are read.
+helix = "ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4"
+linguist = "ebda35ed17a8c60935e25f0a9845507b1417e479"
+
+[languages.css]
+ours = "scss"
+
+[languages.php-only]
+family = "php"
+
+# The next version of the parser library refuses a dot before the last bracket.
+[languages.solidity]
+instead = [["@type .))", "@type))"]]
+
+[languages.heex]
+title = "HEEx"
+
+[languages.ocaml-interface]
+title = "OCaml interface"
+linguist = "OCaml"
+
+# Linguist's Nu is a Lisp with the same ending.
+[languages.nu]
+title = "Nushell"
+linguist = "Nushell"
+
+# Nobody has a sample of these to try them on.
+[languages.kconfig]
+sample = "menuconfig NET\n\tbool \"Networking support\"\n\tdepends on !UML\n\tdefault y\n\thelp\n\t  Say Y here.\n"
+
+[languages.hdl]
+sample = "/** Exclusive or. */\nCHIP Xor {\n    IN a, b;\n    OUT out;\n    PARTS:\n    Not(in=a, out=nota);\n    And(a=nota, b=b, out=x);\n}\n"
+
+[languages.pem]
+sample = "-----BEGIN CERTIFICATE-----\nMIIBszCCARygAwIBAgIUQ1\n-----END CERTIFICATE-----\n"
+
+# What code calls in these has the colour of a type, or what has a function's colour is none.
+[languages.prisma]
+indexed = true
+
+[languages.concerto]
+indexed = true
+
+[languages.fidl]
+indexed = true
+
+[languages.ungrammar]
+indexed = true
+
+[languages.csv]
+indexed = false
+
+[languages.pip-requirements]
+indexed = false
+
+[languages.wikitext]
+indexed = false
+
+# They share their names with another language.
+[languages.haskell-literate]
+family = "haskell"
+
+[languages.opencl]
+family = "native"
+
+[languages.gjs]
+family = "web"
+
+[languages.gts]
+family = "web"
+
+[languages.qml]
+family = "web"
+
+# Tools of Helix's list that get no row in crates/core/src/intel/exact/listed.toml, each with why.
+[tools]
+actions-language-server = "its makers name no way to a declaration"
+ameba-ls = "it only finds mistakes or formats"
+cmake-language-server = "its makers name no way to a declaration"
+commit-lsp = "it only finds mistakes or formats"
+cs = "it fetches the tool it runs"
+docker-compose-langserver = "its makers name no way to a declaration"
+elixir-ls = "its launcher installs itself for the Elixir a project has"
+elvish = "its makers name no way to a declaration"
+ghostty-ls = "its makers name no way to a declaration"
+godot = "it talks to an editor that is open"
+golangci-lint-lsp = "it only finds mistakes or formats"
+lean = "its launcher fetches the version of Lean a project names"
+metals = "it fetches the build server and compiler parts it runs"
+mojo-lsp-server = "pixi fetches what it runs"
+nginx-language-server = "its makers name no way to a declaration"
+nu-lint = "it only finds mistakes or formats"
+ruby-lsp = "it installs a bundle of its own in the project"
+ruff = "it only finds mistakes or formats"
+rumdl = "it only finds mistakes or formats"
+spade-language-server = "swim fetches the compiler a project names"
+superhtml = "it only finds mistakes or formats"
+taplo = "its makers name no way to a declaration"
+termux-language-server = "its makers name no way to a declaration"
+vscode-eslint-language-server = "it only finds mistakes or formats"
+vscode-json-language-server = "its makers name no way to a declaration"
+zizmor = "it only finds mistakes or formats"

@@ -1,0 +1,13 @@
+format = 1
+name = "jq"
+version = "1"
+grammar = "jq"
+parser_sha256 = "eac3b7e539814ad500dc1d61fc53e47c8d1eca706d69d00ccf0bcd51b8a505ef"
+extensions = ["jq"]
+indexed = true
+
+[source]
+title = "Jq"
+git = "https://github.com/flurie/tree-sitter-jq"
+rev = "13990f530e8e6709b7978503da9bc8701d366791"
+license = "BSD-3-Clause"

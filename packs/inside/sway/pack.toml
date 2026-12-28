@@ -1,0 +1,13 @@
+format = 1
+name = "sway"
+version = "1"
+grammar = "sway"
+parser_sha256 = "80b93f93406330bb079cc4302d28e87126ee45c432f22cf8d473c9e5525833ca"
+extensions = ["sw"]
+indexed = true
+
+[source]
+title = "Sway"
+git = "https://github.com/FuelLabs/tree-sitter-sway"
+rev = "e491a005ee1d310f4c138bf215afd44cfebf959c"
+license = "Apache-2.0"

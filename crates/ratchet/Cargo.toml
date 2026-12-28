@@ -1,0 +1,13 @@
+[package]
+name = "murdock-ratchet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rules over the workspace's own source that a linter does not know. Never shipped."
+publish = false
+
+[dependencies]
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing", "clone-impls", "extra-traits"] }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+serde_json.workspace = true

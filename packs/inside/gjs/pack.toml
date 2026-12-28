@@ -1,0 +1,17 @@
+format = 1
+name = "gjs"
+version = "1"
+grammar = "glimmer_javascript"
+parser_sha256 = "4849445499e431f9c0055640c0cd04e06fd4fb442d09c8bd3e795d6676cad10c"
+extensions = ["gjs"]
+indexed = true
+text_nodes = ["glimmer_template"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Glimmer JS"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer-javascript"
+rev = "d9cf7a2f1dad3c6b660148eaf77e955d418fdb8b"
+license = "MIT"

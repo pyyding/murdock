@@ -1,0 +1,6 @@
+prefix       /v3  [5–23]
+mount        /catalog → CatalogApi  [11–12]
+mount        /users → UsersApi  [14–15]
+mount        /stats → StatsApi  [17–18]
+route  9     GET /v3/health                   health  verb=GET path=/health  (jax-rs)
+route  22    POST /v3/echo                    echo  verb=POST path=/echo  (jax-rs)

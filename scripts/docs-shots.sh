@@ -1,0 +1,154 @@
+#!/bin/sh
+set -e
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${MURDOCK_DOCS_OUT:-$REPO/site/src/content/docs/media}"
+WORLD="$REPO/target/docs-world"
+RAW="$REPO/target/docs-shots"
+want() { [ -z "$ONLY" ] || case " $ONLY " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+ONLY="$*"
+# MURDOCK_HEADLESS_BIN: an app that is built already.
+if [ -n "${MURDOCK_HEADLESS_BIN:-}" ]; then
+  export MURDOCK_BIN="$MURDOCK_HEADLESS_BIN"
+else
+  (cd "$REPO" && . ./scripts/instance.sh && seed_target && cargo build -q -p murdock)
+fi
+mkdir -p "$OUT" "$RAW"
+REAL_HOME="$HOME"
+API="$WORLD/code/billing-api" WEB="$WORLD/code/web-console"
+export GIT_CEILING_DIRECTORIES="$REPO/target"
+# Each look has a world made anew, as taking the pictures changes it: both then show the same.
+new_world() {
+  "$REPO/scripts/docs-world.sh" "$WORLD" >/dev/null
+  made="$("$REPO/scripts/sandbox.sh" "$WORLD")"
+  eval "$made"
+}
+HOME_PHONE="${MURDOCK_PHONE_DIR:-$REAL_HOME/.cache/murdock-phone}"
+headless() { "$REPO/scripts/headless.sh" "$@"; }
+trap 'headless down >/dev/null 2>&1' EXIT
+trap 'exit 1' INT TERM
+
+up() {
+  w="$1" h="$2"; shift 2
+  headless down >/dev/null 2>&1 || true
+  env "$@" MURDOCK_HEADLESS_SIZE="${w}x${h}" "$REPO/scripts/headless.sh" up >/dev/null
+  sleep 4
+  away
+}
+# The pointer where it lights nothing: the middle of the bottom edge.
+away() { headless x mousemove "$(px "$((w / 2))")" "$(px "$((h - 8))")"; sleep 0.8; }
+open_() { headless open "$@" >/dev/null; sleep "${PAUSE:-3}"; }
+px() { echo $(($1 * 2)); }
+press() { headless press "$1"; sleep 1.5; }
+shot() {
+  name="$1$SUFFIX"; shift
+  headless shot "$RAW/$name.png" >/dev/null
+  if [ $# -eq 4 ]; then
+    magick "$RAW/$name.png" -crop "$(px "$3")x$(px "$4")+$(px "$1")+$(px "$2")" +repage "$RAW/$name.png"
+  fi
+  shot_file "$name"
+}
+shot_file() {
+  name="$1"
+  magick "$RAW/$name.png" -dither None -colors 128 -define webp:lossless=true -define webp:method=6 "$OUT/$name.webp"
+  echo "$OUT/$name.webp $(magick identify -format '%wx%h' "$OUT/$name.webp") $(($(wc -c <"$OUT/$name.webp") / 1024)) KB"
+}
+
+desktop() {
+  if want window || want list || want stack; then
+    up 1280 800
+    open_ "$API"
+    want window && shot window
+    want stack && shot stack 888 152 352 112
+    if want list; then press "Back to the list"; away; shot list 236 48 812 400; fi
+  fi
+
+  if want setup; then
+    up 1280 1000
+    open_ "$API"
+    press "Set up"
+    away
+    shot setup 176 177 928 646
+  fi
+
+  if want kinds; then
+    git -C "$WEB" checkout -q icon-components
+    up 1280 800
+    open_ "$WEB"
+    sleep 3
+    shot kinds 888 130 352 212
+  fi
+  if want pictures; then
+    git -C "$WEB" checkout -q keyboard-filter
+    up 1280 800
+    open_ "$WEB"
+    press "Artifacts 2"
+    away
+    shot pictures 0 0 1280 560
+  fi
+
+  if want connect; then
+    first="$RAW/first-home"; rm -rf "$first"; mkdir -p "$first"
+    up 1280 800 MURDOCK_HEADLESS_CWD="$first" HOME="$first" XDG_CONFIG_HOME="$first/.config" \
+      XDG_DATA_HOME="$first/.local/share" XDG_CACHE_HOME="$first/.cache" XDG_STATE_HOME="$first/.local/state"
+    press Connect
+    shot connect 300 60 680 564
+  fi
+  # Last: the repositories it chooses stay chosen, and a pull request of another then shows no stack.
+  if want switcher; then
+    up 1280 800
+    open_ "$API"
+    press "Back to the list"
+    press Local/ledger
+    press ledger
+    headless x key Up ctrl+Return; sleep 0.5
+    away
+    shot switcher 0 0 544 288
+  fi
+}
+
+DESKTOP="window list stack setup kinds pictures connect switcher"
+for name in $DESKTOP; do
+  want "$name" || continue
+  for look in paper github-dark; do
+    if [ "$look" = paper ]; then SUFFIX=; else SUFFIX=-dark; fi
+    export MURDOCK_THEME="$look"
+    new_world
+    desktop
+  done
+  break
+done
+
+headless down >/dev/null 2>&1 || true
+
+phone() { env HOME="$REAL_HOME" "$REPO/scripts/phone.sh" "$@"; }
+pshot() {
+  SCALE=100 phone shot "$RAW/$1.png" >/dev/null
+  size="$(magick identify -format '%wx%h' "$RAW/$1.png")"
+  [ "$size" = 1206x2622 ] || { echo "$1: the phone is $size, not an iPhone 17 Pro's 1206x2622" >&2; exit 1; }
+  magick "$RAW/$1.png" -resize 804x1748! "$RAW/$1.png"
+  shot_file "$1"
+}
+if want phone-review || want phone-code || want phone-approve; then
+  if [ -z "$(phone see 2>/dev/null)" ]; then
+    echo "the phone is not up, so its pictures are as they were: \`just phone up\`, then" \
+      "scripts/docs-shots.sh phone-review phone-code phone-approve" >&2
+    [ -z "$ONLY" ] || exit 1
+  else
+    if want phone-review; then phone open mine >/dev/null; phone press Review >/dev/null; pshot phone-review; fi
+    if want phone-code; then
+      phone open "file?repo=acme/billing-api&pr=1&path=src/limits/rate_limiter.rs" >/dev/null; sleep 3; pshot phone-code
+    fi
+    if want phone-approve; then
+      phone open "file?repo=acme/billing-api&pr=3&path=web/chart/tooltip.ts" >/dev/null
+      phone press 'added line 4:   return formatInWorkspaceTz(d, tz, "EEE d MMM");' >/dev/null
+      phone type "Does this hold in summer time?" >/dev/null
+      phone press "Start review" >/dev/null
+      phone open mine >/dev/null; phone press Review >/dev/null
+      head="$(git -C "$HOME_PHONE/demo/origin.git" rev-parse chart-tooltip-dates)"
+      phone open "verdict?repo=acme/billing-api&pr=3&head=$head" >/dev/null
+      phone press Approve >/dev/null; sleep 1
+      pshot phone-approve
+      phone press Discard >/dev/null; phone press Discard >/dev/null; phone press Close >/dev/null
+    fi
+  fi
+fi

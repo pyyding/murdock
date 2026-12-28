@@ -1,0 +1,10 @@
+<!doctype html>
+<title>Hoards</title>
+<p>Takes memory in a loop that never ends, so nothing else of the page runs again. It takes 1.5 GB at most.
+<script>
+setTimeout(() => {
+  const all = [];
+  for (let taken = 0; taken < 1.5 * 1024; taken += 16) all.push(new Uint8Array(1 << 24).fill(1));
+  for (;;);
+}, 500);
+</script>

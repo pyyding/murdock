@@ -1,0 +1,8 @@
+prefix       accounts  [5–18]
+route  9     GET /accounts/:id/balances       getBalances  verb=Get path=:id/balances  (nestjs)
+route  12    POST /accounts                   create  verb=Post path=-  (nestjs)
+route  15    PUT /accounts/:id                update  verb=Put path=:id  (nestjs)
+graphql 23    query currentWorkspace           currentWorkspace  verb=Query path=-  (nestjs)
+graphql 26    mutation renameWorkspace         rename  verb=Mutation path=renameWorkspace  (nestjs)
+graphql 29    field inviteHash                 inviteHash  verb=ResolveField path=-  (nestjs)
+job    32    job sweep                        sweep  verb=- path=-  (nestjs)

@@ -1,0 +1,13 @@
+format = 1
+name = "pem"
+version = "1"
+grammar = "pem"
+parser_sha256 = "ad92d09d7471b76805dcd8b9f23fe937e46caca43e3a028621982b3970ebc951"
+extensions = ["pem", "cert", "crt"]
+indexed = false
+
+[source]
+title = "Pem"
+git = "https://github.com/mtoohey31/tree-sitter-pem"
+rev = "62842ea106ff66876f9af4cccdf87913d1ed912e"
+license = "MIT"

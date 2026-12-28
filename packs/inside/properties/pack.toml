@@ -1,0 +1,14 @@
+format = 1
+name = "properties"
+version = "0.3.0"
+grammar = "properties"
+parser_sha256 = "817743f1f33c15e315f10a59595127813806bbf7104dc1974feaabb9e38da908"
+extensions = ["properties"]
+indexed = false
+note = "Colours, by the rules the parser's makers publish"
+
+[source]
+git = "https://github.com/tree-sitter-grammars/tree-sitter-properties"
+release = "v0.3.0"
+rev = "579b62f5ad8d96c2bb331f07d1408c92767531d9"
+license = "MIT"

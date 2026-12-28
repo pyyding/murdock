@@ -1,0 +1,13 @@
+# What is owed.
+type Invoice @key(fields: "id") {
+  id: ID!
+  net: Float
+  lines(first: Int = 10): [Line!]!
+}
+
+query Open($after: String) {
+  invoices(after: $after, paid: false) {
+    id
+    net
+  }
+}

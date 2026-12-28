@@ -1,0 +1,13 @@
+format = 1
+name = "scss"
+version = "1.0.0"
+grammar = "scss"
+parser_sha256 = "03711cf049815ac103efc9d2e5a9f635c93abdf2cbccb7d9d63070e9436bfdab"
+extensions = ["scss", "css", "sass"]
+indexed = true
+note = "Styles define no name that code calls. .less is not read"
+
+[source]
+crate = "tree-sitter-scss"
+crate_sha256 = "33909a9ca86390ebbf3461e9949c4bbe2767d2d024b486306d27616641d4ba24"
+license = "MIT"

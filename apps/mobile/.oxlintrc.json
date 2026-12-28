@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "oxc",
+    "react",
+    "unicorn",
+    "typescript"
+  ],
+  "jsPlugins": [
+    "./lint/index.ts"
+  ],
+  "ignorePatterns": [
+    "node_modules",
+    ".expo",
+    "src/api/types.ts"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "murdock/no-bare-use": "error",
+    "murdock/filled-button-colour": "error",
+    "murdock/no-tap-gesture": "error",
+    "murdock/no-bare-scroll": "error",
+    "murdock/no-alert-and-leave": "error",
+    "murdock/no-raw-fetch": "error",
+    "murdock/no-old-name": "error",
+    "murdock/no-asserted-reach": "error",
+    "murdock/no-back-after-wait": "error",
+    "murdock/stack-symbol-means-stack": "error",
+    "murdock/no-em-dash": "error",
+    "murdock/no-raw-colour": "error",
+    "murdock/no-system-ink": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/no-unstable-nested-components": "error",
+    "react/react-in-jsx-scope": "off"
+  },
+  "overrides": [
+    { "files": ["src/ui/theme.ts"], "rules": { "murdock/no-raw-colour": "off" } },
+    { "files": ["src/ui/stackSymbol.ts"], "rules": { "murdock/stack-symbol-means-stack": "off" } },
+    { "files": ["src/ui/Action.tsx", "src/ui/controls.android.tsx"], "rules": { "murdock/no-system-ink": "off" } },
+    {
+      "files": [
+        "lint/**"
+      ],
+      "rules": {
+        "murdock/no-em-dash": "off",
+        "murdock/no-system-ink": "off",
+        "murdock/stack-symbol-means-stack": "off"
+      }
+    }
+  ]
+}

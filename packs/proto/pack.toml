@@ -1,0 +1,21 @@
+format = 1
+name = "proto"
+version = "0.6.1"
+grammar = "proto"
+parser_sha256 = "7a1a581d4f070a862ccc90c64b81fe4a17c40c292dbca22c373bd6ac21b5547f"
+extensions = ["proto"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add proto` (packs/catalog.toml). The
+# colours are the grammar's at that release; tags.scm is the grammar's with Murdock's own rules
+# after it. All of them travel in the binary.
+git = "https://github.com/coder3101/tree-sitter-proto"
+release = "0.6.1"
+rev = "68a898a1715f1b0fce0d21ae6d1f4e24c60fcb2c"
+wasm = "https://github.com/coder3101/tree-sitter-proto/releases/download/0.6.1/tree-sitter-proto.wasm"
+license = "MIT"
+
+[conventions]
+constructors = []

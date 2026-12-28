@@ -1,0 +1,13 @@
+format = 1
+name = "tsq"
+version = "1"
+grammar = "query"
+parser_sha256 = "6dd1dd87f41bd4790f33fedc92dd9b82ed8053d0b1fc1a980c7c0dfbb9620be2"
+extensions = ["/injections.scm", "/highlights.scm", "/indents.scm", "/textobjects.scm", "/locals.scm", "/tags.scm"]
+indexed = false
+
+[source]
+title = "Tree-sitter Query"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-query"
+rev = "a6674e279b14958625d7a530cabe06119c7a1532"
+license = "Apache-2.0"

@@ -1,0 +1,13 @@
+format = 1
+name = "fsharp"
+version = "1"
+grammar = "fsharp"
+parser_sha256 = "4dbbdd7da8d1e70b6b7c0cd3063fd22116213ba2d306bbdcb0d785e78bedcfbf"
+extensions = ["fs", "fsx", "fsi", "fsscript"]
+indexed = true
+
+[source]
+title = "F#"
+git = "https://github.com/ionide/tree-sitter-fsharp"
+rev = "cfc12456941da47b64b7a3994f8dccdc9fe7d2c9"
+license = "MIT"

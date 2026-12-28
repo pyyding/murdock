@@ -1,0 +1,15 @@
+repo = "social-app"
+commit = "41e085e26f676fc034898964ee16dd1f55633ac0"
+subject = "Add pluralization for languages that need it, such as esperanto (#12470)"
+
+[[door]]
+label = "screen StarterPackEdit"
+path = "src/Navigation.tsx"
+real = true
+why = "the starter pack wizard the change edits"
+
+[[door]]
+label = "screen StarterPackWizard"
+path = "src/Navigation.tsx"
+real = true
+why = "the starter pack wizard the change edits"

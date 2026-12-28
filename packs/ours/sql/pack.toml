@@ -1,0 +1,15 @@
+format = 1
+name = "sql"
+version = "0.3.13"
+grammar = "sql"
+parser_sha256 = "840c30743835fe9ef246d8b9865ad20177023363b436c28010272d6cf78a2ea9"
+extensions = ["sql"]
+indexed = true
+note = "SQL as most databases write it"
+
+[source]
+title = "SQL"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/DerekStride/tree-sitter-sql"
+rev = "df94628d6880d4850573bd8e632959b118c457de"
+license = "MIT"

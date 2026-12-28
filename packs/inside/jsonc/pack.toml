@@ -1,0 +1,13 @@
+format = 1
+name = "jsonc"
+version = "1"
+grammar = "json"
+parser_sha256 = "e175092a3cab8257bbc9a8d0d7e2065ed60849de554b5ba6ffd7bc2f9527f69c"
+extensions = ["jsonc", "/bun.lock", "/.devcontainer.json", "/devcontainer.json"]
+indexed = false
+
+[source]
+title = "JSON with Comments"
+git = "https://github.com/tree-sitter/tree-sitter-json"
+rev = "001c28d7a29832b06b0e831ec77845553c89b56d"
+license = "MIT"

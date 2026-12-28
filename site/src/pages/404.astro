@@ -1,0 +1,41 @@
+---
+import { site } from '../../site.config';
+import Logo from '../components/Logo.astro';
+import Theme from '../components/Theme.astro';
+import Base from '../layouts/Base.astro';
+import { theme } from '../lib/theme';
+---
+
+<Base title="Nothing here" theme={{ light: theme.light.bg, dark: theme.dark.bg }}>
+  <Theme slot="head" />
+  <meta name="robots" content="noindex" slot="head" />
+  <main>
+    <a href="/" aria-label={`${site.name}, home`}><Logo /></a>
+    <h1>Nothing here.</h1>
+    <p>The address is wrong, or the page has moved. <a href="/docs">Look in the docs</a>.</p>
+  </main>
+</Base>
+
+<style>
+  main {
+    min-height: 100svh;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+  }
+  h1 {
+    margin: 48px 0 8px;
+    font-size: clamp(32px, 6vw, 56px);
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+  }
+  p {
+    margin: 0;
+  }
+  a {
+    color: inherit;
+  }
+  a :global(svg) {
+    width: 140px;
+  }
+</style>

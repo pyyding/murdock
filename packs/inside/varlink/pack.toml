@@ -1,0 +1,13 @@
+format = 1
+name = "varlink"
+version = "1"
+grammar = "varlink"
+parser_sha256 = "d3fab5c0caf6d1022c70d3456d9100571a49ec475592c90cba1d1f73f50f6303"
+extensions = ["varlink"]
+indexed = true
+
+[source]
+title = "Varlink"
+git = "https://github.com/bachorp/tree-sitter-varlink"
+rev = "a80ecffda60b28612cbda652e38d97c1d8b90568"
+license = "MIT"

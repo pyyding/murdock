@@ -1,0 +1,17 @@
+format = 1
+name = "javascript"
+version = "0.25.0"
+grammar = "javascript"
+parser_sha256 = "cc4602df640c42e48a9189dcba0b3f2bd5c84071379ae884310c0d303807932b"
+extensions = ["js", "mjs", "cjs", "jsx"]
+indexed = true
+
+[source]
+crate = "tree-sitter-javascript"
+crate_sha256 = "68204f2abc0627a90bdf06e605f5c470aa26fdcb2081ea553a04bdad756693f5"
+license = "MIT"
+
+[conventions]
+family = "web"
+constructors = ["constructor"]
+keys_through = ["pair", "object", "arguments", "call_expression", "parenthesized_expression"]

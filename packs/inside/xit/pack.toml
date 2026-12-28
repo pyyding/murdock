@@ -1,0 +1,13 @@
+format = 1
+name = "xit"
+version = "1"
+grammar = "xit"
+parser_sha256 = "ca0e087030980ebc9ac2d3a5ade8c235811a15b724eed78263e912a33bd8f39b"
+extensions = ["xit"]
+indexed = false
+
+[source]
+title = "Xit"
+git = "https://github.com/synaptiko/tree-sitter-xit"
+rev = "7d7902456061bc2ad21c64c44054f67b5515734c"
+license = "MIT"

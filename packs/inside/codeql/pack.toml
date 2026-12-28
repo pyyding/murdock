@@ -1,0 +1,13 @@
+format = 1
+name = "codeql"
+version = "1"
+grammar = "ql"
+parser_sha256 = "57a8858766afba059e4b30483d4e8e4bb7053a8fd0c5e72cc63a664f78e8fa70"
+extensions = ["ql", "qll"]
+indexed = true
+
+[source]
+title = "CodeQL"
+git = "https://github.com/tree-sitter/tree-sitter-ql"
+rev = "1fd627a4e8bff8c24c11987474bd33112bead857"
+license = "MIT"

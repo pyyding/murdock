@@ -1,0 +1,81 @@
+repo = "social-app"
+commit = "9aea4353cae05ace125750946f57f11177af09d3"
+subject = "Show private post view counts in thread details (#12387)"
+
+[[door]]
+label = "screen AppIconSettings"
+path = "src/Navigation.tsx"
+real = false
+why = "Group onChange matched by name"
+
+[[door]]
+label = "screen Atmosphere"
+path = "src/Navigation.tsx"
+real = false
+why = "a measure() call matched to ExpandedPostDetails.measure by name"
+
+[[door]]
+label = "screen BetaFeaturesSettings"
+path = "src/Navigation.tsx"
+real = true
+why = "lists features whose descriptions the change edits"
+
+[[door]]
+label = "screen DebugMod"
+path = "src/Navigation.tsx"
+real = true
+why = "renders ThreadItemAnchor or PostThread, which the change edits"
+
+[[door]]
+label = "screen Messages"
+path = "src/Navigation.tsx"
+real = false
+why = "the messages tab does not render what the change edits"
+
+[[door]]
+label = "screen Notifications"
+path = "src/Navigation.tsx"
+real = false
+why = "a measure() call matched to ExpandedPostDetails.measure by name"
+
+[[door]]
+label = "screen PostThread"
+path = "src/Navigation.tsx"
+real = true
+why = "renders ThreadItemAnchor or PostThread, which the change edits"
+
+[[door]]
+label = "screen SavedFeeds"
+path = "src/Navigation.tsx"
+real = false
+why = "a measure() call matched to ExpandedPostDetails.measure by name"
+
+[[door]]
+label = "screen StarterPackEdit"
+path = "src/Navigation.tsx"
+real = false
+why = "a measure() call matched to ExpandedPostDetails.measure by name"
+
+[[door]]
+label = "screen StarterPackWizard"
+path = "src/Navigation.tsx"
+real = false
+why = "a measure() call matched to ExpandedPostDetails.measure by name"
+
+[[door]]
+label = "screen FindContactsFlow"
+path = "src/Navigation.tsx"
+real = false
+why = "onChange matched to the beta features screen's by name"
+
+[[door]]
+label = "screen Moderation"
+path = "src/Navigation.tsx"
+real = false
+why = "onChange matched to the beta features screen's by name"
+
+[[door]]
+label = "screen Settings"
+path = "src/Navigation.tsx"
+real = false
+why = "onChange matched to the beta features screen's by name"

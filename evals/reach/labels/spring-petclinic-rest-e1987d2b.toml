@@ -1,0 +1,45 @@
+repo = "spring-petclinic-rest"
+commit = "e1987d2b4715b30f8b97050b3a399fdcadf92cb3"
+subject = "Align Pet constraints and remaining NOT NULL columns across schemas (#374)"
+
+[[door]]
+label = "GET /api/owners/{ownerId}/pets/{petId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "POST /api/owners/{ownerId}/pets"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "POST /api/owners/{ownerId}/pets/{petId}/visits"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "PUT /api/owners/{ownerId}/pets/{petId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "DELETE /api/pets/{petId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/PetRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "PUT /api/pets/{petId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/PetRestControllerV1.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"
+
+[[door]]
+label = "GET /api/v2/pets"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v2/PetRestControllerV2.java"
+real = true
+why = "reads or writes a Pet, whose constraints the change edits"

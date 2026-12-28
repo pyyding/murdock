@@ -1,0 +1,19 @@
+format = 1
+name = "typescript"
+version = "0.23.2"
+grammar = "typescript"
+parser_sha256 = "36b57857943c4f7a26d877e5588c917a5f0c6eb103a7cdebd1fe146b0c78d7f1"
+extensions = ["ts", "mts", "cts"]
+indexed = true
+
+[source]
+crate = "tree-sitter-typescript"
+crate_sha256 = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+subdir = "typescript"
+license = "MIT"
+
+[conventions]
+family = "web"
+constructors = ["constructor"]
+keys_through = ["pair", "object", "arguments", "call_expression", "parenthesized_expression", "as_expression", "satisfies_expression"]
+openers = ["Promise"]

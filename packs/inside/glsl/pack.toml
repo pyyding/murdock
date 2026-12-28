@@ -1,0 +1,14 @@
+format = 1
+name = "glsl"
+version = "1"
+grammar = "glsl"
+parser_sha256 = "d5edfa432b89a61871510c95e63b5b75ba970dfb6cb9afacf331ec4353d61b01"
+extensions = ["glsl", "vert", "tesc", "tese", "geom", "frag", "comp"]
+indexed = true
+text_nodes = ["preproc_arg"]
+
+[source]
+title = "GLSL"
+git = "https://github.com/theHamsta/tree-sitter-glsl"
+rev = "24a6c8ef698e4480fecf8340d771fbcb5de8fbb4"
+license = "MIT"

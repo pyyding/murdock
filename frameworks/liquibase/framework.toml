@@ -1,0 +1,22 @@
+format = 1
+name = "liquibase"
+version = "1.0.0"
+covers = "liquibase >=3"
+note = "Liquibase changelogs, beside the master changelog Spring's settings name or at the default"
+
+[detect]
+files = ["pom.xml", "build.gradle", "build.gradle.kts", "**/pom.xml", "**/build.gradle", "**/build.gradle.kts"]
+matches = ["liquibase-core", "org.liquibase"]
+
+[paths]
+migrations = ["**/db/changelog/**"]
+
+[[paths.settings]]
+key = "spring.liquibase.change-log"
+files = [
+  "src/main/resources/application.yml",
+  "src/main/resources/application.yaml",
+  "src/main/resources/application.properties",
+]
+classpath = "src/main/resources"
+file = true

@@ -1,0 +1,21 @@
+repo = "spring-petclinic-rest"
+commit = "7690a61fb289fb9b0cc41b6b2fb115e83dec122d"
+subject = "Merge pull request #329 from San-43/feature/pets-v2-pagination"
+
+[[door]]
+label = "GET /api/pets"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/PetRestControllerV1.java"
+real = true
+why = "lists pets through PetRepository.findAll, which the change edits"
+
+[[door]]
+label = "GET /api/v2/owners"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v2/OwnerRestControllerV2.java"
+real = true
+why = "the paged endpoints the change adds"
+
+[[door]]
+label = "GET /api/v2/pets"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v2/PetRestControllerV2.java"
+real = true
+why = "the paged endpoints the change adds"

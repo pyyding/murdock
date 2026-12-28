@@ -1,0 +1,27 @@
+symbol variable mod 2-5 @2
+symbol variable.region const 2-2 @2
+symbol aws_s3_bucket type 7-14 @7
+symbol aws_s3_bucket.invoices const 7-7 @7
+symbol output mod 16-18 @16
+symbol output.names const 16-16 @16
+mention Name 9 reference
+mention aws_s3_bucket 17 reference
+mention b 17 reference
+mention bucket 8 reference
+mention default 4 reference
+mention enabled 12 reference
+mention id 17 reference
+mention invoices 17 reference
+mention local 9 reference
+mention merge 9 reference
+mention output 16 declaration
+mention region 8 reference
+mention resource 7 reference
+mention string 3 reference
+mention tags 9 reference
+mention type 3 reference
+mention upper 17 reference
+mention value 17 reference
+mention var 8 reference
+mention variable 2 declaration
+mention versioning 11 reference

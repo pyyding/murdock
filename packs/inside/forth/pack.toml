@@ -1,0 +1,13 @@
+format = 1
+name = "forth"
+version = "1"
+grammar = "forth"
+parser_sha256 = "b1925f876ed948e6d606796658f5872630cc89ef395bd88fb9d684d38ef15689"
+extensions = ["forth", "fth", "4th"]
+indexed = true
+
+[source]
+title = "Forth"
+git = "https://github.com/alexanderbrevig/tree-sitter-forth"
+rev = "360ef13f8c609ec6d2e80782af69958b84e36cd0"
+license = "MIT"

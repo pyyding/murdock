@@ -1,0 +1,17 @@
+format = 1
+name = "qml"
+version = "1"
+grammar = "qmljs"
+parser_sha256 = "9a51d7ec5bd4e5797f6ffb546cd6960df2a71caa945e85373f4001a0afdc6171"
+extensions = ["qml"]
+indexed = true
+text_nodes = ["empty_statement", "expression_statement", "function_declaration", "generator_function_declaration", "statement_block", "switch_statement", "try_statement", "variable_declaration", "with_statement"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "QML"
+git = "https://github.com/yuja/tree-sitter-qmljs"
+rev = "de96ed62abded51fcdfcbeaaa120e0dd0d20c697"
+license = "MIT"

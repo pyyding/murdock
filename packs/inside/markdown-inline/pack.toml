@@ -1,0 +1,17 @@
+format = 1
+name = "markdown-inline"
+version = "1"
+grammar = "markdown_inline"
+parser_sha256 = "9713aaa9407cde576a1cdf6eae778c69c6335bebe5a03741f03965fb76142e27"
+extensions = []
+indexed = true
+text_nodes = ["html_tag", "latex_block"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Markdown.inline"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+license = "MIT"

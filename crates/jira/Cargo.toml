@@ -1,0 +1,20 @@
+[package]
+name = "murdock-jira"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Jira Cloud REST v3, as the tracker sends it. No murdock in here."
+
+[dependencies]
+anyhow.workspace = true
+murdock-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq = { version = "3", features = ["json"] }
+base64 = "0.23"
+tracing = "0.1.44"
+
+[dev-dependencies]
+# The in-process HTTP server the Bitbucket client's tests answer from; it knows nothing of
+# Bitbucket but its name.
+murdock-bitbucket = { workspace = true, features = ["testing"] }

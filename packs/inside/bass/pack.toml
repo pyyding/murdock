@@ -1,0 +1,13 @@
+format = 1
+name = "bass"
+version = "1"
+grammar = "bass"
+parser_sha256 = "85b75f3bfd94cf0402801a4779cae54aa6d849ce065e33d3afae2bed3411958a"
+extensions = ["bass"]
+indexed = true
+
+[source]
+title = "Bass"
+git = "https://github.com/vito/tree-sitter-bass"
+rev = "501133e260d768ed4e1fd7374912ed5c86d6fd90"
+license = "MIT"

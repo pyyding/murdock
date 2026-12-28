@@ -1,0 +1,20 @@
+format = 1
+name = "terraform"
+version = "1.2.0"
+grammar = "terraform"
+parser_sha256 = "59dbcbb0f08eb78b78f37510834559a48ce5c9d4866c978d62c6390796461cb5"
+extensions = ["tf", "tfvars", "hcl", "tofu"]
+indexed = true
+note = "Terraform, OpenTofu and other HCL files: colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add terraform` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary: the release ships none.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-hcl"
+release = "v1.2.0"
+rev = "fad991865fee927dd1de5e172fb3f08ac674d914"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-hcl/releases/download/v1.2.0/tree-sitter-terraform.wasm"
+license = "Apache-2.0"
+
+[conventions]
+types_capitalised = false

@@ -1,0 +1,1133 @@
+# Written by `scripts/packs-lists.py --tools`, by nobody's hand: the languages' own tools that a person may have, as Helix's
+# languages.toml has them (https://github.com/helix-editor/helix, at ffcec2edeb99), under the Mozilla Public License 2.0:
+# https://mozilla.org/MPL/2.0/. Of the tools themselves there is nothing here. One that answers no click, or that fetches
+# what it runs, is left out by packs/lists/rows.toml. How a row is used: `listed.rs`.
+
+[languages."ada"]
+called = "ada"
+tools = ["ada-language-server"]
+roots = ["alire.toml"]
+
+[languages."amber"]
+called = "amber"
+tools = ["amber-lsp"]
+
+[languages."astro"]
+called = "astro"
+tools = ["astro-ls"]
+
+[languages."awk"]
+called = "awk"
+tools = ["awk-language-server"]
+
+[languages."bash"]
+called = "bash"
+tools = ["bash-language-server"]
+
+[languages."bass"]
+called = "bass"
+tools = ["bass"]
+
+[languages."beancount"]
+called = "beancount"
+tools = ["beancount-language-server"]
+
+[languages."bibtex"]
+called = "bibtex"
+tools = ["texlab"]
+
+[languages."bicep"]
+called = "bicep"
+tools = ["bicep-langserver"]
+
+[languages."bitbake"]
+called = "bitbake"
+tools = ["bitbake-language-server"]
+
+[languages."c"]
+called = "c"
+tools = ["clangd"]
+
+[languages."c3"]
+called = "c3"
+tools = ["c3-lsp"]
+roots = ["project.json"]
+
+[languages."cairo"]
+called = "cairo"
+tools = ["cairo-language-server"]
+
+[languages."circom"]
+called = "circom"
+tools = ["circom-lsp"]
+roots = ["package.json"]
+
+[languages."clarity"]
+called = "clarity"
+tools = ["clarinet"]
+roots = ["Clarinet.toml"]
+
+[languages."cmake"]
+called = "cmake"
+tools = ["neocmakelsp"]
+
+[languages."codeql"]
+called = "codeql"
+tools = ["codeql"]
+
+[languages."common-lisp"]
+called = "common-lisp"
+tools = ["cl-lsp"]
+
+[languages."cpp"]
+called = "cpp"
+tools = ["clangd"]
+
+[languages."cross-config"]
+called = "cross-config"
+tools = ["tombi"]
+
+[languages."crystal"]
+called = "crystal"
+tools = ["crystalline"]
+roots = ["shard.yml", "shard.lock"]
+
+[languages."csharp"]
+called = "c-sharp"
+tools = ["roslyn-language-server", "omnisharp", "csharp-ls"]
+roots = ["*.slnx", "*.sln", "*.csproj"]
+
+[languages."cue"]
+called = "cue"
+tools = ["cuelsp"]
+roots = ["cue.mod"]
+
+[languages."d"]
+called = "d"
+tools = ["serve-d"]
+
+[languages."dart"]
+called = "dart"
+tools = ["dart"]
+roots = ["pubspec.yaml"]
+
+[languages."debian"]
+called = "debian"
+tools = ["debian-lsp"]
+
+[languages."devicetree"]
+called = "devicetree"
+tools = ["dts-lsp"]
+
+[languages."dhall"]
+called = "dhall"
+tools = ["dhall-lsp-server"]
+
+[languages."docker-bake"]
+called = "dockerbake"
+tools = ["docker-language-server"]
+
+[languages."dockerfile"]
+called = "dockerfile"
+tools = ["docker-langserver", "docker-language-server"]
+roots = ["Dockerfile", "Containerfile"]
+
+[languages."dot"]
+called = "dot"
+tools = ["dot-language-server"]
+
+[languages."earthfile"]
+called = "earthfile"
+tools = ["earthlyls"]
+roots = ["Earthfile"]
+
+[languages."ebnf"]
+called = "ebnf"
+tools = ["ebnfer"]
+
+[languages."eiffel"]
+called = "eiffel"
+tools = ["eiffel-language-server"]
+
+[languages."elixir"]
+called = "elixir"
+tools = ["expert"]
+roots = ["mix.exs", "mix.lock"]
+
+[languages."elm"]
+called = "elm"
+tools = ["elm-language-server"]
+roots = ["elm.json"]
+
+[languages."erlang"]
+called = "erlang"
+tools = ["erlang-ls", "elp"]
+roots = ["rebar.config"]
+
+[languages."forth"]
+called = "forth"
+tools = ["forth-lsp"]
+
+[languages."fortran"]
+called = "fortran"
+tools = ["fortls"]
+roots = ["fpm.toml"]
+
+[languages."fsharp"]
+called = "fsharp"
+tools = ["fsharp-ls"]
+roots = ["*.slnx", "*.sln", "*.fsproj"]
+
+[languages."git-cliff-config"]
+called = "git-cliff-config"
+tools = ["tombi"]
+
+[languages."gjs"]
+called = "gjs"
+tools = ["typescript-language-server", "ember-language-server"]
+roots = ["package.json", "ember-cli-build.js"]
+
+[languages."gleam"]
+called = "gleam"
+tools = ["gleam"]
+roots = ["gleam.toml"]
+
+[languages."glimmer"]
+called = "glimmer"
+tools = ["ember-language-server"]
+roots = ["package.json", "ember-cli-build.js"]
+
+[languages."glsl"]
+called = "glsl"
+tools = ["glsl_analyzer", "glsld"]
+
+[languages."go"]
+called = "go"
+tools = ["gopls"]
+roots = ["go.work", "go.mod"]
+
+[languages."gomod"]
+called = "gomod"
+tools = ["gopls"]
+
+[languages."gotmpl"]
+called = "gotmpl"
+tools = ["gopls"]
+
+[languages."gowork"]
+called = "gowork"
+tools = ["gopls"]
+
+[languages."gpr"]
+called = "gpr"
+tools = ["ada-gpr-language-server"]
+roots = ["alire.toml"]
+
+[languages."graphql"]
+called = "graphql"
+tools = ["graphql-language-service"]
+
+[languages."gts"]
+called = "gts"
+tools = ["typescript-language-server", "ember-language-server"]
+roots = ["package.json", "ember-cli-build.js"]
+
+[languages."haskell"]
+called = "haskell"
+tools = ["haskell-language-server"]
+roots = ["Setup.hs", "stack.yaml", "cabal.project", "hie.yaml"]
+
+[languages."haskell-literate"]
+called = "haskell-literate"
+tools = ["haskell-language-server"]
+roots = ["Setup.hs", "stack.yaml", "cabal.project", "hie.yaml"]
+
+[languages."hcl"]
+called = "terraform"
+tools = ["terraform-ls"]
+
+[languages."hdl"]
+called = "hdl"
+tools = ["hdls"]
+
+[languages."heex"]
+called = "heex"
+tools = ["expert"]
+roots = ["mix.exs", "mix.lock"]
+
+[languages."html"]
+called = "html"
+tools = ["vscode-html-language-server"]
+
+[languages."hy"]
+called = "hy"
+tools = ["hyuga"]
+roots = ["pyproject.toml"]
+
+[languages."java"]
+called = "java"
+tools = ["jdtls"]
+roots = ["pom.xml", "build.gradle", "build.gradle.kts"]
+
+[languages."javascript"]
+called = "javascript"
+tools = ["typescript-language-server"]
+roots = ["package.json", "jsconfig.json"]
+also = { "jsx" = "javascriptreact" }
+
+[languages."jq"]
+called = "jq"
+tools = ["jq-lsp"]
+
+[languages."jsonnet"]
+called = "jsonnet"
+tools = ["jsonnet-language-server"]
+roots = ["jsonnetfile.json"]
+
+[languages."julia"]
+called = "julia"
+tools = ["julia"]
+roots = ["Manifest.toml", "Project.toml"]
+
+[languages."just"]
+called = "just"
+tools = ["just-lsp"]
+
+[languages."kcl"]
+called = "kcl"
+tools = ["kcl-lsp"]
+
+[languages."koka"]
+called = "koka"
+tools = ["koka"]
+
+[languages."kotlin"]
+called = "kotlin"
+tools = ["kotlin-language-server"]
+roots = ["settings.gradle", "settings.gradle.kts"]
+
+[languages."koto"]
+called = "koto"
+tools = ["koto-ls"]
+
+[languages."latex"]
+called = "latex"
+tools = ["texlab"]
+
+[languages."less"]
+called = "less"
+tools = ["vscode-css-language-server"]
+
+[languages."lua"]
+called = "lua"
+tools = ["lua-language-server"]
+roots = [".luarc.json", ".luacheckrc", ".stylua.toml", "selene.toml", ".git"]
+
+[languages."luau"]
+called = "luau"
+tools = ["luau"]
+roots = ["aftman.toml", "default.project.json", "wally.toml", "rokit.toml", "selene.toml", ".darklua.json", "foreman.toml", ".luaurc"]
+
+[languages."markdoc"]
+called = "markdoc"
+tools = ["markdoc-ls"]
+
+[languages."markdown"]
+called = "markdown"
+tools = ["marksman", "markdown-oxide"]
+roots = [".marksman.toml"]
+
+[languages."meson"]
+called = "meson"
+tools = ["mesonlsp"]
+
+[languages."miseconfig"]
+called = "miseconfig"
+tools = ["tombi"]
+
+[languages."moonbit"]
+called = "moonbit"
+tools = ["moonbit-lsp"]
+roots = ["moon.mod.json"]
+
+[languages."nasm"]
+called = "nasm"
+tools = ["asm-lsp"]
+
+[languages."nickel"]
+called = "nickel"
+tools = ["nls"]
+
+[languages."nix"]
+called = "nix"
+tools = ["nil", "nixd"]
+
+[languages."nu"]
+called = "nu"
+tools = ["nu-lsp"]
+
+[languages."ocaml"]
+called = "ocaml"
+tools = ["ocamllsp"]
+
+[languages."ocaml-interface"]
+called = "ocaml-interface"
+tools = ["ocamllsp"]
+
+[languages."odin"]
+called = "odin"
+tools = ["ols"]
+roots = ["ols.json", "main.odin"]
+
+[languages."opencl"]
+called = "opencl"
+tools = ["clangd"]
+
+[languages."openscad"]
+called = "openscad"
+tools = ["openscad-lsp"]
+
+[languages."pascal"]
+called = "pascal"
+tools = ["pasls"]
+
+[languages."perl"]
+called = "perl"
+tools = ["perlnavigator"]
+
+[languages."pest"]
+called = "pest"
+tools = ["pest-language-server"]
+
+[languages."php"]
+called = "php"
+tools = ["intelephense"]
+roots = ["composer.json", "index.php"]
+
+[languages."pkgbuild"]
+called = "pkgbuild"
+tools = ["bash-language-server"]
+
+[languages."pkl"]
+called = "pkl"
+tools = ["pkl-lsp"]
+
+[languages."ponylang"]
+called = "ponylang"
+tools = ["pony-lsp"]
+roots = ["corral.json", "lock.json"]
+
+[languages."prisma"]
+called = "prisma"
+tools = ["prisma-language-server"]
+roots = ["package.json"]
+
+[languages."proto"]
+called = "protobuf"
+tools = ["buf", "pbkit", "protols"]
+
+[languages."puppet"]
+called = "puppet"
+tools = ["puppet-languageserver"]
+
+[languages."purescript"]
+called = "purescript"
+tools = ["purescript-language-server"]
+roots = ["spago.yaml", "spago.dhall", "bower.json"]
+
+[languages."python"]
+called = "python"
+tools = ["ty", "jedi", "pylsp", "zuban"]
+roots = ["pyproject.toml", "setup.py", "poetry.lock", "pyrightconfig.json"]
+
+[languages."qml"]
+called = "qml"
+tools = ["qmlls"]
+
+[languages."quint"]
+called = "quint"
+tools = ["quint-language-server"]
+
+[languages."r"]
+called = "r"
+tools = ["r"]
+
+[languages."racket"]
+called = "racket"
+tools = ["racket"]
+
+[languages."rego"]
+called = "rego"
+tools = ["regols"]
+
+[languages."rescript"]
+called = "rescript"
+tools = ["rescript-language-server"]
+roots = ["bsconfig.json"]
+
+[languages."rmarkdown"]
+called = "rmd"
+tools = ["r"]
+
+[languages."robot"]
+called = "robotframework"
+tools = ["robotcode", "robotframework_ls"]
+
+[languages."ron"]
+called = "ron"
+tools = ["ron-lsp"]
+roots = ["Cargo.toml"]
+
+[languages."rshtml"]
+called = "rshtml"
+tools = ["rshtml-analyzer", "vscode-html-language-server"]
+roots = ["Cargo.lock", "Cargo.toml"]
+
+[languages."ruby"]
+called = "ruby"
+tools = ["solargraph"]
+
+[languages."rust"]
+called = "rust"
+tools = ["rust-analyzer"]
+roots = ["Cargo.toml", "Cargo.lock"]
+
+[languages."scss"]
+called = "scss"
+tools = ["vscode-css-language-server"]
+also = { "css" = "css" }
+
+[languages."slang"]
+called = "slang"
+tools = ["slangd"]
+
+[languages."smali"]
+called = "smali"
+tools = ["smalisp"]
+
+[languages."sml"]
+called = "sml"
+tools = ["millet"]
+roots = ["millet.toml"]
+
+[languages."snakemake"]
+called = "snakemake"
+tools = ["pylsp"]
+roots = ["Snakefile", "config.yaml", "environment.yaml", "workflow/"]
+
+[languages."solidity"]
+called = "solidity"
+tools = ["solc"]
+
+[languages."sourcepawn"]
+called = "sourcepawn"
+tools = ["sourcepawn-studio"]
+
+[languages."starlark"]
+called = "starlark"
+tools = ["starpls", "buck2"]
+
+[languages."styx"]
+called = "styx"
+tools = ["styx"]
+
+[languages."svelte"]
+called = "svelte"
+tools = ["svelteserver"]
+
+[languages."sway"]
+called = "sway"
+tools = ["forc"]
+roots = ["Forc.toml", "Forc.lock"]
+
+[languages."swift"]
+called = "swift"
+tools = ["sourcekit-lsp"]
+roots = ["Package.swift"]
+
+[languages."systemd"]
+called = "systemd"
+tools = ["systemd-lsp"]
+
+[languages."systemverilog"]
+called = "systemverilog"
+tools = ["svlangserver", "verible-verilog-ls"]
+
+[languages."teal"]
+called = "teal"
+tools = ["teal-language-server"]
+roots = ["tlconfig.lua"]
+
+[languages."templ"]
+called = "templ"
+tools = ["templ"]
+roots = ["go.work", "go.mod"]
+
+[languages."tilt"]
+called = "tilt"
+tools = ["tilt"]
+
+[languages."toml"]
+called = "toml"
+tools = ["tombi"]
+
+[languages."tsq"]
+called = "tsq"
+tools = ["ts_query_ls"]
+
+[languages."tsx"]
+called = "typescriptreact"
+tools = ["typescript-language-server"]
+roots = ["package.json", "tsconfig.json"]
+
+[languages."typescript"]
+called = "typescript"
+tools = ["typescript-language-server"]
+roots = ["package.json", "tsconfig.json"]
+
+[languages."typespec"]
+called = "typespec"
+tools = ["typespec"]
+roots = ["tspconfig.yaml"]
+
+[languages."typst"]
+called = "typst"
+tools = ["tinymist"]
+
+[languages."v"]
+called = "v"
+tools = ["vlang-language-server"]
+roots = ["v.mod"]
+
+[languages."varlink"]
+called = "varlink"
+tools = ["varlink-language-server"]
+
+[languages."verilog"]
+called = "verilog"
+tools = ["verible-verilog-ls"]
+
+[languages."vhdl"]
+called = "vhdl"
+tools = ["vhdl_ls"]
+
+[languages."vue"]
+called = "vue"
+tools = ["vuels"]
+roots = ["package.json"]
+
+[languages."wgsl"]
+called = "wgsl"
+tools = ["wgsl-analyzer"]
+
+[languages."wikitext"]
+called = "wikitext"
+tools = ["wikitext-lsp"]
+
+[languages."yaml"]
+called = "yaml"
+tools = ["yaml-language-server", "ansible-language-server"]
+
+[languages."yara"]
+called = "yara"
+tools = ["yls"]
+
+[languages."zig"]
+called = "zig"
+tools = ["zls"]
+roots = ["build.zig"]
+
+[tools."ada-gpr-language-server"]
+program = "ada_language_server"
+args = ["--language-gpr"]
+
+[tools."ada-language-server"]
+program = "ada_language_server"
+
+[tools."amber-lsp"]
+program = "amber-lsp"
+
+[tools."ansible-language-server"]
+program = "ansible-language-server"
+args = ["--stdio"]
+
+[tools."asm-lsp"]
+program = "asm-lsp"
+
+[tools."astro-ls"]
+program = "astro-ls"
+args = ["--stdio"]
+settings = "{\"typescript\":{\"tsdk\":\"node_modules/typescript/lib\"}}"
+
+[tools."awk-language-server"]
+program = "awk-language-server"
+
+[tools."bash-language-server"]
+program = "bash-language-server"
+args = ["start"]
+
+[tools."bass"]
+program = "bass"
+args = ["--lsp"]
+
+[tools."beancount-language-server"]
+program = "beancount-language-server"
+
+[tools."bicep-langserver"]
+program = "bicep-langserver"
+
+[tools."bitbake-language-server"]
+program = "bitbake-language-server"
+
+[tools."buck2"]
+program = "buck2"
+args = ["lsp"]
+
+[tools."buf"]
+program = "buf"
+args = ["lsp", "serve", "--timeout", "0"]
+
+[tools."c3-lsp"]
+program = "c3-lsp"
+
+[tools."cairo-language-server"]
+program = "cairo-language-server"
+
+[tools."circom-lsp"]
+program = "circom-lsp"
+
+[tools."cl-lsp"]
+program = "cl-lsp"
+
+[tools."clangd"]
+program = "clangd"
+
+[tools."clarinet"]
+program = "clarinet"
+args = ["lsp"]
+
+[tools."codeql"]
+program = "codeql"
+args = ["execute", "language-server", "--check-errors=ON_CHANGE"]
+
+[tools."crystalline"]
+program = "crystalline"
+args = ["--stdio"]
+
+[tools."csharp-ls"]
+program = "csharp-ls"
+
+[tools."cuelsp"]
+program = "cue"
+args = ["lsp", "serve"]
+
+[tools."dart"]
+program = "dart"
+args = ["language-server", "--client-id=helix"]
+
+[tools."debian-lsp"]
+program = "debian-lsp"
+
+[tools."dhall-lsp-server"]
+program = "dhall-lsp-server"
+
+[tools."docker-langserver"]
+program = "docker-langserver"
+args = ["--stdio"]
+
+[tools."docker-language-server"]
+program = "docker-language-server"
+args = ["start", "--stdio"]
+
+[tools."dot-language-server"]
+program = "dot-language-server"
+args = ["--stdio"]
+
+[tools."dts-lsp"]
+program = "dts-lsp"
+
+[tools."earthlyls"]
+program = "earthlyls"
+
+[tools."ebnfer"]
+program = "ebnfer"
+
+[tools."eiffel-language-server"]
+program = "eiffel-language-server"
+
+[tools."elm-language-server"]
+program = "elm-language-server"
+
+[tools."elp"]
+program = "elp"
+args = ["server"]
+
+[tools."ember-language-server"]
+program = "ember-language-server"
+args = ["--stdio"]
+
+[tools."erlang-ls"]
+program = "erlang_ls"
+
+[tools."expert"]
+program = "expert"
+args = ["--stdio"]
+
+[tools."forc"]
+program = "forc"
+args = ["lsp"]
+
+[tools."forth-lsp"]
+program = "forth-lsp"
+
+[tools."fortls"]
+program = "fortls"
+args = ["--lowercase_intrinsics"]
+
+[tools."fsharp-ls"]
+program = "fsautocomplete"
+settings = "{\"AutomaticWorkspaceInit\":true}"
+
+[tools."gleam"]
+program = "gleam"
+args = ["lsp"]
+
+[tools."glsl_analyzer"]
+program = "glsl_analyzer"
+
+[tools."glsld"]
+program = "glsld"
+args = ["--stdio"]
+
+[tools."gopls"]
+program = "gopls"
+settings = "{\"hints\":{\"assignVariableTypes\":true,\"compositeLiteralFields\":true,\"constantValues\":true,\"functionTypeParameters\":true,\"parameterNames\":true,\"rangeVariableTypes\":true}}"
+
+[tools."graphql-language-service"]
+program = "graphql-lsp"
+args = ["server", "-m", "stream"]
+
+[tools."haskell-language-server"]
+program = "haskell-language-server-wrapper"
+args = ["--lsp"]
+
+[tools."hdls"]
+program = "hdls"
+
+[tools."hyuga"]
+program = "hyuga"
+
+[tools."intelephense"]
+program = "intelephense"
+args = ["--stdio"]
+
+[tools."jdtls"]
+program = "jdtls"
+
+[tools."jedi"]
+program = "jedi-language-server"
+
+[tools."jq-lsp"]
+program = "jq-lsp"
+
+[tools."jsonnet-language-server"]
+program = "jsonnet-language-server"
+args = ["-t", "--lint"]
+
+[tools."julia"]
+program = "julia"
+args = ["--startup-file=no", "--history-file=no", "--quiet", "-e", "using LanguageServer; runserver()"]
+
+[tools."just-lsp"]
+program = "just-lsp"
+
+[tools."kcl-lsp"]
+program = "kcl-language-server"
+args = ["server", "--stdio"]
+
+[tools."koka"]
+program = "koka"
+args = ["--language-server", "--lsstdio"]
+
+[tools."kotlin-language-server"]
+program = "kotlin-language-server"
+
+[tools."koto-ls"]
+program = "koto-ls"
+
+[tools."lua-language-server"]
+program = "lua-language-server"
+settings = "{\"Lua\":{\"hint\":{\"enable\":true,\"arrayIndex\":\"Enable\",\"setType\":true,\"paramName\":\"All\",\"paramType\":true,\"await\":true}}}"
+
+[tools."luau"]
+program = "luau-lsp"
+args = ["lsp"]
+
+[tools."markdoc-ls"]
+program = "markdoc-ls"
+args = ["--stdio"]
+
+[tools."markdown-oxide"]
+program = "markdown-oxide"
+
+[tools."marksman"]
+program = "marksman"
+args = ["server"]
+
+[tools."mesonlsp"]
+program = "mesonlsp"
+args = ["--lsp"]
+
+[tools."millet"]
+program = "millet-ls"
+
+[tools."moonbit-lsp"]
+program = "moonbit-lsp"
+
+[tools."neocmakelsp"]
+program = "neocmakelsp"
+args = ["stdio"]
+
+[tools."nil"]
+program = "nil"
+
+[tools."nixd"]
+program = "nixd"
+
+[tools."nls"]
+program = "nls"
+
+[tools."nu-lsp"]
+program = "nu"
+args = ["--lsp"]
+
+[tools."ocamllsp"]
+program = "ocamllsp"
+
+[tools."ols"]
+program = "ols"
+
+[tools."omnisharp"]
+program = "OmniSharp"
+args = ["--languageserver"]
+
+[tools."openscad-lsp"]
+program = "openscad-lsp"
+args = ["--stdio"]
+
+[tools."pasls"]
+program = "pasls"
+
+[tools."pbkit"]
+program = "pb"
+args = ["lsp"]
+
+[tools."perlnavigator"]
+program = "perlnavigator"
+args = ["--stdio"]
+
+[tools."pest-language-server"]
+program = "pest-language-server"
+
+[tools."pkl-lsp"]
+program = "pkl-lsp"
+
+[tools."pony-lsp"]
+program = "pony-lsp"
+args = ["--stdio"]
+settings = "{\"defines\":[],\"ponypath\":[]}"
+
+[tools."prisma-language-server"]
+program = "prisma-language-server"
+args = ["--stdio"]
+settings = "{\"prisma\":{\"enableDiagnostics\":true}}"
+
+[tools."protols"]
+program = "protols"
+
+[tools."puppet-languageserver"]
+program = "puppet-languageserver"
+args = ["--stdio"]
+
+[tools."purescript-language-server"]
+program = "purescript-language-server"
+args = ["--stdio"]
+
+[tools."pylsp"]
+program = "pylsp"
+
+[tools."qmlls"]
+program = "qmlls"
+
+[tools."quint-language-server"]
+program = "quint-language-server"
+args = ["--stdio"]
+
+[tools."r"]
+program = "R"
+args = ["--vanilla", "--no-echo", "-e", "languageserver::run()"]
+
+[tools."racket"]
+program = "racket"
+args = ["-l", "racket-langserver"]
+
+[tools."regols"]
+program = "regols"
+
+[tools."rescript-language-server"]
+program = "rescript-language-server"
+args = ["--stdio"]
+
+[tools."robotcode"]
+program = "robotcode"
+args = ["language-server", "--stdio"]
+
+[tools."robotframework_ls"]
+program = "robotframework_ls"
+
+[tools."ron-lsp"]
+program = "ron-lsp"
+
+[tools."roslyn-language-server"]
+program = "roslyn-language-server"
+args = ["--stdio", "--autoLoadProjects"]
+
+[tools."rshtml-analyzer"]
+program = "rshtml-analyzer"
+args = ["--stdio"]
+
+[tools."rust-analyzer"]
+program = "rust-analyzer"
+settings = "{\"inlayHints\":{\"bindingModeHints\":{\"enable\":false},\"closingBraceHints\":{\"minLines\":10},\"closureReturnTypeHints\":{\"enable\":\"with_block\"},\"discriminantHints\":{\"enable\":\"fieldless\"},\"lifetimeElisionHints\":{\"enable\":\"skip_trivial\"},\"typeHints\":{\"hideClosureInitialization\":false}},\"files\":{\"watcher\":\"server\"}}"
+
+[tools."serve-d"]
+program = "serve-d"
+
+[tools."slangd"]
+program = "slangd"
+
+[tools."smalisp"]
+program = "smalisp"
+
+[tools."solargraph"]
+program = "solargraph"
+args = ["stdio"]
+
+[tools."solc"]
+program = "solc"
+args = ["--lsp"]
+
+[tools."sourcekit-lsp"]
+program = "sourcekit-lsp"
+
+[tools."sourcepawn-studio"]
+program = "sourcepawn-studio"
+
+[tools."starpls"]
+program = "starpls"
+
+[tools."styx"]
+program = "styx"
+args = ["lsp"]
+
+[tools."svelteserver"]
+program = "svelteserver"
+args = ["--stdio"]
+settings = "{\"configuration\":{\"typescript\":{\"inlayHints\":{\"parameterTypes\":{\"enabled\":true},\"variableTypes\":{\"enabled\":true},\"propertyDeclarationTypes\":{\"enabled\":true},\"functionLikeReturnTypes\":{\"enabled\":true},\"enumMemberValues\":{\"enabled\":true},\"parameterNames\":{\"enabled\":\"all\"}}},\"javascript\":{\"inlayHints\":{\"parameterTypes\":{\"enabled\":true},\"variableTypes\":{\"enabled\":true},\"propertyDeclarationTypes\":{\"enabled\":true},\"functionLikeReturnTypes\":{\"enabled\":true},\"enumMemberValues\":{\"enabled\":true},\"parameterNames\":{\"enabled\":\"all\"}}}}}"
+
+[tools."svlangserver"]
+program = "svlangserver"
+settings = "{\"systemverilog\":{\"includeIndexing\":[\"*.{v,vh,sv,svh}\",\"**/*.{v,vh,sv,svh}\"]}}"
+
+[tools."systemd-lsp"]
+program = "systemd-lsp"
+
+[tools."teal-language-server"]
+program = "teal-language-server"
+
+[tools."templ"]
+program = "templ"
+args = ["lsp"]
+
+[tools."terraform-ls"]
+program = "terraform-ls"
+args = ["serve"]
+
+[tools."texlab"]
+program = "texlab"
+
+[tools."tilt"]
+program = "tilt"
+args = ["lsp", "start"]
+
+[tools."tinymist"]
+program = "tinymist"
+
+[tools."tombi"]
+program = "tombi"
+args = ["lsp"]
+
+[tools."ts_query_ls"]
+program = "ts_query_ls"
+
+[tools."ty"]
+program = "ty"
+args = ["server"]
+
+[tools."typescript-language-server"]
+program = "typescript-language-server"
+args = ["--stdio"]
+settings = "{\"hostInfo\":\"helix\",\"typescript\":{\"inlayHints\":{\"includeInlayEnumMemberValueHints\":true,\"includeInlayFunctionLikeReturnTypeHints\":true,\"includeInlayFunctionParameterTypeHints\":true,\"includeInlayParameterNameHints\":\"all\",\"includeInlayParameterNameHintsWhenArgumentMatchesName\":true,\"includeInlayPropertyDeclarationTypeHints\":true,\"includeInlayVariableTypeHints\":true}},\"javascript\":{\"inlayHints\":{\"includeInlayEnumMemberValueHints\":true,\"includeInlayFunctionLikeReturnTypeHints\":true,\"includeInlayFunctionParameterTypeHints\":true,\"includeInlayParameterNameHints\":\"all\",\"includeInlayParameterNameHintsWhenArgumentMatchesName\":true,\"includeInlayPropertyDeclarationTypeHints\":true,\"includeInlayVariableTypeHints\":true}}}"
+
+[tools."typespec"]
+program = "tsp-server"
+args = ["--stdio"]
+
+[tools."varlink-language-server"]
+program = "varlink-language-server"
+
+[tools."verible-verilog-ls"]
+program = "verible-verilog-ls"
+
+[tools."vhdl_ls"]
+program = "vhdl_ls"
+
+[tools."vlang-language-server"]
+program = "v-analyzer"
+
+[tools."vscode-css-language-server"]
+program = "vscode-css-language-server"
+args = ["--stdio"]
+settings = "{\"provideFormatter\":true,\"css\":{\"validate\":{\"enable\":true}}}"
+
+[tools."vscode-html-language-server"]
+program = "vscode-html-language-server"
+args = ["--stdio"]
+settings = "{\"provideFormatter\":true}"
+
+[tools."vuels"]
+program = "vue-language-server"
+args = ["--stdio"]
+settings = "{\"typescript\":{\"tsdk\":\"node_modules/typescript/lib/\"}}"
+
+[tools."wgsl-analyzer"]
+program = "wgsl-analyzer"
+
+[tools."wikitext-lsp"]
+program = "wikitext-lsp"
+args = ["--stdio"]
+
+[tools."yaml-language-server"]
+program = "yaml-language-server"
+args = ["--stdio"]
+
+[tools."yls"]
+program = "yls"
+args = ["-vv"]
+
+[tools."zls"]
+program = "zls"
+
+[tools."zuban"]
+program = "zuban"
+args = ["server"]

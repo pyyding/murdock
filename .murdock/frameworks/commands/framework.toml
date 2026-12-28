@@ -1,0 +1,15 @@
+format = 1
+name = "commands"
+version = "1.0.0"
+note = "The command line: each command of COMMANDS, and what comes after `pr`"
+
+[detect]
+files = ["crates/desktop/Cargo.toml"]
+scope = "package"
+
+[scope]
+files = ["crates/desktop/src/cli/mod.rs", "crates/desktop/src/cli/host.rs"]
+
+[labels]
+command = "command {path}"
+pr = "command pr {path}"

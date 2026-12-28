@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Murdock",
+    "slug": "murdock",
+    "scheme": "murdock",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.getmurdock.mobile",
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#0D0D0F" },
+      "predictiveBackGestureEnabled": true,
+      "softwareKeyboardLayoutMode": "resize",
+      "allowBackup": false,
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"]
+    },
+    "ios": {
+      "bundleIdentifier": "com.getmurdock.mobile",
+      "supportsTablet": true,
+      "icon": { "light": "./assets/icon.png", "dark": "./assets/icon.png" },
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
+        "NSLocalNetworkUsageDescription": "Murdock reads your changes from your own computer."
+      }
+    },
+    "plugins": [
+      "./withAndroid.js",
+      "expo-router",
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#F3F1EC", "dark": { "backgroundColor": "#0D0D0F" } }],
+      ["expo-camera", { "cameraPermission": "Scan the pairing code your computer shows.", "microphonePermission": false, "recordAudioAndroid": false }],
+      ["expo-local-authentication", { "faceIDPermission": "Murdock asks for Face ID before it merges or pushes." }],
+      ["expo-image-picker", { "photosPermission": "Pick a picture to keep with a change.", "microphonePermission": false }],
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-image",
+      "expo-font",
+      "expo-status-bar",
+      "expo-video"
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}

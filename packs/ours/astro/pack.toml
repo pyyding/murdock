@@ -1,0 +1,19 @@
+format = 1
+name = "astro"
+version = "0.0.1"
+grammar = "astro"
+parser_sha256 = "a1d2a26039d7b1fa90063f58fe9cdd55608151186c25625bbe106c27954bbda5"
+extensions = ["astro"]
+indexed = true
+note = "Astro pages, with the code in them"
+text_nodes = ["raw_text", "frontmatter_js_block", "attribute_js_expr", "permissible_text"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Astro"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/virchau13/tree-sitter-astro"
+rev = "213f6e6973d9b456c6e50e86f19f66877e7ef0ee"
+license = "MIT"

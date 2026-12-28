@@ -1,0 +1,23 @@
+format = 1
+name = "lua"
+version = "0.5.0"
+grammar = "lua"
+parser_sha256 = "df08a1704e504c70b8dba4a3e6f8e0c99a4fb94e1b1693d2969f53141d09f0d4"
+extensions = ["lua", "rockspec"]
+indexed = true
+note = "Colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add lua` (packs/catalog.toml). The
+# colours are the grammar's at that release; the other queries are Murdock's own. All travel
+# in the binary.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-lua"
+release = "v0.5.0"
+rev = "10fe0054734eec83049514ea2e718b2a56acd0c9"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-lua/releases/download/v0.5.0/tree-sitter-lua.wasm"
+license = "MIT"
+
+[conventions]
+types_capitalised = false
+constructors = []
+keys_through = ["field", "table_constructor", "expression_list"]

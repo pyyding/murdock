@@ -1,0 +1,13 @@
+format = 1
+name = "latex"
+version = "1"
+grammar = "latex"
+parser_sha256 = "79fcdc8ef8b1539cf39ada17fb109d2dee38d11dfc0829c5d4e33840f6cbc979"
+extensions = ["tex", "dtx", "ins", "sty", "cls", "Rd", "bbx", "cbx"]
+indexed = true
+
+[source]
+title = "TeX"
+git = "https://github.com/latex-lsp/tree-sitter-latex"
+rev = "8c75e93cd08ccb7ce1ccab22c1fbd6360e3bcea6"
+license = "MIT"

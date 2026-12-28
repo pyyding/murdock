@@ -1,0 +1,17 @@
+format = 1
+name = "embedded-perl"
+version = "1"
+grammar = "embedded_perl"
+parser_sha256 = "d9e084a39b6c44acef345750846e2ff181486dfddfe35294d6e80d75b06af82a"
+extensions = ["ep", "html.ep"]
+indexed = true
+text_nodes = ["line_content", "non_directive_text", "tag_content"]
+
+[conventions]
+family = "perl"
+
+[source]
+title = "Embedded perl"
+git = "https://github.com/jobindex-open/tree-sitter-embedded-perl"
+rev = "5557a53f1f59a67cbd54c25bacd0c56d43158818"
+license = "MIT"

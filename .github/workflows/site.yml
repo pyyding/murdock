@@ -1,0 +1,53 @@
+# Puts the site up (site/README.md, "Publishing it") when a push to main changes what it is built from.
+#
+# Secrets:    CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID. Without them it says so and stops, green.
+name: site
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/cli.md
+      - release/notes/**
+      - .github/workflows/site.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - if: env.READY != 'true'
+        working-directory: .
+        run: echo "::notice::The site was not put up. This repository has no CLOUDFLARE_API_TOKEN or no CLOUDFLARE_ACCOUNT_ID, see site/README.md."
+      # v6 or later: the ones before cannot read a SHA-256 repository.
+      - if: env.READY == 'true'
+        uses: actions/checkout@v6
+        with:
+          # Each docs page shows the date it was last checked, which is read from the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - if: env.READY == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: site/package.json
+      - if: env.READY == 'true'
+        run: npm ci
+      # Its own step, so that the token is not in the environment of the build and the tests.
+      - if: env.READY == 'true'
+        run: npm run check
+      - if: env.READY == 'true'
+        run: npm run deploy:built
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

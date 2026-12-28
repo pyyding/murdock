@@ -1,0 +1,198 @@
+format = 1
+name = "python"
+label = "pip / venv"
+languages = ["python"]
+# Packages in the project's virtualenv (.venv, venv, $VIRTUAL_ENV), then the user's and the system's site-packages.
+extensions = ["py", "pyi"]
+outside = "no-file"
+package_file = "__init__.py"
+fixed_members = { python = "types" }
+hint = '(?m)^\s*(?:async\s+)?(?:def|class)\s+{name}\b|^{name}\s*[:=]'
+files = ["{module/}.py", "{module/}.pyi", "{module/}/__init__.py", "{module/}/__init__.pyi", "__init__.py", "__init__.pyi"]
+docs = ["https://pypi.org/project/{package}/{version}/", "https://pypi.org/project/{package}/", "https://docs.python.org/3/library/{package}.html"]
+fetch = "pip install -r requirements.txt, in the project's virtualenv"
+# What every file has without importing it.
+builtins = [
+  "ArithmeticError", "AssertionError", "AttributeError", "BaseException", "BlockingIOError", "BrokenPipeError",
+  "ConnectionError", "EOFError", "Exception", "FileExistsError", "FileNotFoundError", "ImportError", "IndexError",
+  "InterruptedError", "KeyError", "KeyboardInterrupt", "LookupError", "MemoryError", "ModuleNotFoundError", "NameError",
+  "NotImplemented", "NotImplementedError", "OSError", "OverflowError", "PermissionError", "RecursionError",
+  "RuntimeError", "StopAsyncIteration", "StopIteration", "SyntaxError", "SystemExit", "TimeoutError", "TypeError",
+  "UnicodeDecodeError", "UnicodeEncodeError", "UnicodeError", "ValueError", "Warning", "ZeroDivisionError", "abs",
+  "aiter", "all", "anext", "any", "ascii", "bin", "bool", "breakpoint", "bytearray", "bytes", "callable", "chr",
+  "classmethod", "compile", "complex", "delattr", "dict", "dir", "divmod", "enumerate", "eval", "exec", "filter",
+  "float", "format", "frozenset", "getattr", "globals", "hasattr", "hash", "hex", "id", "input", "int", "isinstance",
+  "issubclass", "iter", "len", "list", "locals", "map", "max", "memoryview", "min", "next", "object", "oct", "open",
+  "ord", "pow", "print", "property", "range", "repr", "reversed", "round", "set", "setattr", "slice", "sorted",
+  "staticmethod", "str", "sum", "super", "tuple", "type", "vars", "zip", "__name__", "__file__",
+]
+# Names only a type checker has: their source is typeshed's, not on the machine.
+# and the modules built into the interpreter, which are C with no Python source.
+system = [
+  "_typeshed", "sys", "builtins", "itertools", "math", "cmath", "time", "gc", "marshal", "posix",
+  "errno", "select", "array", "binascii", "zlib", "_thread", "atexit", "fcntl", "grp", "pwd",
+  "resource", "unicodedata", "_io", "_socket", "_ssl", "_json", "_collections", "_functools",
+  "_contextvars", "_weakref", "_abc", "_operator", "_random", "_datetime", "_heapq", "_bisect",
+  "_struct", "_pickle", "_csv", "_asyncio", "_signal", "_string", "_locale", "_codecs", "_sre",
+  "_ast", "_imp", "_opcode", "_stat", "_suggestions", "_symtable", "_sysconfig", "_tokenize", "_tracemalloc", "_types", "_typing", "_warnings", "faulthandler", "_decimal", "_queue", "_hashlib", "_blake2", "_sha2", "_md5", "_posixsubprocess", "_ctypes", "_sqlite3", "_lzma", "_bz2", "_elementtree", "_multiprocessing", "_uuid", "_zoneinfo", "_statistics", "_lsprof",
+]
+# Indented too: a module's names are often set inside a top-level `try:` or `if`.
+fallback = '(?m)^[ \t]*{name}\s*(?::[^=\n]*)?=[^=]'
+system_docs = ["https://docs.python.org/3/library/{package}.html", "https://typing.python.org/en/latest/"]
+
+[standard]
+of = "Python"
+paths = '''(?x)^(?:
+  abc | annotationlib | argparse | array | ast | asyncio | atexit | base64 | bdb | binascii | bisect | builtins | bz2
+  | cProfile | calendar | cmath | cmd | code | codecs | codeop | collections | colorsys | compileall | compression |
+  concurrent | configparser | contextlib | contextvars | copy | copyreg | csv | ctypes | curses | dataclasses |
+  datetime | dbm | decimal | difflib | dis | doctest | email | encodings | ensurepip | enum | errno | faulthandler |
+  fcntl | filecmp | fileinput | fnmatch | fractions | ftplib | functools | gc | genericpath | getopt | getpass |
+  gettext | glob | graphlib | grp | gzip | hashlib | heapq | hmac | html | http | imaplib | importlib | inspect | io |
+  ipaddress | itertools | json | keyword | linecache | locale | logging | lzma | mailbox | marshal | math | mimetypes
+  | mmap | modulefinder | msvcrt | multiprocessing | netrc | nt | ntpath | nturl2path | numbers | opcode | operator |
+  optparse | os | pathlib | pdb | pickle | pickletools | pkgutil | platform | plistlib | poplib | posix | posixpath |
+  pprint | profile | pstats | pty | pwd | py_compile | pyclbr | pydoc | pydoc_data | pyexpat | queue | quopri | random
+  | re | readline | reprlib | resource | rlcompleter | runpy | sched | secrets | select | selectors | shelve | shlex |
+  shutil | signal | site | smtplib | socket | socketserver | sqlite3 | sre_compile | sre_constants | sre_parse | ssl |
+  stat | statistics | string | stringprep | struct | subprocess | symtable | sys | sysconfig | syslog | tabnanny |
+  tarfile | tempfile | termios | textwrap | threading | time | timeit | tkinter | token | tokenize | tomllib | trace |
+  traceback | tracemalloc | tty | turtle | types | typing | unicodedata | unittest | urllib | uuid | venv | warnings |
+  wave | weakref | webbrowser | winreg | winsound | wsgiref | xml | xmlrpc | zipapp | zipfile | zipimport | zlib |
+  zoneinfo
+)(?:\.|$)'''
+
+[[import]]
+# from requests.sessions import Session, Request as R   from x import (a, b)
+pattern = '^from\s+(?P<package>\w+)(?:\.(?P<module>[\w.]+))?\s+import\s+\(?(?P<names>[^)]*)\)?$'
+separator = "."
+
+[[import]]
+# import numpy as np   import os.path
+pattern = '^import\s+(?P<package>\w+)(?:\.(?P<module>[\w.]+))?(?:\s+as\s+(?P<alias>\w+))?$'
+separator = "."
+
+# A package is a folder, or one file (`six.py`, the standard library's `datetime.py`). The
+# version is in the dist-info beside it, named after the distribution, which is usually the
+# import name.
+[[source]]
+path = "{up}/.venv/lib/python3*/site-packages/{package}"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "{up}/.venv/lib/python3*/site-packages/{package}.py"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "{up}/venv/lib/python3*/site-packages/{package}"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "{up}/venv/lib/python3*/site-packages/{package}.py"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "{env:VIRTUAL_ENV|/nonexistent}/lib/python3*/site-packages/{package}"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "{env:VIRTUAL_ENV|/nonexistent}/lib/python3*/site-packages/{package}.py"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "~/.local/lib/python3*/site-packages/{package}"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "~/.local/lib/python3*/site-packages/{package}.py"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "/usr/lib/python3*/site-packages/{package}"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+[[source]]
+path = "/usr/lib/python3*/site-packages/{package}.py"
+version = { file = "../{package}-*.dist-info/METADATA", pattern = '(?m)^Version: (?P<version>\S+)' }
+
+# The standard library: the system's Python, then the ones uv, pyenv and mise install.
+[[source]]
+path = "/usr/lib/python3*/{package}"
+[[source]]
+path = "/usr/lib/python3*/{package}.py"
+[[source]]
+path = "~/.local/share/uv/python/*/lib/python3*/{package}"
+[[source]]
+path = "~/.local/share/uv/python/*/lib/python3*/{package}.py"
+[[source]]
+path = "~/.pyenv/versions/*/lib/python3*/{package}"
+[[source]]
+path = "~/.pyenv/versions/*/lib/python3*/{package}.py"
+[[source]]
+path = "~/.local/share/mise/installs/python/*/lib/python3*/{package}"
+[[source]]
+path = "~/.local/share/mise/installs/python/*/lib/python3*/{package}.py"
+[[source]]
+path = "/usr/local/lib/python3*/{package}"
+[[source]]
+path = "/usr/local/lib/python3*/{package}.py"
+
+# Modules Python puts under another name at run time.
+[module_aliases]
+"collections.abc" = "_collections_abc"
+
+[[lock]]
+file = ["uv.lock", "poetry.lock"]
+kind = "python"
+
+[registry]
+public = ["pypi.org", "files.pythonhosted.org"]
+address = "https://files.pythonhosted.org/packages/{tag}/{first}/{name}/{file}"
+hosts = ["files.pythonhosted.org"]
+packed = "by-name"
+outer = "*"
+inside = ["{package}", "{package}.py", "{package}.pyi", "src/{package}", "src/{package}.py", "lib/{package}"]
+
+# Packages that are imported by another name than their own.
+[registry.called]
+attr = "attrs"
+bs4 = "beautifulsoup4"
+Crypto = "pycryptodome"
+cv2 = "opencv-python"
+dateutil = "python-dateutil"
+docx = "python-docx"
+dotenv = "python-dotenv"
+fitz = "pymupdf"
+git = "gitpython"
+github = "pygithub"
+jose = "python-jose"
+jwt = "pyjwt"
+magic = "python-magic"
+MySQLdb = "mysqlclient"
+multipart = "python-multipart"
+OpenSSL = "pyopenssl"
+PIL = "pillow"
+pkg_resources = "setuptools"
+pptx = "python-pptx"
+psycopg2 = "psycopg2-binary"
+rest_framework = "djangorestframework"
+serial = "pyserial"
+skimage = "scikit-image"
+sklearn = "scikit-learn"
+slugify = "python-slugify"
+socks = "pysocks"
+usb = "pyusb"
+websocket = "websocket-client"
+yaml = "pyyaml"
+zmq = "pyzmq"
+
+[[registry.setting]]
+env = ["PIP_INDEX_URL", "UV_INDEX_URL", "UV_DEFAULT_INDEX"]
+
+[[registry.setting]]
+file = ["~/.config/pip/pip.conf", "~/.pip/pip.conf", "/etc/pip.conf", "~/Library/Application Support/pip/pip.conf", "{up}/pip.conf", "{up}/uv.toml", "~/.config/uv/uv.toml", "/etc/uv/uv.toml"]
+pattern = '(?m)^[ \t]*index[-_]url[ \t]*=[ \t]*(?P<address>\S+)'
+
+[[registry.setting]]
+file = ["{up}/pyproject.toml"]
+pattern = '(?m)^\[tool\.uv(?:\.pip)?\][^\n]*\n(?:[^\[\n][^\n]*\n|\n)*?[ \t]*index-url[ \t]*=[ \t]*(?P<address>\S+)'
+
+# [[tool.uv.index]] with `default = true`, and poetry's source with `priority = "primary"`, or `"default"` before that.
+[[registry.setting]]
+file = ["{up}/pyproject.toml", "{up}/uv.toml", "~/.config/uv/uv.toml"]
+pattern = '(?m)^\[\[(?:tool\.uv\.index|index|tool\.poetry\.source)\]\][^\n]*\n(?:[^\[\n][^\n]*\n)*?url[ \t]*=[ \t]*(?P<address>\S+)[^\n]*\n(?:[^\[\n][^\n]*\n)*?(?:default[ \t]*=[ \t]*true|priority[ \t]*=[ \t]*"(?:primary|default)")'
+
+[[registry.setting]]
+file = ["{up}/pyproject.toml", "{up}/uv.toml", "~/.config/uv/uv.toml"]
+pattern = '(?m)^\[\[(?:tool\.uv\.index|index|tool\.poetry\.source)\]\][^\n]*\n(?:[^\[\n][^\n]*\n)*?(?:default[ \t]*=[ \t]*true|priority[ \t]*=[ \t]*"(?:primary|default)")[^\n]*\n(?:[^\[\n][^\n]*\n)*?url[ \t]*=[ \t]*(?P<address>\S+)'

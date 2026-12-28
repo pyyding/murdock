@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# Drive this checkout's Murdock the way a person does, in a made-up home on the fake host, and keep
+# what it shows. Nothing reaches the person's ~/.config/murdock, their repositories or a real host.
+#
+#   vm launch [RUN]                 build, make the made-up team (scripts/docs-world.sh), make RUN current
+#   vm doctor                       is this run worth driving? (reads only)
+#   vm up [ARG]                     the window, unseen (ARG: `lab`, or a murdock:// link);
+#                                   VM_WORLD=W vm up puts it in another world (made on first use; with
+#                                   MURDOCK_SANDBOX=no-repository or no-prs, an empty one)
+#   vm open PATH[:LINE]|LINK        what `murdock open` opens, into that window
+#   vm key KEYS…                    focus the window, then press: `vm key ctrl+shift+o`
+#   vm type TEXT                    focus the window, then type
+#   vm press NAME                   click what has that name; it waits for it. `vm names` lists them
+#   vm click X Y                    a click at X,Y in points (the window is 1440x900 points): only what has no name
+#   vm x ARGS…                      raw xdotool on the window's display
+#   vm shot NAME                    evidence/NAME.png of the window
+#   vm record NAME | vm stop-record evidence/NAME.mp4
+#   vm cli NAME [--in REPO] [--world W] [--] ARGS…   `murdock ARGS` in the world; keeps
+#                                   NAME.cmd, NAME.out, NAME.err, NAME.exit; exits with its code
+#   vm sh NAME [--in REPO] [--world W] -- CMD…        any command there, kept the same way
+#   vm serve NAME [--world W] -- ARGS…                `murdock serve ARGS` in the background, kept
+#   vm log NAME                     the window's log and stderr, kept
+#   vm result FEATURE pass|fail|unreachable NOTE      one row of evidence/results.tsv
+#   vm down                         the window and its display
+#   vm cleanup                      down, stop what `serve` started, delete the worlds; evidence stays
+#   vm where                        the run's paths
+#
+# REPO is billing-api (default), web-console or ledger, or a path inside the world. W is `world`
+# (the made-up team, default) or any other name: a second made-up home, made on first use.
+# MURDOCK_HEADLESS_BIN=PATH runs that build instead, and launch builds nothing; the run keeps to it.
+# Evidence: target/verify-murdock/RUN/ in this checkout. Worlds: $TMPDIR/verify-murdock-RUN.XXXXXX/ (`vm where`),
+# this checkout's own: another one may have a run of the same name.
+set -euo pipefail
+
+REPO="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
+RUNS="$REPO/target/verify-murdock"
+SCALE=2
+. "$REPO/scripts/own-process.sh"
+. "$REPO/scripts/own-session.sh"
+
+die() { echo "vm: $*" >&2; exit 1; }
+GIVEN=""
+if [ -n "${MURDOCK_HEADLESS_BIN:-}" ]; then
+  # Whole, as what runs in a world starts in the world's folder.
+  GIVEN="$(readlink -f "$MURDOCK_HEADLESS_BIN" || true)"
+  [ -f "$GIVEN" ] && [ -x "$GIVEN" ] || die "MURDOCK_HEADLESS_BIN is no program: $MURDOCK_HEADLESS_BIN"
+fi
+run_id() { [ -r "$RUNS/current" ] || die "no run: vm launch"; cat "$RUNS/current"; }
+paths() {
+  RUN="$(run_id)"
+  EV="$RUNS/$RUN"
+  ROOT="$(cat "$EV/root" 2>/dev/null)" || die "run $RUN has no world: vm launch"
+  INSTANCE="verify-$RUN"
+  BIN="$REPO/target/debug/murdock"
+  [ ! -r "$EV/bin" ] || BIN="$(cat "$EV/bin")"
+  [ -z "$GIVEN" ] || BIN="$GIVEN"
+}
+world_dir() { echo "$ROOT/${1:-world}"; }
+# Run a command in a world: its own HOME and XDG folders, the fake host, this run's instance.
+in_world() {
+  local w="$1"; shift
+  MURDOCK_INSTANCE="$INSTANCE" XDG_RUNTIME_DIR="$(own_runtime "$ROOT/runtime")" MURDOCK_HEADLESS_BIN="$BIN" \
+    MURDOCK_BIN="$BIN" "$REPO/scripts/sandbox.sh" "$(world_dir "$w")" "$@"
+}
+repo_dir() { # REPO WORLD
+  case "$1" in
+    /*) echo "$1" ;;
+    *) echo "$(world_dir "$2")/code/$1" ;;
+  esac
+}
+headless() { in_world "${VM_WORLD:-world}" scripts/headless.sh "$@"; }
+state() { cat "$ROOT/runtime/murdock-$INSTANCE-headless.env" 2>/dev/null; }
+wid() { state | sed -n 's/^WID=//p'; }
+focus() {
+  local w; w="$(wid)"; [ -n "$w" ] || die "the window is not up: vm up"
+  headless x windowfocus --sync "$w" >/dev/null
+}
+px() { echo $(($1 * SCALE)); }
+kept() { # NAME CMD… : run, keep the command, stdout, stderr and exit code
+  local name="$1"; shift
+  printf '%q ' "$@" > "$EV/$name.cmd"; echo >> "$EV/$name.cmd"
+  set +e; "$@" > "$EV/$name.out" 2> "$EV/$name.err"; local code=$?; set -e
+  echo "$code" > "$EV/$name.exit"
+  cat "$EV/$name.out"; [ ! -s "$EV/$name.err" ] || sed 's/^/stderr: /' "$EV/$name.err" >&2
+  echo "exit $code -> $EV/$name.{cmd,out,err,exit}" >&2
+  return "$code"
+}
+opts() { # parses [--in REPO] [--world W] [--]; sets IN, W, and REST
+  IN=billing-api W=world REST=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --in) IN="$2"; shift 2 ;;
+      --world) W="$2"; shift 2 ;;
+      --) shift; REST=("$@"); return ;;
+      *) REST=("$@"); return ;;
+    esac
+  done
+}
+ensure_world() { # W: a second home is made the first time it is named
+  [ -f "$(world_dir "$1")/.made-by-sandbox" ] || in_world "$1" true >/dev/null
+}
+
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  launch)
+    RUN="${1:-$(date +%Y%m%d-%H%M%S)}"
+    mkdir -p "$RUNS"
+    [ ! -e "$RUNS/$RUN" ] || die "run $RUN exists; name another"
+    at="${VERIFY_MURDOCK_TMP:-${TMPDIR:-/tmp}}"
+    mkdir -p "$at"
+    ROOT="$(mktemp -d "$at/verify-murdock-$RUN.XXXXXX")"
+    mkdir "$RUNS/$RUN"
+    (cd -P "$ROOT" && pwd) > "$RUNS/$RUN/root"
+    echo "$RUN" > "$RUNS/current"
+    paths
+    # The real config's state now, to show afterwards that the run wrote nothing there.
+    touch "$EV/.started"
+    if [ -n "$GIVEN" ]; then echo "$GIVEN" > "$EV/bin"
+    else (cd "$REPO" && . ./scripts/instance.sh && seed_target && cargo build -q -p murdock); fi
+    MURDOCK_BIN="$BIN" "$REPO/scripts/docs-world.sh" "$(world_dir world)" > "$EV/world.txt"
+    # Every murdock process runs in a world: even `version` takes a lock in the home it is given.
+    in_world world "$BIN" version > "$EV/version.txt"
+    printf 'feature\tresult\tnote\tat\n' > "$EV/results.tsv"
+    echo "run $RUN: evidence $EV, world $(world_dir world)"
+    ;;
+  where)
+    paths; printf 'run %s\nevidence %s\nworlds %s\ninstance %s-headless\n' "$RUN" "$EV" "$ROOT" "$INSTANCE"
+    ;;
+  doctor)
+    paths; bad=0
+    ok() { echo "ok   $*"; }; no() { echo "FAIL $*"; bad=1; }
+    W="$(world_dir world)"
+    [ -f "$W/.made-by-sandbox" ] && ok "world $W" || no "no world at $W: vm launch"
+    home="$(in_world world sh -c 'echo $HOME')"
+    [ "$home" = "$W" ] && [ "$home" != "$(getent passwd "$(id -un)" | cut -d: -f6)" ] && ok "HOME is the world" || no "HOME is $home"
+    forge="$(in_world world sh -c 'echo $MURDOCK_FORGE')"
+    [ "$forge" = fake ] && ok "fake host" || no "MURDOCK_FORGE=$forge"
+    want="$(git -C "$REPO" rev-parse --short=7 HEAD)"
+    have="$(in_world world "$BIN" version 2>/dev/null || true)"
+    if [[ "$have" == *"+$want"* ]]; then ok "build $have is HEAD"
+    elif [ -n "$have" ] && [ "$BIN" != "$REPO/target/debug/murdock" ]; then echo "warn build $have is not HEAD $want: it is the one given, $BIN"
+    else no "build '$have' is not HEAD $want: vm launch again"; fi
+    [ -z "$(git -C "$REPO" status --porcelain -- crates packs frameworks Cargo.toml Cargo.lock)" ] ||
+      echo "warn the checkout's code has uncommitted changes; the build has them, the version does not say so"
+    if grep -q "$(getent passwd "$(id -un)" | cut -d: -f6)/[^.]" "$W/.config/murdock/config.toml" 2>/dev/null &&
+      ! grep -q "$ROOT" "$W/.config/murdock/config.toml"; then no "the world's config names a real folder"; else ok "the world's config names only the world"; fi
+    repos="$(in_world world "$BIN" repos 2>&1 || true)"
+    for r in billing-api web-console ledger; do
+      case "$repos" in *"$r"*) ok "repository $r" ;; *) no "repository $r missing from \`murdock repos\`" ;; esac
+    done
+    if [ -n "$(state)" ]; then
+      eval "$(state | sed 's/^/S_/')"
+      still_ours "${S_APP_PID:-}" "${S_APP_STARTED:-}" && ok "window pid $S_APP_PID" || no "window pid ${S_APP_PID:-?} is gone"
+      still_ours "${S_XVFB_PID:-}" "${S_XVFB_STARTED:-}" && ok "display $S_DISPLAY" || no "display ${S_DISPLAY:-?} is gone"
+      [ -n "${S_WID:-}" ] && ok "window id $S_WID" || no "no window id: the window never mapped"
+      headless check-panics >/dev/null 2>&1 && ok "no panic" || no "the window panicked: vm log NAME"
+    else
+      echo "--   window not up"
+    fi
+    changed="$(find "$HOME/.config/murdock" -type f -newer "$EV/.started" 2>/dev/null | head -5)"
+    [ -z "$changed" ] && ok "nothing in ~/.config/murdock changed since launch" ||
+      echo "warn changed in ~/.config/murdock since launch (the person's own app may do this): $changed"
+    exit "$bad"
+    ;;
+  up)
+    paths; ensure_world "${VM_WORLD:-world}"; headless up "$@"
+    # The window draws its first frame a moment after it maps.
+    sleep 4
+    headless check-panics
+    ;;
+  open) paths; headless open "$@"; sleep "${VM_PAUSE:-3}" ;;
+  key) paths; focus; headless x key --delay 80 "$@" >/dev/null ;;
+  type) paths; focus; headless x type --delay 40 "$*" >/dev/null ;;
+  names) paths; headless names ;;
+  press) paths; headless press "$1" >/dev/null; sleep 1 ;;
+  click) paths; focus; headless x mousemove "$(px "$1")" "$(px "$2")" click 1 >/dev/null; sleep 1 ;;
+  x) paths; headless x "$@" ;;
+  shot) paths; headless shot "$EV/$1.png" ;;
+  record) paths; headless record "$EV/$1.mp4" ;;
+  stop-record) paths; headless stop-record ;;
+  cli)
+    paths; name="$1"; shift; opts "$@"; ensure_world "$W"
+    dir="$(repo_dir "$IN" "$W")"; [ -d "$dir" ] || die "no repository at $dir"
+    kept "$name" in_world "$W" sh -c 'cd "$1" && shift && exec "$@"' sh "$dir" "$BIN" "${REST[@]}"
+    ;;
+  sh)
+    paths; name="$1"; shift; opts "$@"; ensure_world "$W"
+    dir="$(repo_dir "$IN" "$W")"; [ -d "$dir" ] || die "no repository at $dir"
+    kept "$name" in_world "$W" sh -c 'cd "$1" && shift && exec "$@"' sh "$dir" "${REST[@]}"
+    ;;
+  serve)
+    paths; name="$1"; shift; opts "$@"; ensure_world "$W"
+    printf '%q ' serve "${REST[@]}" > "$EV/$name.cmd"; echo >> "$EV/$name.cmd"
+    in_world "$W" "$BIN" serve "${REST[@]}" > "$EV/$name.out" 2> "$EV/$name.err" &
+    echo "$! $(started_at $!)" >> "$EV/.pids"
+    sleep 2
+    kill -0 $! 2>/dev/null || { cat "$EV/$name.err" >&2; die "serve exited"; }
+    echo "serving as pid $! -> $EV/$name.out"
+    ;;
+  log)
+    paths
+    d="$(world_dir "${VM_WORLD:-world}")/.local/share/murdock"
+    cp "$d/murdock-$INSTANCE-headless.log" "$EV/$1.log" 2>/dev/null || true
+    cp "$d/stderr-$INSTANCE-headless.log" "$EV/$1.stderr" 2>/dev/null || true
+    ls -l "$EV/$1".* 2>/dev/null || die "no log yet"
+    ;;
+  result)
+    paths; [ $# -ge 3 ] || die "usage: vm result FEATURE pass|fail|unreachable NOTE"
+    case "$2" in pass|fail|unreachable) ;; *) die "result is pass, fail or unreachable" ;; esac
+    f="$1" r="$2"; shift 2
+    printf '%s\t%s\t%s\t%s\n' "$f" "$r" "$(echo "$*" | tr '\t\n' '  ')" "$(date -u +%FT%TZ)" >> "$EV/results.tsv"
+    ;;
+  down) paths; [ -z "$(state)" ] || headless down ;;
+  cleanup)
+    paths
+    [ -z "$(state)" ] || headless down || [ -n "$(state)" ] ||
+      echo "vm: the window panicked before it went down; see vm log" >&2
+    if [ -r "$EV/.pids" ]; then
+      while read -r pid started; do
+        end_ours TERM "$pid" "$started" || echo "$pid $started" >> "$EV/.pids.left"
+      done < "$EV/.pids"
+      rm -f "$EV/.pids"
+      [ ! -e "$EV/.pids.left" ] || mv "$EV/.pids.left" "$EV/.pids"
+    fi
+    # What still runs is named in the world's state file or in .pids, and works in the world.
+    [ -z "$(state)" ] && [ ! -e "$EV/.pids" ] || die "not cleaned up: something of this run still runs (see above)"
+    case "$ROOT" in */verify-murdock-*) rm -rf "$(own_runtime "$ROOT/runtime")" "$ROOT" ;; *) die "refusing to delete $ROOT" ;; esac
+    rm -f "$RUNS/current"
+    n="$(find "$EV" -type f ! -name '.*' | wc -l)"
+    [ "$n" -gt 0 ] || die "cleanup left no evidence in $EV"
+    echo "cleaned up; $n files of evidence kept in $EV"
+    ;;
+  *) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

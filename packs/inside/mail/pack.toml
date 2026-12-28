@@ -1,0 +1,13 @@
+format = 1
+name = "mail"
+version = "1"
+grammar = "mail"
+parser_sha256 = "7f2f50ab26b6caa6a17560daa923a5c710da5b634dd5de5c432d9d62015cae7c"
+extensions = ["eml"]
+indexed = false
+
+[source]
+title = "E-mail"
+git = "https://codeberg.org/ficd/tree-sitter-mail"
+rev = "5eddbfdbec4c893182c79047499901c196332e78"
+license = "MIT"

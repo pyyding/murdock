@@ -1,0 +1,123 @@
+repo = "IceCubesApp"
+commit = "25d4a4c71945539fe8361091607197e04fe78542"
+subject = "Fix quoted posts not displaying on macOS (#2469) (#2472)"
+
+[[door]]
+label = "screen remoteStatusDetail"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a status detail renders StatusRowView, which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen statusDetail"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a status detail renders StatusRowView, which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen statusDetailWithStatus"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a status detail renders StatusRowView, which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen editStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen imageURL"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen mentionStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen metrics"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen newStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen prefilledStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen quoteLinkStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen quoteStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen replyToStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen report"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders a status through StatusRowView (the editor's quoted status, metrics, a report), which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen hashTag"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a timeline: TimelineView lists StatusRowView rows, which render the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen linkTimeline"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a timeline: TimelineView lists StatusRowView rows, which render the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen list"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a timeline: TimelineView lists StatusRowView rows, which render the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen quotes"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a timeline of quotes: TimelineView lists StatusRowView rows, which render the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen trendingTimeline"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a timeline: TimelineView lists StatusRowView rows, which render the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen notificationForAccount"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "a notification embeds its status (StatusEmbeddedView), a StatusRowView, which renders the StatusRowContentView the change edits"
+
+[[door]]
+label = "screen settings"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "display settings preview a status (StatusRowExternalView, DisplaySettingsView.swift:39), a StatusRowView, which renders the StatusRowContentView the change edits"

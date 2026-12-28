@@ -1,0 +1,24 @@
+format = 1
+name = "elixir"
+version = "0.3.5"
+grammar = "elixir"
+parser_sha256 = "1818ae0d7343f880abb0b7932c9a815f09896ca67b3e126096a2dd7677d1477b"
+extensions = ["ex", "exs"]
+indexed = true
+note = "Colours, and where a name comes from"
+# The grammar calls its names something else than an identifier.
+text_nodes = ["alias"]
+
+[source]
+# The grammar's own release parser, downloaded by `packs add elixir` (packs/catalog.toml). The
+# colours are the grammar's at that release; the other queries are Murdock's own. All travel
+# in the binary.
+git = "https://github.com/elixir-lang/tree-sitter-elixir"
+release = "v0.3.5"
+rev = "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49"
+wasm = "https://github.com/elixir-lang/tree-sitter-elixir/releases/download/v0.3.5/tree-sitter-elixir.wasm"
+license = "Apache-2.0"
+
+[conventions]
+member_access = ["."]
+constructors = []

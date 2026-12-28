@@ -1,0 +1,40 @@
+symbol Service type 6-8 @6
+symbol Service.repo field 7-7 @7
+symbol NewService fn 10-12 @10
+symbol UserID method 14-16 @14
+symbol run fn 18-20 @18
+symbol Handle fn 22-24 @22
+mention Find 15 reference
+mention Handle 22 declaration
+mention NewService 10 declaration
+mention Println 23 reference
+mention Repo 10 type
+mention Repo 7 type
+mention Service 10 type
+mention Service 11 type
+mention Service 14 type
+mention Service 22 type
+mention Service 6 declaration
+mention UserID 14 declaration
+mention UserID 23 reference
+mention app 2 reference
+mention f 18 reference
+mention f 19 call
+mention fmt 23 reference
+mention id 14 reference
+mention id 15 reference
+mention int 14 type
+mention repo 10 reference
+mention repo 11 reference
+mention repo 15 reference
+mention repo 7 declaration
+mention run 18 declaration
+mention run 23 call
+mention s 14 reference
+mention s 15 reference
+mention s 22 reference
+mention s 23 reference
+mention string 14 type
+mention string 18 type
+mention string 23 type
+import import "fmt"

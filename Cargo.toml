@@ -1,0 +1,72 @@
+[workspace]
+resolver = "2"
+members = ["crates/bitbucket", "crates/core", "crates/desktop", "crates/desktop/kit", "crates/host-text", "crates/http", "crates/jira", "crates/page", "crates/page-inline", "crates/page-lines", "crates/ratchet", "crates/release"]
+
+[workspace.package]
+# The one place the version is written: every crate, the bundle, the archives and the tag
+# (`v0.1.0`) are read off it (`docs/release.md`).
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+murdock-bitbucket = { path = "crates/bitbucket" }
+murdock-jira = { path = "crates/jira" }
+murdock-host-text = { path = "crates/host-text" }
+murdock-http = { path = "crates/http" }
+murdock-core = { path = "crates/core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+
+# GPUI is `gpui-fast`: longbridge's build of Zed's weekly `gpui-pre` snapshot (0.1.20 is 0.3.15,
+# which needs Rust 1.100) with their rendering and layout work on top, pinned exactly.
+# gpui-base pins the same one and the two move together.
+# On frame-bench (2026-12-03) it took the slowest scroll frames from 21 ms to 6 ms, hover from 13
+# to 4 and typing from 11 to 3; `gpui-pre` is the fallback, the same API under its own name.
+# `runtime_shaders`: compile Metal shaders at startup instead of via `xcrun metal`,
+# which the Command Line Tools do not ship.
+gpui = { package = "gpui-fast", version = "=0.1.20", default-features = false }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.20", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+# Every dependency is optimised, and the workspace's own crates are not, so an edit still
+# rebuilds in seconds. A frame's cost is mostly layout (taffy), and text shaping,
+# neither of which is gpui itself: with only gpui optimised a frame on a 230-file change was 18 ms of
+# CPU, which is a dropped frame on every scroll.
+# A link copied 1.4 GB of debug info into the binary and took over a minute and a half of
+# every edit's rebuild. Line tables are what a panic's backtrace and the log need; the rest stays
+# in the object files where a debugger still finds it.
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+opt-level = 2
+# Said here so that a build of ours without any (scripts/check.py) shares them.
+debug = "line-tables-only"
+# GPUI is unusably slow unoptimised; Zed does the same.
+[profile.dev.package.gpui-fast]
+opt-level = 3
+[profile.dev.package.gpui-fast-platform]
+opt-level = 3
+# Every row and button is drawn through it: unoptimised, a list of 300 took 3.5 ms a frame and not 3.0.
+[profile.dev.package.murdock-kit]
+opt-level = 2
+# A demo's still is a JPEG to decode on every seek: unoptimised, one took 170 ms.
+[profile.dev.package.image]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+[profile.dev.package.zune-core]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+
+# What ships (`scripts/release.sh`). Symbols stay, so a crash report names its functions.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+strip = "debuginfo"

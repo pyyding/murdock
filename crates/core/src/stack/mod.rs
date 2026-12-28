@@ -1,0 +1,4068 @@
+pub mod asked;
+pub mod bases;
+pub mod carry;
+pub mod decline;
+pub mod deed;
+pub mod effect;
+mod exact;
+pub mod fold;
+pub mod gone;
+pub mod hop;
+pub mod land;
+pub mod links;
+pub mod merge;
+pub mod newer;
+pub mod offers;
+pub mod plan;
+mod pull;
+pub mod rehearse;
+pub mod rename;
+pub mod said;
+pub mod setup;
+pub mod state;
+pub mod store;
+pub mod strangers;
+mod tips;
+pub mod turn;
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use anyhow::{Context, Result, bail};
+
+use crate::flow::{ByHand, Next, Report, Stopped};
+use crate::forge::{CreatePr, Forge, Member, PrState, ProviderKind, PullRequest, Stackable};
+use crate::git::gone::Heard;
+use crate::git::journal::Recording;
+use crate::git::{CommitMessage, Git, Holdings, Reach, Refs, Unfinished, twelve};
+use crate::progress;
+use asked::Asks;
+use deed::Deed;
+use effect::Effect;
+pub(crate) use exact::MayLand;
+pub use exact::{Back, PutsBack, Yes};
+use exact::{Look, upload, upload_over};
+pub use gone::{ParentGone, parent_gone};
+pub use hop::{hop, hop_back, tops};
+pub use land::land;
+pub use merge::{Plan as MergePlan, Step as MergeStep, Stop as MergeStop, Why as MergeStopped};
+pub use pull::pull_remote;
+pub use state::{
+    Action, BranchInfo, BranchState, Facts, IN_FLIGHT_ASKED, InFlight, Op, Page, approved_of, branch_states,
+    in_flight, in_flight_over, land_by_default, land_label, of_pull_request, pushed, restate, rewritten_with,
+    state_of, uploaded,
+};
+pub use store::{Hop, NotHere, Pushed, Store, Tracked, Upstream};
+use tips::Tips;
+pub use turn::{Answer, Asked, Merging, Short, Stands, Turn, Word, asked_in, stands, word_in};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchStatus {
+    pub branch: String,
+    pub trunk: String,
+    pub trunk_behind: usize,
+    pub trunk_unpushed: Vec<String>,
+    pub dirty: usize,
+    pub unfinished: Option<Unfinished>,
+    pub pr: Option<PullRequest>,
+    pub merged_away: Vec<String>,
+    /// Why the branch stays here though it merged: it is a base.
+    pub keeps: Option<String>,
+    pub no_origin: bool,
+}
+
+impl BranchStatus {
+    pub fn is_trunk(&self) -> bool {
+        self.branch == self.trunk
+    }
+
+    pub fn state(&self) -> Option<PrState> {
+        self.pr.as_ref().map(|p| p.state)
+    }
+}
+
+pub fn branch_status(git: &Git, forge: &dyn Forge) -> Result<BranchStatus> {
+    branch_status_over(git, forge, &refs_over_trunk(git)?)
+}
+
+pub fn refs_over_trunk(git: &Git) -> Result<crate::git::Refs> {
+    let trunk = git.trunk()?;
+    let mut refs = git.refs()?;
+    if refs.heads.keys().any(|b| *b != trunk) {
+        refs.ahead = git.ahead_of_all(&git.newest(&trunk)).unwrap_or_default();
+    }
+    Ok(refs)
+}
+
+pub fn branch_status_over(git: &Git, forge: &dyn Forge, refs: &crate::git::Refs) -> Result<BranchStatus> {
+    let branch = git.branch_here()?;
+    let trunk = git.trunk()?;
+    let pr = if branch == trunk { None } else { pr_of(git, forge, &branch)? };
+    let (trunk_behind, trunk_unpushed) = match git.remote_tip("origin", &trunk) {
+        None => (0, git.subjects_of(&trunk).unwrap_or_default()),
+        Some(at) if git.rev_parse(&trunk).is_ok_and(|here| here == at) => (0, Vec::new()),
+        Some(_) => {
+            let origin = crate::git::on_origin(&trunk);
+            (
+                git.subjects(&trunk, &origin).map(|s| s.len()).unwrap_or(0),
+                git.subjects(&origin, &trunk).unwrap_or_default(),
+            )
+        }
+    };
+    let dirty = git.dirty_files().unwrap_or(0);
+    let away = refs.ahead.iter().filter(|(b, ahead)| **ahead == 0 && **b != trunk);
+    let mut merged_away: Vec<String> = away.map(|(b, _)| b.clone()).collect();
+    let merged = pr.as_ref().filter(|p| p.state == PrState::Merged);
+    let mut keeps = None;
+    if !merged_away.is_empty() || merged.is_some() {
+        let keep = bases::Keep::of(git, forge)?;
+        merged_away.retain(|b| !keep.known(b));
+        keeps = merged.and_then(|p| Some(keep.why(&branch, Some(p.id))?.says(&branch)));
+    }
+    merged_away.sort();
+    let (unfinished, no_origin) = (git.unfinished(), no_origin(git, refs));
+    Ok(BranchStatus {
+        branch,
+        trunk,
+        trunk_behind,
+        trunk_unpushed,
+        dirty,
+        unfinished,
+        pr,
+        merged_away,
+        keeps,
+        no_origin,
+    })
+}
+
+/// Asked only where nothing here is known of origin, and then of git's settings.
+fn no_origin(git: &Git, refs: &crate::git::Refs) -> bool {
+    refs.origin.is_empty() && !git.has_origin().unwrap_or(true)
+}
+
+pub fn trunk_ahead(st: &BranchStatus) -> Option<BranchInfo> {
+    let ahead = st.trunk_unpushed.len();
+    if ahead == 0 {
+        return None;
+    }
+    Some(BranchInfo {
+        branch: st.trunk.clone(),
+        parent: (!st.no_origin).then(|| format!("origin/{}", st.trunk)),
+        title: st.trunk.clone(),
+        subject: st.trunk_unpushed.last().cloned().unwrap_or_default(),
+        updated: String::new(),
+        pr: None,
+        state: BranchState::TrunkAhead { ahead },
+        destinations: Vec::new(),
+        offer: false,
+        worktree: None,
+        behind: false,
+        current: st.is_trunk(),
+        stacked: false,
+        base: true,
+        facts: state::Facts { no_origin: st.no_origin, ..Default::default() },
+        lands_on: None,
+        origin_only: Vec::new(),
+    })
+}
+
+pub fn pr_of(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Option<PullRequest>> {
+    Ok(forge.pr_for_branch(branch)?.filter(|p| p.state == PrState::Open || covers(git, p, branch)))
+}
+
+pub fn prs_of(
+    git: &Git,
+    forge: &dyn Forge,
+    branches: &[&str],
+) -> Result<std::collections::HashMap<String, PullRequest>> {
+    prs_beside(git, forge, branches, &[])
+}
+
+/// The same, with `others` in the one question: what the host says of those is kept for who asks next. Where it says
+/// nothing of them, the rest stands without.
+fn prs_beside(
+    git: &Git,
+    forge: &dyn Forge,
+    branches: &[&str],
+    others: &[&str],
+) -> Result<std::collections::HashMap<String, PullRequest>> {
+    let mut found = match forge.prs_for_branches(&[branches, others].concat()) {
+        Err(_) if !others.is_empty() => forge.prs_for_branches(branches)?,
+        said => said?,
+    };
+    for other in others {
+        found.remove(*other);
+    }
+    found.retain(|branch, pr| pr.state == PrState::Open || covers(git, pr, branch));
+    Ok(found)
+}
+
+/// Whether `head`, what a pull request ended on, had all of the branch at `tip`. One the host took
+/// further than this branch did.
+pub(super) fn had_all(git: &Git, head: &str, tip: &str) -> bool {
+    crate::git::same_commit(tip, head) || git.is_ancestor(tip, head)
+}
+
+fn covers(git: &Git, pr: &PullRequest, branch: &str) -> bool {
+    pr.source_commit.as_deref().is_none_or(|head| had_all(git, head, branch))
+}
+
+pub fn cleanup_merged_branch(git: &Recording, status: &BranchStatus) -> Result<String> {
+    guard_unfinished(git)?;
+    refuse_while_it_waits(git, &Store::load(git)?, &status.branch)?;
+    if status.state() != Some(PrState::Merged) {
+        bail!("{} has no merged PR", status.branch);
+    }
+    if let Some(path) = git.holder_of(&status.trunk)? {
+        bail!(
+            "{} is checked out at {}; {} stays checked out here",
+            status.trunk,
+            path.display(),
+            status.branch
+        );
+    }
+    progress::run(plan::title::checkout(&status.trunk), || git.checkout(&status.trunk))?;
+    progress::run(plan::title::fast_forward(&status.trunk), || git.fast_forward("origin", &status.trunk))?;
+    if let Some(why) = &status.keeps {
+        return Ok(format!("on {}; {why}", status.trunk));
+    }
+    let tip = git.rev_parse(&status.branch)?;
+    if git.tree_of(&tip)? != git.tree_of(&status.trunk)? {
+        bail!(
+            "switched to {}, but kept {}: its tree differs from trunk (unpushed or unmerged work?)",
+            status.trunk,
+            status.branch
+        );
+    }
+    progress::run(plan::title::delete_branch(&status.branch), || git.delete_branch(&status.branch, &tip))?;
+    let mut store = Store::load(git)?;
+    if store.branches.remove(&status.branch).is_some() {
+        store.save(git, &format!("cleanup: {} merged, branch deleted", status.branch))?;
+    }
+    Ok(format!("on {}, deleted merged branch {}", status.trunk, status.branch))
+}
+
+/// `Tips::held`, where `has` says which tips are in it.
+fn held_by<'a>(store: &'a Store, branch: &str, has: impl Fn(&str) -> bool) -> Vec<&'a String> {
+    let mut held: Vec<(usize, &String)> = store
+        .branches
+        .keys()
+        .filter(|other| *other != branch)
+        .map(|other| (store.ancestors(other), other))
+        .filter(|(under, other)| !under.iter().any(|a| a == branch) && has(other))
+        .map(|(under, other)| (under.len(), other))
+        .collect();
+    held.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    held.into_iter().map(|(_, b)| b).collect()
+}
+
+pub fn swallowed(git: &Git, store: &Store, branch: &str, parent: &str) -> Result<Option<String>> {
+    let tips = Tips::now(git, store, [branch, parent])?;
+    Ok(tips.lacks(&tips.held(store, branch), parent))
+}
+
+pub(crate) fn refuse_swallowing(git: &Git, store: &Store, branch: &str, parent: &str) -> Result<()> {
+    refuse_any_swallowing(git, store, &[(branch.to_string(), parent.to_string())])
+}
+
+/// The same for each of `chain`, whose history is read once.
+fn refuse_any_swallowing(git: &Git, store: &Store, chain: &[(String, String)]) -> Result<()> {
+    let tips = Tips::now(git, store, chain.iter().flat_map(|(b, to)| [b.as_str(), to.as_str()]))?;
+    for (branch, parent) in chain {
+        if let Some(other) = tips.lacks(&tips.held(store, branch), parent) {
+            bail!("{}", swallows(branch, &other));
+        }
+    }
+    Ok(())
+}
+
+fn swallows(branch: &str, other: &str) -> String {
+    format!("{branch} holds {other}'s commits; stack it on {other} or a branch above it")
+}
+
+pub fn track(git: &Recording, branch: &str, parent: &str) -> Result<Tracked> {
+    track_known(git, None, branch, parent)
+}
+
+/// The same where its pull request says what it goes to, and no person made it a link.
+fn adopt_onto(git: &Git, pr: &PullRequest) -> Result<()> {
+    let (branch, parent) = (&pr.source_branch, &pr.destination_branch);
+    let mut store = Store::load(git)?;
+    place(git, None, &mut store, branch, parent)?;
+    store.branches.entry(branch.clone()).and_modify(|t| t.adopted = true);
+    store.save(git, &format!("adopt {branch} onto {parent} (PR #{})", pr.id))
+}
+
+/// The same, where `forge` may know that what it sat on merged.
+pub fn track_known(
+    git: &Recording,
+    forge: Option<&dyn Forge>,
+    branch: &str,
+    parent: &str,
+) -> Result<Tracked> {
+    let mut store = Store::load(git)?;
+    let tracked = place(git, forge, &mut store, branch, parent)?;
+    store.save(git, &format!("track {branch} on {parent}"))?;
+    Ok(tracked)
+}
+
+/// What tracking `branch` on `parent` writes down, not saved yet.
+fn place(
+    git: &Git,
+    forge: Option<&dyn Forge>,
+    store: &mut Store,
+    branch: &str,
+    parent: &str,
+) -> Result<Tracked> {
+    can_track(git, store, branch, parent)?;
+    // On what took in the parent that is gone, its own commits still start where it was cut.
+    let gone = parent_gone(git, forge, store, branch)?.filter(|g| g.landed && g.onto == parent);
+    let base = match gone {
+        Some(gone) => gone.base,
+        None => git.merge_base(&git.newest(parent), branch)?,
+    };
+    let tracked = Tracked {
+        parent: parent.to_string(),
+        base,
+        adopted: false,
+        ..store.get(branch).cloned().unwrap_or_default()
+    };
+    store.branches.insert(branch.to_string(), tracked.clone());
+    if !store.is_tracked(parent) {
+        store.opens_onto = Some(parent.to_string());
+    }
+    store.dismissed.remove(branch);
+    Ok(tracked)
+}
+
+pub(crate) fn can_track(git: &Git, store: &Store, branch: &str, parent: &str) -> Result<()> {
+    can_sit(git, store, branch, parent)?;
+    refuse_swallowing(git, store, branch, parent)
+}
+
+fn can_sit(git: &Git, store: &Store, branch: &str, parent: &str) -> Result<()> {
+    if !git.branch_exists(branch) {
+        bail!("no local branch {branch}");
+    }
+    if !git.branch_exists(parent) && git.remote_tip("origin", parent).is_none() {
+        bail!("no branch {parent} here or on origin");
+    }
+    if branch == parent {
+        bail!("{branch} cannot be its own parent");
+    }
+    refuse_cycle(store, branch, parent)
+}
+
+fn refuse_cycle(store: &Store, branch: &str, parent: &str) -> Result<()> {
+    if store.ancestors(parent).iter().any(|a| a == branch)
+        || store.get(parent).is_some_and(|t| t.parent == branch)
+    {
+        bail!("{parent} is stacked on {branch}; that would be a cycle");
+    }
+    Ok(())
+}
+
+pub fn dismiss_offer(git: &Recording, branch: &str) -> Result<()> {
+    if !git.branch_exists(branch) {
+        bail!("no local branch {branch}");
+    }
+    let tip = git.rev_parse(branch)?;
+    let mut store = Store::load(git)?;
+    if store.dismissed.get(branch).is_some_and(|at| *at == tip) {
+        return Ok(());
+    }
+    store.dismissed.insert(branch.to_string(), tip);
+    store.save(git, &format!("dismiss the offer on {branch}"))
+}
+
+pub fn undismiss(git: &Recording, branch: &str) -> Result<()> {
+    let mut store = Store::load(git)?;
+    if store.dismissed.remove(branch).is_none() {
+        return Ok(());
+    }
+    store.save(git, &format!("offer {branch} again"))
+}
+
+pub fn retire_worktree(git: &Recording, branch: &str) -> Result<String> {
+    let Some(path) = git.worktree_of(branch)? else {
+        bail!("{branch} is not checked out in a worktree");
+    };
+    refuse_while_it_waits(git, &Store::load(git)?, branch)?;
+    let tip = git.rev_parse(branch)?;
+    progress::run(plan::title::remove_worktree(&path), || git.remove_worktree(&path))?;
+    progress::run(plan::title::delete_branch(branch), || git.delete_branch(branch, &tip))?;
+    let mut store = Store::load(git)?;
+    if store.branches.remove(branch).is_some() {
+        store.save(git, &format!("{branch}: merged, worktree removed, branch deleted"))?;
+    }
+    Ok(format!("{branch}: worktree at {} removed, branch deleted", path.display()))
+}
+
+/// Where `branch` can go, asked of one place after another: what is offered and what is refused is one answer.
+pub(crate) struct Moves<'a> {
+    git: &'a Git,
+    store: &'a Store,
+    branch: &'a str,
+    held: Vec<&'a String>,
+    /// A list reads them once for all its rows.
+    tips: Rc<Tips<'a>>,
+    /// Its pull request is open, so the host has to know the place too.
+    open: bool,
+}
+
+impl<'a> Moves<'a> {
+    pub(crate) fn of(git: &'a Git, store: &'a Store, branch: &'a str, open: bool) -> Result<Self> {
+        let tips = Rc::new(Tips::now(git, store, [branch])?);
+        Ok(Moves { git, store, branch, held: tips.held(store, branch), tips, open })
+    }
+
+    pub(crate) fn refuse(&self, parent: &str) -> Result<()> {
+        can_sit(self.git, self.store, self.branch, parent)?;
+        self.refuse_sitting(parent)?;
+        if self.open && self.git.remote_tip("origin", parent).is_none() {
+            bail!("{parent} is not on origin yet; push it first");
+        }
+        Ok(())
+    }
+
+    /// Why it cannot sit on `parent`, which is there.
+    fn refuse_sitting(&self, parent: &str) -> Result<()> {
+        refuse_cycle(self.store, self.branch, parent)?;
+        match self.tips.lacks(&self.held, parent) {
+            Some(other) => bail!("{}", swallows(self.branch, &other)),
+            None => Ok(()),
+        }
+    }
+}
+
+pub fn retarget(git: &Recording, forge: &dyn Forge, branch: &str, parent: &str) -> Result<String> {
+    let open = |pr: &PullRequest| pr.state == PrState::Open && pr.destination_branch != parent;
+    let pr = forge.pr_for_branch(branch)?.filter(open);
+    Moves::of(git, &Store::load(git)?, branch, pr.is_some())?.refuse(parent)?;
+    track_known(git, Some(forge), branch, parent)?;
+    match pr {
+        Some(pr) => {
+            forge.update_pr_destination(pr.id, parent)?;
+            Ok(format!("#{} now targets {parent}", pr.id))
+        }
+        None => Ok(format!("{branch} now stacks on {parent}")),
+    }
+}
+
+/// Puts a branch whose parent is gone on `onto`. Where that has what the branch had of the parent, the branch and what
+/// sits on it are restacked too, or nothing of that moves and it says why.
+pub fn put_on(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    onto: &str,
+    seen: Option<&plan::Pin>,
+) -> Result<Report> {
+    guard_rebase(git)?;
+    if let Some(seen) = seen {
+        seen.check(git)?;
+    }
+    let gone = gone::on(git, forge, &Store::load(git)?, branch, onto)?;
+    // The host may have answered since, and it is another plan then.
+    if seen.is_some_and(|seen| seen.puts() != Some(&gone)) {
+        return Err(plan::Moved.into());
+    }
+    let mut report = Report::ok(vec![retarget(git, forge, branch, onto)?]);
+    if gone.landed {
+        let now = plan::Pin::of(git, branch, None)?;
+        if seen.is_some_and(|seen| !seen.agrees(&now)) {
+            return Err(plan::Moved.into());
+        }
+        let mut after = update_seen(git, forge, branch, Some(&now))?;
+        if let Some(stopped) = &mut after.stopped {
+            // Where it goes has.
+            stopped.reason = stopped.reason.replacen(" Nothing changed.", " The restack changed nothing.", 1);
+        }
+        report.extend(after);
+    }
+    Ok(report)
+}
+
+pub fn untrack(git: &Recording, branch: &str) -> Result<()> {
+    untrack_with(git, branch, &[])
+}
+
+pub fn untrack_with(git: &Recording, branch: &str, above: &[String]) -> Result<()> {
+    let mut store = Store::load(git)?;
+    if !store.is_tracked(branch) {
+        bail!("{branch} is not tracked");
+    }
+    let going: Vec<&str> = std::iter::once(branch).chain(above.iter().map(String::as_str)).collect();
+    for b in &going {
+        let kids: Vec<String> = store
+            .children(b)
+            .into_iter()
+            .filter(|k| !going.contains(&&**k) && git.branch_exists(k))
+            .collect();
+        if !kids.is_empty() {
+            bail!("{} still stacked on {b}; untrack or retrack them first", kids.join(", "));
+        }
+    }
+    for b in &going {
+        store.untrack(b, || git.rev_parse(b).ok());
+    }
+    if let Ok(alive) = git.local_branches() {
+        store.forget_dismissed_but(&alive);
+    }
+    store.save(git, &format!("untrack {}", going.join(", ")))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StackEntry {
+    pub branch: String,
+    pub parent: String,
+    pub needs_restack: bool,
+    pub parent_gone: bool,
+    pub current: bool,
+}
+
+/// Where a branch on a parent goes: a commit, and the name that holds it, the parent's or origin's of it.
+pub(crate) struct Onto {
+    pub name: String,
+    pub tip: String,
+}
+
+/// What a branch's state is measured against is what Restack puts it on, and says it does.
+fn parent_tip(git: &Git, parent: &str) -> Result<Onto> {
+    if !gone::there(git, parent) {
+        bail!("{parent} is gone: it is no branch here or on origin");
+    }
+    let newest = git.newest(parent);
+    let name = newest.strip_prefix("refs/remotes/").unwrap_or(&newest).to_string();
+    Ok(Onto { tip: git.rev_parse(&newest)?, name })
+}
+
+pub(crate) fn stranded(git: &Git, store: &Store) -> Result<std::collections::BTreeSet<String>> {
+    let mut out = std::collections::BTreeSet::new();
+    for b in store.topological() {
+        let Some(t) = store.get(&b) else { continue };
+        if t.base.is_empty() || !git.branch_exists(&b) || !git.branch_exists(&t.parent) {
+            continue;
+        }
+        let tip = parent_tip(git, &t.parent)?.tip;
+        if tip != t.base && !git.is_ancestor(&t.base, &tip) {
+            out.insert(b);
+        }
+    }
+    Ok(out)
+}
+
+pub fn stale_below(git: &Git, branch: &str) -> Result<Option<String>> {
+    let stack = stack_of(git, &Store::load(git)?, branch)?;
+    Ok(stack.into_iter().take_while(|e| e.branch != branch).find(|e| e.needs_restack).map(|e| e.branch))
+}
+
+pub fn stack_of(git: &Git, store: &Store, branch: &str) -> Result<Vec<StackEntry>> {
+    if !store.is_tracked(branch) {
+        return Ok(Vec::new());
+    }
+    let current = git.current_branch().unwrap_or_default();
+    let mut names = store.ancestors(branch);
+    // One that is gone, and what it sat on, is no part of the stack any more.
+    let left = names.iter().rposition(|b| !gone::there(git, b)).map_or(0, |at| at + 1);
+    names.drain(..left);
+    names.push(branch.to_string());
+    for b in store.descendants(branch).into_iter().filter(|b| gone::there(git, b)) {
+        // What sat on one that is gone is a stack of its own.
+        if store.get(&b).is_some_and(|t| names.contains(&t.parent)) {
+            names.push(b);
+        }
+    }
+    names
+        .into_iter()
+        .map(|b| {
+            let t = store.get(&b).expect("listed branches are tracked");
+            let parent_gone = !gone::there(git, &t.parent);
+            Ok(StackEntry {
+                current: b == current,
+                needs_restack: !parent_gone && parent_tip(git, &t.parent)?.tip != t.base,
+                parent_gone,
+                branch: b,
+                parent: t.parent.clone(),
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Restacked {
+    Done(Vec<String>),
+    Conflict(Box<RestackConflict>),
+    Busy { branch: String, why: String },
+    Left { done: Vec<String>, left: Vec<Leaving> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leaving {
+    pub branch: String,
+    pub why: Stays,
+    pub with: Vec<String>,
+}
+
+/// Why a restack leaves a branch where it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stays {
+    /// A working tree holds it, with something in the way.
+    /// `at`: which, where it is not this one.
+    Held { why: crate::git::InTheWay, at: Option<PathBuf> },
+    /// Origin's copy has these commits, by subject, and the one here does not.
+    Unpulled(Vec<String>),
+    /// Somebody took these off origin's copy, and the one here still has them.
+    TakenOff(Vec<crate::git::Commit>),
+    /// Somebody took these off origin's copy, and what the one here goes onto has them.
+    BroughtBack { by: String, commits: Vec<crate::git::Commit> },
+    /// Somebody deleted origin's copy.
+    Deleted,
+    /// The merge that was shown had it at another commit, or did not have it at all: `joined`. `made`: the
+    /// commits it got here since, by subject, which `sent` says are on origin.
+    Unshown { joined: bool, made: Vec<String>, sent: bool },
+    /// It, or what sits on it, has a fold that the branch `of` here does not. `then` brings that one level.
+    Ahead { of: String, fold: String, then: String },
+    /// What it sat on is gone.
+    ParentGone { parent: String },
+}
+
+/// Origin has commits on a branch that the one here lacks, so a push of it would be refused or drop them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unpulled {
+    pub branch: String,
+    pub commits: Vec<String>,
+    /// They are the ones here, which the host put on another base.
+    pub rebased: bool,
+}
+
+impl std::fmt::Display for Unpulled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { branch, commits, rebased } = self;
+        match rebased {
+            true => write!(
+                f,
+                "the host rebased {branch} on origin, as it does when what is under it merges. `{cli} sync` takes its copy; push again after that",
+                cli = crate::brand::CLI
+            ),
+            false => write!(f, "{}. Pull {branch} first", plan::origin_has(branch, commits)),
+        }
+    }
+}
+
+impl std::error::Error for Unpulled {}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestackConflict {
+    pub branch: String,
+    pub parent: String,
+    pub onto: String,
+    /// `onto` is where the same restack would move the parent, so the parent is not there yet.
+    pub parent_moves: bool,
+    pub base: String,
+    pub clash: crate::git::Clash,
+    pub by_hand: ByHand,
+    pub brief: String,
+}
+
+impl RestackConflict {
+    /// The commit by its title: a hash says nothing to who wrote it.
+    pub(crate) fn clashes(&self) -> String {
+        format!("{} conflicts in {}", self.clash.title(), self.clash.files.join(", "))
+    }
+}
+
+impl Restacked {
+    pub fn split(self, again: &str) -> (Vec<String>, Option<Stopped>) {
+        match self {
+            Restacked::Done(done) => (done, None),
+            Restacked::Conflict(c) => {
+                // Fixed by hand it sits on its parent, and its page has Push (`state_of`), no other button. Where
+                // the parent has to move too, the same press moves it under the fixed one.
+                let then = match again {
+                    _ if c.parent_moves => format!("then {again} again"),
+                    "Restack" => "then push it".to_string(),
+                    _ => format!("push it, then {again} again"),
+                };
+                let onto = c.parent.strip_prefix("origin/").unwrap_or(&c.parent);
+                let reason = match again {
+                    "Restack" => format!(
+                        "Couldn’t rebase {} onto {onto}. Nothing changed. Conflict in {}, from {}. Fix it by hand, {then}",
+                        c.branch,
+                        c.clash.files.join(", "),
+                        c.clash.title(),
+                    ),
+                    // What ran before it did change something.
+                    _ => format!(
+                        "{} does not apply onto {}: {}. The restack changed nothing; fix it by hand, {then}",
+                        c.branch,
+                        c.parent,
+                        c.clashes(),
+                    ),
+                };
+                (
+                    Vec::new(),
+                    Some(Stopped::at(
+                        c.branch.clone(),
+                        reason,
+                        Next::Resolve { brief: c.brief, by_hand: Box::new(c.by_hand) },
+                    )),
+                )
+            }
+            Restacked::Busy { branch, why } => {
+                let reason =
+                    format!("{branch} {why}. The restack changed nothing; {again} again once it is free");
+                (Vec::new(), Some(Stopped::at(branch, reason, Next::ByHand)))
+            }
+            Restacked::Left { done, left } => {
+                let reason = left_reason(&left, again);
+                let at = left.first().map(|l| l.branch.clone()).unwrap_or_default();
+                (done, Some(Stopped::at(at, reason, Next::ByHand)))
+            }
+        }
+    }
+}
+
+/// What `left_reason` says of each.
+pub(crate) const STAYS: &str = " is not restacked: ";
+
+/// How the work that a merge leaves here is done once more: no button of the window does it.
+pub(crate) const AFTER_MERGE: &str = concat!("run `", crate::cli!(), " sync`");
+
+/// `again`: what is done again once that is put right, or empty where a plan says it before anything runs.
+pub fn left_reason(left: &[Leaving], again: &str) -> String {
+    let each: Vec<String> = left
+        .iter()
+        .map(|Leaving { branch, why, with }| {
+            let with = match &with[..] {
+                [] => String::new(),
+                [one] => format!(". It stays where it was with {one}, which stacks on it"),
+                many => format!(". It stays where it was with {}, which stack on it", many.join(", ")),
+            };
+            let why = match why {
+                Stays::Held { why, at: None } => format!("it is checked out, and {why}"),
+                Stays::Held { why, at: Some(at) } => {
+                    format!("it is checked out, and {why} (at {})", at.display())
+                }
+                Stays::Unpulled(commits) => plan::origin_has(branch, commits),
+                Stays::TakenOff(commits) => plan::taken_off(branch, commits),
+                Stays::BroughtBack { by, commits } => plan::brought_back(branch, by, commits),
+                Stays::Deleted => format!("somebody deleted {branch} on origin"),
+                Stays::ParentGone { parent } => format!("it sat on {parent}, which is gone"),
+                Stays::Unshown { joined: false, made, sent } if !made.is_empty() => {
+                    return format!("{}{with}", plan::made_since(branch, made, *sent));
+                }
+                Stays::Unshown { joined: false, .. } => {
+                    "it has other commits than the merge showed".to_string()
+                }
+                Stays::Unshown { joined: true, .. } => {
+                    "it was stacked here after the merge was shown".to_string()
+                }
+                Stays::Ahead { of, fold, .. } => {
+                    format!("a fold made {} of {of}, and {of} here does not have it", twelve(fold))
+                }
+            };
+            let with = if with.is_empty() { ". It stays where it was" } else { &with };
+            format!("{branch}{STAYS}{why}{with}")
+        })
+        .collect();
+    let (mut held, mut behind, mut lost, mut gone, mut under) =
+        (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut level: Vec<&String> = Vec::new();
+    let mut nowhere = Vec::new();
+    let (mut unshown, mut new) = (Vec::new(), 0);
+    for l in left {
+        match &l.why {
+            Stays::Held { .. } => held = true,
+            Stays::Unpulled(_) => behind.push(l.branch.as_str()),
+            Stays::Ahead { then, .. } if !level.contains(&then) => level.push(then),
+            Stays::Ahead { .. } => {}
+            Stays::TakenOff(_) => lost.push(l.branch.as_str()),
+            Stays::Deleted => gone.push(l.branch.as_str()),
+            Stays::ParentGone { .. } => nowhere.push(l.branch.as_str()),
+            // A sync takes along what it is asked to.
+            Stays::Unshown { joined: false, made, .. } if !made.is_empty() && again == AFTER_MERGE => {
+                new += made.len();
+            }
+            Stays::Unshown { .. } => unshown.push(l.branch.as_str()),
+            Stays::BroughtBack { by, .. } if !under.contains(&by.as_str()) => under.push(by),
+            Stays::BroughtBack { .. } => {}
+        }
+    }
+    let mut then = Vec::new();
+    if held {
+        then.push("Nothing uncommitted was touched; commit or put it aside".to_string());
+    }
+    if !behind.is_empty() {
+        then.push(format!("Pull {} first", behind.join(", ")));
+    }
+    then.extend(level.into_iter().cloned());
+    if !lost.is_empty() {
+        then.push(plan::put_back_or_drop(&lost));
+    }
+    if !gone.is_empty() {
+        then.push(plan::send_again_or_delete(&gone));
+    }
+    if !nowhere.is_empty() {
+        then.push(format!("Put {} on another branch", nowhere.join(", ")));
+    }
+    if !under.is_empty() {
+        then.push(format!("Push {} first, so that origin has it there", under.join(", ")));
+    }
+    if !unshown.is_empty() {
+        then.push(format!("Look at what is new on {}", unshown.join(", ")));
+    }
+    let each = each.join(". ");
+    if then.is_empty() {
+        let again = crate::notice::capitalised(again);
+        return format!("{each}. {again} again to push {}", if new == 1 { "it" } else { "them" });
+    }
+    let again = if again.is_empty() { String::new() } else { format!(", then {again} again") };
+    format!("{each}. {}{again}", then.join(". "))
+}
+
+pub fn restack(git: &Recording, from: &str) -> Result<Restacked> {
+    Ok(restack_if(git, None, from, &mut |_| Ok(()), &no_marks, None)?.0)
+}
+
+/// The restack that was shown: nothing moves where a branch of it has since `seen` ([`plan::Moved`]). With it,
+/// why origin could not be asked what it has of them, where it could not.
+/// `forge` says which merged, and is told nothing.
+pub fn restack_seen(
+    git: &Recording,
+    forge: Option<&dyn Forge>,
+    from: &str,
+    seen: &plan::Pin,
+) -> Result<(Restacked, Option<String>)> {
+    let (restacked, look) =
+        while_it_stands(git, Some(seen), |may| restack_if(git, forge, from, may, &no_marks, None))?;
+    Ok((restacked, look.unasked().map(str::to_string)))
+}
+
+/// Runs `go` on what `seen` was read from. The branches are looked at once more when `go` has worked
+/// out where they go and before any of them moves, so all it read in between is what was shown.
+fn while_it_stands<T>(
+    git: &Git,
+    seen: Option<&plan::Pin>,
+    go: impl FnOnce(&mut May) -> Result<T>,
+) -> Result<T> {
+    let Some(seen) = seen else { return go(&mut |_| Ok(())) };
+    seen.check(git)?;
+    let mut moved = None;
+    let out = go(&mut |_| match seen.check(git) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let why = format!("{e:#}");
+            moved = Some(e);
+            Err(why)
+        }
+    });
+    moved.map_or(out, Err)
+}
+
+fn restack_if(
+    git: &Recording,
+    forge: Option<&dyn Forge>,
+    from: &str,
+    may: &mut May,
+    marks: &Marks,
+    shown: Option<&Shown>,
+) -> Result<(Restacked, Look)> {
+    guard_rebase(git)?;
+    let mut store = Store::load(git)?;
+    if !store.is_tracked(from) {
+        bail!("{from} is not tracked; `{cli} track <parent>` first", cli = crate::brand::CLI);
+    }
+    gone::refuse(git, forge, &store, from)?;
+    let order = up_from(git, &store, from);
+    let under = store.ancestors(from);
+    let mut look = Look::before_moving(git, &[strs(&under), strs(&order)].concat())?;
+    look.keeps_to(&order);
+    spare_merged(git, forge, &mut look)?;
+    let restacked = restack_branches(git, &mut store, &order, &mut look, may, marks, shown);
+    look.note(git);
+    Ok((restacked?, look))
+}
+
+/// By what was last heard of origin, for a plan.
+pub(crate) fn known(git: &Git, forge: Option<&dyn Forge>, order: &[String]) -> Result<Look> {
+    let mut look = Look::known(git, &strs(order))?;
+    spare_merged(git, forge, &mut look)?;
+    Ok(look)
+}
+
+/// Nobody took off one whose work landed: the host deletes it as it merges it.
+fn spare_merged(git: &Git, forge: Option<&dyn Forge>, look: &mut Look) -> Result<()> {
+    if let Some(forge) = forge {
+        look.hear(git, forge);
+    }
+    let gone = look.gone();
+    if gone.is_empty() {
+        return Ok(());
+    }
+    let store = Store::load(git)?;
+    for b in gone {
+        let pr = forge.and_then(|f| f.pr_for_branch(&b).ok().flatten());
+        let landed = || {
+            let t = store.get(&b)?;
+            let asked = (b.clone(), git.newest(&t.parent), t.base.clone());
+            git.merged_among(&[asked]).pop()?.ok()
+        };
+        if pr.is_some_and(|p| p.state == PrState::Merged) || landed() == Some(true) {
+            look.not_deleted(&b);
+        }
+    }
+    Ok(())
+}
+
+/// Whether `branch` landed, where git could not tell.
+fn unread(branch: &str, e: &anyhow::Error) -> bool {
+    tracing::warn!(target: "murdock::stack", "whether {branch} landed could not be read: {e:#}");
+    false
+}
+
+fn strs(all: &[String]) -> Vec<&str> {
+    all.iter().map(String::as_str).collect()
+}
+
+/// The commits a restack goes by after a merge was shown: these branches at these, and trunk as origin has it.
+/// Without one it goes by where they all are now.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    tips: effect::Tips,
+    trunk: String,
+    base: Option<String>,
+}
+
+impl Shown {
+    pub fn of(git: &Git, trunk: &str, tips: effect::Tips) -> Self {
+        Self { tips, trunk: trunk.to_string(), base: git.remote_tip("origin", trunk) }
+    }
+
+    /// Why `b` of `order` stays: it is new since or at another commit, or it would go onto one that is new.
+    /// `at`: where it is here, and on origin.
+    fn keeps(
+        &self,
+        (git, store): (&Git, &Store),
+        order: &[String],
+        b: &str,
+        at: Option<(&str, Option<&str>)>,
+    ) -> Option<Stays> {
+        let now = at.map(|(here, _)| here);
+        let was = self.tips.get(b).map(String::as_str);
+        let under = store.get(b).map(|t| &t.parent).filter(|p| **p != self.trunk && !order.contains(p));
+        let joined = was.is_none() || under.is_some_and(|p| !self.tips.contains_key(p));
+        if !joined && was == now {
+            return None;
+        }
+        let since = was.zip(now).filter(|(was, now)| git.is_ancestor(was, now));
+        let made = since.and_then(|(was, now)| git.commits(was, now).ok()).unwrap_or_default();
+        let sent = at.is_some_and(|(here, there)| there == Some(here));
+        Some(Stays::Unshown { joined, made: subjects(&made), sent })
+    }
+
+    /// What `order` goes by. A branch that is only under it goes by its newest, unless it has a commit nobody saw.
+    fn tips(&self, git: &Git, order: &[String]) -> std::collections::HashMap<String, String> {
+        let moved = |b: &str, tip: &str| git.rev_parse(b).is_ok_and(|now| now != tip);
+        let of = self.tips.iter().filter(|(b, tip)| order.contains(b) || moved(b, tip));
+        let of = of.map(|(b, tip)| (b.clone(), tip.clone()));
+        of.chain(self.base.clone().map(|tip| (self.trunk.clone(), tip))).collect()
+    }
+}
+
+type May<'a> = dyn FnMut(&[crate::git::Move]) -> std::result::Result<(), String> + 'a;
+
+pub(crate) type Marks<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+
+pub(crate) fn no_marks(_: &str, _: &str) -> Option<String> {
+    None
+}
+
+fn remark(git: &Git, branch: &str, tip: String, marks: &Marks) -> Result<String> {
+    let said = git.message_of(&tip)?;
+    let want = match marks(branch, &git.tree_of(&tip)?) {
+        Some(m) => carry::with(&said, &m),
+        None => carry::strip(&said),
+    };
+    if want == said.trim_end() { Ok(tip) } else { git.reworded(&tip, &want) }
+}
+
+pub fn restack_explain(git: &Git, forge: Option<&dyn Forge>, from: &str) -> Result<Restacked> {
+    let mut store = Store::load(git)?;
+    if let Some(parent) = forge.map(|f| to_adopt(git, f, from)).transpose()?.flatten() {
+        place(git, forge, &mut store, from, &parent)?;
+    }
+    if !store.is_tracked(from) {
+        bail!("{from} is not tracked; `{cli} track <parent>` first", cli = crate::brand::CLI);
+    }
+    gone::refuse(git, forge, &store, from)?;
+    let order = up_from(git, &store, from);
+    let may_move = may_move(git, &store, &order, &known(git, forge, &order)?, None)?;
+    Ok(match restack_in_memory(git, &store, &may_move.order, Default::default(), &no_marks)? {
+        Planned::Moves(mut moves, _) => match without_lost(git, &store, may_move, &mut moves)? {
+            left if !left.is_empty() => Restacked::Left { done: Vec::new(), left },
+            _ => Restacked::Done(moves.into_iter().map(|m| m.branch).collect()),
+        },
+        Planned::Stop(r) => r,
+    })
+}
+
+pub(crate) fn guard_worktree(git: &Git) -> Result<()> {
+    guard_unfinished(git)?;
+    if !git.is_clean()? {
+        bail!("the working tree has uncommitted changes; commit or stash them first");
+    }
+    Ok(())
+}
+
+pub fn guard_rebase(git: &Git) -> Result<()> {
+    match git.unfinished() {
+        Some(begun @ Unfinished::Rebase) => bail!(begun.says()),
+        _ => Ok(()),
+    }
+}
+
+/// Before anything that leaves the branch checked out here.
+pub(crate) fn guard_unfinished(git: &Git) -> Result<()> {
+    git.unfinished().map_or(Ok(()), |begun| Err(anyhow::anyhow!(begun.says())))
+}
+
+pub(crate) fn leave_for_trunk(git: &Git, branch: &str, trunk: &str) -> std::result::Result<(), String> {
+    match cannot_leave(git, branch, trunk, trunk) {
+        Ok(None) => {
+            progress::run(plan::title::checkout(trunk), || git.checkout(trunk)).map_err(|e| format!("{e:#}"))
+        }
+        Ok(Some(why)) => Err(why.to_string()),
+        Err(e) => Err(format!("{e:#}")),
+    }
+}
+
+fn cannot_leave(git: &Git, branch: &str, trunk: &str, to: &str) -> Result<Option<crate::git::InTheWay>> {
+    if let Some(path) = git.holder_of(trunk)? {
+        return Ok(Some(crate::git::InTheWay::Other(format!(
+            "{trunk} is checked out at {}",
+            path.display()
+        ))));
+    }
+    Git::stopped_by(git.root(), branch, to)
+}
+
+enum Planned {
+    Moves(Vec<crate::git::Move>, Vec<(String, String, String)>),
+    Stop(Restacked),
+}
+
+fn restack_in_memory(
+    git: &Git,
+    store: &Store,
+    order: &[String],
+    mut tips: std::collections::HashMap<String, String>,
+    marks: &Marks,
+) -> Result<Planned> {
+    let mut moves = Vec::new();
+    let mut bases = Vec::new();
+    let mut held: Option<std::collections::HashMap<String, PathBuf>> = None;
+    for b in order {
+        let Some(t) = store.branches.get(b).cloned() else { continue };
+        if !git.branch_exists(b) || !gone::there(git, &t.parent) {
+            continue;
+        }
+        let Onto { name: onto, tip: parent_tip } = match tips.get(&t.parent) {
+            Some(tip) => Onto { name: t.parent.clone(), tip: tip.clone() },
+            None => parent_tip(git, &t.parent)?,
+        };
+        let tip = match tips.get(b) {
+            Some(tip) => tip.clone(),
+            None => git.rev_parse(b)?,
+        };
+        if parent_tip == t.base {
+            continue;
+        }
+        if git.is_ancestor(&parent_tip, &tip) {
+            bases.push((b.clone(), parent_tip, format!("{b}: already on {onto}")));
+            continue;
+        }
+        let (old_base, note) = match git.landed_prefix(&tip, &parent_tip, &t.base)? {
+            Some(landed) => {
+                let n = git.subjects(&t.base, &landed)?.len();
+                (landed, format!("{b} onto {}, skipping {n} commits already in {onto}", twelve(&parent_tip)))
+            }
+            None => (t.base.clone(), format!("{b} onto {}", twelve(&parent_tip))),
+        };
+        let step = progress::step(match store.is_tracked(&t.parent) {
+            true => plan::title::rebase(b, &onto),
+            false => plan::title::replay(b, &t.parent),
+        });
+        match git.replay(&parent_tip, &old_base, &tip)? {
+            crate::git::Replay::Done(new) => {
+                let new = remark(git, b, new, marks)?;
+                step.done();
+                tips.insert(b.clone(), new.clone());
+                moves.push(crate::git::Move { branch: b.clone(), from: tip, to: new });
+                bases.push((b.clone(), parent_tip, note));
+            }
+            crate::git::Replay::Conflict(clash) => {
+                let held = match &held {
+                    Some(h) => h,
+                    None => held.insert(git.checkouts()?),
+                };
+                let path = held.get(b).cloned().unwrap_or_else(|| git.root().to_path_buf());
+                let by_hand = ByHand {
+                    path,
+                    files: clash.files.clone(),
+                    clash: clash_text(git, &clash, &onto),
+                    begin: format!("git rebase --onto {parent_tip} {old_base} {}", crate::text::shell_arg(b)),
+                    go_on: "git rebase --continue".into(),
+                };
+                let mut c = RestackConflict {
+                    branch: b.clone(),
+                    parent: onto,
+                    onto: parent_tip,
+                    parent_moves: moves.iter().any(|m| m.branch == t.parent),
+                    base: old_base,
+                    clash,
+                    by_hand,
+                    brief: String::new(),
+                };
+                step.fail(c.clashes());
+                c.brief = brief(&c, &order[0]);
+                return Ok(Planned::Stop(Restacked::Conflict(Box::new(c))));
+            }
+        }
+    }
+    Ok(Planned::Moves(moves, bases))
+}
+
+/// Every restack is this one, and it takes a look at origin of all it may move.
+fn restack_branches(
+    git: &Git,
+    store: &mut Store,
+    order: &[String],
+    look: &mut Look,
+    may: &mut May,
+    marks: &Marks,
+    shown: Option<&Shown>,
+) -> Result<Restacked> {
+    let may_move = may_move(git, store, order, look, shown)?;
+    let tips = shown.map(|shown| shown.tips(git, &may_move.order)).unwrap_or_default();
+    let worked_out = restack_in_memory(git, store, &may_move.order, tips, marks)?;
+    let (mut moves, mut bases) = match worked_out {
+        Planned::Moves(m, b) => (m, b),
+        Planned::Stop(r) => return Ok(r),
+    };
+    let left = all_left(git, store, may_move, &mut moves, &mut bases)?;
+    let branch = moves.first().map(|m| m.branch.clone()).unwrap_or_default();
+    if let Err(why) = may(&moves) {
+        return Ok(Restacked::Busy { branch, why });
+    }
+    Ok(match (make_moves(git, store, &moves, &bases, look)?, left) {
+        (Restacked::Done(done), Some(Held { left, .. })) => Restacked::Left { done, left },
+        (went, _) => went,
+    })
+}
+
+/// Moves what was worked out and writes down what each sits on now.
+fn make_moves(
+    git: &Git,
+    store: &mut Store,
+    moves: &[crate::git::Move],
+    bases: &[(String, String, String)],
+    look: &mut Look,
+) -> Result<Restacked> {
+    if let Some(busy) = move_all(git, moves)? {
+        return Ok(busy);
+    }
+    moves.iter().try_for_each(|m| look.moved(&m.branch, &m.to))?;
+    let mut done = Vec::new();
+    let mut said = Vec::new();
+    for (b, base, note) in bases {
+        if let Some(t) = store.branches.get_mut(b) {
+            t.base = base.clone();
+        }
+        done.push(b.clone());
+        said.push(note.as_str());
+    }
+    if !done.is_empty() {
+        store.save(git, &format!("restack: {}", said.join("; ")))?;
+    }
+    Ok(Restacked::Done(done))
+}
+
+/// Moves them all, or says what was in the way.
+fn move_all(git: &Git, moves: &[crate::git::Move]) -> Result<Option<Restacked>> {
+    let Some(first) = moves.first() else { return Ok(None) };
+    match git.move_branches(moves) {
+        Ok(()) => Ok(None),
+        // They moved, and a checkout did not go with them.
+        Err(e) if git.rev_parse(&first.branch).ok().as_ref() == Some(&first.to) => Err(e),
+        Err(e) => {
+            let (branch, why) = (first.branch.clone(), format!("could not move: {e:#}"));
+            Ok(Some(Restacked::Busy { branch, why }))
+        }
+    }
+}
+
+/// Takes origin's copy of what was rebased there, and writes it down as any other this had: what is restacked
+/// after it starts from that one, and a conflict there leaves it here.
+fn take_rebased(git: &Git, store: &mut Store, rebased: exact::Rebased, look: &mut Look) -> Result<Restacked> {
+    let mut moves = Vec::new();
+    let mut bases = Vec::new();
+    for (b, at, onto) in rebased {
+        let from = look.pair(&b).expect("it was looked at").0.to_string();
+        moves.push(crate::git::Move { branch: b.clone(), from, to: at });
+        bases.push((b, onto, String::new()));
+    }
+    let held = hold_back(git, store, &mut moves, &mut bases)?;
+    if let Some(busy) = move_all(git, &moves)? {
+        return Ok(busy);
+    }
+    let mut done = Vec::new();
+    for (m, (b, onto, _)) in moves.into_iter().zip(bases) {
+        look.taken(&b);
+        let t = store.branches.get_mut(&b).expect("it is tracked");
+        t.base = onto;
+        // Commit for commit what went up from here, on another base.
+        t.put(&m.to, None);
+        t.in_sync(&b, &m.to);
+        done.push(b);
+    }
+    if !done.is_empty() {
+        store.save(git, &format!("sync: {} as rebased on origin", done.join(", ")))?;
+    }
+    Ok(match held {
+        None => Restacked::Done(done),
+        Some(Held { left, .. }) => Restacked::Left { done, left },
+    })
+}
+
+pub(crate) struct Held {
+    pub left: Vec<Leaving>,
+    pub stay: Vec<String>,
+}
+
+pub(crate) fn would_leave(
+    git: &Git,
+    forge: Option<&dyn Forge>,
+    store: &Store,
+    order: &[String],
+    shown: Option<&Shown>,
+) -> Result<Option<Held>> {
+    let may_move = may_move(git, store, order, &known(git, forge, order)?, shown)?;
+    let tips = shown.map(|shown| shown.tips(git, &may_move.order)).unwrap_or_default();
+    match restack_in_memory(git, store, &may_move.order, tips, &no_marks)? {
+        Planned::Moves(mut m, mut b) => all_left(git, store, may_move, &mut m, &mut b),
+        Planned::Stop(_) => Ok(with_left(may_move.left, None)),
+    }
+}
+
+/// What a look at origin says of the branches a restack is asked for.
+pub(crate) struct MayMove {
+    pub order: Vec<String>,
+    /// What stays, with what sits on it. Origin has commits it lacks, so its push would be refused and what is
+    /// on it go up without it; or somebody took commits off it there, which its push would put back.
+    pub left: Vec<Leaving>,
+    /// What those in `order` lost there and here, which what they go onto may bring back.
+    lost: Vec<(String, exact::TakenOff)>,
+}
+
+pub(crate) fn may_move(
+    git: &Git,
+    store: &Store,
+    order: &[String],
+    look: &Look,
+    shown: Option<&Shown>,
+) -> Result<MayMove> {
+    let mut stay: Vec<String> = Vec::new();
+    let (mut left, mut lost) = (Vec::new(), Vec::new());
+    for b in order {
+        if stay.contains(b) || !git.branch_exists(b) {
+            continue;
+        }
+        let lacks = look.lacks(git, b)?;
+        let gone = store.get(b).map(|t| &t.parent).filter(|p| !gone::there(git, p));
+        let why = if let Some(parent) = gone {
+            Stays::ParentGone { parent: parent.clone() }
+        } else if let Some(why) = shown.and_then(|s| s.keeps((git, store), order, b, look.pair(b))) {
+            why
+        } else if !lacks.is_empty() {
+            Stays::Unpulled(lacks)
+        } else if look.is_gone(b) {
+            Stays::Deleted
+        } else if let Some(why) = ahead_of_fold(git, store, b) {
+            why
+        } else {
+            let (held, rest) = look.taken_off(git, store, b)?;
+            if !rest.is_nothing() {
+                lost.push((b.clone(), rest));
+            }
+            if held.is_empty() {
+                continue;
+            }
+            Stays::TakenOff(held)
+        };
+        let with = with_it(git, store, b);
+        stay.push(b.clone());
+        stay.extend(with.iter().cloned());
+        left.push(Leaving { branch: b.clone(), why, with });
+    }
+    let order = order.iter().filter(|b| !stay.contains(b)).cloned().collect();
+    lost.retain(|(b, _)| !stay.contains(b));
+    Ok(MayMove { order, left, lost })
+}
+
+/// Where `branch` has a fold that its parent here could not be moved to, a restack onto that one would drop it. A
+/// parent that origin does not have it for stays too, as a pull would leave it where it is.
+fn ahead_of_fold(git: &Git, store: &Store, branch: &str) -> Option<Stays> {
+    let sits_on = store.get(branch).map(|t| t.parent.as_str());
+    let of_parent =
+        sits_on.and_then(|of| Some((of, lacks_fold(git, store, of).filter(|n| needs(git, n, branch))?)));
+    let (of, n) = of_parent
+        .or_else(|| Some((branch, waits_for(git, store, branch).filter(|n| !has_there(git, branch, n))?)))?;
+    Some(Stays::Ahead { of: of.to_string(), fold: n.fold.clone(), then: levels(git, of, n) })
+}
+
+/// What a fold made of `of`, where that one here never had it.
+pub(crate) fn lacks_fold<'a>(git: &Git, store: &'a Store, of: &str) -> Option<&'a NotHere> {
+    let n = store.get(of)?.not_here.as_ref()?;
+    // Gone here, origin's stands for it.
+    let is_there = !git.branch_exists(of) && has_there(git, of, n);
+    (!is_there && !git.ever_had(of, &n.fold, &n.from)).then_some(n)
+}
+
+/// Whether a restack of `b` would take that fold out of it, or what was folded, where `b` could not move either.
+fn needs(git: &Git, n: &NotHere, b: &str) -> bool {
+    let has = |at: &str| git.is_ancestor(at, b);
+    b != n.folded && git.branch_exists(b) && (has(&n.fold) || n.had.iter().any(|at| has(at)))
+}
+
+/// The fold that `of` here never had, while what sits on it has it. Until that is put right nothing may take `of`
+/// out of the stack, or what sits on it off `of`.
+pub(crate) fn waits_for<'a>(git: &Git, store: &'a Store, of: &str) -> Option<&'a NotHere> {
+    lacks_fold(git, store, of).filter(|n| store.children(of).iter().any(|c| needs(git, n, c)))
+}
+
+pub(crate) fn has_there(git: &Git, of: &str, n: &NotHere) -> bool {
+    git.remote_tip("origin", of).is_some_and(|at| git.is_ancestor(&n.fold, &at))
+}
+
+fn levels(git: &Git, of: &str, n: &NotHere) -> String {
+    match has_there(git, of, n) {
+        false if !git.branch_exists(of) => format!("Run `git branch {of} {}` first", twelve(&n.fold)),
+        false => format!("Run {} first", onto_fold(git, of, &n.fold, &n.from)),
+        true => match git.holder_of(of).ok().flatten() {
+            Some(at) => format!("Pull {of} first, in {}, where it is checked out", at.display()),
+            None => format!("Pull {of} first"),
+        },
+    }
+}
+
+pub(crate) fn waits_says(git: &Git, of: &str, n: &NotHere) -> String {
+    let fold = twelve(&n.fold);
+    format!(
+        "a fold made {fold} of {of}, and {of} here does not have it, while what sits on it does. {}",
+        levels(git, of, n)
+    )
+}
+
+/// Before anything of a delete is done, as git would refuse at the end of it.
+pub(crate) fn refuse_while_kept(git: &Git, branch: &str) -> Result<()> {
+    match git.kept_for(branch) {
+        Some(what) => bail!("a {what} in progress needs {branch}; finish it first"),
+        None => Ok(()),
+    }
+}
+
+pub(crate) fn refuse_while_it_waits(git: &Git, store: &Store, branch: &str) -> Result<()> {
+    match waits_for(git, store, branch) {
+        Some(n) => bail!("{branch} stays: {}", waits_says(git, branch, n)),
+        None => Ok(()),
+    }
+}
+
+/// The command that puts what `branch` got since `from` on top of `fold`, in the folder that has it out.
+fn onto_fold(git: &Git, branch: &str, fold: &str, from: &str) -> String {
+    let at = git.holder_of(branch).ok().flatten();
+    let at = at.map(|at| format!(" -C {}", crate::text::shell_arg(&at.display().to_string())));
+    format!("`git{} rebase --onto {} {} {branch}`", at.unwrap_or_default(), twelve(fold), twelve(from))
+}
+
+/// `branch` and what sits on it. One that was deleted here is left out: there is nothing of it to move.
+pub(crate) fn up_from(git: &Git, store: &Store, branch: &str) -> Vec<String> {
+    std::iter::once(branch.to_string()).chain(with_it(git, store, branch)).collect()
+}
+
+/// What sits on `branch` here.
+fn with_it(git: &Git, store: &Store, branch: &str) -> Vec<String> {
+    store.descendants(branch).into_iter().filter(|b| git.branch_exists(b)).collect()
+}
+
+/// All that stays where it is once it is known where the rest goes, taken out of `moves` and `bases`.
+fn all_left(
+    git: &Git,
+    store: &Store,
+    may_move: MayMove,
+    moves: &mut Vec<crate::git::Move>,
+    bases: &mut Vec<(String, String, String)>,
+) -> Result<Option<Held>> {
+    let left = without_lost(git, store, may_move, moves)?;
+    bases.retain(|(of, ..)| !left.iter().any(|l| l.branch == *of || l.with.contains(of)));
+    Ok(with_left(left, hold_back(git, store, moves, bases)?))
+}
+
+/// What origin alone keeps where it is, with what would get back there what it lost, taken out of `moves`.
+fn without_lost(
+    git: &Git,
+    store: &Store,
+    may_move: MayMove,
+    moves: &mut Vec<crate::git::Move>,
+) -> Result<Vec<Leaving>> {
+    let MayMove { mut left, lost, .. } = may_move;
+    for (b, lost) in lost {
+        let Some(m) = moves.iter().find(|m| m.branch == b) else { continue };
+        let (back, _) = lost.part(git, &m.to)?;
+        if back.is_empty() {
+            continue;
+        }
+        let by = store.get(&b).map(|t| t.parent.clone()).unwrap_or_default();
+        let with = with_it(git, store, &b);
+        moves.retain(|m| m.branch != b && !with.contains(&m.branch));
+        left.push(Leaving { branch: b, why: Stays::BroughtBack { by, commits: back }, with });
+    }
+    Ok(left)
+}
+
+fn with_left(behind: Vec<Leaving>, held: Option<Held>) -> Option<Held> {
+    if behind.is_empty() {
+        return held;
+    }
+    let mut all = Held { left: Vec::new(), stay: Vec::new() };
+    for l in behind {
+        all.stay.push(l.branch.clone());
+        all.stay.extend(l.with.iter().cloned());
+        all.left.push(l);
+    }
+    if let Some(held) = held {
+        all.left.extend(held.left);
+        all.stay.extend(held.stay);
+    }
+    Some(all)
+}
+
+/// What a commit is called in a list of them.
+fn called(c: &crate::git::Commit) -> String {
+    match c.message.subject.as_str() {
+        "" => c.short().to_string(),
+        subject => subject.to_string(),
+    }
+}
+
+fn subjects(all: &[crate::git::Commit]) -> Vec<String> {
+    all.iter().map(called).collect()
+}
+
+/// The same where two may have one name.
+fn by_id(c: &crate::git::Commit) -> String {
+    format!("{} \"{}\"", twelve(&c.sha), c.message.subject)
+}
+
+fn ids(all: &[crate::git::Commit]) -> Vec<String> {
+    all.iter().map(by_id).collect()
+}
+
+/// Refuses to merge `onto` into a branch that origin has otherwise: what it has there would be lost or come back.
+pub(crate) fn refuse_merge_in(
+    git: &Git,
+    store: &Store,
+    look: &Look,
+    branch: &str,
+    onto: &Onto,
+) -> Result<()> {
+    look.refuse_unpulled(git, &[branch])?;
+    let (back, _) = look.refuse_taken_off(git, store, branch)?.part(git, &onto.tip)?;
+    if !back.is_empty() {
+        bail!("{}", plan::brought_back(branch, &onto.name, &back));
+    }
+    Ok(())
+}
+
+/// `path`, unless it is the checkout this works in.
+fn elsewhere(git: &Git, path: &std::path::Path) -> Option<PathBuf> {
+    let canon = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    (canon(path) != canon(git.root())).then(|| path.to_path_buf())
+}
+
+fn hold_back(
+    git: &Git,
+    store: &Store,
+    moves: &mut Vec<crate::git::Move>,
+    bases: &mut Vec<(String, String, String)>,
+) -> Result<Option<Held>> {
+    if moves.is_empty() {
+        return Ok(None);
+    }
+    let held = git.checkouts()?;
+    let mut left = Vec::new();
+    let mut stay = std::collections::HashSet::new();
+    for m in moves.iter() {
+        if stay.contains(&m.branch) {
+            continue;
+        }
+        let Some(path) = held.get(&m.branch) else { continue };
+        let Some(why) = Git::stopped_by(path, &m.from, &m.to)? else { continue };
+        let above = store.descendants(&m.branch);
+        stay.insert(m.branch.clone());
+        stay.extend(above.iter().cloned());
+        let at = elsewhere(git, path);
+        let with = above.into_iter().filter(|b| git.branch_exists(b)).collect();
+        left.push(Leaving { branch: m.branch.clone(), why: Stays::Held { why, at }, with });
+    }
+    moves.retain(|m| !stay.contains(&m.branch));
+    bases.retain(|(b, ..)| !stay.contains(b));
+    Ok((!left.is_empty()).then(|| Held { left, stay: stay.into_iter().collect() }))
+}
+
+/// Each side by its name where git marks it with a commit's hash.
+fn clash_text(git: &Git, clash: &crate::git::Clash, onto: &str) -> String {
+    let named = |line: &str| {
+        let at = |mark: &str| line.find(mark).filter(|i| line[..*i].trim_start().parse::<usize>().is_ok());
+        match (at(" <<<<<<< "), at(" >>>>>>> ")) {
+            (Some(i), _) => format!("{} <<<<<<< {onto}", &line[..i]),
+            (_, Some(i)) => format!("{} >>>>>>> {}", &line[..i], clash.subject),
+            _ => line.to_string(),
+        }
+    };
+    let mut out = String::new();
+    for f in &clash.files {
+        let text = git.clash_text(&clash.tree, f, 3);
+        let text: String = text.lines().take(80).map(named).collect::<Vec<_>>().join("\n");
+        out.push_str(&format!("--- {f}\n{text}\n"));
+    }
+    out
+}
+
+fn brief(c: &RestackConflict, from: &str) -> String {
+    let cli = crate::brand::CLI;
+    let name = crate::brand::NAME;
+    let ByHand { path, clash, begin, go_on, .. } = &c.by_hand;
+    let then = match c.parent_moves {
+        true => format!("they press Restack on `{from}` again, which moves `{}` under it", c.parent),
+        false => format!("they push `{}`, and Restack moves what sits on it", c.branch),
+    };
+    format!(
+        "Restack of `{b}` onto `{p}` stopped in {name}. It changed nothing: it moved no branch, and \
+         no rebase is in progress.\n\n\
+         `{b}`'s commit {sc} \"{subj}\" does not apply onto {p} ({so}).\n\
+         Conflicting files: {files}\n\n\
+         The clash, as git merges it (between <<<<<<< and ======= is {p} with the branch's \
+         earlier commits; between ======= and >>>>>>> is the commit):\n\n{clash}\n\
+         See it again: `{cli} restack {from} --explain` — prints this while it still conflicts, and \
+         \"applies cleanly\" once it does.\n\n\
+         Fix it in {path}:\n\
+         1. Make sure the working tree there is clean.\n\
+         2. `{begin}`, resolve every conflict, keeping what both sides meant, `git add` the files and \
+         `{go_on}`. (`{onto}` is {p}'s tip as the restack rebuilds it; it is already in the \
+         repository.)\n\
+         3. Run the project's checks and fix what the rebase broke.\n\
+         4. `{cli} restack {from} --explain` until it says it applies cleanly.\n\n\
+         Do not push, and run no other {cli} command. Then tell the user: {then}.",
+        b = c.branch,
+        p = c.parent,
+        sc = twelve(&c.clash.commit),
+        subj = c.clash.subject,
+        so = twelve(&c.onto),
+        files = c.clash.files.join(", "),
+        path = path.display(),
+        onto = c.onto,
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalPr {
+    pub branch: String,
+    pub parent: Option<String>,
+    pub title: String,
+    pub description: String,
+    pub title_written: bool,
+    pub description_written: bool,
+    /// Whom somebody chose to ask. `None`: the default ones (`asked::by_default`).
+    pub reviewers: Option<Vec<crate::forge::Member>>,
+    pub commits: usize,
+    pub needs_restack: bool,
+    pub head: String,
+    pub updated: String,
+}
+
+impl Stackable for LocalPr {
+    fn source(&self) -> &str {
+        &self.branch
+    }
+    fn destination(&self) -> &str {
+        self.parent.as_deref().unwrap_or_default()
+    }
+    fn updated_sort_key(&self) -> &str {
+        &self.updated
+    }
+}
+
+pub fn pr_text(
+    git: &Git,
+    store: &Store,
+    branch: &str,
+    parent: Option<&str>,
+) -> Result<(CommitMessage, usize)> {
+    let base = base_of(git, branch, parent)?;
+    let subjects = git.subjects(&base, branch)?;
+    let mut head = git.head_message_of(branch)?;
+    head.body = crate::git::strip_trailers(&head.body);
+    let (mut msg, n) = match subjects.len() {
+        0 => {
+            let trunk = git.trunk()?;
+            let subject = match why_empty(git, store, branch, &trunk)? {
+                Empty::Landed => format!("{branch} (merged into {trunk})"),
+                Empty::Fresh => format!("{branch} (no commits yet)"),
+            };
+            (CommitMessage { subject, body: String::new() }, 0)
+        }
+        1 => (head, 1),
+        n => {
+            let mut body = subjects.iter().rev().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n");
+            if !head.body.is_empty() {
+                body = format!("{}\n\n{body}", head.body);
+            }
+            let title = subjects.last().cloned().unwrap_or(head.subject);
+            (CommitMessage { subject: title, body }, n)
+        }
+    };
+    if let Some(t) = store.get(branch) {
+        if let Some(title) = &t.title {
+            msg.subject = title.clone();
+        }
+        if let Some(description) = &t.description {
+            msg.body = description.clone();
+        }
+    }
+    Ok((msg, n))
+}
+
+enum Empty {
+    Fresh,
+    Landed,
+}
+
+fn why_empty(git: &Git, store: &Store, branch: &str, trunk: &str) -> Result<Empty> {
+    let newest = git.newest(trunk);
+    let head = git.rev_parse(branch)?;
+    let at = |rev: &str| git.rev_parse(rev).is_ok_and(|r| r == head);
+    let fresh = match store.get(branch) {
+        Some(t) => t.base == head,
+        None => at(trunk) || at(&newest),
+    };
+    Ok(match !fresh && git.is_ancestor(branch, &newest) && branch != trunk {
+        true => Empty::Landed,
+        false => Empty::Fresh,
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrField {
+    Title,
+    Description,
+}
+
+impl PrField {
+    pub fn label(self) -> &'static str {
+        match self {
+            PrField::Title => "title",
+            PrField::Description => "description",
+        }
+    }
+}
+
+/// The open pull request of `branch`, before words are written for its local one, which it would never get. An error
+/// where that cannot be known.
+pub fn open_as(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Option<u64>> {
+    let unknown = |why: String| {
+        format!("whether {branch} has an open pull request could not be asked, so nothing was written: {why}")
+    };
+    let on_origin = || git.remote_tip("origin", branch).is_some();
+    match pr_of(git, forge, branch) {
+        Ok(pr) => match pr.filter(|p| p.state == PrState::Open) {
+            None if forge.is_away() && on_origin() => bail!(unknown("the host is away".into())),
+            pr => Ok(pr.map(|p| p.id)),
+        },
+        // What origin has never had has none.
+        Err(e) if on_origin() => bail!(unknown(format!("{e:#}"))),
+        Err(_) => Ok(None),
+    }
+}
+
+pub fn refuse_open(git: &Git, forge: &dyn Forge, branch: &str) -> Result<()> {
+    match open_as(git, forge, branch)? {
+        Some(id) => bail!("{branch} is open as #{id} now, so nothing was written; read it again"),
+        None => Ok(()),
+    }
+}
+
+pub fn set_pr_text(
+    git: &Recording,
+    branch: &str,
+    parent: &str,
+    field: PrField,
+    text: &str,
+) -> Result<String> {
+    if !Store::load(git)?.is_tracked(branch) {
+        track(git, branch, parent)?;
+    }
+    let mut store = Store::load(git)?;
+    let t = store.branches.get_mut(branch).expect("tracked above");
+    let value = Some(text.trim().to_string()).filter(|s| !s.is_empty());
+    let what = if value.is_some() { "set" } else { "back to the commits" };
+    match field {
+        PrField::Title => t.title = value,
+        PrField::Description => t.description = value,
+    }
+    store.save(git, &format!("pr {} of {branch}: {what}", field.label()))?;
+    Ok(format!("{branch}: {} {what}", field.label()))
+}
+
+pub fn local_prs(git: &Git, forge: &dyn Forge, store: &Store) -> Result<Vec<LocalPr>> {
+    let mut out = Vec::new();
+    let here = tracked_here(git, store);
+    let prs = prs_of(git, forge, &strs(&here))?;
+    for b in here {
+        match prs.get(&b) {
+            Some(pr) if pr.state.stands_for_branch() => continue,
+            _ => {}
+        }
+        let t = store.get(&b).expect("listed");
+        if forge.is_away() && (t.upstream.is_some() || git.remote_tip("origin", &b).is_some()) {
+            continue;
+        }
+        // One that cannot be read costs no other.
+        match local_pr(git, store, &b, Some(&t.parent)) {
+            Ok(l) => {
+                let needs_restack = parent_tip(git, &t.parent).is_ok_and(|onto| onto.tip != t.base);
+                out.push(LocalPr { needs_restack, ..l });
+            }
+            Err(e) => {
+                tracing::warn!(target: "murdock::stack", "{b}: its local pull request could not be read: {e:#}")
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn base_of(git: &Git, branch: &str, parent: Option<&str>) -> Result<String> {
+    if parent.is_none() && branch == git.trunk()? && git.remote_tip("origin", branch).is_none() {
+        return git.empty_tree();
+    }
+    match parent {
+        Some(p) if !gone::there(git, p) => gone::cut_at(git, &Store::load(git)?, branch),
+        Some(p) => git.merge_base(&git.newest(p), branch),
+        None => match git.fork_point(branch)? {
+            Some(fork) => Ok(fork),
+            None => git.rev_parse(branch),
+        },
+    }
+}
+
+pub fn local_pr(git: &Git, store: &Store, branch: &str, parent: Option<&str>) -> Result<LocalPr> {
+    let (msg, commits) = pr_text(git, store, branch, parent)?;
+    let written = store.get(branch);
+    Ok(LocalPr {
+        needs_restack: false,
+        head: git.rev_parse(branch)?,
+        updated: git.commit_date(branch)?,
+        branch: branch.to_string(),
+        parent: parent.map(str::to_string),
+        title: msg.subject,
+        description: msg.body,
+        title_written: written.is_some_and(|t| t.title.is_some()),
+        description_written: written.is_some_and(|t| t.description.is_some()),
+        reviewers: written.and_then(|t| t.reviewers.clone()),
+        commits,
+    })
+}
+
+pub fn update(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<Report> {
+    update_seen(git, forge, branch, None)
+}
+
+/// The restack and push that was shown, or nothing ([`plan::Moved`]).
+pub fn update_seen(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    seen: Option<&plan::Pin>,
+) -> Result<Report> {
+    while_it_stands(git, seen, |may| update_if(git, forge, branch, may, &no_marks, None))
+}
+
+fn update_if(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    may: &mut May,
+    marks: &Marks,
+    shown: Option<&Shown>,
+) -> Result<Report> {
+    guard_rebase(git)?;
+    adopt_open_pr(git, forge, branch)?;
+    let (restacked, mut look) = restack_if(git, Some(forge), branch, may, marks, shown)?;
+    let (mut done, stop) = restacked.split(if shown.is_some() { "Merge" } else { "Restack" });
+    // One that was on it already and is on origin as it is.
+    done.retain(|b| look.sends(b));
+    let mut report = push_restacked(git, forge, &mut look, &done);
+    report.stopped = report.stopped.into_iter().chain(stop).reduce(Stopped::and);
+    Ok(report)
+}
+
+pub fn sync_pr(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    how: crate::config::SyncHow,
+    seen: Option<&plan::Pin>,
+) -> Result<Report> {
+    match how {
+        crate::config::SyncHow::Rebase => update_seen(git, forge, branch, seen),
+        crate::config::SyncHow::Merge => {
+            while_it_stands(git, seen, |may| merge_parent_in(git, forge, branch, may))
+        }
+    }
+}
+
+fn merge_parent_in(git: &Recording, forge: &dyn Forge, branch: &str, may: &mut May) -> Result<Report> {
+    guard_rebase(git)?;
+    adopt_open_pr(git, forge, branch)?;
+    let mut store = Store::load(git)?;
+    let parent = store.get(branch).with_context(|| format!("{branch} is not tracked"))?.parent.clone();
+    gone::refuse(git, Some(forge), &store, branch)?;
+    let mut look = Look::before_moving(git, &[&[branch], &*strs(&store.ancestors(branch))].concat())?;
+    look.keeps_to(&[branch.to_string()]);
+    spare_merged(git, Some(forge), &mut look)?;
+    look.note(git);
+    let onto = parent_tip(git, &parent)?;
+    refuse_merge_in(git, &store, &look, branch, &onto)?;
+    let Onto { name: onto, tip: parent_tip } = onto;
+    may(&[]).map_err(anyhow::Error::msg)?;
+    if !git.is_ancestor(&parent_tip, branch) {
+        let step = progress::step(plan::title::merge_in(branch, &parent));
+        let merged = match git.worktree_of(branch)? {
+            Some(path) => {
+                let w = Git::open(&path)?;
+                if w.rebase_in_progress() || !w.is_clean()? {
+                    bail!("the worktree at {} has work of its own going; finish it first", path.display());
+                }
+                w.merge_in(&parent_tip)?
+            }
+            None => {
+                guard_worktree(git)?;
+                let original = git.current_branch()?;
+                if original != branch {
+                    git.checkout(branch)?;
+                }
+                let merged = git.merge_in(&parent_tip);
+                if original != branch {
+                    git.checkout(&original)?;
+                }
+                merged?
+            }
+        };
+        if !merged.is_empty() {
+            let reason = format!(
+                "Couldn’t merge {parent} into {branch}. Nothing changed. Conflict in {}. Merge {parent} in by hand, then push it",
+                merged.join(", ")
+            );
+            step.fail(reason.clone());
+            return Ok(Report::stopped(Vec::new(), Stopped::at(branch, reason, Next::ByHand)));
+        }
+        step.done();
+    }
+    if let Some(t) = store.branches.get_mut(branch) {
+        t.base = parent_tip.clone();
+    }
+    store.save(
+        git,
+        &format!("sync {branch}: merged {onto} at {} in", &parent_tip[..12.min(parent_tip.len())]),
+    )?;
+    look.moved(branch, &git.rev_parse(branch)?)?;
+    let goes: Vec<String> = look.sends(branch).then(|| branch.to_string()).into_iter().collect();
+    Ok(push_restacked(git, forge, &mut look, &goes))
+}
+
+/// Where an open pull request of mine goes whose branch is here and was never tracked.
+pub fn to_adopt(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Option<String>> {
+    if Store::load(git)?.is_tracked(branch) || !git.branch_exists(branch) {
+        return Ok(None);
+    }
+    let mine = |p: &PullRequest| p.state == PrState::Open && p.author_is_me && !p.is_strangers();
+    Ok(forge.pr_for_branch(branch)?.filter(mine).map(|p| p.destination_branch))
+}
+
+fn adopt_open_pr(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<()> {
+    if Store::load(git)?.is_tracked(branch) {
+        return Ok(());
+    }
+    if let Some(pr) = forge.pr_for_branch(branch)?.filter(|p| p.state == PrState::Open) {
+        adopt_onto(git, &pr)?;
+    }
+    Ok(())
+}
+
+/// What of `done` goes to origin, which is what has an open pull request of mine: each stack in a push of its
+/// own, so that one origin refuses keeps back no other.
+pub(super) fn push_restacked(git: &Git, forge: &dyn Forge, look: &mut Look, done: &[String]) -> Report {
+    if done.is_empty() {
+        return Report::ok(Vec::new());
+    }
+    // Of each that did not go: which, and why.
+    let (mut went, mut why, mut moved) = (Vec::new(), Vec::<(Vec<&str>, String)>::new(), Vec::new());
+    let mut raw = crate::notice::GitSaid::default();
+    let (mut numbers, mut new) = (std::collections::HashMap::new(), Vec::new());
+    match plan::open_of(git, forge, &strs(done)) {
+        Err(e) => {
+            why.push((strs(done), format!("{e:#}")));
+        }
+        Ok(open) => {
+            numbers.extend(open.iter().map(|(b, pr)| (*b, pr.id)));
+            let mine: Vec<&str> = open.iter().filter(|(_, pr)| pr.author_is_me).map(|(b, _)| *b).collect();
+            // Once pushed, they are on origin like the rest.
+            let pushed: Vec<_> = open.iter().filter(|(_, pr)| pr.author_is_me).cloned().collect();
+            match plan::shows_first(git, &pushed) {
+                Ok(first) => new = first,
+                Err(e) => {
+                    tracing::warn!(target: "murdock::stack", "what a push shows first is not said: {e:#}")
+                }
+            }
+            for stack in by_stack(git, &mine) {
+                let (forced, plain): (Vec<&str>, Vec<&str>) =
+                    stack.iter().copied().partition(|b| look.rewrites(git, b));
+                match progress::run(plan::title::upload_as(&plain, &forced), || {
+                    upload(git, look, &stack, &Yes::default())
+                }) {
+                    Ok(()) => went.extend(stack),
+                    Err(e) => {
+                        let said = raw.plain(&e);
+                        moved.extend(
+                            e.downcast_ref::<exact::MovedThere>().into_iter().flat_map(|m| m.0.clone()),
+                        );
+                        why.push((stack, said));
+                    }
+                }
+            }
+        }
+    }
+    let pushed = |b: &String| match went.contains(&b.as_str()) {
+        true => " and pushed",
+        false if why.is_empty() => "",
+        false => said::NOT_PUSHED,
+    };
+    let of = |b: &String| effect::in_log(numbers.get(b.as_str()).copied(), b);
+    let mut said: Vec<String> = done.iter().map(|b| format!("{}: restacked{}", of(b), pushed(b))).collect();
+    said.extend(new.into_iter().filter(|(b, _)| went.contains(&b.as_str())).map(|(_, first)| first));
+    if why.is_empty() {
+        said.extend(look.unasked().map(unasked_note));
+        return Report::ok(said);
+    }
+    let (it, is) =
+        if why.iter().map(|(of, _)| of.len()).sum::<usize>() == 1 { ("it", "is") } else { ("them", "are") };
+    let they = if it == "it" { "It" } else { "They" };
+    // Nobody saw what was taken off there or put on.
+    let then = match moved.join(", ") {
+        none if none.is_empty() && why.iter().all(|(_, why)| crate::notice::origin_away(why)) => {
+            format!("kept here, push {it} when origin is back")
+        }
+        none if none.is_empty() => format!("kept here. A push sends {it}"),
+        b => {
+            let cli = crate::brand::CLI;
+            let over: Vec<String> = moved.iter().map(|b| format!("`{cli} push --over {b}`")).collect();
+            format!(
+                "kept here and not on origin. Look at what changed on {b} at origin and make the same change to it here, then {}, which \
+                 asks first, and `{cli} push --all`: a push as it is now can bring back what somebody took off there, and a pull what the \
+                 restack left behind",
+                over.join(" and ")
+            )
+        }
+    };
+    let each = why.iter().enumerate().map(|(i, (of, why))| {
+        let names: Vec<String> = of.iter().map(|b| effect::named(numbers.get(b).copied(), b)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let restacked = if i == 0 { "restacked" } else { "Restacked" };
+        format!("{restacked} {}{}: {why}", crate::text::and(&names), said::NOT_PUSHED)
+    });
+    let each: Vec<String> = each.collect();
+    Report::stopped(
+        said,
+        Stopped {
+            at: None,
+            reason: raw.after(format!("{}. {they} {is} {then}", each.join(". "))),
+            next: Next::Push,
+        },
+    )
+}
+
+/// Why a restack went by what was last heard of origin.
+pub fn unasked_note(why: &str) -> String {
+    format!("what origin has now is not known, so a commit there that is not here may be missing: {why}")
+}
+
+/// `branches` by the stack each is of, in the order they come in.
+fn by_stack<'a>(git: &Git, branches: &[&'a str]) -> Vec<Vec<&'a str>> {
+    let store = Store::load(git).unwrap_or_default();
+    let mut all: Vec<(String, Vec<&str>)> = Vec::new();
+    for b in branches {
+        let lowest = store.ancestors(b).into_iter().next().unwrap_or_else(|| b.to_string());
+        match all.iter_mut().find(|(of, _)| *of == lowest) {
+            Some((_, stack)) => stack.push(b),
+            None => all.push((lowest, vec![b])),
+        }
+    }
+    all.into_iter().map(|(_, stack)| stack).collect()
+}
+
+pub fn submit_all(git: &Recording, forge: &dyn Forge, asks: &Asks) -> Result<Report<Submitted>> {
+    let chain = all_chain(git, forge, &Store::load(git)?)?;
+    let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
+    let mut look = look_at(git, forge, &names)?;
+    let (mut out, mut errors) = (Report::ok(Vec::new()), Vec::new());
+    let mut stacks = by_stack(git, &names);
+    // What the plan left stays, also where it could go by now: nobody was told that it would.
+    let stays = |b: &&str| asks.stays.iter().any(|s| s.branches.iter().any(|of| of == b));
+    stacks.retain(|stack| !stack.iter().any(stays));
+    refuse_untold(git, forge, &look, (&chain, &stacks), asks)?;
+    let one = stacks.len() == 1;
+    for stack in stacks {
+        let of: Vec<_> = chain.iter().filter(|(b, _)| stack.contains(&b.as_str())).cloned().collect();
+        match submit_chain(git, forge, &mut look, &of, false, Opens::Every, asks) {
+            Ok(went) => {
+                out.done.extend(went.done);
+                errors.extend(went.stopped);
+            }
+            Err(e) if one => return Err(e),
+            Err(e) => errors.push(Stopped::at(stack[0], format!("{e:#}"), Next::ByHand)),
+        }
+    }
+    out.stopped = errors.into_iter().reduce(Stopped::and);
+    Ok(out)
+}
+
+/// None of them goes where one that would puts back what nobody was told of.
+fn refuse_untold(
+    git: &Git,
+    forge: &dyn Forge,
+    look: &Look,
+    (chain, stacks): (&[(String, String)], &[Vec<&str>]),
+    asks: &Asks,
+) -> Result<()> {
+    let store = Store::load(git)?;
+    let mut untold = Vec::new();
+    for stack in stacks {
+        let Err(e) = look.refuse_untold(git, &store, stack, &asks.puts_back) else { continue };
+        let of: Vec<_> = chain.iter().filter(|(b, _)| stack.contains(&b.as_str())).cloned().collect();
+        if may_go(git, forge, &store, look, &of).is_ok() {
+            untold.extend(e.downcast::<PutsBack>()?.0);
+        }
+    }
+    if untold.is_empty() { Ok(()) } else { Err(PutsBack(untold).into()) }
+}
+
+/// What a push does with each of a stack, or why the stack stays.
+pub(crate) fn may_go(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    look: &Look,
+    of: &[(String, String)],
+) -> Result<Vec<Intent>> {
+    let goes = intents(git, forge, store, of)?;
+    look.refuse_unpulled(git, &of.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>())?;
+    Ok(goes)
+}
+
+pub(crate) fn all_chain(git: &Git, forge: &dyn Forge, store: &Store) -> Result<Vec<(String, String)>> {
+    let here = tracked_here(git, store);
+    let prs = prs_of(git, forge, &strs(&here))?;
+    let mut chain: Vec<_> = (here.into_iter())
+        .filter(|b| prs.get(b).is_none_or(|pr| pr.state != PrState::Merged))
+        .map(|b| (b.clone(), store.get(&b).expect("listed").parent.clone()))
+        .collect();
+    for pr in forge.list_open_prs()? {
+        if pr.author_is_me && !store.is_tracked(&pr.source_branch) && is_unpushed(git, &pr.source_branch) {
+            chain.push((pr.source_branch, pr.destination_branch));
+        }
+    }
+    Ok(chain)
+}
+
+fn tracked_here(git: &Git, store: &Store) -> Vec<String> {
+    store.topological().into_iter().filter(|b| git.branch_exists(b)).collect()
+}
+
+/// Those of `chain` that a push opens a pull request for. What the host did not answer is no reason here: the
+/// push stops at it, after what it refuses without the host.
+pub fn opening(git: &Git, forge: &dyn Forge, mut chain: Vec<(String, String)>) -> Vec<(String, String)> {
+    if chain.len() > 1 {
+        let _ = forge.prs_for_branches(&names_in(&chain));
+    }
+    chain.retain(|(b, to)| matches!(intent(git, forge, b, to), Ok(Intent::Create)));
+    chain
+}
+
+fn is_unpushed(git: &Git, branch: &str) -> bool {
+    git.branch_exists(branch)
+        && git.remote_tip("origin", branch).is_some_and(|remote| git.rev_parse(branch).ok() != Some(remote))
+}
+
+pub fn resubmit(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    if let Some(pr) = pr_of(git, forge, branch)?
+        && pr.state == PrState::Open
+        && !pr.author_is_me
+    {
+        return push_unverified_pr(git, forge, branch, pr, asks);
+    }
+    if Store::load(git)?.is_tracked(branch) {
+        return submit_up_to(git, forge, branch, draft, asks);
+    }
+    submit_branch(git, forge, branch, &untracked_onto(git, forge, branch)?, draft, asks)
+}
+
+/// Where a push takes `branch`, which is not tracked, when nobody says where: its open pull request stays where it
+/// goes, and a new one goes to trunk.
+pub fn untracked_onto(git: &Git, forge: &dyn Forge, branch: &str) -> Result<String> {
+    match pr_of(git, forge, branch)? {
+        Some(pr) if pr.state == PrState::Open => Ok(pr.destination_branch),
+        _ => git.trunk(),
+    }
+}
+
+fn push_unverified_pr(
+    git: &Git,
+    forge: &dyn Forge,
+    branch: &str,
+    pr: PullRequest,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let mut look = Look::ask(git, &[branch])?;
+    look.hear(git, forge);
+    let (commit, over) = look.pair(branch).with_context(|| format!("{branch}: no such branch here"))?;
+    let remote = over.context("origin has no copy of this PR branch")?;
+    let host_head = pr.source_commit.as_deref().context("the host did not report this PR's head")?;
+    if !crate::git::same_commit(remote, host_head) {
+        bail!("#{}, origin/{branch} differs from the pull request head; fetch and refresh", pr.id);
+    }
+    if commit == remote {
+        bail!("{branch} has no commits to push");
+    }
+    if !git.is_ancestor(remote, commit) {
+        bail!("#{} from {branch} was opened by {}; not pushing over someone else's branch", pr.id, pr.author);
+    }
+    refuse_swallowing(git, &Store::load(git)?, branch, &pr.destination_branch)?;
+    let yes = Yes { puts_back: &asks.puts_back, ..Yes::default() };
+    progress::run(plan::title::push_plain(branch), || upload(git, &mut look, &[branch], &yes))?;
+    Ok(Report::ok(vec![Submitted::Open { pr, sent: true }]))
+}
+
+pub fn push_branch(git: &Recording, branch: &str) -> Result<String> {
+    push_branch_with(git, None, branch, &Yes::default())
+}
+
+pub fn push_branch_with(
+    git: &Recording,
+    forge: Option<&dyn Forge>,
+    branch: &str,
+    yes: &Yes,
+) -> Result<String> {
+    if !git.branch_exists(branch) {
+        bail!("{branch}: no such branch in this checkout");
+    }
+    let mut look = Look::ask(git, &[branch])?;
+    spare_merged(git, forge, &mut look)?;
+    upload(git, &mut look, &[branch], yes)?;
+    Ok(format!("{branch}: pushed {}", look.pair(branch).map_or("", |(at, _)| twelve(at))))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewritesShared {
+    pub branch: String,
+    pub kind: Shared,
+    pub lost: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shared {
+    Trunk,
+    Base,
+}
+
+impl std::fmt::Display for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Shared::Trunk => "trunk",
+            Shared::Base => "a base",
+        })
+    }
+}
+
+impl std::fmt::Display for RewritesShared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let n = self.lost.len();
+        write!(
+            f,
+            "{} is {} other work lands on: this push would replace {n} commit{} on origin that others may already have ({}). It needs a person's yes: confirm it in the app, or run it again with --rewrite {} — an agent asks the user first and never adds it on its own",
+            self.branch,
+            self.kind,
+            crate::text::plural(n),
+            self.lost.iter().take(3).cloned().collect::<Vec<_>>().join("; "),
+            self.branch,
+        )
+    }
+}
+
+impl std::error::Error for RewritesShared {}
+
+pub fn shared_branches(git: &Git) -> Vec<String> {
+    let mut out: Vec<String> = git.trunk().ok().into_iter().collect();
+    if let (Ok(cfg), Ok(repo)) = (crate::config::Config::load(), git.repository())
+        && let Some(p) = cfg.picked(&repo)
+    {
+        out.extend(p.bases.iter().cloned());
+    }
+    out
+}
+
+/// A pull request this push opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    pub pr: PullRequest,
+    /// What became of whoever the host would not ask, a sentence each.
+    pub unasked: Vec<String>,
+}
+
+/// `sent`: the branch had something that origin did not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Submitted {
+    Created(Opened),
+    Open {
+        pr: PullRequest,
+        sent: bool,
+    },
+    Retargeted {
+        pr: PullRequest,
+        sent: bool,
+    },
+    Kept {
+        branch: String,
+        destination: String,
+        sent: bool,
+    },
+    /// The host was told that these are one stack: "#1" or "Mate's #1", bottom first. `refused` is why it is not.
+    Linked {
+        prs: Vec<String>,
+        refused: Option<String>,
+    },
+}
+
+impl Submitted {
+    pub fn pr(&self) -> Option<&PullRequest> {
+        match self {
+            Submitted::Created(Opened { pr, .. })
+            | Submitted::Open { pr, .. }
+            | Submitted::Retargeted { pr, .. } => Some(pr),
+            Submitted::Kept { .. } | Submitted::Linked { .. } => None,
+        }
+    }
+
+    pub fn unasked(&self) -> &[String] {
+        match self {
+            Submitted::Created(o) => &o.unasked,
+            _ => &[],
+        }
+    }
+
+    pub fn branch(&self) -> Option<&str> {
+        match self {
+            Submitted::Created(Opened { pr, .. })
+            | Submitted::Open { pr, .. }
+            | Submitted::Retargeted { pr, .. } => Some(&pr.source_branch),
+            Submitted::Kept { branch, .. } => Some(branch),
+            Submitted::Linked { .. } => None,
+        }
+    }
+}
+
+pub fn submit_current_branch(
+    git: &Recording,
+    forge: &dyn Forge,
+    destination: Option<&str>,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let branch = git.current_branch()?;
+    match destination {
+        Some(onto) => submit_branch(git, forge, &branch, onto, draft, asks),
+        None => resubmit(git, forge, &branch, draft, asks),
+    }
+}
+
+pub fn local_branches(git: &Git, store: &Store) -> Result<Vec<BranchInfo>> {
+    let trunk = git.trunk()?;
+    let refs = git.refs()?;
+    let against = refs.newest(git, &trunk);
+    let ahead = git.ahead_of_all(&against)?;
+    let current = git.current_branch().unwrap_or_default();
+    let mut tips: Vec<&crate::git::BranchTip> = refs.heads.values().filter(|t| t.branch != trunk).collect();
+    tips.sort_by(|a, b| (b.committed, &a.branch).cmp(&(a.committed, &b.branch)));
+    Ok(tips
+        .into_iter()
+        .map(|tip| {
+            let commits = ahead.get(&tip.branch).copied().unwrap_or(0);
+            let parent = store.get(&tip.branch).map(|t| t.parent.clone());
+            let facts = Facts {
+                commits,
+                local: true,
+                gone: tip.gone,
+                landed: commits == 0 || tip.gone,
+                on_origin: refs.origin_tip(&tip.branch).is_some(),
+                placed: parent.is_some(),
+                dismissed: store.is_dismissed(&tip.branch, &tip.sha),
+                head: Some(tip.sha.clone()),
+                ..Facts::default()
+            };
+            let state = match &parent {
+                _ if facts.landed => BranchState::Merged,
+                Some(_) => BranchState::Local { commits },
+                None => BranchState::Branch { commits },
+            };
+            BranchInfo {
+                branch: tip.branch.clone(),
+                title: store
+                    .get(&tip.branch)
+                    .and_then(|t| t.title.clone())
+                    .unwrap_or_else(|| tip.branch.clone()),
+                subject: tip.subject.clone(),
+                updated: tip.date.clone(),
+                stacked: parent.as_ref().is_some_and(|p| store.is_tracked(p)),
+                parent,
+                pr: None,
+                state,
+                destinations: Vec::new(),
+                offer: false,
+                worktree: None,
+                behind: false,
+                current: tip.branch == current,
+                base: false,
+                facts,
+                lands_on: None,
+                origin_only: Vec::new(),
+            }
+        })
+        .collect())
+}
+
+pub fn branches(git: &Git, store: &Store) -> Result<Vec<BranchInfo>> {
+    let mut out = local_branches(git, store)?;
+    let trunk = git.trunk()?;
+    let refs = git.refs()?;
+    let against = refs.newest(git, &trunk);
+    let mut remote: Vec<_> = git
+        .remote_tips(&against)?
+        .into_iter()
+        .filter(|(tip, _)| tip.branch != trunk && !refs.exists(&tip.branch))
+        .collect();
+    remote.sort_by(|(a, _), (b, _)| (b.committed, &a.branch).cmp(&(a.committed, &b.branch)));
+    out.extend(remote.into_iter().map(|(tip, commits)| {
+        let facts =
+            Facts { commits, local: false, landed: commits == 0, on_origin: true, ..Facts::default() };
+        BranchInfo {
+            title: tip.branch.clone(),
+            branch: tip.branch,
+            subject: tip.subject,
+            updated: tip.date,
+            stacked: false,
+            parent: None,
+            pr: None,
+            state: if facts.landed { BranchState::Merged } else { BranchState::Branch { commits } },
+            destinations: Vec::new(),
+            offer: false,
+            worktree: None,
+            behind: false,
+            current: false,
+            base: false,
+            facts,
+            lands_on: None,
+            origin_only: Vec::new(),
+        }
+    }));
+    Ok(out)
+}
+
+pub fn destinations(git: &Git, branch: &str) -> Result<Vec<String>> {
+    let refs = git.refs()?;
+    let store = Store::load(git)?;
+    let holding = holding_fork(git, branch, &Holdings::default(), &Reach::default())?;
+    Ok(destinations_among(&Moves::of(git, &store, branch, false)?, holding, &refs, &git.trunk()?))
+}
+
+pub(crate) fn holding_fork(git: &Git, branch: &str, held: &Holdings, reach: &Reach) -> Result<Vec<String>> {
+    match fork_point(git, branch, held)? {
+        Some(fork) => git.containing_ranked(&fork, reach),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// The places a new pull request of a branch is offered. One that would be refused is none, and what it holds is.
+pub(crate) fn destinations_among(
+    moves: &Moves<'_>,
+    holding: Vec<String>,
+    refs: &Refs,
+    trunk: &str,
+) -> Vec<String> {
+    let mut candidates = holding;
+    candidates.extend(moves.held.first().filter(|b| !candidates.contains(b)).map(|b| b.to_string()));
+    put_first(&mut candidates, &[cut_from(refs, moves.branch), moves.store.opens_onto.as_deref()]);
+    nearest_and_trunk(moves, candidates, refs, trunk)
+}
+
+fn cut_from<'a>(refs: &'a Refs, branch: &str) -> Option<&'a str> {
+    refs.head(branch)
+        .and_then(|t| t.upstream.strip_prefix("origin/").or(Some(t.upstream.as_str())))
+        .filter(|u| !u.is_empty() && *u != branch)
+}
+
+fn put_first(candidates: &mut Vec<String>, leads: &[Option<&str>]) {
+    for lead in leads.iter().rev().flatten() {
+        if let Some(at) = candidates.iter().position(|c| c == lead) {
+            let b = candidates.remove(at);
+            candidates.insert(0, b);
+        }
+    }
+}
+
+fn nearest_and_trunk(
+    moves: &Moves<'_>,
+    mut candidates: Vec<String>,
+    refs: &Refs,
+    trunk: &str,
+) -> Vec<String> {
+    let trunk = trunk.to_string();
+    if !candidates.contains(&trunk) {
+        candidates.push(trunk.clone());
+    }
+    let mut out: Vec<String> = Vec::new();
+    for b in candidates {
+        if b == moves.branch || (out.len() >= DESTINATIONS_OFFERED && b != trunk) {
+            continue;
+        }
+        if refs.anywhere(&b) && moves.refuse_sitting(&b).is_ok() {
+            out.push(b);
+        }
+    }
+    out
+}
+
+fn fork_point(git: &Git, branch: &str, held: &Holdings) -> Result<Option<String>> {
+    Ok(match held.of(git, branch)?.own {
+        0 => None,
+        own => git.fork_point_above(branch, own),
+    })
+}
+
+const DESTINATIONS_OFFERED: usize = 6;
+
+pub fn new_pr(git: &Recording, branch: &str, destination: Option<&str>) -> Result<Tracked> {
+    let destination = match destination {
+        Some(d) => d.to_string(),
+        None => destinations(git, branch)?
+            .into_iter()
+            .next()
+            .with_context(|| format!("nothing to open {branch} onto; name a destination"))?,
+    };
+    track(git, branch, &destination)
+}
+
+pub fn submit_local(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    parent: &str,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    if !Store::load(git)?.is_tracked(branch) {
+        progress::run(plan::title::track(branch, parent), || track(git, branch, parent))?;
+    }
+    submit_up_to(git, forge, branch, draft, asks)
+}
+
+pub fn submit_up_to(
+    git: &Recording,
+    forge: &dyn Forge,
+    branch: &str,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let store = Store::load(git)?;
+    let chain = stack_chain(&store, branch)?;
+    submit_chain(git, forge, &mut look_at(git, forge, &names_in(&chain))?, &chain, draft, Opens::Last, asks)
+}
+
+pub fn submit_stack(
+    git: &Recording,
+    forge: &dyn Forge,
+    top: &str,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let chain = stack_chain(&Store::load(git)?, top)?;
+    submit_chain(git, forge, &mut look_at(git, forge, &names_in(&chain))?, &chain, draft, Opens::Every, asks)
+}
+
+pub(crate) fn stack_chain(store: &Store, top: &str) -> Result<Vec<(String, String)>> {
+    if !store.is_tracked(top) {
+        bail!("{top} is not tracked");
+    }
+    let mut names = store.ancestors(top);
+    names.push(top.to_string());
+    Ok(names.into_iter().map(|b| (b.clone(), store.get(&b).expect("tracked").parent.clone())).collect())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opens {
+    Last,
+    Every,
+}
+
+pub(crate) enum Intent {
+    Standing(PullRequest),
+    Retarget(PullRequest),
+    Create,
+    Kept,
+}
+
+pub(crate) fn intent(git: &Git, forge: &dyn Forge, branch: &str, destination: &str) -> Result<Intent> {
+    refuse_onto_itself(branch, destination)?;
+    if forge.kind() == ProviderKind::Local {
+        return Ok(Intent::Kept);
+    }
+    intent_by(pr_of(git, forge, branch)?, branch, destination)
+}
+
+fn refuse_onto_itself(branch: &str, destination: &str) -> Result<()> {
+    if branch == destination {
+        bail!("{branch} is its own destination; check out a feature branch");
+    }
+    Ok(())
+}
+
+/// The same on a host, by the pull request `branch` has there.
+fn intent_by(pr: Option<PullRequest>, branch: &str, destination: &str) -> Result<Intent> {
+    if let Some(pr) = pr {
+        match pr.state {
+            PrState::Open if !pr.author_is_me => {
+                bail!(
+                    "#{} from {branch} was opened by {}; not pushing over someone else's branch",
+                    pr.id,
+                    pr.author
+                )
+            }
+            PrState::Open if pr.destination_branch == destination => return Ok(Intent::Standing(pr)),
+            PrState::Open => return Ok(Intent::Retarget(pr)),
+            PrState::Merged => bail!("#{} from {branch} is already merged; {AFTER_MERGE}", pr.id),
+            _ => {}
+        }
+    }
+    Ok(Intent::Create)
+}
+
+/// What a push does with each of `chain`, unless one of them may not be pushed at all.
+fn intents(git: &Git, forge: &dyn Forge, store: &Store, chain: &[(String, String)]) -> Result<Vec<Intent>> {
+    gone::refuse_push(git, forge, store, chain)?;
+    refuse_any_swallowing(git, store, chain)?;
+    let hosted = forge.kind() != ProviderKind::Local;
+    let ask: Vec<&str> = chain.iter().filter(|(b, to)| hosted && b != to).map(|(b, _)| b.as_str()).collect();
+    let prs = if ask.is_empty() { Default::default() } else { prs_of(git, forge, &ask)? };
+    let of = |(b, to): &(String, String)| {
+        refuse_onto_itself(b, to)?;
+        if hosted { intent_by(prs.get(b).cloned(), b, to) } else { Ok(Intent::Kept) }
+    };
+    chain.iter().map(of).collect()
+}
+
+fn submit_chain(
+    git: &Git,
+    forge: &dyn Forge,
+    look: &mut Look,
+    chain: &[(String, String)],
+    draft: bool,
+    opens: Opens,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let store = Store::load(git)?;
+    let plans = intents(git, forge, &store, chain)?;
+    if opens == Opens::Last {
+        unopened_parent(chain, &plans)?;
+    }
+    for ((branch, _), _) in chain.iter().zip(&plans).filter(|(_, i)| matches!(i, Intent::Create)) {
+        if let Some(why) = asked::unseen(forge, &store, branch, asks) {
+            return Ok(Report::stopped(Vec::new(), Stopped::at(branch, why, Next::Again)));
+        }
+    }
+    let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
+    missing_destinations(git, chain, &plans, &names)?;
+    for ((branch, destination), intent) in chain.iter().zip(&plans) {
+        if matches!(intent, Intent::Create) {
+            let (msg, _) = pr_text(git, &store, branch, Some(destination))?;
+            if let Some(why) = crate::review::assets::media_refused(git, forge, branch, &msg.body)? {
+                bail!("{branch}: {why}; nothing was pushed");
+            }
+            // A host that promises nothing is sent them before the branches, which would be left with no
+            // pull request. `create_pr` finds them sent.
+            if !forge.files_go().takes() {
+                crate::review::assets::send_local(git, forge, branch, &msg.body, &mut |_| {})
+                    .with_context(|| format!("{branch}: nothing was pushed"))?;
+            }
+        }
+    }
+    let news: Vec<bool> = names.iter().map(|b| look.sends(b)).collect();
+    let yes = Yes { puts_back: &asks.puts_back, ..Yes::default() };
+    match plan::upload_step(look, &names) {
+        Some(step) => progress::run(step, || upload(git, look, &names, &yes)),
+        None => upload(git, look, &names, &yes),
+    }
+    .context("uploading the branches")?;
+
+    let mut out = Vec::new();
+    let mut left = chain.iter().zip(plans).zip(news);
+    while let Some((((branch, destination), intent), sent)) = left.next() {
+        let step = match intent {
+            Intent::Standing(pr) => Ok(Submitted::Open { pr, sent }),
+            Intent::Retarget(pr) => progress::run(plan::title::retarget(pr.id, destination), || {
+                forge.update_pr_destination(pr.id, destination)
+            })
+            .map(|pr| Submitted::Retargeted { pr, sent }),
+            Intent::Create => progress::run(plan::title::open_pr(branch, destination), || {
+                create_pr(git, forge, (branch, destination), draft, &asks[branch].people)
+            })
+            .map(Submitted::Created),
+            Intent::Kept => {
+                Ok(Submitted::Kept { branch: branch.clone(), destination: destination.clone(), sent })
+            }
+        };
+        match step {
+            Ok(done) => out.push(done),
+            Err(e) => {
+                // Those above it went up with it, and the next run finds nothing new on them.
+                out.extend(left.filter_map(|((_, intent), sent)| match intent {
+                    Intent::Standing(pr) if sent => Some(Submitted::Open { pr, sent }),
+                    _ => None,
+                }));
+                return Ok(Report::stopped(out, Stopped::at(branch, format!("{e:#}"), Next::Again)));
+            }
+        }
+    }
+    out.extend(links::tell(forge, &asks.links, chain, &out));
+    Ok(Report::ok(out))
+}
+
+fn look_at(git: &Git, forge: &dyn Forge, names: &[&str]) -> Result<Look> {
+    let mut look = Look::ask(git, names)?;
+    spare_merged(git, Some(forge), &mut look)?;
+    Ok(look)
+}
+
+fn names_in(chain: &[(String, String)]) -> Vec<&str> {
+    chain.iter().map(|(b, _)| b.as_str()).collect()
+}
+
+pub(crate) fn unopened_parent(chain: &[(String, String)], plans: &[Intent]) -> Result<()> {
+    let below = chain.len().saturating_sub(1);
+    if let Some(((parent, _), _)) =
+        chain.iter().zip(plans).take(below).find(|(_, plan)| matches!(plan, Intent::Create))
+    {
+        bail!(
+            "{parent} has no pull request yet; push it first — a push opens only the pull request it was asked for"
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn missing_destinations(
+    git: &Git,
+    chain: &[(String, String)],
+    plans: &[Intent],
+    names: &[&str],
+) -> Result<()> {
+    let mut wanted: Vec<&str> = Vec::new();
+    for ((_, destination), plan) in chain.iter().zip(plans) {
+        if matches!(plan, Intent::Standing(_) | Intent::Kept)
+            || names.contains(&destination.as_str())
+            || wanted.contains(&destination.as_str())
+            || git.remote_tip("origin", destination).is_some()
+        {
+            continue;
+        }
+        wanted.push(destination);
+    }
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let held = git.remote_heads("origin", &wanted)?;
+    let mut absent: Vec<&str> = wanted.into_iter().filter(|d| !held.contains_key(*d)).collect();
+    if absent.is_empty() {
+        return Ok(());
+    }
+    absent.sort_unstable();
+    let sources: Vec<String> = absent
+        .iter()
+        .map(|d| {
+            let from: Vec<&str> =
+                chain.iter().filter(|(_, dest)| dest == d).map(|(b, _)| b.as_str()).collect();
+            format!("{} onto {d}", from.join(", "))
+        })
+        .collect();
+    bail!(
+        "origin has no {}; push {} first, or stack {} somewhere it has",
+        absent.join(" and no "),
+        absent.join(" and "),
+        sources.join(" and "),
+    )
+}
+
+fn create_pr(
+    git: &Git,
+    forge: &dyn Forge,
+    (branch, destination): (&str, &str),
+    draft: bool,
+    who: &[Member],
+) -> Result<Opened> {
+    let mut store = Store::load(git)?;
+    let (msg, _) = pr_text(git, &store, branch, Some(destination))?;
+    // A local PR writes captions in Bitbucket's form; they go up in the one this host shows.
+    let body = crate::media::caption::restyle(&msg.body, crate::media::caption::Style::of(forge.kind()));
+    let sent = crate::review::assets::send_local(git, forge, branch, &body, &mut |f| {
+        if f.new {
+            tracing::info!(target: "murdock::stack", "{branch}: sent {} to the host: {}", f.name, f.url);
+        }
+    })?;
+    let req = CreatePr {
+        source_branch: branch.to_string(),
+        destination_branch: destination.to_string(),
+        title: msg.subject,
+        description: sent.text,
+        draft,
+        stays: told_stays(git, forge, branch)?,
+    };
+    let later = draft && forge.kind().tells_on_drafts();
+    let tracked = store.branches.get_mut(branch);
+    if let Some(t) = tracked.filter(|_| later && !who.is_empty()) {
+        // Before it opens: an answer that is lost loses nobody.
+        t.reviewers = Some(who.to_vec());
+        store.save(git, &format!("reviewers of {branch} once it is ready"))?;
+    }
+    let ids: Vec<&str> = who.iter().filter(|_| !later).map(|m| m.id.as_str()).collect();
+    let asked = forge.open_pr(&req, &ids)?;
+    let name = |id: &str| who.iter().find(|m| m.id == id).map(|m| m.name.as_str());
+    let (pr, mut unasked) = (asked.pr, asked::says(&asked.unasked, name));
+    unasked.extend(crate::forge::charts::left_here(&req.description));
+    if let Err(e) = crate::review::assets::record_sent(git, branch, pr.id, &sent.files) {
+        tracing::warn!(target: "murdock::stack", "#{}: noting the pictures sent: {e:#}", pr.id);
+    }
+    if let Some(t) = store.branches.get_mut(branch)
+        && (t.title.is_some() || t.description.is_some() || t.reviewers.is_some())
+    {
+        t.title = None;
+        t.description = None;
+        if !later {
+            t.reviewers = None;
+        }
+        let wrote = store.save(git, &format!("pr text of {branch}: written to #{}", pr.id));
+        let open = [vec![format!("#{} is open", pr.id)], unasked.clone()].concat().join(". ");
+        wrote.context(open)?;
+    }
+    match crate::review::assets::publish(git, forge, branch, pr.id) {
+        Ok(p) if p.waiting.is_some() => {
+            tracing::warn!(target: "murdock::stack", "#{}: assets still queued: {}", pr.id, p.waiting.unwrap_or_default())
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!(target: "murdock::stack", "#{}: assets not published: {e:#}", pr.id),
+    }
+    Ok(Opened { pr, unasked })
+}
+
+/// Whether the host is told, as a pull request of `branch` opens, to leave the branch once that merges.
+fn told_stays(git: &Git, forge: &dyn Forge, branch: &str) -> Result<bool> {
+    Ok(forge.kind() == ProviderKind::Bitbucket && bases::Keep::of(git, forge)?.why(branch, Some(0)).is_some())
+}
+
+fn submit_branch(
+    git: &Git,
+    forge: &dyn Forge,
+    branch: &str,
+    destination: &str,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let chain = [(branch.to_string(), destination.to_string())];
+    submit_chain(git, forge, &mut look_at(git, forge, &names_in(&chain))?, &chain, draft, Opens::Last, asks)
+}
+
+pub fn adopt(git: &Git, forge: &dyn Forge) -> Result<Vec<String>> {
+    adopt_open_prs(git, &mut Store::load(git)?, &forge.list_open_prs()?)
+}
+
+fn adopt_open_prs(git: &Git, store: &mut Store, open: &[PullRequest]) -> Result<Vec<String>> {
+    let mut log = Vec::new();
+    for pr in open {
+        if !join(git, store, pr)? {
+            continue;
+        }
+        let (b, parent) = (&pr.source_branch, &pr.destination_branch);
+        store.save(git, &format!("adopt {b} onto {parent} (PR #{})", pr.id))?;
+        log.push(format!("{b}: tracked onto {parent}, as #{} says", pr.id));
+    }
+    Ok(log)
+}
+
+fn join(git: &Git, store: &mut Store, pr: &PullRequest) -> Result<bool> {
+    let (b, parent) = (&pr.source_branch, &pr.destination_branch);
+    if !pr.author_is_me || store.is_tracked(b) || !git.branch_exists(b) || !git.branch_exists(parent) {
+        return Ok(false);
+    }
+    if b == parent || store.ancestors(parent).iter().any(|a| a == b) {
+        return Ok(false);
+    }
+    // With no commit in common there is no base to note, and nothing to stack.
+    let Some(base) = git.shared_commit(&git.newest(parent), b)? else { return Ok(false) };
+    store
+        .branches
+        .insert(b.clone(), Tracked { parent: parent.clone(), base, adopted: true, ..Default::default() });
+    Ok(true)
+}
+
+/// What a sync says of an open pull request that shows something else than `b` as it sits here.
+fn astray(git: &Git, store: &Store, look: &Look, (b, pr): (&str, &PullRequest)) -> Option<String> {
+    let t = store.get(b)?;
+    let to = pr.destination_branch.as_str();
+    let seen = |name: &str| match look.pair(name) {
+        Some((_, over)) => over.map(str::to_string),
+        None => git.remote_tip("origin", name),
+    };
+    let gone = look.unasked().is_none() && look.pair(to).is_some_and(|(_, over)| over.is_none());
+    // Of what is under `b` here, the last that the pull request has.
+    let under = seen(b).and_then(|at| git.merge_base(&at, &t.base).ok());
+    let more = under.zip(seen(to)).is_some_and(|(under, into)| !git.is_ancestor(&under, &into));
+    let sits = (to != t.parent).then_some(t.parent.as_str());
+    (gone || more || sits.is_some()).then(|| said::astray((pr.id, to), b, sits, (gone, more)))
+}
+
+/// What each that merged sat on, before its branch goes or is taken for one that starts where it ended.
+fn note_merged<'a>(git: &Git, store: &Store, prs: impl IntoIterator<Item = (&'a String, &'a PullRequest)>) {
+    for (b, pr) in prs.into_iter().filter(|(_, pr)| pr.state == PrState::Merged) {
+        let head = pr.source_commit.as_deref().and_then(|head| git.commit_id(head).ok());
+        if let Some((head, base)) = head.and_then(|head| Some((head.clone(), store.sat_on(git, b, &head)?))) {
+            git.note_own(pr.id, &head, &base);
+        }
+    }
+}
+
+fn heal(git: &Git, store: &mut Store) -> Result<Vec<String>> {
+    let mut log = Vec::new();
+    let mut holding: std::collections::HashMap<String, std::collections::HashSet<String>> =
+        Default::default();
+    for b in store.topological() {
+        let Some(t) = store.get(&b).cloned() else { continue };
+        if !git.branch_exists(&b) || !git.branch_exists(&t.parent) {
+            continue;
+        }
+        let parent_tip = git.rev_parse(&git.newest(&t.parent))?;
+        if parent_tip == t.base {
+            continue;
+        }
+        if !holding.contains_key(&parent_tip) {
+            holding.insert(parent_tip.clone(), git.branches_holding(&parent_tip)?);
+        }
+        if holding[&parent_tip].contains(&b) {
+            store.branches.get_mut(&b).expect("listed").base = parent_tip.clone();
+            store.save(git, &format!("heal {b}: already on {}'s tip {}", t.parent, twelve(&parent_tip)))?;
+            log.push(format!("{b}: already rebased onto {}, base updated", t.parent));
+        }
+    }
+    Ok(log)
+}
+
+pub fn push_trunk(git: &Recording, branch: &str, puts_back: &[Back]) -> Result<String> {
+    let trunk = git.trunk()?;
+    if branch != trunk {
+        bail!("{branch} is not trunk");
+    }
+    let mut look = progress::run(plan::title::fetch(&trunk), || Look::ask(git, &[&trunk]))?;
+    look.note(git);
+    let remote = format!("origin/{trunk}");
+    let (here, over) = look.pair(&trunk).with_context(|| format!("{trunk}: no such branch here"))?;
+    let at = over.with_context(|| format!("origin has no {trunk}"))?;
+    let ahead = git.subjects(at, here).unwrap_or_default().len();
+    if ahead == 0 {
+        bail!("{remote} already has everything on {trunk}");
+    }
+    let behind = git.subjects(here, at).map(|s| s.len()).unwrap_or(0);
+    if behind > 0 {
+        bail!("{remote} has {behind} commits {trunk} does not; pull them first");
+    }
+    progress::run(plan::title::push_plain(&trunk), || {
+        upload(git, &mut look, &[&trunk], &Yes { puts_back, ..Yes::default() })
+    })?;
+    Ok(format!("Pushed {ahead} commit{} to {trunk}", crate::text::plural(ahead)))
+}
+
+pub fn push_over(git: &Recording, branch: &str) -> Result<String> {
+    push_over_rewriting(git, branch, &[])
+}
+
+pub fn push_over_rewriting(git: &Recording, branch: &str, rewrite: &[String]) -> Result<String> {
+    push_over_seen(git, None, branch, None, &Yes { rewrite, ..Yes::default() })
+}
+
+pub fn push_over_seen(
+    git: &Recording,
+    forge: Option<&dyn Forge>,
+    branch: &str,
+    seen: Option<&str>,
+    yes: &Yes,
+) -> Result<String> {
+    let mut look = progress::run(plan::title::fetch(branch), || Look::ask(git, &[branch]))?;
+    look.note(git);
+    let over = look.pair(branch).and_then(|(_, over)| over);
+    let remote = over.context("origin does not have the branch")?.to_string();
+    if seen.is_some_and(|s| s != remote) {
+        bail!("someone pushed to {branch} while you were looking; nothing was pushed. Look again");
+    }
+    spare_merged(git, forge, &mut look)?;
+    let step = progress::step(plan::title::push_over(branch));
+    upload_over(git, &mut look, branch, yes)?;
+    step.done();
+    Ok(format!("Pushed {branch} over origin's {}", twelve(&remote)))
+}
+
+pub fn delete_branch(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<String> {
+    let trunk = git.trunk()?;
+    if branch == trunk {
+        bail!("{branch} is trunk");
+    }
+    if !git.branch_exists(branch) {
+        bail!("no local branch {branch}");
+    }
+    if let Some(pr) = pr_of(git, forge, branch)?
+        && pr.state == PrState::Open
+    {
+        bail!("#{} from {branch} is still open; decline it first", pr.id);
+    }
+    drop_branch(git, Some(forge), (branch, &git.rev_parse(branch)?), None)
+}
+
+/// The branch, with the commit it is done at: one made since keeps it, and its worktree.
+pub(crate) fn drop_branch(
+    git: &Git,
+    forge: Option<&dyn Forge>,
+    (branch, tip): (&str, &str),
+    onto: Option<&str>,
+) -> Result<String> {
+    if git.rev_parse(branch)? != tip {
+        bail!("{branch} has a commit since");
+    }
+    let mut store = Store::load(git)?;
+    refuse_while_it_waits(git, &store, branch)?;
+    refuse_while_kept(git, branch)?;
+    let trunk = git.trunk()?;
+    let left = if onto.is_none() { parent_gone(git, forge, &store, branch)? } else { None };
+    let parent = onto
+        .map(str::to_string)
+        .or_else(|| left.as_ref().map(|gone| gone.onto.clone()))
+        .or_else(|| store.get(branch).map(|t| t.parent.clone()))
+        .unwrap_or_else(|| trunk.clone());
+    let along = left.as_ref().is_some_and(|gone| !gone::needs_none(git, forge, gone, branch));
+    let mut said = Vec::new();
+    if let Some(path) = git.worktree_of(branch)? {
+        progress::run(plan::title::remove_worktree(&path), || git.remove_worktree(&path))?;
+        said.push(format!("worktree at {} removed", path.display()));
+    }
+    if git.branch_here().ok().as_deref() == Some(branch) {
+        guard_unfinished(git)?;
+        if let Err(why) = leave_for_trunk(git, branch, &trunk) {
+            bail!("{branch} is checked out here, and {why}; check out another branch first");
+        }
+    }
+    for c in store.children(branch) {
+        if let Some(ct) = store.branches.get_mut(&c) {
+            ct.parent = parent.clone();
+            // What is nowhere else goes along with it, or its next restack would drop that.
+            if along && git.branch_exists(&c) {
+                ct.base = git.merge_base(&git.newest(&parent), &c)?;
+            }
+        }
+        if let Some(forge) = forge
+            && let Some(pr) = pr_of(git, forge, &c)?
+            && pr.state == PrState::Open
+            && pr.destination_branch == branch
+        {
+            progress::run(plan::title::retarget(pr.id, &parent), || {
+                forge.update_pr_destination(pr.id, &parent)
+            })?;
+        }
+        said.push(format!("{c} now stacks on {parent}"));
+    }
+    let gone = progress::run(plan::title::delete_branch(branch), || git.delete_branch(branch, tip));
+    if let Err(e) = gone {
+        store.save(git, &format!("{branch} kept, with nothing on it"))?;
+        let mut raw = crate::notice::GitSaid::default();
+        said.insert(0, format!("{branch} was kept: {}", raw.plain(&e)));
+        bail!(raw.after(said.join("; ")));
+    }
+    store.branches.remove(branch);
+    store.dismissed.remove(branch);
+    store.save(git, &format!("delete {branch} (was {})", twelve(tip)))?;
+    let mut out = format!("Deleted {branch} (was {})", twelve(tip));
+    for s in said {
+        out.push_str("; ");
+        out.push_str(&s);
+    }
+    Ok(out)
+}
+
+/// Somebody else's open pull request that goes to `branch`: deleting the branch would move it.
+fn theirs_onto<'a>(infos: impl IntoIterator<Item = &'a BranchInfo>, branch: &str) -> Option<&'a PullRequest> {
+    let mut prs = infos.into_iter().filter_map(|i| i.pr.as_ref());
+    prs.find(|p| p.state == PrState::Open && !p.author_is_me && p.destination_branch == branch)
+}
+
+/// What clean up is for (`stacking-model.md` 26).
+pub struct Residue<'a> {
+    pub goes: Vec<String>,
+    /// Finished too, and somebody else's open pull request goes to it.
+    pub kept: Vec<(String, &'a PullRequest)>,
+}
+
+/// The window, the phone and the command line all ask here. A branch of `infos` goes by what is said of it there,
+/// and one that `here` found trunk to hold whole only where nothing is.
+pub fn residue<'a>(
+    infos: impl IntoIterator<Item = &'a BranchInfo> + Clone,
+    here: Option<&BranchStatus>,
+) -> Residue<'a> {
+    let mut goes = finished(infos.clone());
+    let known = |b: &String| infos.clone().into_iter().any(|i| i.branch == *b);
+    let held = here.iter().flat_map(|st| st.merged_away.iter().filter(|b| **b != st.branch));
+    goes.extend(held.filter(|b| !known(b)).cloned());
+    let mut kept = Vec::new();
+    goes.retain(|b| match theirs_onto(infos.clone(), b) {
+        Some(pr) => {
+            kept.push((b.clone(), pr));
+            false
+        }
+        None => true,
+    });
+    Residue { goes, kept }
+}
+
+fn finished<'a>(infos: impl IntoIterator<Item = &'a BranchInfo>) -> Vec<String> {
+    let done = |i: &&BranchInfo| {
+        matches!(i.state, BranchState::Merged | BranchState::Declined) || i.facts.gone || i.facts.landed
+    };
+    infos
+        .into_iter()
+        .filter(|i| i.facts.local && !i.base && i.state.mine() && i.state != BranchState::Conflict)
+        .filter(done)
+        .filter(|i| i.pr.as_ref().is_none_or(|p| p.state != PrState::Open))
+        .map(|i| i.branch.clone())
+        .collect()
+}
+
+pub fn clean_up(git: &Recording, forge: &dyn Forge, branches: &[String]) -> Result<Report> {
+    let mut done = Vec::new();
+    let mut refused = Vec::new();
+    let mut raw = crate::notice::GitSaid::default();
+    let keep = bases::Keep::of(git, forge)?;
+    for b in branches {
+        if keep.told(b) {
+            done.push(bases::Stays::Base.says(b));
+            continue;
+        }
+        match delete_branch(git, forge, b) {
+            Ok(line) => done.push(line),
+            Err(e) => refused.push(format!("{b}: {}", raw.plain(&e))),
+        }
+    }
+    let reason = raw.after(refused.join("; "));
+    Ok(match refused.is_empty() {
+        true => Report::ok(done),
+        false => Report::stopped(done, Stopped { at: None, reason, next: Next::ByHand }),
+    })
+}
+
+/// What it would do to a pull request that undo cannot take back is left, and is in [`Report::asks`].
+pub fn sync(git: &Recording, forge: &dyn Forge) -> Result<Report> {
+    sync_agreed(git, forge, &[])
+}
+
+/// The same, with a yes to these.
+pub fn sync_agreed(git: &Recording, forge: &dyn Forge, agreed: &[Deed]) -> Result<Report> {
+    sync_told(git, forge, (agreed, None, &bases::Stay::new()), true)
+}
+
+/// The sync after a merge, which does what a person was shown and no more: a branch that is new here since or has
+/// other commits stays where it is, with what sits on it, and is named.
+pub fn sync_after_merge(
+    git: &Recording,
+    forge: &dyn Forge,
+    agreed: &effect::Agreed,
+    all_due: bool,
+) -> Result<Report> {
+    let mut report = sync_told(git, forge, (&agreed.deeds, Some(agreed), &agreed.stay), all_due)?;
+    if !agreed.then_gone.is_empty() {
+        delete_left(git, forge, &agreed.then_gone, &mut report);
+    }
+    Ok(report)
+}
+
+/// Those of `branches` that merged and are still on origin go, now that the sync moved what went to them.
+fn delete_left(git: &Git, forge: &dyn Forge, branches: &[String], report: &mut Report) {
+    let names: Vec<&str> = branches.iter().map(String::as_str).collect();
+    let left = git.remote_heads("origin", &names).and_then(|there| {
+        let left: Vec<&str> = names.into_iter().filter(|b| there.contains_key(*b)).collect();
+        Ok(if left.is_empty() { Vec::new() } else { forge.prs_for_branches(&left)?.into_values().collect() })
+    });
+    let left: Vec<PullRequest> = match left {
+        Ok(left) => left,
+        Err(e) => {
+            report.done.push(format!(
+                "{} may still be on {}: {e:#}",
+                branches.join(", "),
+                forge.kind().label()
+            ));
+            return;
+        }
+    };
+    for pr in left.iter().filter(|p| p.state == PrState::Merged && !p.from_fork) {
+        let branch = pr.source_branch.clone();
+        report.done.extend(
+            match crate::forge::rules::delete_merged(forge, pr, pr.source_commit.as_deref()) {
+                Err(stays) => Some(stays),
+                // One that is gone here too is said once.
+                Ok(()) => {
+                    let here = Effect::Delete { branch: branch.clone() }.to_string();
+                    (!report.done.contains(&here)).then(|| Effect::DeleteOnHost { branch }.to_string())
+                }
+            },
+        );
+    }
+}
+
+fn sync_told(git: &Recording, forge: &dyn Forge, to: Told<'_>, all_due: bool) -> Result<Report> {
+    guard_rebase(git)?;
+    sync_inner(git, forge, true, to, all_due, None)
+}
+
+/// Nobody asked for it, so beside an unfinished rebase it does nothing and says nothing.
+pub fn tidy(git: &Recording, forge: &dyn Forge) -> Result<Report> {
+    match git.rebase_in_progress() {
+        true => Ok(Report::ok(Vec::new())),
+        false => tidy_agreed(git, forge, &[]),
+    }
+}
+
+pub fn tidy_agreed(git: &Recording, forge: &dyn Forge, agreed: &[Deed]) -> Result<Report> {
+    sync_inner(git, forge, false, (agreed, None, &bases::Stay::new()), true, None)
+}
+
+/// The same by what origin has just answered, or why it did not: it is asked nothing again.
+pub fn tidy_heard(git: &Recording, forge: &dyn Forge, heard: Result<&Heard, &str>) -> Result<Report> {
+    sync_inner(git, forge, false, (&[], None, &bases::Stay::new()), true, Some(heard))
+}
+
+/// The branches whose place on origin the rows go by: each one here, what each sits on, and trunk.
+pub fn told_by_origin(git: &Git) -> Result<HashSet<String>> {
+    let parents = Store::load(git)?.branches.into_values().map(|t| t.parent);
+    Ok(git.refs()?.heads.into_keys().chain(parents).chain([git.trunk()?]).collect())
+}
+
+/// Each with how its commits landed, where its own pull request goes there too.
+fn carried_by_a_child(
+    git: &Git,
+    store: &Store,
+    trunk: &str,
+    prs: &Prs,
+) -> std::collections::BTreeMap<String, Option<String>> {
+    let head = |b: &str| {
+        let sent = prs.get(b).and_then(|p| p.source_commit.clone()).filter(|s| !s.is_empty());
+        sent.or_else(|| git.remote_tip("origin", b)).unwrap_or_else(|| b.to_string())
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for (c, pr) in prs.iter().filter(|(_, p)| p.state == PrState::Merged) {
+        let under = store.ancestors(c);
+        let base = store.get(under.first().unwrap_or(c)).map(|t| t.parent.as_str());
+        if pr.destination_branch != trunk && Some(pr.destination_branch.as_str()) != base {
+            continue;
+        }
+        let to = &pr.destination_branch;
+        let there = |p: &PullRequest| p.destination_branch == *to || under.contains(&p.destination_branch);
+        for b in &under {
+            if let Some(p) = prs.get(b).filter(|p| matches!(p.state, PrState::Open | PrState::Declined))
+                && git.is_ancestor(&head(b), &head(c))
+            {
+                let why = || format!("its commits landed with #{} into {to}", pr.id);
+                out.insert(b.clone(), there(p).then(why));
+            }
+        }
+    }
+    out
+}
+
+/// What a sync was told: the yeses, and after a merge the branches it was shown with, each at its commit, and why
+/// some of what merged stays.
+type Told<'a> = (&'a [Deed], Option<&'a effect::Agreed>, &'a bases::Stay);
+
+/// `all_due`: nothing stopped before what one of `agreed` waits for.
+fn sync_inner(
+    git: &Git,
+    forge: &dyn Forge,
+    restack: bool,
+    (agreed, shown, stay): Told<'_>,
+    all_due: bool,
+    heard: Option<Result<&Heard, &str>>,
+) -> Result<Report> {
+    let mut s = Syncing {
+        shown: shown.map(|agreed| agreed.tips.clone()),
+        known: shown.is_some_and(|agreed| agreed.known),
+        acted: Vec::new(),
+        git,
+        forge,
+        restack,
+        began: Store::default(),
+        store: Store::load(git)?,
+        trunk: git.trunk()?,
+        original: git.current_branch()?,
+        log: Vec::new(),
+        agreed,
+        stay,
+        asks: Vec::new(),
+        landed: Vec::new(),
+        open: Vec::new(),
+        added: Vec::new(),
+        unseen: Vec::new(),
+        there: None,
+    };
+    // Read before origin is asked, and asked beside the rest, so that it takes no time of its own.
+    let asks = heard.is_none() && git.has_origin()?;
+    let seen = match heard {
+        Some(Ok(heard)) => heard.seen.clone(),
+        _ if asks => git.seen_on("origin")?,
+        _ => Default::default(),
+    };
+    let cost = crate::trace::current();
+    let (found, there) = std::thread::scope(|scope| {
+        let there = (asks && !seen.is_empty()).then(|| {
+            crate::work::spawn_scoped(scope, "origin", || {
+                let _billed = cost.map(crate::trace::attach);
+                git.there_now("origin")
+            })
+        });
+        match heard {
+            None if asks => s.fast_forward_trunk(true),
+            Some(Ok(heard)) => {
+                s.log.extend(heard.unfetched.clone());
+                s.fast_forward_trunk(false)
+            }
+            Some(Err(why)) => s.log.push(why.to_string()),
+            None => {}
+        }
+        let found = s.read_prs();
+        anyhow::Ok((
+            found,
+            there.map(|there| there.join().unwrap_or_else(|_| Err(anyhow::anyhow!("panicked")))),
+        ))
+    })?;
+    let there = there.or_else(|| Some(Ok(heard?.ok()?.there.clone())));
+    let found = found?;
+    s.began = s.store.clone();
+    let found = s.without_absent(found)?;
+    let (prs, mut moved) = s.start_new_drafts(found)?;
+    let there = there.map(|there| there.map(|there| s.there = Some(there)));
+    let retired = s.retire_landed(&prs)?;
+    if let Some(there) = there {
+        if retired.is_ok() {
+            s.leave_what_merged();
+        }
+        let there = there.map(|()| s.there.take().unwrap_or_default());
+        match there.and_then(|there| git.forget_gone("origin", &seen, &there, &s.trunk)) {
+            Ok(gone) => tracing::info!(target: "murdock::git", ?gone, "what origin no longer has"),
+            Err(e) => tracing::warn!(target: "murdock::git", "nothing seen on origin is forgotten: {e:#}"),
+        }
+        if let Err(e) = git.let_go_of_old() {
+            tracing::warn!(target: "murdock::git", "what is kept of deleted branches stays: {e:#}");
+        }
+    }
+    match retired {
+        Ok(reparented) => moved.extend(reparented),
+        Err(stop) => {
+            let moved = s.shown.unwrap_or_default();
+            return Ok(Report { asks: s.asks, moved, ..Report::stopped(s.log, stop) });
+        }
+    }
+    if s.shown.is_some() {
+        s.say_kept(&prs);
+    }
+    let (original, asks) = (s.original.clone(), std::mem::take(&mut s.asks));
+    let unused = if all_due { s.unused() } else { None };
+    let unseen = std::mem::take(&mut s.unseen);
+    let asked_for = restack && s.shown.is_none();
+    let mut report = if restack { s.restack_moved(&moved)? } else { Report::ok(s.log) };
+    if asked_for {
+        report.done.extend(gone::lines(git, forge, &Store::load(git)?));
+    }
+    report.stopped = report.stopped.into_iter().chain(unseen).chain(unused).reduce(Stopped::and);
+    report.done.extend(git.current_branch().ok().filter(|now| *now != original).map(|now| {
+        let gone = !git.branch_exists(&original);
+        said::on_another(&now, gone.then_some(&original))
+    }));
+    Ok(Report { asks, ..report })
+}
+
+type Prs = std::collections::BTreeMap<String, PullRequest>;
+
+/// Where a branch landed, or lands in a merge that is about to run and deletes it.
+type Lands<'a> = &'a dyn Fn(&str) -> Option<(&'a str, bool)>;
+
+/// Whether the pull request of what sat on `b`, which landed, is to go `onto` the branch under it: where it goes to
+/// `b` still, or to where the host took it. One a person took elsewhere stays there, and as a person may have taken
+/// it to that same place, only a sync somebody asked for, or the one after a merge, moves that one.
+fn follows(
+    git: &Git,
+    host: ProviderKind,
+    p: &PullRequest,
+    (b, onto): (&str, &str),
+    lands: Lands<'_>,
+) -> bool {
+    let to = p.destination_branch.as_str();
+    p.state == PrState::Open && to != onto && (to == b || host_moved(git, host, (b, to), lands))
+}
+
+/// Where a pull request onto `onto` goes: there, or to where that went, by itself or with what it went into, as one that
+/// merged and is `gone` from origin takes none. It may have commits since, and be a draft here.
+fn goes_on(forge: &dyn Forge, gone: &dyn Fn(&str) -> bool, onto: &str) -> Result<String> {
+    let (mut at, mut seen) = (onto.to_string(), Vec::new());
+    while gone(&at) && !seen.contains(&at) {
+        let pr = forge.prs_for_branches(&[&at])?.remove(&at);
+        let Some(pr) = pr.filter(|p| p.state == PrState::Merged) else { return Ok(at) };
+        seen.push(std::mem::replace(&mut at, pr.lands_on().to_string()));
+    }
+    Ok(if seen.contains(&at) { onto.to_string() } else { at })
+}
+
+/// Whether the host moves what goes to a branch to where that merged, once it is gone there (`docs/hosts.md`).
+fn moves_by_itself(host: ProviderKind) -> bool {
+    matches!(host, ProviderKind::GitHub | ProviderKind::GitLab)
+}
+
+/// Whether the host itself moves what goes to `b` on to `to`.
+fn host_moved(git: &Git, host: ProviderKind, (b, to): (&str, &str), lands: Lands<'_>) -> bool {
+    if !moves_by_itself(host) {
+        return false;
+    }
+    let (mut at, mut seen, mut left) = (b, Vec::new(), Vec::new());
+    while at != to {
+        let Some((under, goes)) = lands(at).filter(|_| !seen.contains(&at)) else { return false };
+        seen.push(at);
+        left.extend((!goes).then_some(at));
+        at = under;
+    }
+    let there = git.pushes_to("origin").and_then(|origin| git.remote_heads(&origin, &left));
+    there.is_ok_and(|there| there.is_empty())
+}
+
+struct Syncing<'a> {
+    /// After a merge, what a person was shown, or where this has put it since. It touches nothing else.
+    shown: Option<effect::Tips>,
+    /// Whether `shown` was read, and so has all that the merge is about.
+    known: bool,
+    git: &'a Git,
+    forge: &'a dyn Forge,
+    restack: bool,
+    store: Store,
+    /// The stacks as they were before anything was retired: what merged leaves `store` on the way.
+    began: Store,
+    trunk: String,
+    original: String,
+    log: Vec<String>,
+    agreed: &'a [Deed],
+    /// What the merge was shown to leave.
+    stay: &'a bases::Stay,
+    asks: Vec<Deed>,
+    /// Those of `agreed` it came to.
+    acted: Vec<Deed>,
+    /// Never restacked: moved, one that waits for a yes no longer reads as merged.
+    landed: Vec<String>,
+    /// Every open pull request of a branch here, as this leaves them: a branch may have two.
+    open: Vec<(String, PullRequest)>,
+    /// On what landed, and not among what the merge was shown with.
+    added: Vec<String>,
+    /// What landed and was not among it either, and what was not pointed elsewhere.
+    unseen: Vec<Stopped>,
+    /// The branches on origin now, where it was asked and answered.
+    there: Option<std::collections::HashMap<String, String>>,
+}
+
+impl Syncing<'_> {
+    fn follows(&self, p: &PullRequest, sat: (&str, &str), prs: &Prs) -> bool {
+        let landed = |b: &str| prs.get(b).filter(|p| p.state == PrState::Merged);
+        follows(self.git, self.forge.kind(), p, sat, &|b| landed(b).map(|p| (p.lands_on(), false)))
+    }
+
+    /// Whether the merge was shown without it.
+    fn joined(&self, b: &str) -> bool {
+        self.shown.as_ref().is_some_and(|shown| !shown.contains_key(b))
+    }
+
+    /// Whether it is on a stack that the merge was about. What merged elsewhere is for the next tidy, and no stop of
+    /// this merge.
+    fn concerns(&self, b: &str) -> bool {
+        let Some(shown) = self.shown.as_ref().filter(|_| self.known) else { return true };
+        let under = |b: &str| {
+            let mut all = self.began.ancestors(b);
+            // The lowest may sit on one that is not tracked, and counts too.
+            let low = self.began.get(all.first().map_or(b, String::as_str)).map(|t| t.parent.clone());
+            all.extend(low.filter(|low| *low != self.trunk));
+            all
+        };
+        under(b).iter().any(|a| shown.contains_key(a))
+            || shown.keys().any(|s| under(s).iter().any(|a| a == b))
+    }
+
+    /// The record of one that merged and is not here goes. Nothing of it is left to keep, and it would be read again
+    /// by every sync. One that something sits on stays: where that goes is a person's to say (`docs/oracle.md`, Open).
+    fn without_absent(
+        &mut self,
+        mut found: Vec<(String, PullRequest)>,
+    ) -> Result<Vec<(String, PullRequest)>> {
+        let mut gone = Vec::new();
+        for b in self.store.topological().into_iter().rev() {
+            let merged = found.iter().any(|(of, p)| *of == b && p.state == PrState::Merged);
+            if merged && self.store.children(&b).is_empty() && !self.git.branch_exists(&b) {
+                self.store.branches.remove(&b);
+                gone.push(b);
+            }
+        }
+        if !gone.is_empty() {
+            self.store.save(self.git, &format!("sync: {} merged, not here any more", gone.join(", ")))?;
+            found.retain(|(b, _)| !gone.contains(b));
+        }
+        Ok(found)
+    }
+
+    /// Whether it is as a person saw it, or as this left it.
+    fn as_shown(&self, b: &str) -> bool {
+        let at = |was: &String| self.git.rev_parse(b).is_ok_and(|now| now == *was);
+        self.shown.as_ref().is_none_or(|shown| shown.get(b).is_some_and(at))
+    }
+
+    /// This moved it itself.
+    fn put(&mut self, b: &str, at: &str) {
+        self.shown.iter_mut().for_each(|shown| drop(shown.insert(b.to_string(), at.to_string())));
+    }
+
+    /// Whether it may be done: nobody has to be asked, or they said yes to just this.
+    fn may(&mut self, deed: &Deed) -> bool {
+        let may = !deed.asks() || self.agreed.contains(deed);
+        if may { &mut self.acted } else { &mut self.asks }.push(deed.clone());
+        may
+    }
+
+    /// Every yes that nothing came of, as what it was asked for is not so any more.
+    fn unused(&mut self) -> Option<Stopped> {
+        let mut stops = Vec::new();
+        for deed in self.agreed.iter().filter(|d| !self.acted.contains(d) && !self.asks.contains(d)) {
+            let why = match deed.is_done(self.forge) {
+                Ok(true) => {
+                    self.log.push(format!("{}: done already", deed.says()));
+                    continue;
+                }
+                Ok(false) => {
+                    "the stack changed since and this is no longer what it needs; look again".to_string()
+                }
+                Err(e) => {
+                    format!("this is no longer what the stack needs; its pull request was not read: {e:#}")
+                }
+            };
+            let why = format!("{}: agreed to and not done, as {why}", deed.says());
+            stops.push(Stopped::at(&deed.branch, why, Next::ByHand));
+        }
+        stops.into_iter().reduce(Stopped::and)
+    }
+
+    /// `asks`: origin is asked for it first.
+    fn fast_forward_trunk(&mut self, asks: bool) {
+        let (git, trunk) = (self.git, &self.trunk);
+        let step = progress::step(plan::title::fast_forward(trunk));
+        let fetched = if asks { git.fetch_branch("origin", trunk) } else { Ok(()) };
+        let moved = fetched.and_then(|()| {
+            let behind = git.remote_tip("origin", trunk) != git.rev_parse(trunk).ok();
+            if behind && (self.restack || self.original != *trunk || git.is_clean()?) {
+                git.advance(trunk, &crate::git::on_origin(trunk))?;
+            }
+            Ok(())
+        });
+        match moved {
+            Ok(()) => step.done(),
+            Err(e) => {
+                step.done_with(format!("left as it is: {e:#}"));
+                self.log.push(format!("{e:#}"));
+            }
+        }
+    }
+
+    fn read_prs(&mut self) -> Result<Vec<(String, PullRequest)>> {
+        let (git, forge) = (self.git, self.forge);
+        let reading = progress::step(plan::title::read_prs());
+        let before: Vec<String> = self.store.topological();
+        let asked: Vec<&str> = before.iter().map(String::as_str).collect();
+        let cost = crate::trace::current();
+        let (open, closed) = std::thread::scope(|scope| {
+            let open = crate::work::spawn_scoped(scope, "stack", || {
+                let _billed = cost.clone().map(crate::trace::attach);
+                forge.list_open_prs()
+            });
+            let closed = forge.prs_for_branches(&asked);
+            (
+                open.join()
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("reading the open pull requests panicked"))),
+                closed,
+            )
+        });
+        let open = open?;
+        let mut closed = closed?;
+        self.log.extend(adopt_open_prs(git, &mut self.store, &open)?);
+        note_merged(git, &self.store, &closed);
+        self.log.extend(heal(git, &mut self.store)?);
+        let tracked = self.store.topological();
+        let of = |p: &PullRequest| tracked.iter().find(|b| p.is_of(b)).cloned();
+        self.open = open.iter().filter_map(|p| Some((of(p)?, p.clone()))).collect();
+        let missed: Vec<&str> = tracked
+            .iter()
+            .filter(|b| !before.contains(b) && !open.iter().any(|p| p.is_of(b)))
+            .map(String::as_str)
+            .collect();
+        if !missed.is_empty() {
+            closed.extend(forge.prs_for_branches(&missed)?);
+        }
+        reading.done();
+        Ok(tracked
+            .into_iter()
+            .filter_map(|b| {
+                let pr = match open.iter().find(|p| p.is_of(&b)) {
+                    Some(p) => Some(p.clone()),
+                    None => closed.get(&b).cloned(),
+                };
+                pr.map(|pr| (b, pr))
+            })
+            .collect())
+    }
+
+    fn start_new_drafts(&mut self, found: Vec<(String, PullRequest)>) -> Result<(Prs, Vec<String>)> {
+        let git = self.git;
+        let mut prs = Prs::new();
+        let mut advanced = Vec::new();
+        for (b, pr) in found {
+            if pr.state != PrState::Open && !covers(git, &pr, &b) {
+                if let Some(sha) = pr.source_commit.as_deref()
+                    && git.is_ancestor(sha, &b)
+                    && let Some(t) = self.store.branches.get_mut(&b)
+                    && !sha.is_empty()
+                    && !t.base.starts_with(sha)
+                {
+                    t.base = git.rev_parse(sha)?;
+                    let since = git.subjects(sha, &b).map(|s| s.len()).unwrap_or(0);
+                    self.store.save(
+                        git,
+                        &format!(
+                            "tidy: {b} #{} closed at {}; commits since are a new draft",
+                            pr.id,
+                            twelve(sha)
+                        ),
+                    )?;
+                    self.log.push(format!(
+                        "{b}: #{} {} at {}; {since} commit{} since are a new draft",
+                        pr.id,
+                        format!("{:?}", pr.state).to_lowercase(),
+                        twelve(sha),
+                        crate::text::plural(since)
+                    ));
+                    advanced.push(b);
+                } else if let Some(sha) = pr.source_commit.as_deref()
+                    && pr.state == PrState::Merged
+                    && !git.has_commit(sha)
+                    && !self.joined(&b)
+                    && git.branch_exists(&b)
+                {
+                    self.log.push(format!(
+                        "{b}: merged, but kept — #{} ended on {}, which is not here, so it may not have had all of it",
+                        pr.id,
+                        twelve(sha)
+                    ));
+                }
+                continue;
+            }
+            prs.insert(b, pr);
+        }
+        Ok((prs, advanced))
+    }
+
+    /// Each with the commit that was found merged.
+    fn merged_by_git(&self, prs: &Prs) -> Result<std::collections::BTreeMap<String, String>> {
+        let git = self.git;
+        let asked: Vec<(String, String, String)> = self
+            .store
+            .topological()
+            .into_iter()
+            .filter_map(|b| {
+                let t = self.store.get(&b)?;
+                let ask = !prs.contains_key(&b) && git.branch_exists(&b) && git.branch_exists(&t.parent);
+                ask.then(|| (b.clone(), t.parent.clone(), t.base.clone()))
+            })
+            .collect();
+        let mut by_git = std::collections::BTreeMap::new();
+        for (b, ..) in &asked {
+            by_git.insert(b.clone(), git.rev_parse(b)?);
+        }
+        for ((b, ..), landed) in asked.iter().zip(git.merged_among(&asked)) {
+            // One git cannot tell of is not taken for merged, and stops no other.
+            if !landed.unwrap_or_else(|e| unread(b, &e)) {
+                by_git.remove(b);
+            }
+        }
+        Ok(by_git)
+    }
+
+    fn retire_landed(&mut self, prs: &Prs) -> Result<std::result::Result<Vec<String>, Stopped>> {
+        let by_git = self.merged_by_git(prs)?;
+        let merged =
+            |b: &str| prs.get(b).is_some_and(|p| p.state == PrState::Merged) || by_git.contains_key(b);
+        let carried = carried_by_a_child(self.git, &self.store, &self.trunk, prs);
+        self.take_merged_children(prs)?;
+        let mut reparented = Vec::new();
+        // One that went in without a fold that what sits on it has would take that out of it.
+        let lacks = |b: &str| {
+            let head = prs.get(b).and_then(|p| p.source_commit.as_deref()).filter(|at| !at.is_empty());
+            let went_in = |n: &NotHere| head.is_some_and(|at| self.git.is_ancestor(&n.fold, at));
+            waits_for(self.git, &self.store, b).is_some_and(|n| !went_in(n))
+        };
+        let lacking: Vec<String> = self.store.topological().into_iter().filter(|b| lacks(b)).collect();
+        let not: Vec<String> =
+            self.store.topological().into_iter().filter(|b| self.joined(b) || lacking.contains(b)).collect();
+        let went = |b: &str| (merged(b) || carried.contains_key(b)) && !not.iter().any(|l| l == b);
+        let kept = self.bases_of(&went, prs)?;
+        for (b, why) in kept.iter().filter(|(b, _)| merged(b)) {
+            match *why == bases::Stays::Base {
+                true => self.let_go_of_base(b, &why.says(b))?,
+                // Asked again by the next sync, with all that sits on it where it is.
+                false if self.restack => self.log.push(why.says(b)),
+                false => {}
+            }
+        }
+        let landed = |b: &str| went(b) && !kept.contains_key(b);
+        let mut waits: Vec<String> = Vec::new();
+        for b in self.store.topological() {
+            if self.joined(&b)
+                && (merged(&b) || carried.contains_key(&b))
+                && !self.stay.contains_key(&b)
+                && self.concerns(&b)
+            {
+                let why = format!(
+                    "it merged, and stays here with what sits on it, as the merge was shown without it. `{} sync` follows it",
+                    crate::brand::CLI
+                );
+                self.unseen.push(Stopped::at(&b, why, Next::ByHand));
+            }
+            let Some(t) = self.store.get(&b).cloned().filter(|_| landed(&b)) else { continue };
+            self.landed.push(b.clone());
+            if prs.get(&b).is_some_and(|p| p.state == PrState::Merged) {
+                crate::git::journal::landed(&b);
+            }
+            // What it sat on may have landed as well, and be here still.
+            let (mut onto, mut low) = (t.parent.clone(), b.clone());
+            while let Some(up) = self.store.get(&onto).filter(|_| landed(&onto)) {
+                low = std::mem::replace(&mut onto, up.parent.clone());
+            }
+            let into = prs.get(&low).filter(|p| p.state == PrState::Merged).map(|p| p.lands_on());
+            let onto = gone::past(self.git, onto, into);
+            let place = match self.store.children(&b).is_empty() {
+                true => onto.clone(),
+                false => match self.place(&onto) {
+                    Ok(place) => place,
+                    Err(e) => {
+                        let why = format!("reading where {onto} went, which {b} sat on: {e:#}");
+                        return Ok(Err(Stopped::at(&b, why, Next::Again)));
+                    }
+                },
+            };
+            let mut gone = merged(&b);
+            // What sits on it shows that it landed.
+            let mut kept = self.store.ancestors(&b).iter().any(|a| waits.contains(a));
+            if !gone {
+                let left = |p: &PullRequest| {
+                    let moves = !landed(&p.source_branch) && self.follows(p, (&b, &onto), prs);
+                    let later = !self.restack && p.destination_branch != b;
+                    moves && (later || !p.author_is_me) && !self.agreed.contains(&Deed::moves(p, &place))
+                };
+                kept |= self.store.children(&b).iter().filter_map(|c| prs.get(c)).any(left);
+            }
+            let pr = prs.get(&b).filter(|p| !gone && p.state == PrState::Open);
+            if let Some((pr, why)) = pr.zip(carried.get(&b).cloned().flatten()) {
+                let close = Deed::closes(&self.forge.get_pr(pr.id)?, why);
+                gone = self.may(&close);
+                kept |= !gone;
+                if gone {
+                    if let Err(e) = close.run(self.forge, None) {
+                        let why = format!("declining #{}: {e:#}", pr.id);
+                        return Ok(Err(Stopped::at(&b, why, Next::Again)));
+                    }
+                    let id = pr.id;
+                    self.log.push(format!("#{id} {b}: declined, its commits landed through a child's merge"));
+                }
+            }
+            match self.move_children(&b, (&onto, &place), prs, (kept, &landed))? {
+                Ok(moved) => reparented.extend(moved),
+                Err(stop) => return Ok(Err(stop)),
+            }
+            if kept {
+                waits.push(b);
+            } else if gone && self.store.children(&b).is_empty() {
+                self.delete_merged(b.clone(), by_git.get(&b), prs)?;
+            }
+        }
+        Ok(Ok(reparented))
+    }
+
+    /// The bases among what `went`, each with why it stays.
+    fn bases_of(&self, went: &dyn Fn(&str) -> bool, prs: &Prs) -> Result<bases::Stay> {
+        let went: Vec<String> = self.store.topological().into_iter().filter(|b| went(b)).collect();
+        if went.is_empty() {
+            return Ok(Default::default());
+        }
+        let keep = bases::Keep::of(self.git, self.forge)?;
+        let why = |b: &String| self.stay.get(b).copied().or_else(|| keep.why(b, prs.get(b).map(|p| p.id)));
+        Ok(went.into_iter().filter_map(|b| Some((b.clone(), why(&b)?))).collect())
+    }
+
+    /// It stays as it is, and what sits on it stays there. No sync looks at it again until it has another pull request.
+    fn let_go_of_base(&mut self, b: &str, why: &str) -> Result<()> {
+        self.store.branches.remove(b);
+        self.store.save(self.git, &format!("sync: {why}"))?;
+        self.log.push(why.to_string());
+        Ok(())
+    }
+
+    fn take_merged_children(&mut self, prs: &Prs) -> Result<()> {
+        let git = self.git;
+        let into: std::collections::BTreeSet<String> = prs
+            .values()
+            .filter(|p| p.state == PrState::Merged && self.store.is_tracked(&p.destination_branch))
+            .map(|p| p.destination_branch.clone())
+            .filter(|b| match prs.get(b) {
+                Some(p) if p.state != PrState::Declined => p.state == PrState::Open,
+                _ => git.remote_tip("origin", b).is_some(),
+            })
+            .filter(|b| git.branch_exists(b) && self.as_shown(b))
+            .collect();
+        for b in into {
+            let moved = git.fetch_branch("origin", &b).and_then(|()| {
+                let from = git.rev_parse(&b)?;
+                if self.restack || self.original != b || git.is_clean()? {
+                    git.advance(&b, &crate::git::on_origin(&b))?;
+                }
+                let now = git.rev_parse(&b)?;
+                Ok((now != from).then_some(now))
+            });
+            match moved {
+                Ok(Some(head)) => {
+                    self.put(&b, &head);
+                    if let Some(t) = self.store.branches.get_mut(&b) {
+                        t.in_sync(&b, &head);
+                        self.store.save(git, &format!("sync: {b} brought up to origin"))?;
+                    }
+                    self.log.push(Effect::BringUp { branch: b }.to_string());
+                }
+                Ok(None) => {}
+                Err(e) => self.log.push(format!("{b}: left as it is: {e:#}")),
+            }
+        }
+        Ok(())
+    }
+
+    fn move_children(
+        &mut self,
+        b: &str,
+        (onto, place): (&str, &str),
+        prs: &Prs,
+        (kept, landed): (bool, &dyn Fn(&str) -> bool),
+    ) -> Result<std::result::Result<Vec<String>, Stopped>> {
+        let git = self.git;
+        let children = self.store.children(b);
+        if !children.is_empty()
+            && onto != self.trunk
+            && !self.store.is_tracked(onto)
+            && git.remote_tip("origin", onto).is_some()
+            && let Err(e) = git.fetch_branch("origin", onto)
+        {
+            self.log.push(format!("{onto}: left as it is: {e:#}"));
+        }
+        let mut moved = Vec::new();
+        for c in children {
+            if self.joined(&c) {
+                self.added.push(c);
+                continue;
+            }
+            let shows = |d: &String| landed(d) && (*d == c || self.store.ancestors(d).contains(&c));
+            let stays = kept && self.store.branches.keys().any(shows);
+            let ended = |p: &&PullRequest| matches!(p.state, PrState::Declined | PrState::Superseded);
+            if let Some(pr) = prs.get(&c).filter(ended).filter(|p| p.destination_branch == b && !landed(&c)) {
+                self.log.push(said::closed(pr, b));
+            }
+            let goes = |p: &&PullRequest| !landed(&c) && self.follows(p, (b, onto), prs);
+            if let Some(pr) = prs.get(&c).filter(goes).filter(|p| p.destination_branch != place) {
+                let moves = Deed::moves(pr, place).after(b);
+                if !self.restack && pr.destination_branch != b && !self.agreed.contains(&moves) {
+                    continue;
+                }
+                if !self.may(&moves) || (stays && !moves.asks()) {
+                    continue;
+                }
+                if let Err(stop) = self.retarget((&c, pr), place, &moves) {
+                    return Ok(Err(stop));
+                }
+            }
+            if let Some(ct) = self.store.branches.get_mut(&c).filter(|_| !stays) {
+                ct.parent = onto.to_string();
+                moved.push(c.clone());
+                self.store.save(git, &format!("sync: {c} moves from {b}, which merged, onto {onto}"))?;
+            }
+        }
+        Ok(Ok(moved))
+    }
+
+    /// Points each that still goes to a branch that merged and is not on origin at trunk, or to where that went. The
+    /// children of what merged have moved by now, or wait for a yes, so this is one that sits elsewhere here.
+    fn leave_what_merged(&mut self) {
+        let left: Vec<(String, PullRequest)> = self
+            .open
+            .iter()
+            .filter(|(b, p)| self.is_gone(&p.destination_branch) && !self.joined(b))
+            .cloned()
+            .collect();
+        for (branch, pr) in left {
+            if self.asks.iter().any(|d| d.pr == pr.id) {
+                continue;
+            }
+            let from = pr.destination_branch.clone();
+            let to = match self.place(&from) {
+                // It did not merge, and what goes to it is said at the end.
+                Ok(to) if to == from => continue,
+                Ok(_) if self.store.get(&branch).is_some_and(|t| t.parent == self.trunk) => {
+                    self.trunk.clone()
+                }
+                Ok(to) => to,
+                Err(e) => {
+                    let why = format!("reading where {from} went, which #{} goes to: {e:#}", pr.id);
+                    self.unseen.push(Stopped::at(&branch, why, Next::Again));
+                    continue;
+                }
+            };
+            let moves = Deed::moves(&pr, &to).after(&from);
+            if self.may(&moves)
+                && let Err(stop) = self.retarget((&branch, &pr), &to, &moves)
+            {
+                self.unseen.push(stop);
+            }
+        }
+    }
+
+    /// Origin answered, and does not have it.
+    fn is_gone(&self, b: &str) -> bool {
+        b != self.trunk && self.there.as_ref().is_some_and(|there| !there.contains_key(b))
+    }
+
+    fn place(&self, onto: &str) -> Result<String> {
+        goes_on(self.forge, &|b| self.is_gone(b), onto)
+    }
+
+    fn retarget(
+        &mut self,
+        (branch, pr): (&str, &PullRequest),
+        to: &str,
+        moves: &Deed,
+    ) -> std::result::Result<(), Stopped> {
+        moves.run(self.forge, None).map_err(|e| {
+            Stopped::at(branch, format!("retargeting #{} onto {to}: {e:#}", pr.id), Next::Again)
+        })?;
+        for (_, open) in self.open.iter_mut().filter(|(_, p)| p.id == pr.id) {
+            open.destination_branch = to.to_string();
+        }
+        let (branch, from, to) = (branch.to_string(), pr.destination_branch.clone(), to.to_string());
+        self.log.push(Effect::Retarget { pr: pr.id, branch, from, to }.to_string());
+        Ok(())
+    }
+
+    /// `found`: the commit it was at when it was found merged.
+    fn delete_merged(&mut self, b: String, found: Option<&String>, prs: &Prs) -> Result<()> {
+        let git = self.git;
+        let tip = git.rev_parse(&b)?;
+        if found.is_some_and(|at| *at != tip) {
+            self.log.push(format!("{b}: merged, but kept — it has a commit since"));
+            return Ok(());
+        }
+        let merged = prs.get(&b).and_then(|p| p.source_commit.as_deref());
+        if merged.is_some_and(|head| !had_all(git, head, &tip)) {
+            self.log.push(format!("{b}: merged, but kept — the local branch has commits the PR did not"));
+            return Ok(());
+        }
+        if git.current_branch().ok().as_deref() == Some(b.as_str()) {
+            if !self.restack {
+                return Ok(());
+            }
+            if let Err(why) = leave_for_trunk(git, &b, &self.trunk) {
+                self.log.push(format!("{b}: merged, kept — it is checked out here, and {why}"));
+                return Ok(());
+            }
+        } else if let Some(path) = git.worktree_of(&b)? {
+            self.log.push(format!("{b}: merged, kept — checked out in the worktree at {}", path.display()));
+            return Ok(());
+        }
+        let step = progress::step(plan::title::delete_branch(&b));
+        if let Err(e) = git.delete_branch(&b, &tip) {
+            step.done_with(format!("kept: {e:#}"));
+            self.log.push(format!("{b}: merged, but kept — {e:#}"));
+            return Ok(());
+        }
+        step.done();
+        self.store.branches.remove(&b);
+        self.store.save(git, &format!("sync: {b} merged, branch deleted"))?;
+        self.log.push(Effect::Delete { branch: b }.to_string());
+        Ok(())
+    }
+
+    /// What merged and is on origin still with other commits, which nobody was shown and so were not deleted.
+    fn say_kept(&mut self, prs: &Prs) {
+        let git = self.git;
+        let landed: Vec<&str> = strs(&self.landed);
+        let Ok(there) = git.pushes_to("origin").and_then(|origin| git.remote_heads(&origin, &landed)) else {
+            return;
+        };
+        for b in &self.landed {
+            // Where the host names no commit nobody can tell.
+            let merged = prs.get(b).filter(|p| p.state == PrState::Merged);
+            let merged = merged.filter(|p| p.source_commit.as_deref().is_some_and(|at| !at.is_empty()));
+            if let Some((pr, at)) = merged.zip(there.get(b)).filter(|(pr, at)| !pr.is_at(Some(at))) {
+                let at = twelve(at);
+                self.log.push(format!(
+                    "{b}: stays on origin, as it got commits after #{} merged: it is at {at}",
+                    pr.id
+                ));
+            }
+        }
+    }
+
+    fn restack_moved(mut self, moved: &[String]) -> Result<Report> {
+        let (git, store) = (self.git, &mut self.store);
+        let all = store.topological();
+        let mut look = Look::before_moving(git, &strs(&all))?;
+        spare_merged(git, Some(self.forge), &mut look)?;
+        look.note(git);
+        use std::collections::BTreeSet;
+        let with_above = |store: &Store, of: &BTreeSet<String>| -> Vec<String> {
+            let on = |b: &String| of.contains(b) || store.ancestors(b).iter().any(|a| of.contains(a));
+            all.iter().filter(|b| on(b)).cloned().collect()
+        };
+        let mut shown = self.shown.take().map(|tips| Shown::of(git, &self.trunk, tips));
+        let mut rebased = look.rebased(git, store, &all)?;
+        let as_shown = |b: &str| match &shown {
+            Some(shown) => {
+                look.pair(b).is_some_and(|(here, _)| shown.tips.get(b).is_some_and(|was| was == here))
+            }
+            None => true,
+        };
+        rebased.retain(|(b, ..)| as_shown(b));
+        let mut stay: BTreeSet<String> = rebased.iter().map(|(b, ..)| b.clone()).collect();
+        let (taken, held) = take_rebased(git, store, rebased, &mut look)?.split(AFTER_MERGE);
+        for b in &taken {
+            if let Some(shown) = &mut shown {
+                shown.tips.insert(b.clone(), git.rev_parse(b)?);
+            }
+            self.log.push(format!("{b}: taken as it was rebased on origin"));
+            stay.remove(b);
+        }
+        stay.extend(self.landed.iter().cloned());
+        // What sits on a branch that is gone waits for a person, and `gone::lines` says so.
+        stay.extend(
+            all.iter().filter(|b| store.get(b).is_some_and(|t| !gone::there(git, &t.parent))).cloned(),
+        );
+        let stay = with_above(store, &stay);
+        let mut order = with_above(store, &moved.iter().chain(&self.added).cloned().collect());
+        order.retain(|b| !stay.contains(b));
+        // After a merge nothing moves by what was last heard of origin.
+        let blind = look.unasked().filter(|_| shown.is_some()).map(|why| {
+            let why =
+                format!("origin could not be asked where the branches are, so nothing is restacked: {why}");
+            Stopped { at: None, reason: why, next: Next::Again }
+        });
+        let mut stops = Vec::new();
+        let mut go = |store: &mut Store, order: &[String], look: &mut Look| {
+            if order.is_empty() {
+                return Ok(Vec::new());
+            }
+            if let Some(blind) = &blind {
+                stops.push(blind.clone());
+                return Ok(Vec::new());
+            }
+            let mut may = |_: &[crate::git::Move]| Ok(());
+            let went = restack_branches(git, store, order, look, &mut may, &no_marks, shown.as_ref())?;
+            let (done, stopped) = went.split(AFTER_MERGE);
+            stops.extend(stopped);
+            if let Some(shown) = &mut shown {
+                for b in &done {
+                    shown.tips.insert(b.clone(), git.rev_parse(b)?);
+                }
+            }
+            anyhow::Ok(done)
+        };
+        let mut done = go(store, &order, &mut look)?;
+        let mut stranded = stranded(git, store)?;
+        stranded.retain(|b| !order.contains(b));
+        let mut order = with_above(store, &stranded);
+        order.retain(|b| !stay.contains(b));
+        let more = go(store, &order, &mut look)?;
+        done.extend(more.into_iter().filter(|b| !done.contains(b)).collect::<Vec<_>>());
+        let mut report = Report::ok(self.log);
+        report.extend(push_restacked(git, self.forge, &mut look, &done));
+        report.stopped = report.stopped.into_iter().chain(held).chain(stops).reduce(Stopped::and);
+        report.moved = shown.map(|shown| shown.tips).unwrap_or_default();
+        let settled = |b: &str, p: &PullRequest| {
+            let waits = store.get(b).is_some_and(|t| self.landed.contains(&t.parent));
+            !waits && !self.asks.iter().any(|d| d.pr == p.id)
+        };
+        let open = self.open.iter().filter(|(b, p)| settled(b, p));
+        report.done.extend(open.filter_map(|(b, p)| astray(git, store, &look, (b, p))));
+        if !git.branch_exists(&self.original) {
+            let back = &self.trunk;
+            if done.is_empty() {
+                git.checkout(back)?;
+            } else {
+                progress::run(plan::title::checkout(back), || git.checkout(back))?;
+            }
+        }
+        Ok(report)
+    }
+}

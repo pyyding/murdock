@@ -1,0 +1,13 @@
+format = 1
+name = "openscad"
+version = "1"
+grammar = "openscad"
+parser_sha256 = "d6694e680287a0f4c9727f0e2e99f213f7c7f21b595e404b6f1c6e2d5e47ddf3"
+extensions = ["scad"]
+indexed = true
+
+[source]
+title = "OpenSCAD"
+git = "https://github.com/openscad/tree-sitter-openscad"
+rev = "4c36a4fb569688c97cfa28090031e039a6079244"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "kdl"
+version = "1"
+grammar = "kdl"
+parser_sha256 = "e02a1546b4c6a41e6506bf78b2e3a161dbb9aff7555d09c74b39e7246d8659e9"
+extensions = ["kdl"]
+indexed = true
+
+[source]
+title = "KDL"
+git = "https://github.com/amaanq/tree-sitter-kdl"
+rev = "b37e3d58e5c5cf8d739b315d6114e02d42e66664"
+license = "MIT"

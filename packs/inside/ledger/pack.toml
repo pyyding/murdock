@@ -1,0 +1,13 @@
+format = 1
+name = "ledger"
+version = "1"
+grammar = "ledger"
+parser_sha256 = "e0eedbb24389b4fdd8bb4145db0f0baa9d6e8e422d2fa73d56b0338d6566a4e3"
+extensions = ["ldg", "ledger", "journal"]
+indexed = false
+
+[source]
+title = "Ledger"
+git = "https://github.com/cbarrete/tree-sitter-ledger"
+rev = "1f864fb2bf6a87fe1b48545cc6adc6d23090adf7"
+license = "MIT"

@@ -1,0 +1,51 @@
+repo = "IceCubesApp"
+commit = "086e919e22e6fc530b96db4d1669c52932855887"
+subject = "fix: close media panel before ALT sheet"
+
+[[door]]
+label = "screen editStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen imageURL"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen mentionStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen newStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen prefilledStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen quoteLinkStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen quoteStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"
+
+[[door]]
+label = "screen replyToStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "renders StatusEditor.MainView, which the change edits"

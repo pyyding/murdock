@@ -1,0 +1,13 @@
+format = 1
+name = "purescript"
+version = "1"
+grammar = "purescript"
+parser_sha256 = "80224fb9c2b3725b1fdaa6b07f34e282e77f9111eaa39a9772f370e02b16c838"
+extensions = ["purs"]
+indexed = true
+
+[source]
+title = "PureScript"
+git = "https://github.com/postsolar/tree-sitter-purescript"
+rev = "f541f95ffd6852fbbe88636317c613285bc105af"
+license = "MIT"

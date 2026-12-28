@@ -1,0 +1,52 @@
+commit = "bb15c7c29007aa1e6490524c551d97d13964b6bd"
+subject = "A fold names every branch it moves, and puts back nothing unsaid"
+
+[[door]]
+label = "command fold"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command restack"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command sync"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "command merge"
+path = "crates/desktop/src/cli/mod.rs"
+real = true
+
+[[door]]
+label = "GET /v1/plan"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "POST /v1/act"
+path = "crates/core/src/remote/phone/mod.rs"
+real = true
+
+[[door]]
+label = "phone screen Confirm"
+path = "apps/mobile/src/app/confirm.tsx"
+real = true
+
+[[door]]
+label = "window dialog fold_modal"
+path = "crates/desktop/src/app/ops.rs"
+real = true
+
+[[door]]
+label = "window run_menu"
+path = "crates/desktop/src/app/menu.rs"
+real = true
+
+[[door]]
+label = "link open_link"
+path = "crates/desktop/src/app/links.rs"
+real = false

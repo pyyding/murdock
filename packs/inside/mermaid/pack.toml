@@ -1,0 +1,13 @@
+format = 1
+name = "mermaid"
+version = "1"
+grammar = "mermaid"
+parser_sha256 = "ec7e596aae3090cac6eee236ae4b804cd59a90a66902f756154bfe8b1a3c0151"
+extensions = ["mermaid", "mmd"]
+indexed = true
+
+[source]
+title = "Mermaid"
+git = "https://github.com/monaqa/tree-sitter-mermaid"
+rev = "d787c66276e7e95899230539f556e8b83ee16f6d"
+license = "MIT"

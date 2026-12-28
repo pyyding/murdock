@@ -1,0 +1,13 @@
+format = 1
+name = "regex"
+version = "1"
+grammar = "regex"
+parser_sha256 = "e946ea2c5eb1f9eedc024df2a902381a6ed15ab6f8d87f73cf5186065c085e47"
+extensions = ["regex", "/.Rbuildignore"]
+indexed = false
+
+[source]
+title = "Regular Expression"
+git = "https://github.com/tree-sitter/tree-sitter-regex"
+rev = "b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b"
+license = "MIT"

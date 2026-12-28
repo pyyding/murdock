@@ -1,0 +1,63 @@
+repo = "insomnia"
+commit = "461376856e657d4755ecc29eadf05a69c8365775"
+subject = "feat: Right click individual request to view spec (#10764)"
+
+[[door]]
+label = "POST /buf.reflect.v1beta1.FileDescriptorSetService/GetFileDescriptorSet"
+path = "packages/insomnia-smoke-test/server/grpc-reflection-api.ts"
+real = false
+why = "scanResources reaches importer.convert by the name alone; test servers and secret storage do not import specs"
+
+[[door]]
+label = "POST /buf.reflect.v1beta1.FileDescriptorSetService/GetFileDescriptorSet"
+path = "packages/insomnia-test/misc/server/grpc-reflection-api.ts"
+real = false
+why = "scanResources reaches importer.convert by the name alone; test servers and secret storage do not import specs"
+
+[[door]]
+label = "ANY /post"
+path = "packages/insomnia-test/misc/server/index.ts"
+real = false
+why = "scanResources reaches importer.convert by the name alone; test servers and secret storage do not import specs"
+
+[[door]]
+label = "ipc generateCodeSnippet"
+path = "packages/insomnia/src/main/ipc/main.ts"
+real = false
+why = "HTTPSnippet.convert, a library call of the same name"
+
+[[door]]
+label = "ipc parseImport"
+path = "packages/insomnia/src/main/ipc/main.ts"
+real = true
+why = "parseImport calls the importers convert, which hands an OpenAPI document to the converter the change edits"
+
+[[door]]
+label = "ipc secretStorage.decryptString"
+path = "packages/insomnia/src/main/ipc/secret-storage.ts"
+real = false
+why = "scanResources reaches importer.convert by the name alone; test servers and secret storage do not import specs"
+
+[[door]]
+label = "ipc secretStorage.encryptString"
+path = "packages/insomnia/src/main/ipc/secret-storage.ts"
+real = false
+why = "scanResources reaches importer.convert by the name alone; test servers and secret storage do not import specs"
+
+[[door]]
+label = "page /organization/:organizationId/project/:projectId/workspace/:workspaceId/debug"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.$projectId.workspace.$workspaceId.debug.tsx"
+real = true
+why = "renders the spec view, project sidebar or app-data provider the change edits"
+
+[[door]]
+label = "page /organization/:organizationId/project"
+path = "packages/insomnia/src/routes/organization.$organizationId.project.tsx"
+real = true
+why = "renders the spec view, project sidebar or app-data provider the change edits"
+
+[[door]]
+label = "page /organization"
+path = "packages/insomnia/src/routes/organization.tsx"
+real = true
+why = "renders the spec view, project sidebar or app-data provider the change edits"

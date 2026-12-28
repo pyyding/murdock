@@ -1,0 +1,52 @@
+format = 1
+name = "php"
+label = "Composer"
+languages = ["php"]
+# Packages in the project's vendor folder. composer.lock says which package a namespace is of.
+extensions = ["php"]
+by_lock = true
+hint = '(?i)\b(?:class|interface|trait|enum|function|const|namespace)\s+&?{name}\b|\bdefine\(\s*.{name}\b|\$?{name}\s*[=;,)]|\bcase\s+{name}\b'
+files = ["{module/}/{name}.php", "{name}.php"]
+docs = ["https://packagist.org/packages/{package}#{version}", "https://packagist.org/packages/{package}"]
+fetch = "composer install"
+
+[[import]]
+# use Foo\Bar\{Baz, Qux as Q};
+pattern = '^use\s+(?:function\s+|const\s+)?\\?(?P<module>[\w\\]+?)\\\{(?P<names>[^}]*)\}\s*;$'
+separator = '\'
+
+[[import]]
+# use Illuminate\Support\Str;   use Foo\Bar as Baz;   use function Foo\bar;
+pattern = '^use\s+(?:function\s+|const\s+)?\\?(?P<module>[\w\\]+?)\\(?P<name>\w+)(?:\s+as\s+(?P<alias>\w+))?\s*;$'
+separator = '\'
+
+[[source]]
+path = "{up}/vendor/{package}"
+version = { file = "composer.json", pattern = '"version"\s*:\s*"(?P<version>[^"]+)"' }
+
+[[own]]
+file = ["composer.json"]
+pattern = '(?m)^\s{0,4}"name"\s*:\s*"(?P<package>[^"]+)"'
+
+[[lock]]
+file = ["composer.lock"]
+kind = "composer"
+
+[registry]
+public = ["packagist.org", "repo.packagist.org"]
+# Packagist keeps no archives: composer.lock names the commit on GitHub.
+address = "https://codeload.github.com/{repository}/legacy.zip/{commit}"
+hosts = ["codeload.github.com"]
+packed = "zip"
+outer = "*"
+
+# composer.lock says of each package where it is from, so another repository beside Packagist sends no name elsewhere.
+# "repositories": { "packagist.org": false }
+[[registry.setting]]
+file = ["{up}/composer.json", "~/.composer/config.json", "~/.config/composer/config.json"]
+pattern = '"packagist(?:\.org)?"\s*:\s*(?P<address>false)'
+
+# "repositories": { "packagist.org": { "type": "composer", "url": "https://…" } }
+[[registry.setting]]
+file = ["{up}/composer.json", "~/.composer/config.json", "~/.config/composer/config.json"]
+pattern = '"packagist(?:\.org)?"\s*:\s*\{[^{}]*"url"\s*:\s*"(?P<address>[^"]+)"'

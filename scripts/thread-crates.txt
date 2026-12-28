@@ -1,0 +1,15 @@
+# Crates in Cargo.lock that start threads of their own, each with what brings it in. Their threads
+# run their code, not ours: nothing of ours recurses on them. Add one only with a reason;
+# scripts/thread-crates.py fails on one that is not listed and on a line the lock no longer needs.
+async-io: gpui's smol runtime and zbus (accessibility, keyring): one driver thread polling I/O
+async-process: smol and zbus: a thread that reaps child processes
+blocking: smol, async-fs and zbus: a pool for blocking file and socket calls they make
+crossbeam-deque: rayon-core's work queue: a data structure, no thread
+crossbeam-epoch: crossbeam-deque's memory reclamation: no thread
+crossbeam-queue: postage's channels under gpui-fast: a lock-free queue, no thread
+crossbeam-utils: concurrent-queue and rayon-core: atomics and backoff; its scoped threads unused by us
+futures-executor: gpui's futures: block_on and LocalPool; its ThreadPool is not used
+rayon: gpui's sum tree and image's decoders: a pool of its own for parallel loops
+rayon-core: rayon's pool
+smol: gpui's runtime: re-exports async-io, blocking and async-process
+tokio: wasm-bindgen-futures' under gpui's web build, which we never make

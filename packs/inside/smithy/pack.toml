@@ -1,0 +1,13 @@
+format = 1
+name = "smithy"
+version = "1"
+grammar = "smithy"
+parser_sha256 = "d006e434ede1fbe2bd546d6390a1bca41bf49606f1853ffb6172597fb8e4684f"
+extensions = ["smithy"]
+indexed = true
+
+[source]
+title = "Smithy"
+git = "https://github.com/indoorvivants/tree-sitter-smithy"
+rev = "ec4fe14586f2b0a1bc65d6db17f8d8acd8a90433"
+license = "MIT"

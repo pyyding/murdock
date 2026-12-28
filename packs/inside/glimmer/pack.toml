@@ -1,0 +1,17 @@
+format = 1
+name = "glimmer"
+version = "1"
+grammar = "glimmer"
+parser_sha256 = "cc7f4d3126e1df7aafbe1eb792a6eb0f2cdb284e5983d68bb7ff7efaf254e362"
+extensions = []
+indexed = true
+text_nodes = ["raw_text"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Glimmer"
+git = "https://github.com/ember-tooling/tree-sitter-glimmer"
+rev = "88af85568bde3b91acb5d4c352ed094d0c1f9d84"
+license = "MIT"

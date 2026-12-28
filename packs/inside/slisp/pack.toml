@@ -1,0 +1,13 @@
+format = 1
+name = "slisp"
+version = "1"
+grammar = "slisp"
+parser_sha256 = "6b4585b0baa2cd4222d2c561124a1b2ac84133f346c273977f3fadce9bbb6873"
+extensions = ["sl"]
+indexed = true
+
+[source]
+title = "Slash"
+git = "https://git.sr.ht/~xguerin/tree-sitter-slisp"
+rev = "e14f62169145d9661c1ab16790f527770d157bb8"
+license = "BSD-2-Clause"

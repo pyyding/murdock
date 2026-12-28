@@ -1,0 +1,12 @@
+symbol total fn 2-5 @2
+mention is.null 3 reference
+mention net 2 reference
+mention net 3 reference
+mention net 4 reference
+mention print 6 reference
+mention return 3 reference
+mention tax 2 reference
+mention tax 4 reference
+mention tax 6 reference
+mention total 2 declaration
+mention total 6 reference

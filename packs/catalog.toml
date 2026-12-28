@@ -1,0 +1,304 @@
+# Language packs Murdock knows where to find: `murdock packs add NAME`.
+#
+# Each entry pins a grammar's own published release — the `parser.wasm` its maintainers build
+# and attach to the release, and the queries in its repository at the commit that release was
+# tagged at — by sha256. `packs add` downloads those files, refuses any that hash differently,
+# and shows the pack before it is trusted. Nothing here is ever fetched on its own.
+#
+# Each of them is in the app too, in packs/inside, so nothing here is fetched while that folder is there (docs/packs.md).
+#
+# A pack added by URL (`packs add https://github.com/OWNER/REPO`) is the same download without
+# these pins: it is shown as an unknown source and trusted at whatever it hashes to.
+#
+# An entry with `pack = "<dir>"` is Murdock's own pack in this directory: of the release only
+# the `.wasm` is taken, checked against that pack.toml's `parser_sha256`. These are the languages with rules of Murdock's own: what declares
+# a name, and what a reference to one looks like.
+#
+# Fields: `repo` (owner/name on GitHub), `release` (the tag), `rev` (the commit it names),
+# `wasm` (the release asset) and `wasm_sha256`, `highlights` / `tags` (paths in the repository,
+# `tags` optional) with their sha256, and what pack.toml takes: `grammar`, `extensions`,
+# `indexed`, `note`, `license`. In `extensions` one that begins with a capital is a file's whole name (`Makefile`). `injections` (with its sha256) is the grammar's own
+# `injections.scm`: the languages inside a file. A release with several parsers names the one in `wasm`.
+
+[[pack]]
+name = "csharp"
+pack = "csharp"
+repo = "tree-sitter/tree-sitter-c-sharp"
+release = "v0.23.5"
+rev = "cac6d5fb595f5811a076336682d5d595ac1c9e85"
+wasm = "tree-sitter-c_sharp.wasm"
+
+[[pack]]
+name = "java"
+pack = "java"
+repo = "tree-sitter/tree-sitter-java"
+release = "v0.23.5"
+rev = "94703d5a6bed02b98e438d7cad1136c01a60ba2c"
+wasm = "tree-sitter-java.wasm"
+
+[[pack]]
+name = "xml"
+pack = "xml"
+repo = "tree-sitter-grammars/tree-sitter-xml"
+release = "v0.7.0"
+rev = "4b64dd3a03ec002258d6268d712fd93716d6ab57"
+wasm = "tree-sitter-xml.wasm"
+
+[[pack]]
+name = "ruby"
+pack = "ruby"
+repo = "tree-sitter/tree-sitter-ruby"
+release = "v0.23.1"
+rev = "71bd32fb7607035768799732addba884a37a6210"
+wasm = "tree-sitter-ruby.wasm"
+
+[[pack]]
+name = "python"
+pack = "python"
+repo = "tree-sitter/tree-sitter-python"
+release = "v0.25.0"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+wasm = "tree-sitter-python.wasm"
+
+[[pack]]
+name = "go"
+pack = "go"
+repo = "tree-sitter/tree-sitter-go"
+release = "v0.25.0"
+rev = "1547678a9da59885853f5f5cc8a99cc203fa2e2c"
+wasm = "tree-sitter-go.wasm"
+
+[[pack]]
+name = "bash"
+pack = "bash"
+repo = "tree-sitter/tree-sitter-bash"
+release = "v0.25.1"
+rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
+wasm = "tree-sitter-bash.wasm"
+
+[[pack]]
+name = "c"
+pack = "c"
+repo = "tree-sitter/tree-sitter-c"
+release = "v0.24.2"
+rev = "b780e47fc780ddc8da13afa35a3f4ed5c157823d"
+wasm = "tree-sitter-c.wasm"
+
+[[pack]]
+name = "yaml"
+version = "0.7.2"
+grammar = "yaml"
+extensions = ["yml", "yaml"]
+indexed = false
+note = "Colours, by the rules the parser's makers publish"
+license = "MIT"
+repo = "tree-sitter-grammars/tree-sitter-yaml"
+release = "v0.7.2"
+rev = "7708026449bed86239b1cd5bce6e3c34dbca6415"
+wasm = "tree-sitter-yaml.wasm"
+wasm_sha256 = "0a0e5ebcfeb0b2bf272d071396eeed107b2c4b2617b69d5959b13f78b357a4d6"
+highlights = "queries/highlights.scm"
+highlights_sha256 = "2fbfbbd5ca0928d0a7e09e59f8f2964b14a328a7ee0ce799270d9013dcce49a0"
+
+[[pack]]
+name = "cpp"
+pack = "cpp"
+repo = "tree-sitter/tree-sitter-cpp"
+release = "v0.23.4"
+rev = "f41e1a044c8a84ea9fa8577fdd2eab92ec96de02"
+wasm = "tree-sitter-cpp.wasm"
+
+[[pack]]
+name = "php"
+pack = "php"
+repo = "tree-sitter/tree-sitter-php"
+release = "v0.25.2"
+rev = "c1e13490bd656b8869cd47e6f74997ed46750a08"
+wasm = "tree-sitter-php.wasm"
+
+[[pack]]
+name = "swift"
+pack = "swift"
+repo = "alex-pinkus/tree-sitter-swift"
+release = "0.7.3"
+rev = "b8b22bffbb3441780e6471665bacfb263741c86a"
+wasm = "tree-sitter-swift.wasm"
+
+[[pack]]
+name = "kotlin"
+pack = "kotlin"
+repo = "fwcd/tree-sitter-kotlin"
+release = "0.3.8"
+rev = "e1a2d5ad1f61f5740677183cd4125bb071cd2f30"
+wasm = "tree-sitter-kotlin.wasm"
+
+[[pack]]
+name = "terraform"
+pack = "terraform"
+repo = "tree-sitter-grammars/tree-sitter-hcl"
+release = "v1.2.0"
+rev = "fad991865fee927dd1de5e172fb3f08ac674d914"
+wasm = "tree-sitter-terraform.wasm"
+
+[[pack]]
+name = "properties"
+version = "0.3.0"
+grammar = "properties"
+extensions = ["properties"]
+indexed = false
+note = "Colours, by the rules the parser's makers publish"
+license = "MIT"
+repo = "tree-sitter-grammars/tree-sitter-properties"
+release = "v0.3.0"
+rev = "579b62f5ad8d96c2bb331f07d1408c92767531d9"
+wasm = "tree-sitter-properties.wasm"
+wasm_sha256 = "817743f1f33c15e315f10a59595127813806bbf7104dc1974feaabb9e38da908"
+highlights = "queries/highlights.scm"
+highlights_sha256 = "3b0aad15386a83771f90a9a6e023419ec112a52b4f16e84b76d93e82767e86e1"
+
+[[pack]]
+name = "proto"
+pack = "proto"
+repo = "coder3101/tree-sitter-proto"
+release = "0.6.1"
+rev = "68a898a1715f1b0fce0d21ae6d1f4e24c60fcb2c"
+wasm = "tree-sitter-proto.wasm"
+
+[[pack]]
+name = "lua"
+pack = "lua"
+repo = "tree-sitter-grammars/tree-sitter-lua"
+release = "v0.5.0"
+rev = "10fe0054734eec83049514ea2e718b2a56acd0c9"
+wasm = "tree-sitter-lua.wasm"
+
+[[pack]]
+name = "groovy"
+pack = "groovy"
+repo = "amaanq/tree-sitter-groovy"
+release = "v0.1.2"
+rev = "70efb0b9b50f95bcbd89dcfd42b275e0304e10cf"
+wasm = "tree-sitter-groovy.wasm"
+
+[[pack]]
+name = "make"
+pack = "make"
+repo = "tree-sitter-grammars/tree-sitter-make"
+release = "v1.1.1"
+rev = "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d"
+wasm = "tree-sitter-make.wasm"
+
+[[pack]]
+name = "scala"
+pack = "scala"
+repo = "tree-sitter/tree-sitter-scala"
+release = "v0.26.15"
+rev = "2fa089df25c34d701f8cf1a3182c1cb6e5db72b3"
+wasm = "tree-sitter-scala.wasm"
+
+[[pack]]
+name = "elixir"
+pack = "elixir"
+repo = "elixir-lang/tree-sitter-elixir"
+release = "v0.3.5"
+rev = "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49"
+wasm = "tree-sitter-elixir.wasm"
+
+[[pack]]
+name = "objc"
+pack = "objc"
+repo = "tree-sitter-grammars/tree-sitter-objc"
+release = "v3.0.2"
+rev = "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed"
+wasm = "tree-sitter-objc.wasm"
+
+[[pack]]
+name = "zig"
+pack = "zig"
+repo = "tree-sitter-grammars/tree-sitter-zig"
+release = "v1.1.2"
+rev = "b670c8df85a1568f498aa5c8cae42f51a90473c0"
+wasm = "tree-sitter-zig.wasm"
+
+[[pack]]
+name = "r"
+pack = "r"
+repo = "r-lib/tree-sitter-r"
+release = "v1.3.0"
+rev = "346d3707b8c9301f1051e8f6e32666e67529f7d2"
+wasm = "tree-sitter-r.wasm"
+
+[[pack]]
+name = "bicep"
+pack = "bicep"
+repo = "tree-sitter-grammars/tree-sitter-bicep"
+release = "v1.1.0"
+rev = "bff59884307c0ab009bd5e81afd9324b46a6c0f9"
+wasm = "tree-sitter-bicep.wasm"
+
+[[pack]]
+name = "perl"
+pack = "perl"
+repo = "tree-sitter-perl/tree-sitter-perl"
+release = "v2.1.4"
+rev = "3a6b22bc7882eac642be12e6ec92a2e7e79f50df"
+wasm = "tree-sitter-perl.wasm"
+
+[[pack]]
+name = "haskell"
+pack = "haskell"
+repo = "tree-sitter/tree-sitter-haskell"
+release = "v0.24.1"
+rev = "97288e585b0bd44199720280d067fa35bacd81ff"
+wasm = "tree-sitter-haskell.wasm"
+
+[[pack]]
+name = "julia"
+pack = "julia"
+repo = "tree-sitter/tree-sitter-julia"
+release = "v0.25.0"
+rev = "e0f9dcd180fdcfcfa8d79a3531e11d99e79321d3"
+wasm = "tree-sitter-julia.wasm"
+
+# Languages whose makers publish no parser that can be fetched. Where the app does not carry one, their files stay plain,
+# and `packs status` and the window say so. `files` is what the names end in, or a whole name where it begins with a capital.
+
+[[without]]
+name = "SQL"
+files = ["sql"]
+
+[[without]]
+name = "Vue"
+files = ["vue"]
+
+[[without]]
+name = "Dockerfile"
+files = ["Dockerfile", "Containerfile", "dockerfile"]
+
+[[without]]
+name = "Astro"
+files = ["astro"]
+
+[[without]]
+name = "Svelte"
+files = ["svelte"]
+
+[[without]]
+name = "Dart"
+files = ["dart"]
+
+[[without]]
+name = "GraphQL"
+files = ["graphql", "gql"]
+
+[[without]]
+name = "PowerShell"
+files = ["ps1", "psm1"]
+
+[[without]]
+name = "AsciiDoc"
+files = ["adoc", "asciidoc"]
+
+[[without]]
+name = "Gherkin"
+files = ["feature"]

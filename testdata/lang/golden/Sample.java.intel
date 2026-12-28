@@ -1,0 +1,58 @@
+symbol BookService class 7-27 @8
+symbol BookService.clock field 9-9 @9
+symbol BookService.MAX field 10-10 @10
+symbol BookService.BookService method 12-12 @12
+symbol BookService.names method 14-18 @15
+symbol BookService.Pair class 20-20 @20
+symbol BookService.Pair.a field 20-20 @20
+symbol BookService.Pair.b field 20-20 @20
+symbol BookService.Level enum 22-22 @22
+symbol BookService.Level.LOW variant 22-22 @22
+symbol BookService.Level.HIGH variant 22-22 @22
+symbol BookService.Hook interface 24-24 @24
+symbol BookService.Hook.run method 24-24 @24
+symbol BookService.Marker interface 26-26 @26
+mention BookService 12 declaration
+mention BookService 8 declaration
+mention Clock 12 type
+mention Clock 3 import
+mention Clock 9 type
+mention HIGH 22 declaration
+mention Hook 24 declaration
+mention LOW 22 declaration
+mention Level 22 declaration
+mention List 15 type
+mention List 16 reference
+mention List 4 import
+mention Loader 8 type
+mention MAX 10 declaration
+mention MAX 16 reference
+mention Marker 26 declaration
+mention Override 14 reference
+mention Pair 20 declaration
+mention Service 7 reference
+mention String 15 type
+mention String 20 type
+mention a 20 declaration
+mention acme 1 import
+mention acme 3 import
+mention b 20 declaration
+mention books 1 import
+mention clock 12 member
+mention clock 17 member
+mention clock 9 declaration
+mention com 1 import
+mention com 3 import
+mention ids 17 call
+mention java 4 import
+mention n 15 reference
+mention n 16 reference
+mention n 17 reference
+mention names 15 declaration
+mention of 16 call
+mention run 24 declaration
+mention time 3 import
+mention util 4 import
+import package com.acme.books;
+import import com.acme.time.Clock;
+import import java.util.List;

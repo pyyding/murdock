@@ -1,0 +1,13 @@
+format = 1
+name = "json5"
+version = "1"
+grammar = "json5"
+parser_sha256 = "a9e7c1843c5d20a9a1175a17e9d9e349960d805387e6f87360797fa7d98c8400"
+extensions = ["json5"]
+indexed = false
+
+[source]
+title = "JSON5"
+git = "https://github.com/Joakker/tree-sitter-json5"
+rev = "248b8564567087d7866be76569b182f6dd7e14e9"
+license = "MIT"

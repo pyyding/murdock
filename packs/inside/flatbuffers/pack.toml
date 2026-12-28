@@ -1,0 +1,13 @@
+format = 1
+name = "flatbuffers"
+version = "1"
+grammar = "flatbuffers"
+parser_sha256 = "f873ecf986b21f80dd719b357e34b842499e3a1963cc951d5d6ae24313699557"
+extensions = ["fbs"]
+indexed = true
+
+[source]
+title = "FlatBuffers"
+git = "https://github.com/yuanchenxi95/tree-sitter-flatbuffers"
+rev = "95e6f9ef101ea97e870bf6eebc0bd1fdfbaf5490"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "sgf"
+version = "1"
+grammar = "sgf"
+parser_sha256 = "a22f913b77ff4ecca33b9f0c963951b65bcf968d1a72e1e87a286c7c6aa595ee"
+extensions = ["sgf"]
+indexed = false
+
+[source]
+title = "Sgf"
+git = "https://github.com/lykahb/tree-sitter-sgf"
+rev = "b7e0fb713b29495722e056fdc3dc4f889f6d6ed2"
+license = "MIT"

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d22a7ab2a347984d581f5ef424147b518d9ad389083a235c4197de84510385e4 # shrinks to rows = [Row { branch: "e", parent: None, merged: true, base: false }, Row { branch: "e", parent: None, merged: false, base: false }, Row { branch: "d", parent: Some("e"), merged: false, base: false }], target = "d"

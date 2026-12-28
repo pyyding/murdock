@@ -1,0 +1,13 @@
+format = 1
+name = "eiffel"
+version = "1"
+grammar = "eiffel"
+parser_sha256 = "a78a653ed3110ba949725e4956ef6e9a5dc93854fc63242dd1693f7b98e13aa2"
+extensions = ["e"]
+indexed = true
+
+[source]
+title = "Eiffel"
+git = "https://github.com/imustafin/tree-sitter-eiffel"
+rev = "d934fb44f1d22bb76be6b56a7b2425ab3b1daf8b"
+license = "MIT"

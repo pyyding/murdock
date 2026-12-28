@@ -1,0 +1,17 @@
+// The billing service.
+plugins {
+    id 'java'
+    id "org.springframework.boot" version "3.4.0"
+}
+
+group = 'com.acme'
+
+dependencies {
+    implementation 'org.slf4j:slf4j-api:2.0.16'
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
+}
+
+tasks.register('invoice') {
+    def total = 40 + 2
+    doLast { println "total: $total" }
+}

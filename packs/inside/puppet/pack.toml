@@ -1,0 +1,13 @@
+format = 1
+name = "puppet"
+version = "1"
+grammar = "puppet"
+parser_sha256 = "40a61f3d8b4578dd613f03d1275edc20a8f7d3f6d381aa650446f5c0b6873b93"
+extensions = ["pp"]
+indexed = true
+
+[source]
+title = "Puppet"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-puppet"
+rev = "15f192929b7d317f5914de2b4accd37b349182a6"
+license = "MIT"

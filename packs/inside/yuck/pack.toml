@@ -1,0 +1,13 @@
+format = 1
+name = "yuck"
+version = "1"
+grammar = "yuck"
+parser_sha256 = "e3c0d22cc5d8ff07a810bb12ec8eb3efcf145c903d4863907eeeb01a6db993b8"
+extensions = ["yuck"]
+indexed = true
+
+[source]
+title = "Yuck"
+git = "https://github.com/Philipp-M/tree-sitter-yuck"
+rev = "6c60112b3b3e739fb1ca4a8ea4bea2b6ffe11318"
+license = "MIT"

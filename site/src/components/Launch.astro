@@ -1,0 +1,118 @@
+---
+import { Font } from 'astro:assets';
+import { site } from '../../site.config';
+import Base from '../layouts/Base.astro';
+import { released } from '../lib/releases';
+import Dog from './launch/Dog.astro';
+import Get from './launch/Get.astro';
+import PhoneDemo from './launch/PhoneDemo.astro';
+import Poster from './launch/Poster.astro';
+import StackDemo from './launch/StackDemo.astro';
+import Logo from './Logo.astro';
+import '../styles/launch.css';
+
+const tabs = [
+  ['intro', 'Intro'],
+  ['stacks', 'Stacks'],
+  ['iphone', 'iPhone'],
+];
+---
+
+<Base description={`${site.name} is an open-source PR workbench for Bitbucket Cloud, GitHub and GitLab. Stack pull requests, review them and approve from your iPhone.`} theme={{ light: '#f7f3e7' }}>
+  <Font cssVariable="--font-poster" preload slot="head" />
+  <header>
+    <a href="/" aria-label={`${site.name}, home`}><Logo /></a>
+    <nav aria-label="Site">
+      {site.github && <a href={site.github}>View source <span aria-hidden="true">↗</span></a>}
+      <a href="/docs">Docs</a>
+      <a href="/changelog">Changelog</a>
+      {released && <a href="#get">Download <span aria-hidden="true">↓</span></a>}
+    </nav>
+  </header>
+
+  <main>
+    <Poster id="intro" first kicker={`${site.name} · An open-source PR workbench`} colors={{ bg: '#f7f3e7', red: '#f44825' }}>
+      <Fragment slot="title">Good news,<br />Bitbucket<em>.</em></Fragment>
+      Stack PRs on Bitbucket Cloud. Read every comment and build beside the diff. Approve a PR from your iPhone.
+      <Fragment slot="actions">
+        <div class="for-computers" id="get"><Get /></div>
+        <div class="pills for-phones">
+          <button type="button" class="pill full" data-share>Send to my computer</button>
+          <a class="pill" href="/docs">Read the docs</a>
+        </div>
+        <a class="cue" href="#stacks">See how it works <span aria-hidden="true">↓</span></a>
+      </Fragment>
+      <a slot="aside" href="/docs">(Works with GitHub and GitLab too.)</a>
+      <Dog slot="picture" />
+    </Poster>
+
+    <Poster id="stacks" kicker="Stacked PRs · Bitbucket Cloud" colors={{ bg: '#ffd8ad', red: '#cf3716' }} more={{ doc: 'bitbucket/stacked-pull-requests', text: 'Stacks on Bitbucket' }}>
+      <Fragment slot="title">Three PRs<em>.</em><br />One stack<em>.</em></Fragment>
+      The checkout form needs the API. The API needs the schema. Change the schema and {site.name} can rebase both PRs above it.
+      <Fragment slot="aside">Your teammates review each PR in Bitbucket, as they do now.</Fragment>
+      <StackDemo slot="picture" />
+    </Poster>
+
+    <Poster id="iphone" kicker="Bitbucket Cloud · iPhone" colors={{ bg: '#d6d1ff', red: '#533bf3', burst: '#a89bff' }} more={{ doc: 'bitbucket/iphone', text: 'Bitbucket on an iPhone' }}>
+      <Fragment slot="title">Away from<br />your desk<em>?</em></Fragment>
+      Your teammate pushed a fix. See what changed since you last looked, read the diff and approve or merge from your iPhone.
+      <Fragment slot="aside">Your computer has to be on. Both devices need Tailscale.</Fragment>
+      <PhoneDemo slot="picture" />
+    </Poster>
+  </main>
+
+  <footer>
+    <span class="number" aria-hidden="true">01 / 03</span>
+    <nav aria-label="On this page">
+      {tabs.map(([id, name], i) => <a href={`#${id}`} aria-current={i === 0 ? 'true' : undefined}>{name}</a>)}
+    </nav>
+    <span class="systems">macOS + Linux · Desktop + CLI</span>
+    <button type="button" aria-label="Previous poster" data-move="-1">↑</button><button type="button" aria-label="Next poster" data-move="1">↓</button>
+  </footer>
+</Base>
+
+<script>
+  const posters = [...document.querySelectorAll<HTMLElement>('.poster')];
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>('footer a')];
+  const number = document.querySelector('.number')!;
+  const theme = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!;
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  let current = 0;
+
+  const watch = new IntersectionObserver(
+    (entries) => {
+      const on = entries.find((e) => e.isIntersecting)?.target as HTMLElement | undefined;
+      if (!on) return;
+      current = posters.indexOf(on);
+      theme.content = on.dataset.bg!;
+      document.body.style.setProperty('--bg', on.dataset.bg!);
+      number.textContent = `0${current + 1} / 0${posters.length}`;
+      tabs.forEach((tab, i) => (i === current ? tab.setAttribute('aria-current', 'true') : tab.removeAttribute('aria-current')));
+    },
+    { rootMargin: '-50% 0px -50% 0px' },
+  );
+  posters.forEach((poster) => watch.observe(poster));
+
+  const move = (by: number) => posters[(current + by + posters.length) % posters.length]!.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' });
+  for (const button of document.querySelectorAll<HTMLElement>('[data-move]')) button.addEventListener('click', () => move(Number(button.dataset.move)));
+  addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'ArrowRight') move(1);
+    if (event.key === 'ArrowLeft') move(-1);
+  });
+
+  if (!still.matches)
+    addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      document.body.style.setProperty('--x', `${(event.clientX / innerWidth - 0.5) * 24}px`);
+      document.body.style.setProperty('--y', `${(event.clientY / innerHeight - 0.5) * 24}px`);
+    });
+
+  const share = document.querySelector<HTMLElement>('[data-share]')!;
+  share.addEventListener('click', async () => {
+    const link = { title: document.title, url: location.origin };
+    if (navigator.share) return navigator.share(link).catch(() => {}); // Closing the sheet is not a failure.
+    await navigator.clipboard.writeText(link.url);
+    share.textContent = 'Link copied';
+  });
+</script>

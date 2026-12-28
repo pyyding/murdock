@@ -1,0 +1,82 @@
+[package]
+name = "murdock-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "murdock logic: forges, git, stacks, review. No pixels."
+
+[dependencies]
+murdock-bitbucket.workspace = true
+murdock-jira.workspace = true
+murdock-host-text.workspace = true
+murdock-http.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml = "1"
+# The code index's cache on disk (`intel::index`): a compact binary form, read in a fraction
+# of the time the same data takes as JSON.
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+toml_edit = "0.25"
+ureq = { version = "3", features = ["json"] }
+dirs = "7"
+tracing = "0.1.44"
+chrono = "0.4.45"
+similar = "3.2.0"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.11"
+# GitLab names a line of a diff by the SHA-1 of its file's path.
+sha1_smol = "1"
+# Verifies the framework catalog's signature (`intel/framework.rs`).
+ed25519-dalek = "3"
+# The signature over a release's manifest (`update/manifest.rs`), and which version is newer.
+minisign-verify = "0.3.2"
+semver = "1"
+globset = "0.4"
+# A library's source read out of its `-sources.jar` (`intel::deps::archive`), and a dependency
+# spec's import and path patterns (`deps/*.toml`).
+flate2 = "1"
+# Unpacks the parser of a language in the app (`intel/pack.rs`). It is all Rust: no other C comes in for it.
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
+# A release's archive, opened entry by entry (`update/fetch.rs`).
+tar = { version = "0.4", default-features = false }
+regex = "1"
+# A file a run kept on another machine crosses the daemon's JSON as base64 (`remote::api::Artifact`).
+base64 = "0.23"
+imagesize = "0.15"
+# A chart of a description as a picture (`diagram/picture.rs`), at the versions gpui already builds.
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+ttf-parser = "0.25"
+# Tokens live in the platform's secret store, not in config.toml (`secrets`): the macOS
+# Keychain, or the Secret Service (gnome-keyring, KWallet) over D-Bus on Linux.
+keyring = "4"
+
+# Code intelligence and the diff's colours read the same grammars (`intel::lang`); the
+# versions are pinned the way gpui is, and the highlight queries are put together in `highlight.rs`.
+tree-sitter = { version = "0.27", features = ["wasm"] }
+tree-sitter-highlight = "0.27"
+
+[build-dependencies]
+serde_json.workspace = true
+# `build.rs` reads packs/catalog.toml for the packs it leaves out of the bundle.
+toml = "1"
+
+[features]
+# Where there is no `packs/inside`, bundle Murdock's own catalog packs whole (parser included), so tests read
+# every language offline. `scripts/check.sh` turns it on; a release build never does.
+test-packs = []
+# Lets a test call a host's `comment` itself (`forge::Posting`). Only the tests below turn it on.
+raw-comments = []
+
+[dev-dependencies]
+murdock-core = { path = ".", features = ["raw-comments"] }
+# Signs the manifests the updater's laws are tried on.
+minisign = "0.11"
+# Writes the phone app's copy of the daemon's types (`remote/phone/types.rs`).
+ts-rs = { version = "12", default-features = false, features = ["serde-compat"] }
+tempfile = "3"
+proptest = { version = "1", default-features = false, features = ["std"] }
+murdock-bitbucket = { workspace = true, features = ["testing"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

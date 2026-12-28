@@ -1,0 +1,13 @@
+format = 1
+name = "capnp"
+version = "1"
+grammar = "capnp"
+parser_sha256 = "e74f741aa4a8d85d23195ca142c621d0205f7c1129784668a287e11dc39a99c7"
+extensions = ["capnp"]
+indexed = true
+
+[source]
+title = "Cap'n Proto"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-capnp"
+rev = "7b0883c03e5edd34ef7bcf703194204299d7099f"
+license = "MIT"

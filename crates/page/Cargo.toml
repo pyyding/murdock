@@ -1,0 +1,19 @@
+[package]
+name = "murdock-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Runs one HTML artifact in a window of its own, in WebKitGTK, for the app on Linux. Started only when a page is opened, so the app links no web engine there. On macOS a page runs inside the app."
+
+# WebKitGTK is driven directly: its sandbox has to be on before the context starts a process,
+# which wry does not allow. `murdock-core` is for `brand::claim`: a made-up run keeps off the
+# person's screen.
+[target.'cfg(target_os = "linux")'.dependencies]
+murdock-core.workspace = true
+murdock-page-lines = { path = "../page-lines" }
+libc = "0.2"
+serde = { workspace = true }
+serde_json.workspace = true
+gtk = "0.18"
+soup3 = "0.5"
+webkit2gtk = { version = "2.0", features = ["v2_38"] }

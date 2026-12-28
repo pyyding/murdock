@@ -1,0 +1,17 @@
+format = 1
+name = "pug"
+version = "1"
+grammar = "pug"
+parser_sha256 = "a4633a7dc70867d7aaeaca10fc2a6cb017a6d7993e27fe82b6e195a95db20d7d"
+extensions = ["pug"]
+indexed = true
+text_nodes = ["javascript"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Pug"
+git = "https://github.com/zealot128/tree-sitter-pug"
+rev = "13e9195370172c86a8b88184cc358b23b677cc46"
+license = "MIT"

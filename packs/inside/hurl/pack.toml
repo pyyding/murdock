@@ -1,0 +1,13 @@
+format = 1
+name = "hurl"
+version = "1"
+grammar = "hurl"
+parser_sha256 = "350d0c04f5a08a857257997386c1e720f7e352ae101a1338a893a9aa5b78c1e6"
+extensions = ["hurl"]
+indexed = true
+
+[source]
+title = "Hurl"
+git = "https://github.com/pfeiferj/tree-sitter-hurl"
+rev = "597efbd7ce9a814bb058f48eabd055b1d1e12145"
+license = "Apache-2.0"

@@ -1,0 +1,50 @@
+{
+ "brand/png/icon.png": [
+  "5f73bb8322da9662",
+  "a928ae0ac863a91b"
+ ],
+ "brand/png/icon-red.png": [
+  "c09bafcdb83af187",
+  "3bdb1c634f71af3a"
+ ],
+ "brand/png/dog.png": [
+  "cfe1a3f3c7e8e77e",
+  "1001205d6481c5f5"
+ ],
+ "brand/favicon/apple-touch-icon.png": [
+  "685606b9601a4979",
+  "fc058e03833f442b"
+ ],
+ "brand/favicon/icon-192.png": [
+  "685606b9601a4979",
+  "598f5ae915918ae6"
+ ],
+ "brand/favicon/icon-512.png": [
+  "685606b9601a4979",
+  "c6e90ac44e4d862a"
+ ],
+ "brand/favicon/favicon-16.png": [
+  "56a64b22a57b5847",
+  "be7bce7266b8e643"
+ ],
+ "brand/favicon/favicon-32.png": [
+  "56a64b22a57b5847",
+  "6b4c4cbf2441e9b2"
+ ],
+ "brand/favicon/favicon-48.png": [
+  "56a64b22a57b5847",
+  "44b4e5b3d15693b1"
+ ],
+ "crates/desktop/assets/appicon/rounded.png": [
+  "5f73bb8322da9662",
+  "a928ae0ac863a91b"
+ ],
+ "crates/desktop/assets/appicon/square.png": [
+  "685606b9601a4979",
+  "1ec60387dddf70eb"
+ ],
+ "crates/desktop/assets/appicon/small.png": [
+  "0d26b608691063a0",
+  "43cd66d98d33f08a"
+ ]
+}

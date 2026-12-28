@@ -1,0 +1,13 @@
+format = 1
+name = "diff"
+version = "1"
+grammar = "diff"
+parser_sha256 = "7cb93d38ab3bedd33dfec964f958b6970513924d3a9fd67a33550b30798c48b8"
+extensions = ["diff", "patch", "rej"]
+indexed = false
+
+[source]
+title = "Diff"
+git = "https://github.com/the-mikedavis/tree-sitter-diff"
+rev = "2520c3f934b3179bb540d23e0ef45f75304b5fed"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "fortran"
+version = "1"
+grammar = "fortran"
+parser_sha256 = "03dd66c60f520213afee8c6d5f911dc89da719ed33050d0fc598dedfe8a6215b"
+extensions = ["f", "for", "f90", "f95", "f03", "F", "F90", "F95", "F03"]
+indexed = true
+
+[source]
+title = "Fortran"
+git = "https://github.com/stadelmanma/tree-sitter-fortran"
+rev = "2880b7aab4fb7cc618de1ef3d4c6d93b2396c031"
+license = "MIT"

@@ -1,0 +1,147 @@
+repo = "uptime-kuma"
+commit = "28f6e48dffecd5f039b0d673b5101db4fe42e4bd"
+subject = "fix(signl4): use the monitor ID as the external ID of the alert (#8173)"
+
+[[door]]
+label = "ANY /api/push/:pushToken"
+path = "server/routers/api-router.js"
+real = true
+why = "a push beat that goes down notifies through Notification.send, which dispatches to the SIGNL4 provider the change edits"
+
+[[door]]
+label = "GET /api/badge/:id/avg-response/:duration?"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/badge/:id/cert-exp"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/badge/:id/ping/:duration?"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/badge/:id/response"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/badge/:id/status"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/badge/:id/uptime/:duration?"
+path = "server/routers/api-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /api/status-page/:slug/badge"
+path = "server/routers/status-page-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /status"
+path = "server/routers/status-page-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /status-page"
+path = "server/routers/status-page-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /status/:slug"
+path = "server/routers/status-page-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /status/:slug/rss"
+path = "server/routers/status-page-router.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /*"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "GET /robots.txt"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "POST /test-webhook"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "POST /test-x-www-form-urlencoded"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener connection"
+path = "server/server.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener testNotification"
+path = "server/server.js"
+real = true
+why = "testing a notification sends it through the provider the change edits"
+
+[[door]]
+label = "GET /*"
+path = "server/setup-database.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener addMaintenance"
+path = "server/socket-handlers/maintenance-socket-handler.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener editMaintenance"
+path = "server/socket-handlers/maintenance-socket-handler.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener resumeMaintenance"
+path = "server/socket-handlers/maintenance-socket-handler.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"
+
+[[door]]
+label = "listener testRemoteBrowser"
+path = "server/socket-handlers/remote-browser-socket-handler.js"
+real = false
+why = "an Express response.send, a socket send or an NTP client send matched to SIGNL4.send by name"

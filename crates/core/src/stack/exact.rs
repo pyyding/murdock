@@ -1,0 +1,777 @@
+//! A push sends the commits that were looked at over the tips origin had then, or nothing
+//! (`docs/stacking-model.md` decision 7). [`Look`] is the one value for that: the guard judges the pairs in it
+//! and the push sends them, and the guard has only [`Commits`], so it cannot read where a branch is by then.
+
+use std::collections::HashMap;
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+
+use super::plan::{put_back_or_drop, send_again_or_delete, taken_off};
+use super::strangers::{Strangers, Theirs};
+use super::{RewritesShared, Shared, Store, Unpulled, bases, by_id, parent_tip, shared_branches, subjects};
+use crate::forge::Forge;
+use crate::git::{Commit, Git, Gone, Refused, Send, Stood};
+use commits::{Commits, Id};
+
+mod commits {
+    use super::*;
+    use crate::git::{Replay, is_full_id};
+
+    /// A commit by its whole ID, which no branch and no tracking ref is.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Id(String);
+
+    impl Id {
+        pub fn of(id: &str) -> Result<Self> {
+            ensure!(is_full_id(id), "{id} is not the whole ID of a commit");
+            Ok(Self(id.to_string()))
+        }
+    }
+
+    impl std::ops::Deref for Id {
+        type Target = str;
+
+        fn deref(&self) -> &str {
+            &self.0
+        }
+    }
+
+    /// What git can say of commits, whatever any name is at.
+    pub struct Commits<'a>(&'a Git);
+
+    impl<'a> Commits<'a> {
+        pub fn of(git: &'a Git) -> Self {
+            Self(git)
+        }
+
+        pub fn holds(&self, all: &Id, one: &Id) -> bool {
+            self.0.is_ancestor(one, all)
+        }
+
+        pub fn subjects(&self, from: &Id, to: &Id) -> Result<Vec<String>> {
+            self.0.subjects(from, to)
+        }
+
+        pub fn same(&self, one: &Id, other: &Id) -> bool {
+            one == other || self.0.same_commits(one, other).unwrap_or(false)
+        }
+
+        /// The base `theirs` has in place of `base`, where it is the same commits as `ours` on another one.
+        pub fn rebased(&self, base: &Id, ours: &Id, theirs: &Id) -> Result<Option<Id>> {
+            let n = self.0.subjects(base, ours)?.len();
+            let Ok(onto) = self.0.rev_parse(&format!("{}~{n}", &**theirs)) else { return Ok(None) };
+            let onto = Id(onto);
+            let Replay::Done(new) = self.0.replay(&onto, base, ours)? else { return Ok(None) };
+            Ok((n > 0 && self.same(&Id(new), theirs)).then_some(onto))
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Seen {
+    /// What goes, if it is sent.
+    commit: Id,
+    /// Where origin had it, if it did.
+    over: Option<Id>,
+    /// The titles of what origin's has that is not this person's to replace (`news`).
+    news: Vec<String>,
+    /// What its own commits sit on, where nothing moved it since.
+    base: Option<Id>,
+    /// What was last noted as sent from here, or taken from there.
+    sent: Option<String>,
+    /// Origin had it and does not any more.
+    gone: bool,
+}
+
+impl Seen {
+    /// The commits origin's has that the one sent does not: on top of it, or from somebody else. What a push from
+    /// here put there before this was rewritten is not among them.
+    fn lacks(&self, commits: &Commits<'_>) -> Result<Vec<String>> {
+        let Some(over) = &self.over else { return Ok(Vec::new()) };
+        if commits.holds(&self.commit, over) {
+            return Ok(Vec::new());
+        }
+        match commits.holds(over, &self.commit) {
+            true => commits.subjects(&self.commit, over),
+            false => Ok(self.news.clone()),
+        }
+    }
+
+    /// The base origin's copy has, where the host rebased it, as it does with what sits on a stack it merges.
+    fn rebased(&self, commits: &Commits<'_>) -> Result<Option<Id>> {
+        match (&self.base, &self.over) {
+            (Some(base), Some(over)) if !self.news.is_empty() && !commits.holds(&self.commit, over) => {
+                commits.rebased(base, &self.commit, over)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    fn refuse(&self, commits: &Commits<'_>, branch: &str) -> Result<()> {
+        let lacks = self.lacks(commits)?;
+        if lacks.is_empty() {
+            return Ok(());
+        }
+        let as_here = self.over.as_ref().is_some_and(|over| commits.same(&self.commit, over));
+        let rebased = as_here || self.rebased(commits)?.is_some();
+        Err(Unpulled { branch: branch.to_string(), commits: lacks, rebased }.into())
+    }
+}
+
+/// The commits of `over`, what origin has of `branch`, that a push of `here` over it would take from somebody: none
+/// where it may go. The one rule for that, which the row, a pull and a push go by.
+///
+/// Only what a push from here brought to origin first is this person's to replace. That a commit was on the branch
+/// here does not say who made it, as a checkout, a reset and an undo put others' there too. Such a one counts as here
+/// by its change and message, once origin's was taken in.
+pub(super) fn news(git: &Git, store: &Store, branch: &str, here: &str, over: &str) -> Result<Vec<String>> {
+    if git.is_ancestor(over, here) {
+        return Ok(Vec::new());
+    }
+    let others = git.brought_by_others(over, here, &accounts(git, store, branch))?;
+    if others.is_empty() {
+        return Ok(others);
+    }
+    let lost = git.not_kept(&others, &git.only_in(here, &[over], None)?)?;
+    let synced = || store.get(branch).and_then(|t| t.upstream.as_ref()).is_some_and(|u| u.head == over);
+    if !lost.is_empty() || synced() || git.was_at(branch, over) {
+        return Ok(lost);
+    }
+    // The same commits, which somebody or the host put on another base.
+    git.only_in(over, &[here], None)
+}
+
+/// Where origin had `branch`: by git's own record, and by what was noted here of each push.
+pub(super) fn accounts(git: &Git, store: &Store, branch: &str) -> [Vec<Stood>; 2] {
+    let noted = store.get(branch).into_iter().flat_map(|t| &t.pushed).flat_map(|p| {
+        let over = p.over.clone().map(|at| Stood { at, pushed: false });
+        over.into_iter().chain([Stood { at: p.commit.clone(), pushed: true }])
+    });
+    let mut told = [git.stood_there(branch), noted.collect()];
+    // What is under a fold that is there alone is no old version of what is here, until that is pulled.
+    if let Some(fold) = super::lacks_fold(git, store, branch) {
+        for s in told.iter_mut().flatten().filter(|s| s.pushed) {
+            s.pushed = !git.is_ancestor(&fold.fold, &s.at);
+        }
+    }
+    told
+}
+
+/// Where branches were when a push, a restack or a fold was asked for, and where origin had them, asked then.
+#[derive(Debug, Default)]
+pub(crate) struct Look {
+    at: HashMap<String, Seen>,
+    /// Why origin was not asked, and this is where it was last known to have them.
+    unasked: Option<String>,
+    /// Where origin has some otherwise than was known here, not yet written down.
+    news: Vec<(String, Option<String>)>,
+    /// A push goes only while origin has these as they were seen, though it sends none of them.
+    still: Vec<String>,
+    /// What is open from others' repositories, or why that could not be read.
+    strangers: Option<std::result::Result<Strangers, String>>,
+}
+
+/// What somebody took off a branch on origin, and the one here does not have.
+#[derive(Debug, Clone, Default)]
+pub(super) struct TakenOff {
+    once: Vec<String>,
+    commits: Vec<Gone>,
+}
+
+impl TakenOff {
+    /// Those of it that `here` still has, and the rest.
+    pub fn part(self, git: &Git, here: &str) -> Result<(Vec<Commit>, Self)> {
+        let (held, commits) = git.part_held(&self.once, self.commits, here)?;
+        Ok((held.into_iter().map(|g| g.commit).collect(), Self { once: self.once, commits }))
+    }
+
+    pub fn is_nothing(&self) -> bool {
+        self.commits.is_empty()
+    }
+}
+
+/// What a push asks about first. It puts back on origin what somebody took off there, a commit or without one the
+/// branch, or it sends what meets a stranger's open pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Back {
+    pub branch: String,
+    pub commit: Option<Commit>,
+    pub theirs: Option<Theirs>,
+}
+
+impl Back {
+    /// The same as it is printed, in a sentence with no commit.
+    pub(super) fn plain(&self) -> String {
+        let Self { branch, commit, theirs } = self;
+        match commit.as_ref().filter(|_| theirs.is_none()) {
+            Some(c) => {
+                format!("“{}” comes back on {branch}, where somebody took it off origin.", c.message.subject)
+            }
+            None => format!("{self}."),
+        }
+    }
+
+    /// Whether a yes to this one is a yes to `other`. For a stranger's it is to that pull request, as a fold makes
+    /// its commits again.
+    fn covers(&self, other: &Self) -> bool {
+        self == other || self.theirs.as_ref().zip(other.theirs.as_ref()).is_some_and(|(a, b)| a.pr == b.pr)
+    }
+}
+
+impl std::fmt::Display for Back {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { branch, commit, theirs } = self;
+        if let Some(theirs) = theirs {
+            return write!(f, "{branch}: {theirs}");
+        }
+        match commit {
+            Some(c) => write!(f, "Puts {} back on {branch}, which lost it on origin", by_id(c)),
+            None => write!(f, "Puts {branch} back on origin, where somebody deleted it"),
+        }
+    }
+}
+
+/// A push was refused, as nobody was asked about these.
+#[derive(Debug)]
+pub struct PutsBack(pub Vec<Back>);
+
+impl std::fmt::Display for PutsBack {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (theirs, back): (Vec<&Back>, Vec<&Back>) = self.0.iter().partition(|b| b.theirs.is_some());
+        theirs.iter().try_for_each(|b| write!(f, "{b}. "))?;
+        if back.is_empty() {
+            return write!(f, "Nothing was pushed, as nobody was asked whether that goes to origin");
+        }
+        let mut branches: Vec<&str> = back.iter().map(|b| b.branch.as_str()).collect();
+        branches.dedup();
+        for of in &branches {
+            let here = back.iter().filter(|b| b.branch == **of);
+            match here.map(|b| b.commit.clone()).collect::<Option<Vec<Commit>>>() {
+                Some(commits) => write!(f, "{}. ", taken_off(of, &commits))?,
+                None => write!(f, "somebody deleted {of} on origin. ")?,
+            }
+        }
+        write!(f, "Nothing was pushed, as nobody was asked whether that goes back")
+    }
+}
+
+impl std::error::Error for PutsBack {}
+
+/// What a person said yes to of a push. Without it nothing is rewritten that others have, or put back.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Yes<'a> {
+    pub rewrite: &'a [String],
+    pub puts_back: &'a [Back],
+}
+
+/// The branches a host rebased on origin: each with origin's commit, and what that one's own commits sit on.
+pub(super) type Rebased = Vec<(String, String, String)>;
+
+impl Look {
+    /// Asks origin, and takes in the commits it has that are not here yet. No ref is written by it.
+    pub fn ask(git: &Git, branches: &[&str]) -> Result<Self> {
+        let branches: Vec<&str> = branches.iter().copied().filter(|b| git.branch_exists(b)).collect();
+        let to = git.pushes_to("origin")?;
+        let mut there = git.remote_heads(&to, &branches).context("asking origin where its branches are")?;
+        let known: HashMap<&str, _> = branches.iter().map(|b| (*b, git.remote_tip("origin", b))).collect();
+        let absent = |git: &Git| {
+            let new = there.iter().filter(|(b, at)| known[b.as_str()].as_ref() != Some(at));
+            new.filter(|(_, at)| !git.has_commit(at)).map(|(b, _)| b.as_str()).collect::<Vec<_>>()
+        };
+        let new = absent(git);
+        if !new.is_empty() {
+            git.fetch_commits(&to, &new)?;
+            if let Some(b) = absent(git).first() {
+                bail!("{b} moved on origin while it was asked where it is; try again");
+            }
+        }
+        let (mut look, store) = (Self::default(), Store::load(git)?);
+        for b in branches {
+            let over = there.remove(b);
+            // At a push address of its own it is not what a fetch from origin finds.
+            if to == "origin" && over != known[b] {
+                look.news.push((b.to_string(), over.clone()));
+            }
+            look.see(git, &store, b, over)?;
+        }
+        crate::git::fault::step(|| "looked".into())?;
+        Ok(look)
+    }
+
+    /// The same by what was last heard of origin, for a plan.
+    pub fn known(git: &Git, branches: &[&str]) -> Result<Self> {
+        let mut look = Self { unasked: Some("it was not asked".into()), ..Self::default() };
+        let store = Store::load(git)?;
+        for b in branches.iter().filter(|b| git.branch_exists(b)) {
+            look.see(git, &store, b, git.remote_tip("origin", b))?;
+            if look.is_gone(b) && !git.follows_on_origin(b) {
+                look.not_deleted(b);
+            }
+        }
+        Ok(look)
+    }
+
+    /// For what moves branches here, which goes on where origin cannot be asked.
+    pub fn before_moving(git: &Git, branches: &[&str]) -> Result<Self> {
+        let asked = match git.has_origin()? {
+            true => Self::ask(git, branches),
+            false => return Ok(Self { unasked: None, ..Self::known(git, branches)? }),
+        };
+        asked.or_else(|e| Ok(Self { unasked: Some(format!("{e:#}")), ..Self::known(git, branches)? }))
+    }
+
+    fn see(&mut self, git: &Git, store: &Store, branch: &str, over: Option<String>) -> Result<()> {
+        let kept = store.get(branch);
+        let sent = kept.and_then(|t| t.upstream.as_ref()).map(|u| &u.head);
+        let commit = git.rev_parse(branch)?;
+        let news = over.as_ref().map_or(Ok(Vec::new()), |at| news(git, store, branch, &commit, at))?;
+        let seen = Seen {
+            commit: Id::of(&commit)?,
+            over: over.as_deref().map(Id::of).transpose()?,
+            news: subjects(&git.read_commits(&news)?),
+            base: kept.and_then(|t| Id::of(&t.base).ok()),
+            sent: sent.cloned(),
+            gone: over.is_none() && (sent.is_some() || git.follows_its_own(branch)),
+        };
+        self.at.insert(branch.to_string(), seen);
+        Ok(())
+    }
+
+    /// For what pushes: which strangers' pull requests are open.
+    pub fn hear(&mut self, git: &Git, forge: &dyn Forge) {
+        self.strangers = Some(Strangers::read(git, forge).map_err(|e| format!("{e:#}")));
+    }
+
+    /// The strangers' pull requests that a push of `branch` asks about, where `goes`, or only its commits do.
+    pub fn theirs(&self, git: &Git, stack: &Store, branch: &str, goes: bool) -> Result<Vec<Back>> {
+        let (Some(read), Some((tip, over))) = (&self.strangers, self.pair(branch)) else {
+            return Ok(Vec::new());
+        };
+        let read = read.as_ref().map_err(|e| anyhow!("reading the open pull requests: {e}"))?;
+        let met = read.met(git, stack, (branch, tip, if goes { over } else { Some(tip) }))?;
+        let back = |t| Back { branch: branch.to_string(), commit: None, theirs: Some(t) };
+        Ok(met.into_iter().map(back).collect())
+    }
+
+    pub fn unasked(&self) -> Option<&str> {
+        self.unasked.as_deref()
+    }
+
+    /// The commit that goes and the tip it goes over.
+    pub fn pair(&self, branch: &str) -> Option<(&str, Option<&str>)> {
+        self.at.get(branch).map(|s| (&*s.commit, s.over.as_deref()))
+    }
+
+    /// Whether a push of it has something for origin.
+    pub fn sends(&self, branch: &str) -> bool {
+        self.pair(branch).is_some_and(|(at, over)| over != Some(at))
+    }
+
+    /// Whether a push of it replaces what origin has now, whatever a fetch heard last.
+    pub fn rewrites(&self, git: &Git, branch: &str) -> bool {
+        self.pair(branch).is_some_and(|(at, over)| over.is_some_and(|over| !git.is_ancestor(over, at)))
+    }
+
+    pub fn while_still(&mut self, branch: &str) {
+        self.still.push(branch.to_string());
+    }
+
+    /// Somebody deleted it on origin, so a push would make it there again.
+    pub fn is_gone(&self, branch: &str) -> bool {
+        self.at.get(branch).is_some_and(|s| s.gone)
+    }
+
+    pub fn gone(&self) -> Vec<String> {
+        self.at.iter().filter(|(_, s)| s.gone).map(|(b, _)| b.clone()).collect()
+    }
+
+    /// Nobody did: the host merged it, or no fetch says where it is.
+    pub fn not_deleted(&mut self, branch: &str) {
+        if let Some(seen) = self.at.get_mut(branch) {
+            seen.gone = false;
+        }
+    }
+
+    /// This is what goes of it now.
+    pub fn moved(&mut self, branch: &str, to: &str) -> Result<()> {
+        if let Some(seen) = self.at.get_mut(branch) {
+            (seen.commit, seen.base) = (Id::of(to)?, None);
+        }
+        Ok(())
+    }
+
+    pub fn lacks(&self, git: &Git, branch: &str) -> Result<Vec<String>> {
+        let Some(seen) = self.at.get(branch) else { return Ok(Vec::new()) };
+        let lacks = seen.lacks(&Commits::of(git))?;
+        // The host may have dropped it since it was heard of: there is then nothing to pull.
+        let dropped = || git.remote_heads("origin", &[branch]).is_ok_and(|heads| heads.is_empty());
+        Ok(if !lacks.is_empty() && self.unasked.is_some() && dropped() { Vec::new() } else { lacks })
+    }
+
+    /// Refuses the first of these that origin has commits of which it lacks.
+    pub fn refuse_unpulled(&self, git: &Git, branches: &[&str]) -> Result<()> {
+        for b in branches {
+            if !self.lacks(git, b)?.is_empty() {
+                self.at[*b].refuse(&Commits::of(git), b)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What somebody took off `branch` on origin since a push from here: what of it is still here, and the rest.
+    /// A commit that landed, or went down into one it sits on there, is not gone.
+    pub(super) fn taken_off(
+        &self,
+        git: &Git,
+        stack: &Store,
+        branch: &str,
+    ) -> Result<(Vec<Commit>, TakenOff)> {
+        let Some(Seen { commit, over: Some(now), sent, .. }) = self.at.get(branch) else {
+            return Ok(Default::default());
+        };
+        let once = git.had_since_push(branch, sent.as_deref());
+        if once.iter().all(|at| **at == **now) || git.sent_unheard(branch, now, &once) {
+            return Ok(Default::default());
+        }
+        let below = stack.ancestors(branch);
+        let lowest = below.first().map_or(branch, String::as_str);
+        let bottom = stack.get(lowest).and_then(|t| parent_tip(git, &t.parent).ok()).map(|onto| onto.tip);
+        let on_origin = below.iter().filter_map(|b| match self.pair(b) {
+            Some((_, over)) => over.map(str::to_string),
+            None => git.remote_tip("origin", b),
+        });
+        let under: Vec<String> = bottom.into_iter().chain(on_origin).collect();
+        let now: Vec<&str> = [&**now].into_iter().chain(under.iter().map(String::as_str)).collect();
+        TakenOff { commits: git.commits_gone(&once, &now)?, once }.part(git, commit)
+    }
+
+    /// What a push of these asks about first.
+    pub fn puts_back(&self, git: &Git, stack: &Store, branches: &[&str]) -> Result<Vec<Back>> {
+        let mut all = Vec::new();
+        for b in branches {
+            let back = |commit| Back { branch: b.to_string(), commit, theirs: None };
+            if self.is_gone(b) {
+                all.push(back(None));
+            }
+            all.extend(self.taken_off(git, stack, b)?.0.into_iter().map(|c| back(Some(c))));
+            all.extend(self.theirs(git, stack, b, true)?);
+        }
+        Ok(all)
+    }
+
+    /// Refuses a push of these that asks about more than is in `told`.
+    pub fn refuse_untold(&self, git: &Git, stack: &Store, branches: &[&str], told: &[Back]) -> Result<()> {
+        let mut untold = self.puts_back(git, stack, branches)?;
+        untold.retain(|b| !told.iter().any(|t| t.covers(b)));
+        if untold.is_empty() { Ok(()) } else { Err(PutsBack(untold).into()) }
+    }
+
+    /// Refuses what would put `branch` back, or what somebody took off it on origin. What is dropped here too is
+    /// given back: it may come again from one it sits on.
+    pub(super) fn refuse_taken_off(&self, git: &Git, stack: &Store, branch: &str) -> Result<TakenOff> {
+        if self.is_gone(branch) {
+            bail!("somebody deleted {branch} on origin. {}", send_again_or_delete(&[branch]));
+        }
+        let (held, rest) = self.taken_off(git, stack, branch)?;
+        if !held.is_empty() {
+            bail!("{}. {}", taken_off(branch, &held), put_back_or_drop(&[branch]));
+        }
+        Ok(rest)
+    }
+
+    /// Those of `order` that the host rebased onto what their parent here is at, or onto its copy of that.
+    pub fn rebased(&self, git: &Git, store: &Store, order: &[String]) -> Result<Rebased> {
+        let mut all = Rebased::new();
+        for b in order {
+            let (Some(t), Some(seen)) = (store.get(b), self.at.get(b)) else { continue };
+            let Some(onto) = seen.rebased(&Commits::of(git))? else { continue };
+            // Anything else under it is somebody's, and would go with the next restack.
+            let under = all.iter().any(|(p, at, _)| *p == t.parent && *at == *onto)
+                || parent_tip(git, &t.parent).is_ok_and(|under| git.is_ancestor(&onto, &under.tip));
+            if let Some(over) = seen.over.as_ref().filter(|_| under) {
+                all.push((b.clone(), over.to_string(), onto.to_string()));
+            }
+        }
+        Ok(all)
+    }
+
+    /// Origin's copy is the one here now.
+    pub fn taken(&mut self, branch: &str) {
+        if let Some(seen) = self.at.get_mut(branch)
+            && let Some(over) = &seen.over
+        {
+            (seen.commit, seen.news, seen.base) = (over.clone(), Vec::new(), None);
+        }
+    }
+
+    /// What it saw of any other is for this press alone: a restack goes by where those were last heard to be.
+    pub fn keeps_to(&mut self, branches: &[String]) {
+        self.news.retain(|(b, _)| branches.contains(b));
+    }
+
+    /// Writes down where origin has what it was asked of, as a fetch does.
+    pub fn note(&mut self, git: &Git) {
+        for (branch, at) in self.news.drain(..) {
+            git.note_fetched("origin", &branch, at.as_deref());
+        }
+    }
+
+    fn goes(&self, branches: &[&str]) -> Result<Vec<(String, Seen)>> {
+        if let Some(why) = &self.unasked {
+            bail!("{why}");
+        }
+        let seen = |b: &&str| {
+            Ok((b.to_string(), self.at.get(*b).context(format!("{b}: no such branch here"))?.clone()))
+        };
+        branches.iter().map(seen).collect()
+    }
+}
+
+/// Every push of branches, once for each stack: judged as it goes, whole.
+pub(super) fn upload(git: &Git, look: &mut Look, branches: &[&str], yes: &Yes) -> Result<()> {
+    look.note(git);
+    let goes = look.goes(branches)?;
+    guard_shared(&Commits::of(git), &goes, &Guarded::of(git), yes.rewrite)?;
+    goes.iter().try_for_each(|(b, seen)| seen.refuse(&Commits::of(git), b))?;
+    look.refuse_untold(git, &Store::load(git)?, branches, yes.puts_back)?;
+    send(git, look, &goes)
+}
+
+/// The same over what the person was shown would be gone.
+pub(super) fn upload_over(git: &Git, look: &mut Look, branch: &str, yes: &Yes) -> Result<()> {
+    look.note(git);
+    let goes = look.goes(&[branch])?;
+    guard_shared(&Commits::of(git), &goes, &Guarded::of(git), yes.rewrite)?;
+    look.refuse_untold(git, &Store::load(git)?, &[branch], yes.puts_back)?;
+    send(git, look, &goes)
+}
+
+/// What somebody did to a branch on origin.
+#[derive(Debug, Default)]
+pub(super) struct Since {
+    pub put_on: Vec<Commit>,
+    pub taken_off: Vec<Commit>,
+    pub deleted: bool,
+}
+
+/// What somebody did to `branch` there since `look`, asked of origin once more.
+pub(super) fn since(git: &Git, look: &Look, branch: &str) -> Result<Option<Since>> {
+    let (here, was) = look.pair(branch).context("it was not looked at")?;
+    let mut now = Look::ask(git, &[branch])?;
+    now.note(git);
+    let now = now.pair(branch).and_then(|(_, over)| over.map(str::to_string));
+    Ok(match (was, now) {
+        (None, None) => None,
+        (Some(_), None) => Some(Since { deleted: true, ..Since::default() }),
+        (was, Some(now)) if was.unwrap_or(here) == now => None,
+        (was, Some(now)) => Some(Since {
+            put_on: git.commits_lacked(was.unwrap_or(here), &now)?,
+            taken_off: was.map_or(Ok(Vec::new()), |was| git.commits_lacked(&now, was))?,
+            deleted: false,
+        }),
+    })
+}
+
+/// The branches other work lands on.
+struct Guarded {
+    trunk: Option<String>,
+    all: Vec<String>,
+}
+
+impl Guarded {
+    fn of(git: &Git) -> Self {
+        Self { trunk: git.trunk().ok(), all: shared_branches(git) }
+    }
+}
+
+fn guard_shared(
+    commits: &Commits<'_>,
+    goes: &[(String, Seen)],
+    guarded: &Guarded,
+    rewrite: &[String],
+) -> Result<()> {
+    for (b, Seen { commit, over, .. }) in goes {
+        let Some(over) = over.as_ref().filter(|over| !commits.holds(commit, over)) else { continue };
+        if !bases::named(&guarded.all, b) || rewrite.contains(b) {
+            continue;
+        }
+        let lost = commits.subjects(commit, over).unwrap_or_default();
+        let kind = if guarded.trunk.as_ref() == Some(b) { Shared::Trunk } else { Shared::Base };
+        return Err(RewritesShared { branch: b.clone(), kind, lost }.into());
+    }
+    Ok(())
+}
+
+/// Somebody pushed these branches after origin was asked where they are.
+#[derive(Debug)]
+pub(super) struct MovedThere(pub Vec<String>);
+
+impl std::fmt::Display for MovedThere {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let was = if self.0.len() == 1 { "it was" } else { "they were" };
+        write!(f, "{} moved on origin after this began, so {was} not pushed", self.0.join(", "))
+    }
+}
+
+impl std::error::Error for MovedThere {}
+
+/// What became of a push is not known, or not for good.
+#[derive(Debug)]
+pub(crate) struct MayLand(pub String);
+
+impl std::fmt::Display for MayLand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for MayLand {}
+
+impl MayLand {
+    /// Whether git says of a push that failed that it broke off, and not that somebody refused it.
+    pub fn was_cut(said: &str) -> bool {
+        let broke = |l: &str| l.starts_with("fatal:") || l.contains("failed: fatal:");
+        said.lines().any(|l| broke(l) || l.contains("RPC failed") || l.contains("[remote failure]"))
+    }
+}
+
+/// How git says that a lease did not hold.
+const STALE: &str = "stale info";
+
+/// One push. What is written down of it is what origin took.
+fn send(git: &Git, look: &mut Look, goes: &[(String, Seen)]) -> Result<()> {
+    let all = goes.iter().map(|(branch, seen)| Send {
+        branch,
+        commit: seen.commit.to_string(),
+        over: seen.over.as_deref().map(str::to_string),
+    });
+    let mut all: Vec<Send> = all.collect();
+    let new: Vec<Send> = all.iter().filter(|s| s.over.as_ref() != Some(&s.commit)).cloned().collect();
+    let still = look.still.iter().filter_map(|branch| {
+        let over = look.pair(branch)?.1?.to_string();
+        Some(Send { branch, commit: over.clone(), over: Some(over) })
+    });
+    let refused = match new.is_empty() {
+        true => Vec::new(),
+        false => {
+            let with = new.iter().cloned().chain(still).collect::<Vec<_>>();
+            let mut refused = git.upload("origin", &with)?;
+            refused.retain(|r| !look.still.contains(&r.branch) || r.reason.contains(STALE));
+            ask_of_unsure(git, &new, refused).inspect_err(|e| {
+                if e.is::<MayLand>()
+                    && let Err(e) = record_sent(git, &new)
+                {
+                    tracing::warn!(target: "murdock::stack", "what may have gone up is not noted: {e:#}");
+                }
+            })?
+        }
+    };
+    all.retain(|s| refused.iter().all(|r| r.branch != s.branch));
+    for s in &all {
+        let seen = look.at.get_mut(s.branch).expect("it was looked at");
+        (seen.over, seen.news) = (Some(seen.commit.clone()), Vec::new());
+    }
+    record(git, &all, &new)?;
+    // The rest of a push that goes whole or not at all is refused for the one that was.
+    let Some(r) = refused.iter().find(|r| !r.reason.contains("atomic")).or(refused.first()) else {
+        return Ok(());
+    };
+    if r.reason.contains(STALE) {
+        let moved = refused.iter().filter(|r| r.reason.contains(STALE)).map(|r| r.branch.clone());
+        return Err(MovedThere(moved.collect()).into());
+    }
+    if r.ours {
+        let same = refused.iter().filter(|o| o.reason == r.reason).map(|o| o.branch.as_str());
+        bail!("{}: not pushed. {}", same.collect::<Vec<_>>().join(", "), r.reason);
+    }
+    bail!("origin refused {}: {}", r.branch, r.reason)
+}
+
+/// A plain push that ended in `e`: origin has it all the same, or cannot be asked, or did not take it.
+pub(super) fn took(git: &Git, branch: &str, sent: &str, e: anyhow::Error) -> Result<()> {
+    match git.pushes_to("origin").and_then(|to| git.remote_heads(&to, &[branch])) {
+        Ok(there) if there.get(branch).is_some_and(|at| at == sent) => Ok(()),
+        Ok(_) if MayLand::was_cut(&format!("{e:#}")) => Err(may_still(&format!("{e:#}"))),
+        Ok(_) => Err(e),
+        Err(_) => Err(cannot_ask(&format!("{e:#}"))),
+    }
+}
+
+fn cannot_ask(why: &str) -> anyhow::Error {
+    MayLand(format!("origin may have taken this push, and cannot be asked. {why}")).into()
+}
+
+fn may_still(why: &str) -> anyhow::Error {
+    let says = "origin said nothing of this push. It had not taken it when asked, and may still if it was on its way";
+    MayLand(format!("{says}. {why}")).into()
+}
+
+/// What origin did not take. Where its answer is not this git's own no, it is asked what it has, once, and the
+/// push is not made again.
+fn ask_of_unsure(git: &Git, sent: &[Send], refused: Vec<Refused>) -> Result<Vec<Refused>> {
+    if refused.iter().all(|r| r.ours) {
+        return Ok(refused);
+    }
+    let names: Vec<&str> = sent.iter().map(|s| s.branch).collect();
+    let why = |r: &Refused| format!("{}: {}", names.join(", "), r.reason);
+    let there = git.pushes_to("origin").and_then(|to| git.remote_heads(&to, &names));
+    let Ok(there) = there else {
+        return Err(cannot_ask(&why(&refused[0])));
+    };
+    let (went, mut not): (Vec<Refused>, Vec<Refused>) = refused
+        .into_iter()
+        .partition(|r| sent.iter().any(|s| s.branch == r.branch && there.get(s.branch) == Some(&s.commit)));
+    for s in sent.iter().filter(|s| went.iter().any(|r| r.branch == s.branch)) {
+        if let Err(e) = git.note_pushed("origin", s.branch, &s.commit) {
+            tracing::warn!(target: "murdock::stack", "{}: origin took it, which is not noted: {e:#}", s.branch);
+        }
+    }
+    // One that moved while the hooks here ran. Origin may say of none of them which it was.
+    for r in not.iter_mut().filter(|r| r.said) {
+        let sent = sent.iter().find(|s| s.branch == r.branch);
+        if sent.is_some_and(|s| s.over.as_ref() != there.get(s.branch)) {
+            r.reason = STALE.into();
+        }
+    }
+    match not.iter().find(|r| !r.said) {
+        Some(r) => Err(may_still(&why(r))),
+        None => Ok(not),
+    }
+}
+
+/// Origin may yet have these, and then from here, though nothing here heard of it.
+fn record_sent(git: &Git, sent: &[Send]) -> Result<()> {
+    let mut store = Store::load(git)?;
+    for s in sent {
+        if let Some(t) = store.branches.get_mut(s.branch) {
+            t.put(&s.commit, s.over.as_deref());
+        }
+    }
+    store.save(git, "a push that got no answer")
+}
+
+/// `all` is what origin has as it is here, and `new` what a push asked it to take.
+fn record(git: &Git, all: &[Send], new: &[Send]) -> Result<()> {
+    let names: Vec<&str> = all.iter().map(|s| s.branch).collect();
+    if let Err(e) = git.follow_remote("origin", &names) {
+        tracing::warn!(target: "murdock::stack", "{}: no upstream was set: {e:#}", names.join(", "));
+    }
+    let mut store = Store::load(git)?;
+    let mut moved = Vec::new();
+    for Send { branch, commit, over } in all {
+        let Some(t) = store.branches.get_mut(*branch) else { continue };
+        let was = t.upstream.clone();
+        let sent = new.iter().any(|s| s.branch == *branch);
+        if sent {
+            t.put(commit, over.as_deref());
+        }
+        t.in_sync(branch, commit);
+        if sent || t.upstream != was {
+            moved.push(*branch);
+        }
+    }
+    if moved.is_empty() {
+        return Ok(());
+    }
+    store.save(git, &format!("push {}", moved.join(", ")))
+}

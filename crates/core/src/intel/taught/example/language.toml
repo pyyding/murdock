@@ -1,0 +1,92 @@
+format = 1
+title = "Tally"
+# The endings of its files. One behind a slash is a whole name: "/Tallyfile". TLY is another than tly. They are
+# read by this in every project, so leave out an ending that is mostly some other language's.
+files = ["tly"]
+
+[words]
+line_comments = ["--"]          # `first_comments`: a sign that opens one only as the first thing of its line
+# What begins like a comment and is none, where the language has such a thing: "#!" beside "#".
+not_comments = ["--!"]
+block_comments = [["(*", "*)"]]
+nested_comments = true
+# `close` is the same sign unless it is said. `lines = true`: it may go on over the end of a line.
+strings = [{ open = '"', escape = '\' }, { open = '"""', lines = true }]
+# What a name may hold beside letters, digits and _. A click on a part of such a name means all of it.
+in_names = "?"
+# A keyword is never a name. A word in `types` or `constants` still is one where the project declares it.
+keywords = ["use", "record", "choice", "fun", "let", "if", "then", "else", "end", "return"]
+types = ["Int", "Text", "Bool"]
+constants = ["true", "false", "none"]
+# `any_case = true`: IF is `if`, in the patterns too. `capitals_are_types = true`: any Word, A or MAX is coloured
+# as a type: not where functions begin with a capital too.
+capitals_are_types = true
+# The lines that bring in another file or module. What is declared there goes before the rest.
+imports = ['^\s*use\s']
+# Variables and parameters: a click on one goes to the last such line before it in the same function, and nothing else
+# is listed under them. A pattern may match a line more than once, as for each parameter: matches do
+# not overlap, so leave the comma behind one name for the next. No pattern here may match a line that declares something
+# else, as a click there would stop at it. `locals = []` says that there
+# are none, so that a line that only sets a name is never taken for what declares it. Without `locals`, they go by word.
+locals = ['^\s+let\s+(?<name>\w+)\s*=', '[(,]\s*(?<name>\w+)\s*:']
+
+# What declares a name, one [[declares]] for each way, the surest first: the first that matches a name says what it is.
+# `line` is a Rust regex (no look-ahead or look-behind) against one line at a time, its white space as in the file, in
+# which comments are gone and `"text"` is `"    "`, spaces in their place. (?<name>…) is the name, once in a pattern. It may match a line more than
+# once, for `a, b: Int`.
+# kind: function method class interface struct trait enum variant impl type field constant module macro
+# A global variable is a constant. For what has no kind here, take the nearest. A function in a class, trait or interface
+# is made a method by itself. A declaration goes on to where its brackets close, or else as far as what stands further in.
+[[declares]]
+kind = "function"
+line = '^\s*(?:shared\s+)?fun\s+(?<name>\w+\??)'
+
+[[declares]]
+kind = "struct"
+line = '^record\s+(?<name>\w+)'
+
+[[declares]]
+kind = "enum"
+line = '^choice\s+(?<name>\w+)'
+
+# `inside`: only where it stands in one of that kind, or of those: ["struct", "class"]. Its first line counts too.
+[[declares]]
+kind = "field"
+line = '^\s+(?<name>\w+)\s*:\s*[A-Z]'
+inside = "struct"
+
+[[declares]]
+kind = "variant"
+line = '^\s*\|\s*(?<name>[A-Z]\w*)'
+
+[[declares]]
+kind = "constant"
+line = '^let\s+(?<name>\w+)\s*='
+
+# Clicks in sample/, each "FILE:LINE NAME", and the line that has to come first. A click counts where that line is
+# found by what is declared, and not only by the word. A name that is declared twice goes to the one in the same file first,
+# and there to the upper one.
+# NAME is written as it stands in the file, with a sign in front that belongs to it there: `$total`, or `total`.
+[[try]]
+click = "main.tly:5 total"
+lands = "shop.tly:13"
+
+[[try]]
+click = "main.tly:5 Order"
+lands = "shop.tly:4"
+
+[[try]]
+click = "main.tly:6 paid?"
+lands = "shop.tly:18"
+
+[[try]]
+click = "main.tly:7 limit"
+lands = "main.tly:3"
+
+[[try]]
+click = "shop.tly:19 Paid"
+lands = "shop.tly:11"
+
+[[try]]
+click = "shop.tly:15 sum"
+lands = "shop.tly:14"

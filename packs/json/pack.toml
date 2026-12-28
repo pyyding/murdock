@@ -1,0 +1,13 @@
+format = 1
+name = "json"
+version = "0.24.8"
+grammar = "json"
+parser_sha256 = "cf909af3e71c1862a81ecdccbe6147669bf89d92058cdc3d0fbdd7221a7e2211"
+extensions = ["json"]
+indexed = false
+note = "Colours only: nothing in these files is a name that code calls"
+
+[source]
+crate = "tree-sitter-json"
+crate_sha256 = "4d727acca406c0020cffc6cf35516764f36c8e3dc4408e5ebe2cb35a947ec471"
+license = "MIT"

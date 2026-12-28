@@ -1,0 +1,17 @@
+format = 1
+name = "spicedb"
+version = "1"
+grammar = "spicedb"
+parser_sha256 = "86b83f6e8251c86b76f9d0e33fae0e827507e4a44ac36b2bdc88554fa66bc930"
+extensions = ["zed"]
+indexed = true
+text_nodes = ["caveat_expr"]
+
+[conventions]
+family = "cel"
+
+[source]
+title = "SpiceDB Schema"
+git = "https://github.com/jzelinskie/tree-sitter-spicedb"
+rev = "a4e4645651f86d6684c15dfa9931b7841dc52a66"
+license = "MIT"

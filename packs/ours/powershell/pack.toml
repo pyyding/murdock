@@ -1,0 +1,15 @@
+format = 1
+name = "powershell"
+version = "0.26.6"
+grammar = "powershell"
+parser_sha256 = "a8e3721d1fcf8d214b86e3570951c9ed4ba13414de03a35ae55608163bd184cc"
+extensions = ["ps1", "psm1", "psd1"]
+indexed = true
+note = "PowerShell scripts"
+
+[source]
+title = "PowerShell"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/airbus-cert/tree-sitter-powershell"
+rev = "65ea6919e816a7ac142acec7ee72757f89db8439"
+license = "MIT"

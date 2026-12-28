@@ -1,0 +1,12 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fd7d97eab135d4678a14bad05339c1f8316631470c828d1877246dd7173e12d5 # shrinks to ops = [Add(1, 2, None), Remove(1, CommentRefused), Add(1, 2, CommentRefused)]
+cc 7605354583d7628368e068989f1612fd0af2debd9c930243eadc3a3fc71a7b72 # shrinks to ops = [Another(1, 0, Unsaid, false), Add(1, 0, CommentRefused)]
+cc 0b12355de9398e872c929b74e3c234e2fe93e88f1ad1f2f93365d100efceef71 # shrinks to ops = [Add(0, 2, CommentLands), Remove(0, Loses), Another(0, 2, Unsaid, false), Remove(0, CommentLands)]
+cc 370d88ba90716ec6c33ffbe1f412f3071dda63a3c811742d36aa7053aba614fb # shrinks to ops = [Add(1, 0, None), Remove(1, Loses), Another(1, 0, Unsaid, false), Add(1, 1, CommentLands)]
+cc f0d6a5279fbbd18a01689de5c8fbb4176001078dc6021a49fad2334b392808d2 # shrinks to ops = [Add(1, 0, RefusesFile), Add(1, 0, CommentTimesOut), Remove(1, NoList)]
+cc dc081ce19df4a3b5732464bdd74f3be6e319312bec34e042f290a8aebc087936 # shrinks to ops = [Another(1, 0, Unsaid, false), Add(1, 0, None), Remove(1, CommentRefused), Add(0, 0, KeepsOld), Remove(0, CommentLands)]

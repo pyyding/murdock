@@ -1,0 +1,13 @@
+format = 1
+name = "d"
+version = "1"
+grammar = "d"
+parser_sha256 = "1176b51c9f5c8320d2375761cedb357b3091a09696108024f164fe03c95a0b91"
+extensions = ["d", "dd"]
+indexed = true
+
+[source]
+title = "D"
+git = "https://github.com/gdamore/tree-sitter-d"
+rev = "8bcb13dbddf16ca44a42f8e98e8cf3d86b2b2e48"
+license = "MIT"

@@ -1,0 +1,11 @@
+symbol location const 2-2 @2
+symbol store const 4-8 @4
+symbol id const 10-10 @10
+mention id 10 declaration
+mention kind 7 reference
+mention location 2 declaration
+mention location 6 reference
+mention name 5 reference
+mention resourceGroup 2 call
+mention store 10 member
+mention store 4 declaration

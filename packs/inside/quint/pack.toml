@@ -1,0 +1,13 @@
+format = 1
+name = "quint"
+version = "1"
+grammar = "quint"
+parser_sha256 = "d6db8e947f95b70955abea8a9a31298cbe0b6b7e31058f662a599c8637078e2c"
+extensions = ["qnt"]
+indexed = true
+
+[source]
+title = "Quint"
+git = "https://github.com/gruhn/tree-sitter-quint"
+rev = "eebbd01edfeff6404778c92efe5554e42e506a18"
+license = "Apache-2.0"

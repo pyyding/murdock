@@ -1,0 +1,13 @@
+format = 1
+name = "snakemake"
+version = "1"
+grammar = "snakemake"
+parser_sha256 = "4cb4d950696eccde16b26e8bef1e65312cd244872555457563f54f2a9426be29"
+extensions = ["smk", "/Snakefile"]
+indexed = true
+
+[source]
+title = "Snakemake"
+git = "https://github.com/osthomas/tree-sitter-snakemake"
+rev = "e909815acdbe37e69440261ebb1091ed52e1dec6"
+license = "MIT"

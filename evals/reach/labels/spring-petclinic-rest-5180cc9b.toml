@@ -1,0 +1,39 @@
+repo = "spring-petclinic-rest"
+commit = "5180cc9bd0163393c4e628bedc1bc4c27cfaab1b"
+subject = "Make Visit date required across OpenAPI, entity and SQL schemas (#383)"
+
+[[door]]
+label = "POST /api/owners/{ownerId}/pets/{petId}/visits"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"
+
+[[door]]
+label = "DELETE /api/visits/{visitId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/VisitRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"
+
+[[door]]
+label = "GET /api/visits"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/VisitRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"
+
+[[door]]
+label = "GET /api/visits/{visitId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/VisitRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"
+
+[[door]]
+label = "POST /api/visits"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/VisitRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"
+
+[[door]]
+label = "PUT /api/visits/{visitId}"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/VisitRestControllerV1.java"
+real = true
+why = "reads or writes a Visit, whose date the change makes required"

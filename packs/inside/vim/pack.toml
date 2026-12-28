@@ -1,0 +1,14 @@
+format = 1
+name = "vim"
+version = "1"
+grammar = "vim"
+parser_sha256 = "e053c8c16bc7449957fdc87ef5d0e4735fba6ef93384b4ee0037145c318944ce"
+extensions = ["vim", "/.vimrc", "/.nvimrc", "/.exrc"]
+indexed = true
+text_nodes = ["body", "chunk"]
+
+[source]
+title = "Vim script"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-vim"
+rev = "f3cd62d8bd043ef20507e84bb6b4b53731ccf3a7"
+license = "MIT"

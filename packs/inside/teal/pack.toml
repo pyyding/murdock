@@ -1,0 +1,13 @@
+format = 1
+name = "teal"
+version = "1"
+grammar = "teal"
+parser_sha256 = "4d54f2067a041890efe389e384bf4dc35cb17d13e899f9715f26ffd38252a267"
+extensions = ["tl"]
+indexed = true
+
+[source]
+title = "Teal"
+git = "https://github.com/euclidianAce/tree-sitter-teal"
+rev = "3db655924b2ff1c54fdf6371b5425ea6b5dccefe"
+license = "MIT"

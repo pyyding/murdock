@@ -1,0 +1,15 @@
+format = 1
+name = "dart"
+version = "1.0.0"
+grammar = "dart"
+parser_sha256 = "811f6ab40a0272d9b77180bc8f102d669da0ddba6b8745e18780f44569a47c7a"
+extensions = ["dart"]
+indexed = true
+note = "Dart and Flutter"
+
+[source]
+title = "Dart"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/UserNobody14/tree-sitter-dart"
+rev = "0038280b774b65c1b89ba7fec50624d8baed9fe1"
+license = "MIT"

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0a53b170514612cad2518ca4840c60ffb36dbfb3ea5282029cee65439a813995 # shrinks to files = [[Use { way: Plain, module: 0, does: Method }], [Use { way: Module, module: 3, does: Method }, Use { way: Wildcard, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }]]
+cc 31533efa9b9c234375efd7d9667b46d4ad2c223873de8e39bdbae192c5412be1 # shrinks to files = [[Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: HandedOnByPath, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }], [Use { way: Plain, module: 0, does: Method }]]

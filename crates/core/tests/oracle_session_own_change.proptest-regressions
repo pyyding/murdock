@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9dba58c5b834fc56c4b273b51a429d331e04c40d79a0f8e10d491da3bbc71c84 # shrinks to case = Case { commits: [1], way: FastForward, host: GitLab, by: Me, trunk_moved: false }
+cc 12c4b5797db1e5702a4871d385823d946776bd9d95bb87a69f1e1f4d1169003b # shrinks to case = Case { commits: [1, 1], way: Rebase, host: Bitbucket, by: SomebodyElse { read_before: true, tracked: false, refreshed: false }, trunk_moved: false }

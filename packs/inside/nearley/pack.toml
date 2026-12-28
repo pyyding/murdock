@@ -1,0 +1,14 @@
+format = 1
+name = "nearley"
+version = "1"
+grammar = "nearley"
+parser_sha256 = "dc7e9bcf20413097871282d299752c3f7ecf22243f89a80f4d21ae9dd17880eb"
+extensions = ["ne"]
+indexed = true
+text_nodes = ["cont"]
+
+[source]
+title = "Nearley"
+git = "https://github.com/mi2ebi/tree-sitter-nearley"
+rev = "12d01113e194c8e83f6341aab8c2a5f21db9cac9"
+license = "MIT"

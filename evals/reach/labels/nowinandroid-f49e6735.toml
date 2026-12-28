@@ -1,0 +1,15 @@
+repo = "nowinandroid"
+commit = "f49e6735aa6c32bd583a9bc50ed641ac06b583be"
+subject = "Merge pull request #2023 from liutikas/upgradekgpksp"
+
+[[door]]
+label = "screen ForYouNavKey"
+path = "feature/foryou/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/foryou/impl/navigation/ForYouEntryProvider.kt"
+real = false
+why = "a Gradle build-logic change, reached through apply {} by name"
+
+[[door]]
+label = "screen SearchNavKey"
+path = "feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/navigation/SearchEntryProvider.kt"
+real = false
+why = "a Gradle build-logic change, reached through apply {} by name"

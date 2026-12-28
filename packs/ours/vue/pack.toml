@@ -1,0 +1,19 @@
+format = 1
+name = "vue"
+version = "0.1.0"
+grammar = "vue"
+parser_sha256 = "af53498f15ffd385353f3a0b3a24c1d4febb343b6eab2a0c65fc6db0fe291e53"
+extensions = ["vue"]
+indexed = true
+note = "Vue components, with the script and the style in them"
+text_nodes = ["raw_text", "attribute_value"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Vue"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/tree-sitter-grammars/tree-sitter-vue"
+rev = "ce8011a414fdf8091f4e4071752efc376f4afb08"
+license = "MIT"

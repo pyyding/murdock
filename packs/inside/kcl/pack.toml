@@ -1,0 +1,13 @@
+format = 1
+name = "kcl"
+version = "1"
+grammar = "kcl"
+parser_sha256 = "1e0cee1fc5b0d77842cfae35f25b8efbdd3adc31aeb0758bc4807401b1ffd469"
+extensions = ["kcl"]
+indexed = true
+
+[source]
+title = "KCL"
+git = "https://github.com/KittyCAD/tree-sitter-kcl"
+rev = "8905e0bdbf5870b50bc3f24345f1af27746f42e8"
+license = "MIT"

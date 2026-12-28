@@ -1,0 +1,93 @@
+repo = "fineract"
+commit = "8147fa4d6ab8c7d17a352386f3a6b18910e259fc"
+subject = "Merge pull request #6978 from openMF/FINERACT-3229/copy-the-configuration-onto-loan-charge-and-add-deferred-charge-balance"
+
+[[door]]
+label = "GET /v1/rescheduleloans/{scheduleId}"
+path = "fineract-loan/src/main/java/org/apache/fineract/portfolio/loanaccount/rescheduleloan/api/RescheduleLoansApiResource.java"
+real = false
+why = "a loan reschedule does not return loan charge data"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}/charges"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}/charges/external-id/{loanChargeExternalId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}/charges/template"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}/charges/{loanChargeId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/{loanId}/charges"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/{loanId}/charges/external-id/{loanChargeExternalId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/{loanId}/charges/template"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/{loanId}/charges/{loanChargeId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanChargesApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoansApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/template"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoansApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "GET /v1/loans/{loanId}"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoansApiResource.java"
+real = true
+why = "returns LoanChargeData, which gains the fields the change copies"
+
+[[door]]
+label = "POST /v1/loans"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoansApiResource.java"
+real = true
+why = "creating a loan creates its charges, onto which the change copies the configuration"
+
+[[door]]
+label = "POST /v1/authentication"
+path = "fineract-security/src/main/java/org/apache/fineract/infrastructure/security/api/AuthenticationApiResource.java"
+real = false
+why = "authentication and user details reach LoanCharge.toData by name only"
+
+[[door]]
+label = "GET /v1/userdetails"
+path = "fineract-security/src/main/java/org/apache/fineract/infrastructure/security/api/UserDetailsApiResource.java"
+real = false
+why = "authentication and user details reach LoanCharge.toData by name only"

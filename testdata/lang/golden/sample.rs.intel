@@ -1,0 +1,73 @@
+symbol MAX const 4-4 @4
+symbol NAME const 5-5 @5
+symbol Book struct 9-12 @9
+symbol Book.id field 10-10 @10
+symbol Book.label field 11-11 @11
+symbol State enum 14-14 @14
+symbol State.Open variant 14-14 @14
+symbol State.Closed variant 14-14 @14
+symbol Store trait 16-18 @16
+symbol Store.load method 17-17 @17
+symbol Vec impl 20-24 @20
+symbol Vec.load method 21-23 @21
+symbol Book impl 26-31 @26
+symbol Book.new method 27-30 @27
+symbol twice macro 33-33 @33
+symbol inner mod 35-37 @35
+symbol inner.Map type 36-36 @36
+symbol main fn 39-45 @39
+mention Book 17 type
+mention Book 20 type
+mention Book 21 type
+mention Book 26 declaration
+mention Book 29 type
+mention Book 36 type
+mention Book 42 member
+mention Book 9 declaration
+mention Clone 8 reference
+mention Closed 14 declaration
+mention Debug 8 reference
+mention HashMap 2 import
+mention HashMap 36 type
+mention MAX 4 declaration
+mention MAX 43 type
+mention Map 36 declaration
+mention NAME 43 reference
+mention NAME 5 declaration
+mention Open 14 declaration
+mention Self 27 type
+mention State 14 declaration
+mention Store 16 declaration
+mention Store 20 type
+mention String 11 type
+mention Vec 17 type
+mention Vec 20 declaration
+mention Vec 21 type
+mention a 42 reference
+mention a 43 member
+mention a 44 reference
+mention clone 44 call
+mention cloned 22 call
+mention collect 22 call
+mention collections 2 import
+mention derive 8 reference
+mention format 28 call
+mention id 10 declaration
+mention id 27 reference
+mention id 29 reference
+mention id 43 member
+mention inner 35 declaration
+mention iter 22 call
+mention label 11 declaration
+mention label 28 reference
+mention label 29 reference
+mention load 17 declaration
+mention load 21 declaration
+mention main 39 declaration
+mention new 27 declaration
+mention new 42 call
+mention println 43 call
+mention std 2 import
+mention twice 33 declaration
+mention twice 44 call
+import use std::collections::HashMap;

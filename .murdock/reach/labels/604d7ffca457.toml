@@ -1,0 +1,12 @@
+commit = "604d7ffca457d0e1a287f1c514db2c046eedb6fa"
+subject = "A window opened as another closes still hears links"
+
+[[door]]
+label = "link hear_links"
+path = "crates/desktop/src/main.rs"
+real = true
+
+[[door]]
+label = "the window, as it starts"
+path = "crates/desktop/src/main.rs"
+real = true

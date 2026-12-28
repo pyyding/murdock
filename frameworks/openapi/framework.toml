@@ -1,0 +1,13 @@
+format = 1
+name = "openapi"
+version = "1.0.0"
+covers = "OpenAPI 2 and 3 documents, YAML or JSON, whose generator writes the interfaces controllers implement (openapi-generator's spring, kotlin-spring, jaxrs-spec, nodejs, …)"
+note = "Routes a spec declares: the handler is the method named for an operation's operationId, in a class implementing a type the repository does not declare (the generated interface)"
+
+[detect]
+files = ["**/openapi.yml", "**/openapi.yaml", "**/openapi.json", "**/swagger.yml", "**/swagger.yaml", "**/swagger.json", "**/*.openapi.yml", "**/*.openapi.yaml", "**/*.openapi.json"]
+matches = ["openapi:", "swagger:", "\"openapi\"", "\"swagger\""]
+
+[[specs]]
+format = "openapi"
+files = ["**/openapi.yml", "**/openapi.yaml", "**/openapi.json", "**/swagger.yml", "**/swagger.yaml", "**/swagger.json", "**/*.openapi.yml", "**/*.openapi.yaml", "**/*.openapi.json"]

@@ -1,0 +1,13 @@
+format = 1
+name = "git-config"
+version = "1"
+grammar = "git_config"
+parser_sha256 = "c1565e89d431e4e147a0bdcd8581569bc206e481461c3a6106d5f940e0298093"
+extensions = ["gitconfig", "/.gitmodules", "/gitconfig", "/.gitconfig", "/config.worktree", "/.lfsconfig"]
+indexed = true
+
+[source]
+title = "Git Config"
+git = "https://github.com/the-mikedavis/tree-sitter-git-config"
+rev = "0fbc9f99d5a28865f9de8427fb0672d66f9d83a5"
+license = "MIT"

@@ -1,0 +1,17 @@
+format = 1
+name = "xml"
+version = "0.7.0"
+grammar = "xml"
+parser_sha256 = "9950327f8542a3d563fe4192aa05986a53e6fd6adca518cbb1a1699cbc8970ad"
+extensions = ["xml", "csproj", "props", "targets", "resx", "xaml"]
+indexed = false
+note = "Colours only: nothing in these files is a name that code calls"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add xml` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary.
+git = "https://github.com/tree-sitter-grammars/tree-sitter-xml"
+release = "v0.7.0"
+rev = "4b64dd3a03ec002258d6268d712fd93716d6ab57"
+wasm = "https://github.com/tree-sitter-grammars/tree-sitter-xml/releases/download/v0.7.0/tree-sitter-xml.wasm"
+license = "MIT"

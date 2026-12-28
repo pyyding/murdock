@@ -1,0 +1,24 @@
+format = 1
+name = "haskell"
+version = "0.24.1"
+grammar = "haskell"
+parser_sha256 = "ea89cb1199b1ca2102e273b27239e795baff17248128a9bcd3c3825ac17d8cc0"
+extensions = ["hs"]
+indexed = true
+note = "Colours, and where a name comes from"
+# The grammar calls its names something else than an identifier.
+text_nodes = ["variable", "name", "constructor"]
+
+[source]
+# The grammar's own release parser, downloaded by `packs add haskell` (packs/catalog.toml). The
+# colours are the grammar's at that release; tags.scm is Murdock's own. All of them travel in the
+# binary.
+git = "https://github.com/tree-sitter/tree-sitter-haskell"
+release = "v0.24.1"
+rev = "97288e585b0bd44199720280d067fa35bacd81ff"
+wasm = "https://github.com/tree-sitter/tree-sitter-haskell/releases/download/v0.24.1/tree-sitter-haskell.wasm"
+license = "MIT"
+
+[conventions]
+member_access = ["."]
+constructors = []

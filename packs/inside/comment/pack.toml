@@ -1,0 +1,13 @@
+format = 1
+name = "comment"
+version = "1"
+grammar = "comment"
+parser_sha256 = "a4cd7ac2d4522a59f841751c02e15f1a04297613f6fb0dd0c3b867a748f4ffac"
+extensions = []
+indexed = false
+
+[source]
+title = "Comment"
+git = "https://github.com/stsewd/tree-sitter-comment"
+rev = "66272d2b6c73fb61157541b69dd0a7ce7b42a5ad"
+license = "MIT"

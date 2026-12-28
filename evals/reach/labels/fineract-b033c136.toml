@@ -1,0 +1,15 @@
+repo = "fineract"
+commit = "b033c13637123574a2242e39ce5e6aef29f58fdb"
+subject = "Merge pull request #6773 from mariowise/FINERACT-3015"
+
+[[door]]
+label = "POST /v1/loans/external-id/{loanExternalId}/transactions"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanTransactionsApiResource.java"
+real = true
+why = "posting a loan transaction recalculates a progressive schedule with the EMI calculator the change edits (the chain through the command builder is a name match; the door is right)"
+
+[[door]]
+label = "POST /v1/loans/{loanId}/transactions"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanTransactionsApiResource.java"
+real = true
+why = "posting a loan transaction recalculates a progressive schedule with the EMI calculator the change edits (the chain through the command builder is a name match; the door is right)"

@@ -1,0 +1,16 @@
+format = 1
+name = "php-only"
+version = "1"
+grammar = "php_only"
+parser_sha256 = "de989b62366954fd0160e252ca9cbb6f6e415b8be5eebfde7ed3240850f15210"
+extensions = []
+indexed = true
+
+[conventions]
+family = "php"
+
+[source]
+title = "Php only"
+git = "https://github.com/tree-sitter/tree-sitter-php"
+rev = "3f2465c217d0a966d41e584b42d75522f2a3149e"
+license = "MIT"

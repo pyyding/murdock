@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6b9e0b89f5c2daf01176f656f34654d77d4d064e9467435a853cc6831fa8e227 # shrinks to back = [1, 1, 1], at = Index(6148914691236517206), into = Base, squash = false, late = None, edits = false, full = false
+cc 3cf403992eb10dfb1fd5e7bd14f037280bebe1a66974fe212f0ba4f85359a2fb # shrinks to back = [1, 1, 1], at = Index(12297829382473034411), into = Base, squash = false, late = Some(Index(6148914691236517206)), edits = false, full = false
+cc 0976bca5a5f978c87b64b0e30fce53880bb9eba49745de14a0709930f7b1007b # GitHub moved what sat on the merged branch to the base, over one still open
+cc 834f4b1f1ab90d4e64ef40ea02eb9a436dc24376f8d7cf11f002588c4d4b47c2 # told yes, and asked again: what it sits on merged and is a new draft here
+cc f91b971e2d871a5b78f3cfeaa3ac645bf76088a32fe453a804e6845f04a4f7c7

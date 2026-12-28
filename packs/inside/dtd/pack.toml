@@ -1,0 +1,13 @@
+format = 1
+name = "dtd"
+version = "1"
+grammar = "dtd"
+parser_sha256 = "e17b9222c8341da82936fd2412f136f244ef0c8720635b623df8125257f5bb64"
+extensions = ["dtd", "ent"]
+indexed = false
+
+[source]
+title = "Dtd"
+git = "https://github.com/KMikeeU/tree-sitter-dtd"
+rev = "6116becb02a6b8e9588ef73d300a9ba4622e156f"
+license = "MIT"

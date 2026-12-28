@@ -1,0 +1,10 @@
+{
+  "url": "https://getmurdock.com",
+  "media": "/docs/media-adapters",
+  "stacks": {
+    "github": "/docs/stacks#github",
+    "gitlab": "/docs/stacks#gitlab",
+    "bitbucket": "/docs/bitbucket/merge-a-stack",
+    "local": "/docs/stacks"
+  }
+}

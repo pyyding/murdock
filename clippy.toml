@@ -1,0 +1,16 @@
+# A thread's stack is fixed when it starts; running past it kills the app. Threads start in
+# `murdock_core::work` (sized) and gpui's background executor is reached through `crate::off::Off`
+# (desktop), which hands it `work::task`. Any other `#[allow]` says why beside it.
+disallowed-methods = [
+  { path = "std::thread::spawn", reason = "use `murdock_core::work::spawn`: a thread the app sized" },
+  { path = "std::thread::Builder::spawn", reason = "use `murdock_core::work::spawn`: a thread the app sized" },
+  { path = "std::thread::Builder::spawn_scoped", reason = "use `murdock_core::work::spawn_scoped`: a thread the app sized" },
+  { path = "std::thread::Builder::spawn_unchecked", reason = "use `murdock_core::work::spawn`: a thread the app sized" },
+  { path = "std::thread::Scope::spawn", reason = "use `murdock_core::work::spawn_scoped`: a thread the app sized" },
+  { path = "gpui::BackgroundExecutor::spawn", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
+  { path = "gpui::BackgroundExecutor::spawn_with_priority", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
+  { path = "gpui::BackgroundExecutor::scoped", reason = "use `murdock_core::work::spawn_scoped`: a Mac runs this on 512 KiB of stack" },
+  { path = "gpui::BackgroundExecutor::scoped_priority", reason = "use `murdock_core::work::spawn_scoped`: a Mac runs this on 512 KiB of stack" },
+  { path = "std::env::current_exe", reason = "use `murdock_core::brand::program`: it answers a dead path once the file was replaced" },
+  { path = "gpui::AppContext::background_spawn", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
+]

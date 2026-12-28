@@ -1,0 +1,25 @@
+format = 1
+name = "perl"
+version = "2.1.4"
+grammar = "perl"
+parser_sha256 = "2e2e2d1c5a2267907f425df0151b2c72a32e661d1a1d0e424e20e4729b67beb5"
+extensions = ["pl", "pm"]
+indexed = true
+note = "Colours, and where a name comes from"
+# The grammar calls its names something else than an identifier.
+text_nodes = ["varname", "bareword", "function", "method", "package", "autoquoted_bareword"]
+
+[source]
+# The grammar's own release parser, downloaded by `packs add perl` (packs/catalog.toml). The
+# colours are the grammar's at that release; tags.scm is Murdock's own. All of them travel in the
+# binary.
+git = "https://github.com/tree-sitter-perl/tree-sitter-perl"
+release = "v2.1.4"
+rev = "3a6b22bc7882eac642be12e6ec92a2e7e79f50df"
+wasm = "https://github.com/tree-sitter-perl/tree-sitter-perl/releases/download/v2.1.4/tree-sitter-perl.wasm"
+license = "MIT"
+
+[conventions]
+member_access = ["->", "::"]
+self_words = ["$self"]
+constructors = ["new"]

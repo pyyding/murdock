@@ -1,0 +1,31 @@
+[[check]]
+id = "type-scale"
+ask = "Every piece of text sits on the app's type scale (11, 12, 13, 14, 15 UI; 15/20/22 on a page) and the same role uses the same size and weight everywhere in the scene."
+
+[[check]]
+id = "hierarchy"
+ask = "The most important thing in the scene is the first thing the eye lands on, and there is a clear second and third level — no two competing for first."
+
+[[check]]
+id = "alignment"
+ask = "Things that start in the same column start at the same x, and things in one row share a baseline or a centre line; nothing is off by a pixel or two."
+
+[[check]]
+id = "spacing"
+ask = "Spacing is consistent: the same relationship (label to control, row to row, section to section) gets the same gap, and groups are told apart by space before any rule or box."
+
+[[check]]
+id = "use-of-width"
+ask = "At this size the layout uses the screen well: no column so wide text runs past ~80 characters, no stretch of empty canvas that reads as a mistake, nothing crammed."
+
+[[check]]
+id = "states-legible"
+ask = "Every state shown (selected, disabled, pressed, busy, error, empty, loading) can be told apart from its resting state at a glance, and none is unreadable (text that vanishes into its fill, contrast too low)."
+
+[[check]]
+id = "truncation"
+ask = "Text that is cut is cut on purpose with an ellipsis where it matters least, and nothing is clipped, overlapping or wrapped awkwardly."
+
+[[check]]
+id = "theme-parity"
+ask = "The dark theme reads as the same design as the light one: the same hierarchy, no element that disappears or shouts in one of them."

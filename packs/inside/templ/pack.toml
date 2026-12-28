@@ -1,0 +1,17 @@
+format = 1
+name = "templ"
+version = "1"
+grammar = "templ"
+parser_sha256 = "7ef98997f89f75a9356885efb9cc9b367ac2d956279ff24a198c581fd95d444c"
+extensions = ["templ"]
+indexed = true
+text_nodes = ["script_block_text", "script_element_text", "style_element_text"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Templ"
+git = "https://github.com/vrischmann/tree-sitter-templ"
+rev = "68d6707ed20159ae7525241b8161c126dc1c620c"
+license = "MIT"

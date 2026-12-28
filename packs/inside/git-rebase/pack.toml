@@ -1,0 +1,13 @@
+format = 1
+name = "git-rebase"
+version = "1"
+grammar = "git_rebase"
+parser_sha256 = "03acbe89538ba6dfeb4b5b9e60af5c2872c7ad314b9812d5a97ef0c7b4b0d825"
+extensions = ["/git-rebase-todo"]
+indexed = true
+
+[source]
+title = "Git rebase"
+git = "https://github.com/the-mikedavis/tree-sitter-git-rebase"
+rev = "32686d6b72980b36f876ae2d07719c9c3ed154e2"
+license = "MIT"

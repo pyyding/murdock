@@ -1,0 +1,13 @@
+format = 1
+name = "pascal"
+version = "1"
+grammar = "pascal"
+parser_sha256 = "1bf12b2cb142b95d65bc1f15f0a2c068bfb02b623d407ac47c63c5a563eed882"
+extensions = ["pas", "lpr", "lfm"]
+indexed = true
+
+[source]
+title = "Pascal"
+git = "https://github.com/Isopod/tree-sitter-pascal"
+rev = "042119eca2e18a60e56317fb06ee3ba5c32cb447"
+license = "MIT"

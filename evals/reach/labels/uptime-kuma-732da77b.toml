@@ -1,0 +1,21 @@
+repo = "uptime-kuma"
+commit = "732da77bc45e3b251980fb14eb224957f3069933"
+subject = "fix: regression: push monitors doesn't update live data (#8163)"
+
+[[door]]
+label = "ANY /api/push/:pushToken"
+path = "server/routers/api-router.js"
+real = true
+why = "the push route the change fixes, and the e2e routes it removes"
+
+[[door]]
+label = "GET /_e2e/restore-sqlite-snapshot  (removed)"
+path = "server/server.js"
+real = true
+why = "the push route the change fixes, and the e2e routes it removes"
+
+[[door]]
+label = "GET /_e2e/take-sqlite-snapshot  (removed)"
+path = "server/server.js"
+real = true
+why = "the push route the change fixes, and the e2e routes it removes"

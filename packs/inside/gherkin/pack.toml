@@ -1,0 +1,13 @@
+format = 1
+name = "gherkin"
+version = "1"
+grammar = "gherkin"
+parser_sha256 = "4c56c62f656c46e6f600c67ae0eefb6204aae2434f7736bb065199691614f69b"
+extensions = ["feature"]
+indexed = true
+
+[source]
+title = "Gherkin"
+git = "https://github.com/SamyAB/tree-sitter-gherkin"
+rev = "43873ee8de16476635b48d52c46f5b6407cb5c09"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "rpmspec"
+version = "1"
+grammar = "rpmspec"
+parser_sha256 = "5f899d974198c2bef35cd22f81db51e6567bb79b4b6f7ecf937327784fedadde"
+extensions = ["spec"]
+indexed = true
+
+[source]
+title = "RPM Spec"
+git = "https://gitlab.com/cryptomilk/tree-sitter-rpmspec"
+rev = "d0275cd1316d9b7a2e0fae028ce95a5a18741e1d"
+license = "MIT"

@@ -1,0 +1,20 @@
+format = 1
+name = "window"
+version = "1.0.0"
+note = "The window: its pages, dialogs, settings panes, keys, links, and what runs on a clock"
+
+[detect]
+files = ["crates/desktop/Cargo.toml"]
+scope = "package"
+
+[scope]
+files = ["crates/desktop/src/app/**", "crates/desktop/src/settings/**", "crates/desktop/src/main.rs"]
+
+[labels]
+view = "window {name}"
+dialog = "window dialog {name}"
+settings = "settings {name}"
+key = "window key {path}"
+link = "link {name}"
+clock = "window clock {name}"
+start = "the window, as it starts"

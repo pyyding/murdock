@@ -1,0 +1,13 @@
+format = 1
+name = "nix"
+version = "1"
+grammar = "nix"
+parser_sha256 = "cd8eaeba883ad1dedbf885b6fe21d3569b372eadfdb9777b8bd65e4cd7093c4a"
+extensions = ["nix"]
+indexed = true
+
+[source]
+title = "Nix"
+git = "https://github.com/numtide/tree-sitter-nix"
+rev = "70f34e95e30b7ebcc40815d4385d68576c4a15cd"
+license = "MIT"

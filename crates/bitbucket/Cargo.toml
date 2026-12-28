@@ -1,0 +1,20 @@
+[package]
+name = "murdock-bitbucket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bitbucket Cloud 2.0 REST, as the host sends it. No murdock in here."
+
+[features]
+# The in-process HTTP server the tests answer requests from; core's tests use it too.
+testing = []
+
+[dependencies]
+anyhow.workspace = true
+murdock-host-text.workspace = true
+murdock-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq = { version = "3", features = ["json"] }
+base64 = "0.23"
+tracing = "0.1.44"

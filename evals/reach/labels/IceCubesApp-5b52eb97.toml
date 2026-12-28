@@ -1,0 +1,21 @@
+repo = "IceCubesApp"
+commit = "5b52eb97f5b3994dc85fedbf8bdb187a8cefb6a6"
+subject = "Stop the posting progress timer after submission (#2513)"
+
+[[door]]
+label = "screen conversationDetail"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = false
+why = "Statuses.postStatus(json:) is the API endpoint, not EditorStore.postStatus"
+
+[[door]]
+label = "screen newStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "missed by both: the editor's MainView owns the EditorStore whose postStatus changed"
+
+[[door]]
+label = "screen replyToStatusEditor"
+path = "IceCubesApp/App/Router/AppRegistry.swift"
+real = true
+why = "missed by both: the editor's MainView owns the EditorStore whose postStatus changed"

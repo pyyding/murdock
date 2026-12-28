@@ -1,0 +1,56 @@
+symbol AccountsListMode class 4-14 @4
+symbol AccountsListMode.followers variant 5-5 @5
+symbol AccountsListMode.blocked variant 6-6 @6
+symbol AccountsListMode.title field 8-13 @8
+symbol Fetching interface 16-18 @16
+symbol Fetching.fetch method 17-17 @17
+symbol AccountsListViewModel class 20-31 @20
+symbol AccountsListViewModel.mode field 21-21 @21
+symbol AccountsListViewModel.accounts field 22-22 @22
+symbol AccountsListViewModel.init method 24-26 @24
+symbol AccountsListViewModel.fetch method 28-30 @28
+symbol AccountsListView class 33-40 @33
+symbol AccountsListView.viewModel field 34-34 @34
+symbol AccountsListView.body field 36-39 @36
+mention $0 37 reference
+mention AccountsListMode 21 type
+mention AccountsListMode 24 type
+mention AccountsListMode 4 declaration
+mention AccountsListView 33 declaration
+mention AccountsListViewModel 20 declaration
+mention AccountsListViewModel 34 type
+mention Fetching 16 declaration
+mention Fetching 20 type
+mention List 37 reference
+mention Observable 20 type
+mention State 34 type
+mention String 22 type
+mention String 5 type
+mention String 8 type
+mention SwiftUI 1 import
+mention Text 37 reference
+mention View 33 type
+mention View 36 type
+mention accountId 5 type
+mention accounts 22 declaration
+mention accounts 29 reference
+mention accounts 37 reference
+mention blocked 11 reference
+mention blocked 6 declaration
+mention body 36 declaration
+mention fetch 17 declaration
+mention fetch 28 declaration
+mention fetch 38 reference
+mention followers 10 reference
+mention followers 5 declaration
+mention id 37 reference
+mention mode 21 declaration
+mention mode 24 reference
+mention mode 25 reference
+mention self 37 reference
+mention task 38 reference
+mention title 8 declaration
+mention viewModel 34 declaration
+mention viewModel 37 reference
+mention viewModel 38 reference
+import import SwiftUI

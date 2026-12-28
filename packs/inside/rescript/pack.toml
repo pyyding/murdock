@@ -1,0 +1,13 @@
+format = 1
+name = "rescript"
+version = "1"
+grammar = "rescript"
+parser_sha256 = "bcdafd6d4db91c974b2b9fd0e3782d6367555729dfbef954965789d6adbee3fb"
+extensions = ["res"]
+indexed = true
+
+[source]
+title = "ReScript"
+git = "https://github.com/rescript-lang/tree-sitter-rescript"
+rev = "5e2a44a9d886b0a509f5bfd0437d33b4871fbac5"
+license = "MIT"

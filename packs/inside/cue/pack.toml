@@ -1,0 +1,13 @@
+format = 1
+name = "cue"
+version = "1"
+grammar = "cue"
+parser_sha256 = "5fa9ee17d08fb52965dcaa53baf47bbebac6890b870f7cc27665000b9ece7288"
+extensions = ["cue"]
+indexed = true
+
+[source]
+title = "CUE"
+git = "https://github.com/eonpatapon/tree-sitter-cue"
+rev = "8a5f273bfa281c66354da562f2307c2d394b6c81"
+license = "MIT"

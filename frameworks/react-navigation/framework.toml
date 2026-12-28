@@ -1,0 +1,10 @@
+format = 1
+name = "react-navigation"
+version = "1.0.0"
+covers = "@react-navigation/native >=5"
+note = "React Navigation screens: the places a user can be, in React Native and on the web"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"@react-navigation/native\""]

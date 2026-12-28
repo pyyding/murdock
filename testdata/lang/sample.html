@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Books</title>
+  <style>body { margin: 0; }</style>
+</head>
+<body>
+  <!-- the list -->
+  <app-books class="row" [items]='books'>
+    <button (click)="reload()" [disabled]="busy">{{ books.length }} books</button>
+    <li *ngFor="let a of books">{{ a.label | uppercase }}</li>
+  </app-books>
+  <p>Mail a@b.com &amp; more</p>
+  <script>window.start();</script>
+</body>
+</html>

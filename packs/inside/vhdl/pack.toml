@@ -1,0 +1,13 @@
+format = 1
+name = "vhdl"
+version = "1"
+grammar = "vhdl"
+parser_sha256 = "54d0a4226ccd717fc23603311518c065379b76af0b7555d1e9fcd9cad9f26d16"
+extensions = ["vhd", "vhdl"]
+indexed = true
+
+[source]
+title = "VHDL"
+git = "https://github.com/jpt13653903/tree-sitter-vhdl"
+rev = "b8e31d110c6b039899d0f307792bdb0ff50ece2c"
+license = "MIT"

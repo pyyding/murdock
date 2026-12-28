@@ -1,0 +1,6 @@
+page   4     page /internalRoutes.accounts      verb=- path=internalRoutes.accounts.path  (angular)
+page   8     page /api                          verb=- path=api  (angular)
+page   13    page /about                        verb=- path=about  (angular)
+page   14    page /**                           verb=- path=**  (angular)
+component 18    component AboutPageComponent     AboutPageComponent  verb=- path=-  (angular)
+app    22    app root GfAppComponent            verb=- path=GfAppComponent  (angular)

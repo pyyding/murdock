@@ -1,0 +1,13 @@
+format = 1
+name = "ron"
+version = "1"
+grammar = "ron"
+parser_sha256 = "b09b6ebacbea8e9a7cc1aa77da39aa8993cb6e6f00edc55e5712b5d6af2114ee"
+extensions = ["ron"]
+indexed = true
+
+[source]
+title = "RON"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-ron"
+rev = "78938553b93075e638035f624973083451b29055"
+license = "Apache-2.0"

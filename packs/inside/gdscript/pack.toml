@@ -1,0 +1,13 @@
+format = 1
+name = "gdscript"
+version = "1"
+grammar = "gdscript"
+parser_sha256 = "55630da5b00aa0d6590930c198416a58163550994db2bf30eec90943b0bcc82e"
+extensions = ["gd"]
+indexed = true
+
+[source]
+title = "GDScript"
+git = "https://github.com/PrestonKnopp/tree-sitter-gdscript"
+rev = "1f1e782fe2600f50ae57b53876505b8282388d77"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "llvm"
+version = "1"
+grammar = "llvm"
+parser_sha256 = "822448d838d1e81e3e0702ab9207a2465ec6d69009b90a4f24775c81fc9fae25"
+extensions = ["ll"]
+indexed = true
+
+[source]
+title = "LLVM"
+git = "https://github.com/benwilliamgraham/tree-sitter-llvm"
+rev = "c14cb839003348692158b845db9edda201374548"
+license = "MIT"

@@ -1,0 +1,4 @@
+ipc    4     ipc git.continueMerge              verb=ipcMainHandle path=git.continueMerge  (electron)
+ipc    5     ipc openDeepLink                   verb=ipcMainOn path=openDeepLink  (electron)
+ipc    6     ipc show-context-menu              verb=handle path=show-context-menu  (electron)
+ipc    7     ipc restart                        verb=on path=restart  (electron)

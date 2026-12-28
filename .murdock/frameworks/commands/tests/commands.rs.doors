@@ -1,0 +1,7 @@
+command 2     command diff                       verb=- path=diff  (commands)
+command 3     command fold                       verb=- path=fold  (commands)
+pr     10    command pr title                   verb=- path=title  (commands)
+pr     11    command pr title, description      verb=- path=title, description  (commands)
+pr     12    command pr reviewers               verb=- path=reviewers  (commands)
+pr     13    command pr auto-merge              verb=- path=auto-merge  (commands)
+pr     14    command pr approve, request-changes, send-review   verb=- path=approve, request-changes, send-review  (commands)

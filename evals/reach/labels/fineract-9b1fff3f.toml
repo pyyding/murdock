@@ -1,0 +1,33 @@
+repo = "fineract"
+commit = "9b1fff3fdbb3b35b7dc27826e020e0ee2aeb3881"
+subject = "Merge pull request #6966 from openMF/FINERACT-3229/pl-charge-amortization-new-txn-types-and-business-events-and-avro"
+
+[[door]]
+label = "POST /v1/accounttransfers/refundByTransfer"
+path = "fineract-account-transfer/src/main/java/org/apache/fineract/portfolio/account/api/AccountTransfersApiResource.java"
+real = false
+why = "creates a refund transaction; the new amortization types do not touch it"
+
+[[door]]
+label = "PUT /v1/{entityType}/{entityId}/documents/{documentId}"
+path = "fineract-document/src/main/java/org/apache/fineract/infrastructure/documentmanagement/api/DocumentApiResource.java"
+real = false
+why = "a document getType matched to an event getType by name"
+
+[[door]]
+label = "GET /v1/internal/loan/{loanId}/transaction/{transactionId}/audit"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/InternalLoanInformationApiResource.java"
+real = false
+why = "returns LoanAuditFieldsData, only who created and last changed the transaction and when (InternalLoanInformationApiResource.java:100), none of the types the change adds"
+
+[[door]]
+label = "GET /v1/loans/{loanId}/transactions"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanTransactionsApiResource.java"
+real = true
+why = "its excludedTypes filter goes through transactionTypeFromParam, which the change gives the deferred charge types (LoanTransactionsApiResource.java:525)"
+
+[[door]]
+label = "GET /v1/loans/external-id/{loanExternalId}/transactions"
+path = "fineract-provider/src/main/java/org/apache/fineract/portfolio/loanaccount/api/LoanTransactionsApiResource.java"
+real = true
+why = "the same retrieveTransactions as by loan id, its excludedTypes going through transactionTypeFromParam (LoanTransactionsApiResource.java:525)"

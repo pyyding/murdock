@@ -1,0 +1,9 @@
+{
+  "name": "books",
+  "version": 3,
+  "private": true,
+  "ratio": 1.5e3,
+  "nothing": null,
+  "tags": ["a", "b\n"],
+  "nested": { "deep": [1, 2, { "x": false }] }
+}

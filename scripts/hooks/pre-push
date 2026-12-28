@@ -1,0 +1,19 @@
+#!/bin/sh
+# An agent adds to main at the host, and never rewrites or deletes it. Other branches are left to --force-with-lease,
+# which a stack needs after a restack. Run by .git/hooks/pre-push, which scripts/worktree-setup.sh writes.
+# It acts only where a program says it is an agent's shell. T3CODE_THREAD_ID and CLAUDECODE do not: the person's own
+# terminals in T3 and in an editor have them. Not known is let through.
+[ -n "${CLAUDE_CODE_CHILD_SESSION:-}${CODEX_THREAD_ID:-}" ] || exit 0
+code=0
+while read -r _ new ref old; do
+  [ "$ref" = refs/heads/main ] || continue
+  case "$old" in *[!0]*) ;; *) continue ;; esac
+  case "$new" in
+    *[!0]*) git merge-base --is-ancestor "$old" "$new" 2>/dev/null && continue
+      does="rewrite" ;;
+    *) does="delete" ;;
+  esac
+  echo "refused: this push would $does main at the host, and nothing was sent. Others build on main: git fetch, rebase your work on origin/main, and push again without force." >&2
+  code=1
+done
+exit $code

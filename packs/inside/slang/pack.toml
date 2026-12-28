@@ -1,0 +1,14 @@
+format = 1
+name = "slang"
+version = "1"
+grammar = "slang"
+parser_sha256 = "b2d8e3d8ede01c183e2c21abf179e038836d78063a09460faa141929b1b7cbd7"
+extensions = ["slang"]
+indexed = true
+text_nodes = ["preproc_arg"]
+
+[source]
+title = "Slang"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-slang"
+rev = "327b1b821c255867a4fb724c8eee48887e3d014b"
+license = "MIT"

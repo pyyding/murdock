@@ -1,0 +1,18 @@
+symbol Invoice class 4-7 @4
+symbol Invoice.identifier field 5-5 @5
+symbol Invoice.totalWithTax method 6-6 @6
+symbol Invoice impl 9-13 @9
+symbol Invoice.totalWithTax method 10-12 @10
+mention Invoice 4 declaration
+mention Invoice 9 declaration
+mention NSObject 4 reference
+mention NSString 5 type
+mention copy 5 reference
+mention identifier 5 declaration
+mention nonatomic 5 reference
+mention tax 10 reference
+mention tax 11 reference
+mention tax 6 reference
+mention totalWithTax 10 declaration
+mention totalWithTax 6 declaration
+import #import

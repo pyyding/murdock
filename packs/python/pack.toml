@@ -1,0 +1,22 @@
+format = 1
+name = "python"
+version = "0.25.0"
+grammar = "python"
+parser_sha256 = "16108b50df4ee9a30168794252ab55e7c93bfc5765d7fa0aa3e335752c515f47"
+extensions = ["py", "pyi"]
+indexed = true
+note = "Colours, and where a name comes from, by the rules the parser's makers publish"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add python` (packs/catalog.toml). The
+# highlight and tag queries are the grammar's at that release; refs.scm and locals.scm are
+# Murdock's. All of them travel in the binary.
+git = "https://github.com/tree-sitter/tree-sitter-python"
+release = "v0.25.0"
+rev = "293fdc02038ee2bf0e2e206711b69c90ac0d413f"
+wasm = "https://github.com/tree-sitter/tree-sitter-python/releases/download/v0.25.0/tree-sitter-python.wasm"
+license = "MIT"
+
+[conventions]
+constructs_by_call = true
+constructors = ["__init__"]

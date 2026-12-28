@@ -1,0 +1,31 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d168c23aa410b4eb537d40dd96e7703d67813b60bbd12e5a89476db41cb64296 # shrinks to skew = 0, poor = false, steps = [Read(Branches(7)), Act(Write(Link(0))), Read(Branch(0))]
+cc 51efdee8cff6abd710a01af2b44deb3f880d672fb744114cdacdb23996efe900 # shrinks to skew = 0, poor = true, steps = [Act(Other(Approve(0))), Read(List), Read(Branches(1))]
+cc 00f53d13bd8662d8bb0606bb4475c8578f787638db0a6801b0fce1b48eabc242 # shrinks to skew = 0, poor = false, steps = [Read(List), Act(Lost(Create(0))), Read(List)]
+cc d9ab3b833f20f8ceb3038bc24594514a684983d9cb2a0430b9010b25778df89e # shrinks to skew = 0, poor = false, steps = [Read(Page(2)), Act(Write(Comment(0))), Act(Write(Merge(0))), Read(Branches(3))]
+cc 7ba54205d99d7a55782b60e0af5eb55db5743cf12469fe14d07201f0d418f3cd # shrinks to skew = 0, poor = false, steps = [Read(List), Read(Page(1)), Act(Wait(30)), Act(Other(Silent(1))), Read(List), Read(Page(1))]
+cc 99827a6956ea023cde5c3c8f11da02e72456f93eb5ef35c03385d032458e861b # shrinks to skew = 0, poor = false, steps = [Read(Page(2)), Act(Write(Approve(0))), Read(Page(2)), Late(0)]
+cc 814c036d9ba8b3920843d4b5efc44aadf8a49ec90a2d20974daf975c7c7fe06b # shrinks to skew = 0, poor = false, steps = [Read(List), Act(Other(Approve(1))), Read(Page(1))]
+cc 54be97e789247f18f7e16f4ee5499c0e38577553f304b86793480db2c4721d55 # shrinks to skew = 0, poor = true, quiet = true, steps = [Read(Page(0)), Act(Wait(1)), Read(List), Read(Branches(2)), Act(Wait(119)), Read(Branches(2)), Act(Write(Approve(0))), Read(List)]
+cc 7421f8c5552370ae3cde596e86d3fc128ccda8be87a414143ceff1aa1341a1ee # shrinks to skew = 0, poor = true, quiet = false, steps = [Act(Write(Approve(1))), Act(Wait(120)), Read(List), Act(Write(Forget(1))), Read(List)]
+cc afd632cfcbbd05332c70c864735591356f41b2afa8cfb41a1377a854cf3d9858 # shrinks to skew = 0, poor = false, quiet = true, steps = [Read(List), Act(Other(Open(0))), Act(Wait(119)), During(List, 0, [Wait(30)]), Act(Write(Comment(2))), Act(Write(Comment(0))), During(List, 0, [Other(Commit(1)), Other(Approve(2))])]
+cc 4781e7ddaa5afb0dca74b0b0a4f9d335c5a02852e223f874b590c9648aa62982 # shrinks to skew = 0, poor = false, quiet = false, steps = [Act(Wait(120)), Read(List), Act(Other(Open(0))), Act(Write(Forget(3))), During(List, 0, [Other(Approve(1)), Other(Approve(3))])]
+cc 30c33bc8e60b5c14388f3e4f13c0e5d1a3af9010480899c1e31bdf32075cd27b # shrinks to reads = [PageRead { before: [], out: [[], []], comments_first: false, then: [Theirs, Rules] }, PageRead { before: [], out: [[], []], comments_first: false, then: [] }]
+cc 39d9bb99b7e87ad75448bc128252aa866bf76b9de10449232461bd4b9f7fc7e9 # shrinks to reads = [PageRead { before: [], out: [[Push], [List, Wait]], comments_first: false, then: [] }, PageRead { before: [], out: [[], [Theirs]], comments_first: false, then: [Rules] }, PageRead { before: [], out: [[], []], comments_first: false, then: [] }]
+cc 99153e4b651bc3b5eb59db2dd87ce6d11bc028dc989ce170684878e5cfc91814 # shrinks to reads = [PageRead { before: [], out: [[Away], [Theirs, List]], comments_first: false, then: [] }]
+cc bbefc22856d0f27877089b6bd1cfaf077cd213a6c0a57f9daff734e6b3e1d8a1 # shrinks to reads = [PageRead { before: [Theirs], out: [[Away], [List, Wait, List]], comments_first: false, then: [] }]
+cc 748e10689f9a785c4cc37097af1d3de3189d293077a8836fce89ae2fe32a5a63 # shrinks to reads = [PageRead { before: [], out: [[], []], comments_first: false, then: [Push, Away] }, PageRead { before: [], out: [[], [Wait, List, Push]], comments_first: false, then: [] }]
+cc e7d20d92de076db3d59681af761cf7efe4887387d964600c94833042f04a44ac # shrinks to reads = [PageRead { before: [], out: [[Away], [Theirs, List, Push]], comments_first: false, then: [] }]
+cc a15f3fcba8fa17bc817522831e1095e1c79a1c5003be55ed21796162ca00c264 # shrinks to reads = [PageRead { before: [], out: [[Push], [Theirs, Away, List]], comments_first: false, then: [Wait] }, PageRead { before: [], out: [[], []], comments_first: false, then: [] }]
+cc de3fa2dde664eabd6bb9b2239d3fc254d309c546925bd0205a74a776ed38dec3 # shrinks to reads = [PageRead { before: [Push], out: [[], [Push]], comments_first: true, then: [Away] }, PageRead { before: [], out: [[Theirs, Wait, List], [Push]], comments_first: false, then: [] }]
+cc 83df0e483bc58b27f1eaa702f1bec8e5492129be83255916099881952e7bcff7 # shrinks to reads = [PageRead { before: [], out: [[Theirs, Away], [List]], comments_first: true, then: [] }]
+cc 3bb5e2091322c806a84570a45158abdf351d97dcd47ab6a6af241fde9682b30e # shrinks to reads = [PageRead { before: [], out: [[Theirs], []], comments_first: false, then: [] }, PageRead { before: [Theirs], out: [[], []], comments_first: false, then: [] }, PageRead { before: [], out: [[], []], comments_first: false, then: [Push] }, PageRead { before: [Theirs], out: [[Away, List], [Wait]], comments_first: true, then: [Theirs, List] }]
+cc 6d6bd156ef8b6ca10398d63d648b44ce7ad5854c345d9f92f837c3cbec4d1bdb # shrinks to reads = [PageRead { before: [Forget], out: [[], [Theirs, List]], comments_first: false, then: [] }, PageRead { before: [], out: [[], []], comments_first: false, then: [] }]
+cc 7a1a1aff34fbd38af0ec3fe62c510a7dd35de06fd89ca37eac2198b12e51393e # shrinks to reads = [PageRead { before: [], out: [[Push], [List, Away]], comments_first: true, then: [Rules, Theirs] }]
+cc b393930c0eb8bfb6072cad92c84ab470519cb96a93ef37c46b9bb4282573723d # shrinks to reads = [PageRead { before: [], out: [[], [Write, Theirs]], comments_first: true, then: [Rules] }]
+cc d47ae2962bd434d7587091c407478bdd03466fb86ab2b43c4b313f6d3d8fca37 # shrinks to reads = [PageRead { before: [], out: [[], [Write, List]], comments_first: false, then: [] }]

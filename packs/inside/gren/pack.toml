@@ -1,0 +1,13 @@
+format = 1
+name = "gren"
+version = "1"
+grammar = "gren"
+parser_sha256 = "4b922b89cd098644e0800940a7c03ada97c0be7be983e2d3acff1bb77f2bdcec"
+extensions = ["gren"]
+indexed = true
+
+[source]
+title = "Gren"
+git = "https://github.com/MaeBrooks/tree-sitter-gren"
+rev = "76554f4f2339f5a24eed19c58f2079b51c694152"
+license = "MIT"

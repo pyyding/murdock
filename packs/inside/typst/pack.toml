@@ -1,0 +1,13 @@
+format = 1
+name = "typst"
+version = "1"
+grammar = "typst"
+parser_sha256 = "14429d2e5cfe25e004389ad2a43ccee5f3eed02a1b95ba3adf91ab495c17747a"
+extensions = ["typst", "typ"]
+indexed = true
+
+[source]
+title = "Typst"
+git = "https://github.com/uben0/tree-sitter-typst"
+rev = "13863ddcbaa7b68ee6221cea2e3143415e64aea4"
+license = "MIT"

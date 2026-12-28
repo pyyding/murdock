@@ -1,0 +1,13 @@
+format = 1
+name = "gleam"
+version = "1"
+grammar = "gleam"
+parser_sha256 = "dab1da52ca7a231f4324555ad95fc4c9f0405dd144dcf3a9930553eb332ceb30"
+extensions = ["gleam"]
+indexed = true
+
+[source]
+title = "Gleam"
+git = "https://github.com/gleam-lang/tree-sitter-gleam"
+rev = "c610c282ef73f830d80c1f0999dce8e83f024ef5"
+license = "Apache-2.0"

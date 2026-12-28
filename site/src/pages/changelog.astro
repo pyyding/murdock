@@ -1,0 +1,69 @@
+---
+import { render } from 'astro:content';
+import { site } from '../../site.config';
+import Downloads from '../components/Downloads.astro';
+import Reading from '../layouts/Reading.astro';
+import { released, releases } from '../lib/releases';
+
+const versions = released ? await Promise.all((await releases()).map(async (entry) => ({ version: entry.id, ...(await render(entry)) }))) : [];
+---
+
+<Reading title="Changelog" image="/og/changelog.png" description={released ? `What changed in each release of ${site.name} for macOS and Linux.` : `Release notes will appear here when ${site.name} is available for macOS and Linux.`}>
+  <main id="main">
+    <h1>Changelog</h1>
+    <Downloads />
+    {!released && <p class="prose">Until the first release, <a href="/docs">explore the docs</a>.</p>}
+    {
+      versions.map(({ version, Content }) => (
+        <section>
+          <h2 id={version}>
+            <a href={`#${version}`}>{version}</a>
+          </h2>
+          <div class="prose">
+            <Content />
+          </div>
+        </section>
+      ))
+    }
+  </main>
+</Reading>
+
+<style>
+  main {
+    grid-column: 2 / -1;
+    padding: 48px 0 96px;
+  }
+  h1 {
+    margin: 0 0 16px;
+    font-size: clamp(30px, 3.4vw, 42px);
+    line-height: 1.1;
+    letter-spacing: -0.04em;
+  }
+  section {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    padding: 28px 0 14px;
+    border-top: 1px solid var(--line);
+  }
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.35;
+  }
+  h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+  h2 a:hover {
+    text-decoration: underline;
+  }
+  @media (max-width: 760px) {
+    main {
+      padding: 28px 0 64px;
+    }
+    section {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+  }
+</style>

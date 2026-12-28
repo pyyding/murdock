@@ -1,0 +1,13 @@
+format = 1
+name = "erlang"
+version = "1"
+grammar = "erlang"
+parser_sha256 = "2fcdb1ed9dc154d35d0c0a47c73d9149124bca796e7258419c22b35bdc26b722"
+extensions = ["erl", "hrl", "app", "/rebar.config", "/rebar.lock", "app.src"]
+indexed = true
+
+[source]
+title = "Erlang"
+git = "https://github.com/the-mikedavis/tree-sitter-erlang"
+rev = "d85b18e76962d6a3ba131bc5b514d77558e82762"
+license = "Apache-2.0"

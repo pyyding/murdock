@@ -1,0 +1,48 @@
+---
+import { allDocs, bySection } from '../lib/docs';
+import { addressOf } from '../lib/address';
+
+const here = addressOf(Astro.url);
+const sections = bySection(await allDocs()).map(({ title, docs }) => ({ title, pages: docs.map(({ path, nav }) => ({ path, nav })) }));
+sections.at(-1)!.pages.push({ path: '/changelog', nav: 'Changelog' });
+---
+
+<nav class="links" aria-label="All pages">
+  {
+    sections.map((s) => (
+      <>
+        <h2>{s.title}</h2>
+        <ul>
+          {s.pages.map(({ path, nav }) => (
+            <li>
+              <a href={path} aria-current={path === here ? 'page' : undefined}>
+                {nav}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </>
+    ))
+  }
+</nav>
+
+<style>
+  a[aria-current] {
+    font-weight: 600;
+  }
+  a[aria-current]::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--red);
+  }
+  @media (max-width: 760px) {
+    .links a {
+      padding: 9px 0;
+      font-size: 16px;
+    }
+  }
+</style>

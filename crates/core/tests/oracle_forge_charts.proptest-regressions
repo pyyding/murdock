@@ -1,0 +1,14 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 667f86724e7b3a5da68589184bc80090c880f18e866fa603a29f32a51e812231 # shrinks to first = [], ops = [(Comment([Chart { lines: ["stateDiagram-v2 %%qz", "  qzz"], mark: "```", word: "mermaid", within: Nothing, crlf: false }]), OneFails), (Review([], [Chart { lines: ["stateDiagram-v2 %%qz", "  qzz"], mark: "```", word: "mermaid", within: Nothing, crlf: false }]), Refused)]
+cc 2838d9939555123dd3670320d7ccebbcb73281359d935bf848bfc8fa837da9b7 # shrinks to first = [], ops = [(Describe([Chart { lines: ["pie %%qz", "> qz", "  qzz"], mark: "```", word: "mermaid", within: Nothing, crlf: false }, Words("## How undo works"), Chart { lines: ["pie %%qz", "> qz", "  qzz"], mark: "```", word: "mermaid", within: Nothing, crlf: false }]), OneFails)]
+cc 636b5c351c2e5177f9cde57379ea3265932f4b9ae1ac015c61263008e42d6987 # shrinks to text = "```mermaid\n`\t"
+cc 742e33c494f8d517c132cfaa0832f60c2dc9b301d90f806f1e8a577452d8a1a0 # shrinks to text = "- ```mermaid\n0\n3) ```mermaid\n"
+cc f96f74c7b95046150b5d26462c64f27a9c043f592ebad8c717a79f26e2611b6b # shrinks to text = "`~~~\n3) Diagram: `a.diagram-0a1b2c3d4e5f60718293a4b5c6d7e8f9.png` (in Attachments)\n```mermaid\n"
+cc 9f5a1e14c2739a0a0ca40043134e9ef8941288a3300d043a7edb9a428676b15d # shrinks to text = "> Diagram: `a.diagram-0a1b2c3d4e5f60718293a4b5c6d7e8f9.png` (in Attachments)\n~~~ Mermaid x\n~~~\n`> ```mermaid\n3) ```mermaid\n```mermaid\n"
+cc adbe153ed670bc5497179b925392aed328f656c68e69a56a70f4b5269af45d48 # shrinks to text = "- Diagram: `a.diagram-0a1b2c3d4e5f60718293a4b5c6d7e8f9.png` (in Attachments)\nDiagram: `a.diagram-0a1b2c3d4e5f60718293a4b5c6d7e8f9.png` (in Attachments)\n\t```mermaid\n"
+cc 3ee031b2f4e00ae1f2edc4f08ab455984075bf0ce94ec7232037c7d0256d0ffe # shrinks to text = "- \u{200c}```mermaid\n```mermaid\n```\n\t```mermaid\n"

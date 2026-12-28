@@ -1,0 +1,19 @@
+format = 1
+name = "svelte"
+version = "1.0.2"
+grammar = "svelte"
+parser_sha256 = "422aec1b83bf7f4c9f990d859d27e990cb6891d40d99e58f02e2cd4dc098dc14"
+extensions = ["svelte"]
+indexed = true
+note = "Svelte components, with the script and the style in them"
+text_nodes = ["raw_text", "svelte_raw_text"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Svelte"
+# Built by `scripts/packs-ours.py` from the C the makers checked in (packs/ours/recipes.toml).
+git = "https://github.com/tree-sitter-grammars/tree-sitter-svelte"
+rev = "ae5199db47757f785e43a14b332118a5474de1a2"
+license = "MIT"

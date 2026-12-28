@@ -1,0 +1,13 @@
+format = 1
+name = "solidity"
+version = "1"
+grammar = "solidity"
+parser_sha256 = "03b79674f6d2f5ad749cfde34511b7811788676aa32e35cac9c5225b37297d3f"
+extensions = ["sol"]
+indexed = true
+
+[source]
+title = "Solidity"
+git = "https://github.com/JoranHonig/tree-sitter-solidity"
+rev = "048fe686cb1fde267243739b8bdbec8fc3a55272"
+license = "MIT"

@@ -1,0 +1,13 @@
+format = 1
+name = "markdoc"
+version = "1"
+grammar = "markdoc"
+parser_sha256 = "74b3f04335de216a59fc5bb25d9bc9abfdf75d9cbff50f027afcde7ac1de28bf"
+extensions = ["mdoc"]
+indexed = true
+
+[source]
+title = "Markdoc"
+git = "https://github.com/markdoc-extra/tree-sitter-markdoc"
+rev = "e4211fe541a13350275e4684de79adfebe9a91f8"
+license = "MIT"

@@ -1,0 +1,48 @@
+symbol Props type 3-3 @3
+symbol Props.title field 3-3 @3
+symbol Props.count field 3-3 @3
+symbol Row interface 5-5 @5
+symbol Row.id field 5-5 @5
+symbol Counter fn 7-15 @7
+symbol List fn 17-17 @17
+symbol List.rows field 17-17 @17
+symbol Legacy class 19-21 @19
+symbol Legacy.render method 20-20 @20
+mention Component 19 member
+mention Counter 7 declaration
+mention Legacy 19 declaration
+mention List 17 declaration
+mention Props 19 type
+mention Props 3 declaration
+mention Props 7 type
+mention React 1 import
+mention React 19 member
+mention Row 17 type
+mention Row 5 declaration
+mention className 10 reference
+mention count 3 declaration
+mention count 8 reference
+mention div 10 reference
+mention div 13 reference
+mention h1 11 reference
+mention id 17 member
+mention id 5 declaration
+mention key 17 reference
+mention li 17 reference
+mention map 17 call
+mention n 10 reference
+mention n 12 reference
+mention n 8 reference
+mention onClick 10 reference
+mention r 17 member
+mention render 20 declaration
+mention rows 17 declaration
+mention setN 10 call
+mention setN 8 reference
+mention span 12 reference
+mention title 11 reference
+mention title 3 declaration
+mention ul 17 reference
+mention useState 1 import
+mention useState 8 call
+import import React, { useState } from 'react';

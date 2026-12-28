@@ -1,0 +1,42 @@
+---
+import { themeStyles } from '../lib/theme';
+---
+
+<style is:inline set:html={themeStyles}></style>
+<script is:inline>
+  // In the head and not a module, so the chosen theme is there before the first paint.
+  (() => {
+    const root = document.documentElement;
+    let choice;
+    const read = () => {
+      try {
+        choice = localStorage.getItem('theme');
+      } catch {}
+      show();
+    };
+    const show = () => {
+      if (choice !== 'light' && choice !== 'dark') choice = 'system';
+      if (choice === 'system') delete root.dataset.theme;
+      else root.dataset.theme = choice;
+      for (const meta of document.querySelectorAll('meta[data-scheme]')) {
+        const { scheme } = meta.dataset;
+        meta.media = choice === 'system' ? `(prefers-color-scheme: ${scheme})` : choice === scheme ? 'all' : 'not all';
+      }
+      for (const radio of document.querySelectorAll('.theme input')) radio.checked = radio.value === choice;
+    };
+    read();
+    document.addEventListener('DOMContentLoaded', show);
+    document.addEventListener('change', ({ target }) => {
+      if (!target.matches('.theme input')) return;
+      choice = target.value;
+      try {
+        if (choice === 'system') localStorage.removeItem('theme');
+        else localStorage.setItem('theme', choice);
+      } catch {}
+      show();
+    });
+    // Chosen in another tab, or on a later page before going back to this one.
+    addEventListener('storage', read);
+    addEventListener('pageshow', (event) => event.persisted && read());
+  })();
+</script>

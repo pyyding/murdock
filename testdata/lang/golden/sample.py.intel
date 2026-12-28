@@ -1,0 +1,39 @@
+symbol Service class 6-11 @6
+symbol Service.__init__ method 7-8 @7
+symbol Service.repo field 8-8 @8
+symbol Service.user_id method 10-11 @10
+symbol run fn 14-15 @14
+symbol handle fn 18-20 @18
+mention Order 10 reference
+mention Order 20 reference
+mention Order 3 import
+mention Service 18 reference
+mention Service 6 declaration
+mention __init__ 7 declaration
+mention app 3 import
+mention f 14 reference
+mention f 15 reference
+mention find 11 reference
+mention handle 18 declaration
+mention id 11 reference
+mention models 3 import
+mention n 14 reference
+mention order 10 reference
+mention order 11 reference
+mention repo 11 reference
+mention repo 7 reference
+mention repo 8 declaration
+mention run 14 declaration
+mention run 19 reference
+mention self 10 reference
+mention self 11 reference
+mention self 7 reference
+mention self 8 reference
+mention service 18 reference
+mention service 19 reference
+mention str 10 reference
+mention total 19 reference
+mention total 20 reference
+mention user_id 10 declaration
+mention user_id 19 reference
+import from app.models import Order

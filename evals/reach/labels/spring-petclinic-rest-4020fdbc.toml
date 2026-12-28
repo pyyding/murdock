@@ -1,0 +1,15 @@
+repo = "spring-petclinic-rest"
+commit = "4020fdbca5eaaa0ab63763f576af47bf8233c923"
+subject = "Merge pull request #328 from San-43/feature/owners-v2-pagination"
+
+[[door]]
+label = "GET /api/owners"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v1/OwnerRestControllerV1.java"
+real = true
+why = "lists owners through OwnerRepository code the change edits"
+
+[[door]]
+label = "GET /api/v2/owners"
+path = "src/main/java/org/springframework/samples/petclinic/rest/controller/v2/OwnerRestControllerV2.java"
+real = true
+why = "the paged owners endpoint the change adds"

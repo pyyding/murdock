@@ -1,0 +1,13 @@
+format = 1
+name = "sourcepawn"
+version = "1"
+grammar = "sourcepawn"
+parser_sha256 = "95fc5f50db6d5eadc0a43bd7ad13f6ec45e3155fe595edbf3198756723da98e9"
+extensions = ["sp", "inc"]
+indexed = true
+
+[source]
+title = "SourcePawn"
+git = "https://github.com/nilshelmig/tree-sitter-sourcepawn"
+rev = "5a8fdd446b516c81e218245c12129c6ad4bccfa2"
+license = "MIT"

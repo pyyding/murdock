@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc abc1ad7483855a8c49606f8de5e41a750ec90cb6d0f51a66805aba5dcd6e528c # shrinks to c = Case { conns: [], entries: [None, None, Some((Some(0), None))], writes: [Add { host: Bitbucket, name: Some(0), root: None }] }
+cc 48fb6839b9c85985f6a297046b6fe4cb75d4d0c3ef20ac37ed007a83bcdf7417 # shrinks to c = Case { conns: [Conn { host: Bitbucket, root: false, signed_in: false }], entries: [Some((None, None)), None, None], writes: [Drop { conn: 0 }] }
+cc 9610866eae0a877079de438fb0e94689d38ee6995f8b265173d76123eeee7547 # shrinks to c = Case { conns: [Conn { host: Bitbucket, root: true, signed_in: true }], entries: [Some((Some(1), None)), None, None], writes: [Track { repo: 0, clone: 0 }] }
+cc e88858d39dfdd41cd0c42ccf4d9e489fa7158244ab7bbefdd85a78d0ab926ea7 # shrinks to c = Case { conns: [], entries: [None, None, None], local: None, env: Some(Bitbucket), writes: [Add { host: Bitbucket, name: None, root: None }, Track { repo: 0, clone: 0 }] }
+cc 7bcacc64a778582b4e07682a4f919cd38cbb66ce88b7f301bd109f4fb06124bd # shrinks to c = Case { conns: [Conn { host: Bitbucket, named: false, root: false, signed_in: false }, Conn { host: Bitbucket, named: true, root: true, signed_in: false }], entries: [Some((None, Some(0))), None, None], local: Some((2, None)), env: None, writes: [Promote { repo: 0 }] }

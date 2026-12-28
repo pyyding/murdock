@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 93d1e4c6f65c47caacf05af9f27c394e25291d5bc270511deb689ae89cb0593d # shrinks to has_adapter = true, hello_fails = Some(Unreachable), attach = false, put = false, get = false, downloads = false, answers = [Takes, Takes, Takes]

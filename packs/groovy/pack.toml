@@ -1,0 +1,23 @@
+format = 1
+name = "groovy"
+version = "0.1.2"
+grammar = "groovy"
+parser_sha256 = "0e68bb48ac166de25c381e05bbfbc90769f25d4709c14e180dd593696a73c197"
+extensions = ["groovy", "gradle", "Jenkinsfile"]
+indexed = true
+note = "Groovy, Gradle scripts and Jenkinsfiles: colours, and where a name comes from"
+
+[source]
+# The grammar's own release parser, downloaded by `packs add groovy` (packs/catalog.toml); the
+# queries here are Murdock's and travel in the binary: the release ships none.
+git = "https://github.com/amaanq/tree-sitter-groovy"
+release = "v0.1.2"
+rev = "70efb0b9b50f95bcbd89dcfd42b275e0304e10cf"
+wasm = "https://github.com/amaanq/tree-sitter-groovy/releases/download/v0.1.2/tree-sitter-groovy.wasm"
+license = "MIT"
+licence_text = "by hand"
+
+[conventions]
+member_access = [".", "::"]
+family = "jvm"
+constructors = []

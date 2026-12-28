@@ -1,0 +1,63 @@
+---
+import '../styles/base.css';
+import { Font } from 'astro:assets';
+import { site } from '../../site.config';
+import { addressOf } from '../lib/address';
+
+interface Props {
+  title?: string;
+  withoutTextFont?: boolean;
+  description?: string;
+  image?: string;
+  theme: { light?: string; dark?: string };
+}
+const { title, description = site.description, image = '/og.png', theme } = Astro.props;
+const schemes = Object.entries(theme);
+const name = title?.includes(site.name) ? title : title ? `${title} · ${site.name}` : `${site.name}: ${site.tagline}`;
+const path = addressOf(Astro.url);
+const canonical = new URL(path, Astro.site).href;
+const card = new URL(image, Astro.site);
+card.searchParams.set('v', '2');
+const cardTitle = image === '/og.png' ? `${site.name} · ${site.tagline}` : path === '/docs' ? 'Documentation' : title;
+const alt = `Muri, the red-eyed dog beside “${cardTitle}”`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{name}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content={path.startsWith('/docs/') ? 'article' : 'website'} />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={title ?? name} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={card.href} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={alt} />
+    <meta name="twitter:title" content={name} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={card.href} />
+    <meta name="twitter:image:alt" content={alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {
+      schemes.map(([scheme, color]) => (
+        <meta name="theme-color" content={color} media={schemes.length > 1 ? `(prefers-color-scheme: ${scheme})` : undefined} data-scheme={schemes.length > 1 ? scheme : undefined} />
+      ))
+    }
+    <meta name="color-scheme" content={Object.keys(theme).join(' ')} />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    {!Astro.props.withoutTextFont && <Font cssVariable="--font-text" preload={[{ weight: '400 700', style: 'normal' }]} />}
+    <slot name="head" />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

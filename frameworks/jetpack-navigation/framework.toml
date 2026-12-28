@@ -1,0 +1,9 @@
+format = 1
+name = "jetpack-navigation"
+version = "1.0.0"
+covers = "androidx.navigation:navigation-compose >=2.4, androidx.navigation3 >=1.0"
+note = "Jetpack Compose navigation destinations: composable<Route>, composable(\"route\"), Navigation 3 entry<Key>"
+
+[detect]
+files = ["**/build.gradle.kts", "**/build.gradle", "gradle/libs.versions.toml"]
+matches = ["navigation-compose", "navigation3", "androidx.navigation"]

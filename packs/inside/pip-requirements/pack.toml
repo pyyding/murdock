@@ -1,0 +1,13 @@
+format = 1
+name = "pip-requirements"
+version = "1"
+grammar = "requirements"
+parser_sha256 = "5aaf7fbc1de0cc62e778c5bd93086c2d3c1cf00f92d108964753c7df6242a4e7"
+extensions = ["/requirements.txt", "/constraints.txt"]
+indexed = false
+
+[source]
+title = "Pip Requirements"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-requirements"
+rev = "2c3bb291f497258ba417d052faa14a2dfee6d401"
+license = "MIT"

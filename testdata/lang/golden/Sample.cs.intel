@@ -1,0 +1,46 @@
+symbol BookService class 7-21 @8
+symbol BookService._clock field 10-10 @10
+symbol BookService.Max field 11-11 @11
+symbol BookService.BookService method 13-13 @13
+symbol BookService.Names method 15-20 @15
+symbol Pair class 23-23 @23
+symbol Pair.A field 23-23 @23
+symbol Pair.B field 23-23 @23
+symbol Level enum 24-24 @24
+symbol Level.Low variant 24-24 @24
+symbol Level.High variant 24-24 @24
+mention A 23 declaration
+mention Acme 4 reference
+mention Add 18 reference
+mention B 23 declaration
+mention BookService 13 declaration
+mention BookService 8 declaration
+mention Books 4 reference
+mention Collections 2 import
+mention Generic 2 import
+mention High 24 declaration
+mention IClock 10 reference
+mention IClock 13 reference
+mention IList 15 reference
+mention ILoader 8 reference
+mention Level 24 declaration
+mention List 17 reference
+mention Low 24 declaration
+mention Max 11 declaration
+mention Max 18 reference
+mention Names 15 declaration
+mention Pair 23 declaration
+mention Serializable 7 reference
+mention System 1 import
+mention System 2 import
+mention _clock 10 declaration
+mention _clock 13 reference
+mention clock 13 reference
+mention i 18 reference
+mention list 17 reference
+mention list 18 reference
+mention list 19 reference
+mention n 15 reference
+mention n 18 reference
+import using System;
+import using System.Collections.Generic;

@@ -1,0 +1,13 @@
+format = 1
+name = "t32"
+version = "1"
+grammar = "t32"
+parser_sha256 = "6510d437c673f2f7ff19bd5676917df01199170288b7494cd553ac910edef9f6"
+extensions = ["cmm", "t32"]
+indexed = true
+
+[source]
+title = "T32"
+git = "https://gitlab.com/xasc/tree-sitter-t32"
+rev = "6da5e3cbabd376b566d04282005e52ffe67ef74a"
+license = "MIT"

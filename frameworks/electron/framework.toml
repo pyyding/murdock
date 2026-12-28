@@ -1,0 +1,10 @@
+format = 1
+name = "electron"
+version = "1.0.0"
+covers = "electron >=12"
+note = "Electron main-process IPC handlers: what the renderer can ask the main process to do"
+
+[detect]
+scope = "package"
+files = ["package.json", "**/package.json"]
+matches = ["\"electron\""]

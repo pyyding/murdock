@@ -1,0 +1,17 @@
+format = 1
+name = "rmarkdown"
+version = "1"
+grammar = "markdown"
+parser_sha256 = "fe096d461321f62db2daf325c1ecf4f6f1af2afb13c762bf48f6bac6fc5c8cde"
+extensions = ["rmd", "Rmd"]
+indexed = true
+text_nodes = ["html_block", "minus_metadata"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "RMarkdown"
+git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
+rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
+license = "MIT"
