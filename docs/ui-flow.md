@@ -419,6 +419,9 @@ A branch several threads built shows each on its page and in its row's menu: fir
 (or tracked it), the last to do so first, then those that only have it as their branch, by when T3 last saw them
 busy. What is handed to "the thread that built it" goes to the first.
 
+A thread's link is written as T3 Code writes it, both ids escaped (`t3::link`). T3 opens a subagent's and a settled
+thread by it, and shows its start page for an archived one.
+
 ## Finished branches
 
 Cleaning up is asked for with the list of what goes. A branch or worktree with work in it is kept.

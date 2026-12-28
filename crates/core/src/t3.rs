@@ -60,6 +60,12 @@ impl Rows {
     }
 }
 
+/// The address by which T3 Code opens a thread, escaped as T3 does it: an id may hold `:` and `%3A`.
+fn link(env: &str, id: &str) -> String {
+    let part = |s: &str| murdock_http::urlencode(s).replace('.', "%2E").replace('~', "%7E");
+    format!("t3code://threads/{}/{}", part(env), part(id))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Claim {
     Seen(i64),
@@ -84,11 +90,7 @@ impl Claims {
                     .into_iter()
                     .filter_map(|(id, claim)| {
                         let r = rows.0.get(&id)?;
-                        let thread = Thread {
-                            link: format!("t3code://threads/{env}/{id}"),
-                            title: r.title.clone(),
-                            id,
-                        };
+                        let thread = Thread { link: link(env, &id), title: r.title.clone(), id };
                         Some((claim, thread))
                     })
                     .collect();

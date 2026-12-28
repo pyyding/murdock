@@ -19,6 +19,10 @@
 //! "it"); `track`'s record, which the unit tests in `t3.rs` hold.
 //! Reference: `Model` follows each worktree's branch, its threads and the commits they made from
 //! the steps alone, without reading git.
+//! Second law: a thread's link, read the way T3 Code reads it (its `promptLinks.ts`: two parts after
+//! `t3code://threads/`, each decoded once), names that computer and that thread, whatever is in the ids;
+//! and it holds only what T3 leaves unescaped, so no text around it cuts it short.
+//! Source: 2026-12-28, ids of delegated threads hold `:` and `%3A`.
 //! Production path: `t3::Threads::from_parts` and `of`, behind the T3 thread rows on a pull
 //! request's page, Open in T3 Code in a row's menu, and `murdock t3 thread`.
 //! Prove it rejects: `the_check_sees_a_branch_only_looked_at`.
@@ -30,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use murdock_core::t3::{Row, Threads};
+use murdock_core::t3::{Row, Threads, record_built};
 use proptest::prelude::*;
 use support::{own_home, sh};
 
@@ -319,6 +323,44 @@ proptest! {
     ) {
         check(&run(&steps, count, &busy))?;
     }
+}
+
+/// The link to a thread `id` of the computer `env`.
+fn link(env: &str, id: &str) -> String {
+    let tmp = tempfile::tempdir().unwrap();
+    record_built(tmp.path(), "b", id).unwrap();
+    let row = Row { id: id.into(), ..Row::default() };
+    Threads::from_parts(env, [row], [tmp.path().to_path_buf()]).newest(tmp.path(), "b").unwrap().link.clone()
+}
+
+/// The computer and the thread T3 Code opens for `link`.
+fn opened(link: &str) -> Option<(String, String)> {
+    let (env, id) = link.strip_prefix("t3code://threads/")?.split_once('/')?;
+    let plain = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "_-%".contains(c));
+    let read = |s: &str| murdock_core::text::decode_whole(s).filter(|_| plain(s));
+    Some((read(env)?, read(id)?))
+}
+
+proptest! {
+    #![proptest_config(oracle::config())]
+
+    #[test]
+    fn a_link_opens_the_thread_it_is_for(
+        env in "[a-z0-9:%/?#. ~-]{1,12}|\\PC{1,8}",
+        id in "(thread|mcp|command%3A|%25|[:%/?#. ~]|[a-z0-9]){1,8}|\\PC{1,12}",
+    ) {
+        prop_assert_eq!(opened(&link(&env, &id)), Some((env, id)));
+    }
+}
+
+/// The first is T3 Code's own example (`promptLinks.test.ts`).
+#[test]
+fn a_link_is_written_as_t3_code_writes_it() {
+    assert_eq!(link("env-1", "mcp:1"), "t3code://threads/env-1/mcp%3A1");
+    assert_eq!(
+        link("env-1", "thread:delegated-task:command%3Amcp%3A1"),
+        "t3code://threads/env-1/thread%3Adelegated-task%3Acommand%253Amcp%253A1"
+    );
 }
 
 /// One thread builds a stack of three and moves on each time: all three link to it.
