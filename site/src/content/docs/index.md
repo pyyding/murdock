@@ -8,7 +8,7 @@ order: 1
 
 Murdock is a PR workbench for Bitbucket Cloud, GitHub and GitLab. You can read, stack and merge pull requests in the desktop app or from the command line.
 
-![A pull request in Murdock: its description and threads, with its reviewers, stack, builds and tasks on the right](./media/window.webp)
+![A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording](./media/wide.webp)
 
 [Install Murdock on macOS or Linux](/docs/start), then connect [Bitbucket Cloud](/docs/connect/bitbucket), [GitHub](/docs/connect/github) or [GitLab](/docs/connect/gitlab).
 

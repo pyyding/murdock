@@ -88,6 +88,37 @@ for pair in pay-412-retry-after:pay-412-usage-rate-limits chart-tooltip-dates:ma
   pay-412-usage-rate-limits:main; do
   git checkout -q "${pair%%:*}" && "$BIN" track "${pair#*:}" >/dev/null 2>&1
 done
+P="$DIR/panel"
+"$REPO/scripts/docs-world/panel.py" "$P"
+# This made-up host takes files, so each goes up once and the text then names the address it got.
+export MURDOCK_FAKE_PICTURES=itself
+"$BIN" artifact add "$REPO/scripts/docs-world/usage-limits.html" --name "Usage limits" >/dev/null
+# The newest stands first.
+"$BIN" asset add "$P/limit.mp4" --caption "Fjord reaches its limit" >/dev/null
+"$BIN" asset add "$P/after.png" --caption "After: only Fjord has to wait" >/dev/null
+"$BIN" asset add "$P/before.png" --caption "Before: one workspace slows the rest" >/dev/null
+printf '![](asset:%s)\n\n' 1 2 3 > "$P/files.md"
+"$BIN" pr 1 description --file "$P/files.md" >/dev/null
+cp "$REPO/scripts/docs-world/rate-limits.md" "$P/description.md"
+for file in before.png after.png limit.mp4; do
+  url="$("$BIN" pr 1 description | sed -n "s/.*(\(http[^)]*$file\)).*/\1/p")"
+  [ -n "$url" ] || { echo "$file did not go up" >&2; exit 1; }
+  sed -i "s|($file)|($url)|" "$P/description.md"
+done
+# A diagram goes among a pull request's attachments, which a host that takes pictures itself has none of.
+MURDOCK_FAKE_PICTURES=attachments "$BIN" pr 1 description --file "$P/description.md" >/dev/null
+unset MURDOCK_FAKE_PICTURES
+python3 -I - "$DIR/fake-host.json" <<'PY'
+import json, sys
+kept = json.load(open(sys.argv[1]))
+for comment in kept["comments"]:
+    if "HTML artifact `" in comment["body"]:
+        comment["created_on"] = "2026-11-18T09:25:00+00:00"
+for pr in kept["prs"]:
+    if pr["id"] == 1:
+        pr["updated_on"] = pr["created_on"]
+json.dump(kept, open(sys.argv[1], "w"))
+PY
 at 2026-11-18T09:00:00Z && git tag prod main && git tag -a -m "Usage limits, to try" api-v1.4.0-rc1 pay-412-usage-rate-limits
 git push -q origin --tags && git -C "$CODE/web-console" tag v2.1.3 main
 echo "$DIR"

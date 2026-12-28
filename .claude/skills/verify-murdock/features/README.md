@@ -9,7 +9,7 @@ index before driving, then use the matching feature file as the recipe. `V` belo
 - `$V launch RUN` made a fresh world for this run: the fake host's showcase team (`acme/billing-api`,
   pull requests #1 to #4, Astrid is `me`), and local pull requests in `web-console`
   (`icon-components`, `keyboard-filter`) and `ledger` (`month-end-lock`), with two
-  pictures filed (`scripts/docs-world.sh`).
+  pictures filed (`scripts/docs-world.sh`). #1 shows four artifacts: a page, two pictures and a recording.
 - `billing-api` has `pay-412-usage-rate-limits` (#1) checked out; `web-console` has `keyboard-filter`.
 - `$V doctor` exits 0.
 - Never drive a window or daemon this run did not start, and never run `murdock` outside `vm`.

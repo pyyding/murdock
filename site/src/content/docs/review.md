@@ -13,13 +13,17 @@ covers:
 
 Open a pull request to read the description and the diff. You can send line comments as you go or save them for one review, then decide whether to approve.
 
-![A pull request: its description and threads, with its reviewers, stack, builds and tasks on the right](./media/window.webp)
+![A pull request: its artifacts, description and threads, with its reviewers, stack, builds and tasks on the right](./media/window.webp)
 
 **On Bitbucket:** [Review a large pull request on Bitbucket Cloud](/docs/bitbucket/large-pull-requests).
 
 ## Pictures, recordings and reports
 
 Everything the pull request shows is in one place: its pictures, recordings, HTML and Markdown pages and files. Press **Artifacts**, or **A**, to open or close them beside the text, and drag the edge to make them wider. In the description a picture is one line; click it to see the picture large. In a narrow window an artifact fills the window, and Esc takes you back.
+
+A recording plays where it is. Space plays or pauses it.
+
+![A recording that fills the window, paused, with the other artifacts of the pull request below it](./media/recording.webp)
 
 ## Read the diff
 
@@ -62,7 +66,11 @@ What you type is kept. Press Esc, open another change or quit, and your words wa
 
 Paste a screenshot into a comment and it goes up when you send the comment. GitLab takes pictures directly. On Bitbucket they go to the repository's Downloads, unless you choose [your own place](/docs/media-adapters). GitHub needs a place of your own.
 
-A Mermaid diagram in a description or a comment is drawn where it stands. Bitbucket shows such a diagram as code, so there Murdock attaches it to the pull request as a picture, if your [media adapter](/docs/media-adapters) can attach files, and leaves one line of text in its place.
+A Mermaid diagram in a description or a comment is drawn where it stands.
+
+![A description with a flowchart: a request with a token left goes to the usage API, and one without gets a 429](./media/diagram.webp)
+
+Bitbucket shows such a diagram as code, so there Murdock attaches it to the pull request as a picture, if your [media adapter](/docs/media-adapters) can attach files, and leaves one line of text in its place.
 
 Every conversation on the change is listed under the description. Beside the code, **Threads** opens the same list. You can show only the open, new or resolved ones. **Shift+N** and **Shift+P** take you to the next and previous open thread, whichever file it is in. Comments that came since you last looked are marked **New**.
 

@@ -10,7 +10,7 @@ ONLY="$*"
 if [ -n "${MURDOCK_HEADLESS_BIN:-}" ]; then
   export MURDOCK_BIN="$MURDOCK_HEADLESS_BIN"
 else
-  (cd "$REPO" && . ./scripts/instance.sh && seed_target && cargo build -q -p murdock)
+  (cd "$REPO" && . ./scripts/instance.sh && seed_target && cargo build -q -p murdock -p murdock-page -p murdock-page-inline)
 fi
 mkdir -p "$OUT" "$RAW"
 REAL_HOME="$HOME"
@@ -34,8 +34,8 @@ up() {
   sleep 4
   away
 }
-# The pointer where it lights nothing: the middle of the bottom edge.
-away() { headless x mousemove "$(px "$((w / 2))")" "$(px "$((h - 8))")"; sleep 0.8; }
+# The pointer where it lights nothing: the bottom right corner.
+away() { headless x mousemove "$(px "$((w - 4))")" "$(px "$((h - 4))")"; sleep 0.8; }
 open_() { headless open "$@" >/dev/null; sleep "${PAUSE:-3}"; }
 px() { echo $(($1 * 2)); }
 press() { headless press "$1"; sleep 1.5; }
@@ -49,17 +49,38 @@ shot() {
 }
 shot_file() {
   name="$1"
-  magick "$RAW/$name.png" -dither None -colors 128 -define webp:lossless=true -define webp:method=6 "$OUT/$name.webp"
+  magick "$RAW/$name.png" -quantize YUV -dither None -colors 256 -define webp:lossless=true -define webp:method=6 "$OUT/$name.webp"
   echo "$OUT/$name.webp $(magick identify -format '%wx%h' "$OUT/$name.webp") $(($(wc -c <"$OUT/$name.webp") / 1024)) KB"
 }
 
 desktop() {
-  if want window || want list || want stack; then
+  if want window || want diagram || want list || want stack; then
     up 1280 800
     open_ "$API"
     want window && shot window
+    want diagram && shot diagram 32 356 848 276
     want stack && shot stack 888 152 352 112
     if want list; then press "Back to the list"; away; shot list 236 48 812 400; fi
+  fi
+
+  # The page is drawn by WPE WebKit: installed, or in the folder PAGE_INLINE_TEST_USR names.
+  if want wide; then
+    up 1720 1000
+    open_ "$API"
+    press "Artifacts 4"
+    press "Show the page"
+    headless point "Load remote content" >/dev/null || { echo "the page does not run here: murdock artifact setup" >&2; exit 1; }
+    sleep 3
+    away
+    shot wide
+  fi
+  if want recording; then
+    up 1280 800
+    open_ "murdock://diff$API#asset=1"
+    press "Fill the window"
+    headless x mousemove "$(px 640)" "$(px 300)" click 1; sleep 5
+    headless x key space; sleep 1
+    shot recording
   fi
 
   if want setup; then
@@ -78,12 +99,10 @@ desktop() {
     shot kinds 888 130 352 212
   fi
   if want pictures; then
-    git -C "$WEB" checkout -q keyboard-filter
     up 1280 800
-    open_ "$WEB"
-    press "Artifacts 2"
+    open_ "murdock://diff$API#asset=3"
     away
-    shot pictures 0 0 1280 560
+    shot pictures 0 0 1280 584
   fi
 
   if want connect; then
@@ -106,7 +125,7 @@ desktop() {
   fi
 }
 
-DESKTOP="window list stack setup kinds pictures connect switcher"
+DESKTOP="window wide recording diagram list stack setup kinds pictures connect switcher"
 for name in $DESKTOP; do
   want "$name" || continue
   for look in paper github-dark; do

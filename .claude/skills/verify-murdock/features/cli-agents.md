@@ -20,7 +20,7 @@ Preconditions: baseline.
 
 | Action | Command | Observe |
 |---|---|---|
-| Artifacts | `artifact list 1`, `artifact add FILE 1` (exit 3), `--yes=CODE`, `artifact show NAME 1` | "#1: no artifacts"; the plan; the file as it reads |
+| Artifacts | `artifact list 1`, `artifact add FILE 1` (exit 3), `--yes=CODE`, `artifact show NAME 1` | "Usage limits" by Astrid; the plan; the file as it reads |
 | Files | in web-console: `asset list`, `asset add FILE --caption T`, `asset remove NAME`, `asset publish` | 3 then 2 rows; "queued" (not on the host) |
 | T3 | `t3 thread`, `t3 resolve 1` | refused: no T3 Code in the world |
 | Rules, setup | in web-console: `rules`; `setup`; `setup apply push=draft --agent claude` (exit 3), `--yes=CODE` | the rules; the plan; "Written." to the world's `~/.claude/rules/murdock.md` and config |

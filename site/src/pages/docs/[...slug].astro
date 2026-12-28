@@ -155,6 +155,33 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '
     text-align: right;
   }
 
+  .large {
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    outline: none;
+    background: none;
+    cursor: zoom-out;
+  }
+  .large::backdrop {
+    background: rgb(0 0 0 / 70%);
+  }
+  .large > :global(img) {
+    width: auto;
+    max-width: 97vw;
+    height: auto;
+    max-height: 96dvh;
+    border-radius: 7px;
+  }
+  .prose :global(.picture) {
+    cursor: zoom-in;
+  }
+  .prose :global(.picture:not(.if-light, .if-dark)) {
+    display: block;
+  }
+
   @media (max-width: 1160px) {
     aside {
       display: none;
@@ -170,7 +197,33 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '
   }
 </style>
 
+<dialog class="large" aria-label="Picture"></dialog>
+
 <script>
+  // A link to the picture as taken, which a phone opens; a wide window shows it over the page.
+  const large = document.querySelector<HTMLDialogElement>('dialog.large')!;
+  for (const img of document.querySelectorAll<HTMLImageElement>('.prose img[srcset]:not(td img)')) {
+    // No wider than the text, it is whole already.
+    if (parseFloat(img.style.maxWidth) <= 720) continue;
+    const link = document.createElement('a');
+    link.href = img.srcset.split(',').at(-1)!.trim().split(' ')[0]!;
+    link.className = `picture ${img.className}`;
+    img.replaceWith(link);
+    link.append(img);
+    link.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || !matchMedia('(min-width: 761px)').matches) return;
+      event.preventDefault();
+      const shown = img.cloneNode() as HTMLImageElement;
+      shown.sizes = shown.style.maxWidth;
+      // The small one that is there already, until the large one is.
+      shown.style.cssText = `background: url("${img.currentSrc}") 0 0 / 100% 100%`;
+      shown.loading = 'eager';
+      large.replaceChildren(shown);
+      large.showModal();
+    });
+  }
+  large.addEventListener('click', () => large.close());
+
   const links = [...document.querySelectorAll<HTMLAnchorElement>('aside a')];
   const headings = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1)))!);
   let current = -1;

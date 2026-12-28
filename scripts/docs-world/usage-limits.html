@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Usage limits</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: #f6f6f9; --card: #fff; --ink: #1b1c22; --soft: #676a7a; --line: #e6e6ed;
+    --accent: #5a55d2; --tint: #ecebfa; --hot: #e2622b; --hot-ink: #a3410f; --hot-tint: #fdebdf;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #131419; --card: #1c1d24; --ink: #ecedf2; --soft: #9a9dae; --line: #2c2e38;
+      --accent: #8f8bf5; --tint: #2a2947; --hot: #f0834f; --hot-ink: #f7b08c; --hot-tint: #3d261b;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    padding: 28px; background: var(--ground); color: var(--ink);
+    font: 15px/1.45 "Adwaita Sans", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  main { display: grid; gap: 16px; max-width: 860px; margin: auto; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--hot); color: #fff; text-align: center; font-weight: 700; font-size: 21px; line-height: 44px; }
+  .mark::before { content: "F"; }
+  h1 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; }
+  h2 { font-size: 15px; font-weight: 600; }
+  p, small, .soft { color: var(--soft); font-size: 14px; }
+  button {
+    margin-left: auto; padding: 9px 16px; border: 0; border-radius: 9px; background: var(--accent); color: var(--card);
+    font: inherit; font-size: 14px; font-weight: 600;
+  }
+  section { padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .now { margin: 6px 0 14px; font-size: 38px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
+  .now span { color: var(--soft); font-size: 17px; font-weight: 500; letter-spacing: 0; }
+  .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+  .bar b { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+  .note { margin-top: 12px; }
+  .chart { position: relative; display: flex; align-items: end; gap: 4px; height: 132px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+  .chart i { flex: 1; border-radius: 3px 3px 0 0; background: var(--accent); opacity: .75; }
+  .chart .full { background: var(--hot); opacity: 1; }
+  .chart::before { content: ""; position: absolute; inset: auto 0 85.7%; border-top: 1.5px dashed var(--soft); }
+  .hours { display: flex; justify-content: space-between; margin-top: 8px; color: var(--soft); font-size: 13px; }
+  .key { padding: 3px 10px; border-radius: 20px; background: var(--hot-tint); color: var(--hot-ink); font-size: 13px; font-weight: 600; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  label { display: block; padding: 13px 15px; border: 1.5px solid var(--line); border-radius: 11px; cursor: pointer; }
+  label:has(:checked) { border-color: var(--accent); background: var(--tint); }
+  label input { position: absolute; opacity: 0; }
+  label strong { display: block; font-size: 18px; letter-spacing: -.01em; }
+  table { width: 100%; margin-top: 8px; border-collapse: collapse; }
+  td { padding: 11px 0; border-top: 1px solid var(--line); }
+  tr:first-child td { border-top: 0; }
+  td:nth-child(2) { width: 34%; padding-inline: 18px; }
+  td:last-child { width: 92px; text-align: right; font-weight: 600; }
+  td .bar { height: 7px; }
+  code { font: 14px/1.4 "JetBrains Mono", ui-monospace, monospace; }
+</style>
+<main>
+  <header>
+    <div class="mark"></div>
+    <div><h1>Fjord</h1><p>Usage limits, Team plan</p></div>
+    <button type="button">Save limits</button>
+  </header>
+
+  <section>
+    <div class="row"><h2>This minute</h2><small>Refills 10 a second</small></div>
+    <div class="now">412 <span>of 600 requests</span></div>
+    <div class="bar"><b style="width:68.7%"></b></div>
+    <p class="note">188 left. Up to 100 may come at once.</p>
+  </section>
+
+  <section>
+    <div class="row"><h2>Last hour</h2><span class="key">At the limit for 10 minutes</span></div>
+    <div class="chart"><i style="height:26%"></i><i style="height:30%"></i><i style="height:27%"></i><i style="height:28%"></i><i style="height:25%"></i><i style="height:21%"></i><i style="height:25%"></i><i style="height:25%"></i><i style="height:27%"></i><i style="height:31%"></i><i style="height:25%"></i><i style="height:25%"></i><i style="height:24%"></i><i style="height:21%"></i><i style="height:27%"></i><i style="height:28%"></i><i style="height:27%"></i><i style="height:29%"></i><i style="height:23%"></i><i style="height:26%"></i><i style="height:32%"></i><i style="height:37%"></i><i style="height:50%"></i><i style="height:60%"></i><i style="height:66%"></i><i style="height:74%"></i><i style="height:76%"></i><i style="height:79%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i class=full style="height:86%"></i><i style="height:71%"></i><i style="height:67%"></i><i style="height:65%"></i><i style="height:60%"></i><i style="height:58%"></i><i style="height:61%"></i><i style="height:61%"></i><i style="height:58%"></i><i style="height:58%"></i><i style="height:61%"></i><i style="height:60%"></i><i style="height:59%"></i></div>
+    <div class="hours"><span>09:00</span><span>09:15</span><span>09:30</span><span>09:45</span><span>10:00</span></div>
+  </section>
+
+  <section>
+    <h2>Limit</h2>
+    <div class="plans">
+      <label><input type="radio" name="plan"><small>Free</small><strong>60 / min</strong></label>
+      <label><input type="radio" name="plan" checked><small>Team</small><strong>600 / min</strong></label>
+      <label><input type="radio" name="plan"><small>Enterprise</small><strong>By contract</strong></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>By endpoint</h2>
+    <table>
+      <tr><td><code>/v2/usage/events</code><td><div class="bar"><b style="width:65%"></b></div><td>268</tr>
+      <tr><td><code>/v2/usage/summary</code><td><div class="bar"><b style="width:23%"></b></div><td>96</tr>
+      <tr><td><code>/v2/usage/export</code><td><div class="bar"><b style="width:12%"></b></div><td>48</tr>
+    </table>
+  </section>
+</main>
+</html>

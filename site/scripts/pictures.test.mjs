@@ -11,7 +11,7 @@ test('every docs picture is taken at twice the pixels, at one of the set sizes',
   for (const name of pictures) {
     const { width, height } = pointsOf(readFileSync(new URL(name, media)), name);
     if (name.startsWith('phone-')) assert.deepEqual([width, height], [402, 874], name);
-    else assert.ok(width <= 1280, `${name} is ${width} points wide`);
+    else assert.ok(width <= (/^wide(-dark)?\.webp$/.test(name) ? 1720 : 1280), `${name} is ${width} points wide`);
   }
 });
 
