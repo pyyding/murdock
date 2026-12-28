@@ -1141,7 +1141,7 @@ mod tests {
         let pr: PullRequest = serde_json::from_value(serde_json::json!({
             "id": id, "title": format!("Number {id}"), "description": "", "state": "Open",
             "author": "Ada", "author_is_me": true, "source_branch": branch,
-            "source_commit": null, "destination_branch": onto, "draft": false, "comment_count": 0,
+            "source_commit": null, "from_fork": false, "partial": false, "destination_branch": onto, "draft": false, "comment_count": 0,
             "approvals": 0, "reviewer_is_me": false, "reviewers": [],
             "created_on": "", "updated_on": "2026-12-18T10:00:00Z", "url": null,
         }))

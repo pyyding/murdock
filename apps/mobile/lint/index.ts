@@ -128,17 +128,6 @@ const alertAndLeave = defineRule({
   }),
 });
 
-const oldName = ['git', 'gut'].join('');
-const noOldName = defineRule({
-  meta: { type: 'problem' },
-  create: (context) => ({
-    Program(node) {
-      if (context.sourceCode.text.toLowerCase().includes(oldName))
-        context.report({ node, message: 'The app is Murdock. The old name appears nowhere in apps/mobile.' });
-    },
-  }),
-});
-
 export default definePlugin({
   meta: { name: 'murdock' },
   rules: {
@@ -148,7 +137,6 @@ export default definePlugin({
     'no-bare-scroll': clearSides,
     'no-alert-and-leave': alertAndLeave,
     'no-raw-fetch': oneWayOut,
-    'no-old-name': noOldName,
     'no-asserted-reach': noAssertedReach,
     'no-back-after-wait': noBackAfterWait,
     'stack-symbol-means-stack': onText((t) =>

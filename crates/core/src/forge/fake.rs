@@ -180,16 +180,11 @@ fn scopes_when(kind: ProviderKind, downloads: &str) -> Option<Vec<String>> {
 /// A file that carries what was written to the host to the next process that names it.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct Kept {
-    #[serde(default)]
     prs: Vec<PullRequest>,
-    #[serde(default)]
     comments: Vec<Comment>,
-    #[serde(default)]
     artifacts: BTreeMap<u64, Vec<super::artifacts::Artifact>>,
     /// Downloads, base64.
-    #[serde(default)]
     downloads: BTreeMap<String, String>,
-    #[serde(default)]
     attached: Vec<Attached>,
 }
 

@@ -1,5 +1,6 @@
 //! Law: a language tool that the person has on their computer is started for a repository only by a yes
-//! from after these tools began to count for it (2026-12-26). It is the first program of that name in their `PATH` that lies in no checkout this app knows and in no
+//! that was given for these tools too. An entry without that mark is no yes: nothing is started or fetched by it, and the
+//! question comes again. The tool is the first program of that name in their `PATH` that lies in no checkout this app knows and in no
 //! editor's folder, links followed, and no other is started. It goes before this app's own, which is asked nothing where it
 //! answers. Where it gives no answer, or there is none, a sentence says so, with its name. Before the yes it is only looked
 //! whether files of the names on the list for that language are in those folders: none is opened, and no folder is listed.
@@ -7,11 +8,11 @@
 //!
 //! Source: decided 2026-12-26: the tool on the person's computer goes first, after the one yes for the project, and which
 //! are there may be looked at before the question;
-//! `docs/code-intelligence.md`, "The tool you have goes first".
+//! `docs/code-intelligence.md`, "The tool you have goes first"; 2026-12-28: an entry without its mark is no yes.
 //! Domain: a `PATH` with folders of the person's at both ends, and between them ones of the project, of another picked
 //! repository, of a worktree of each, of editors, links into them, a relative one and an empty one; in each the program, a file that is none, or
-//! nothing; no yes, one from before, one of now, one taken back, one from
-//! before after that; a click in the checkout or in its worktree; a language that this app has a tool for and one that it has
+//! nothing; no yes, an entry without its mark, a yes of now, one taken back, an
+//! entry without its mark after that; a click in the checkout or in its worktree; a language that this app has a tool for and one that it has
 //! none for; tools that answer, refuse, end, end with words, say that something is wrong, or are of another kind.
 //! Held apart: how often one is asked, and after which answers (`oracle_intel_ask_on_open.rs`), what this app's own then says (`oracle_intel_gives_way.rs`), and rows of the person's (`oracle_intel_own_tool.rs`).
 //! Reference: whose folder it is, as it was made.
@@ -65,12 +66,12 @@ enum There {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Yes {
     None,
-    /// Under the words from before.
-    Before,
+    /// An entry without its mark.
+    Unmarked,
     Now,
     TakenBack,
-    /// One of now taken back, then one under the words from before.
-    BeforeAgain,
+    /// One of now taken back, then an entry without its mark.
+    UnmarkedAgain,
 }
 
 const DOES: [(&str, &str); 6] = [
@@ -283,7 +284,6 @@ fn first(case: &Case) -> Option<usize> {
 fn check(case: &Case, seen: &Seen) -> Result<(), String> {
     let (is_ours, program) = (LANGUAGES[case.language].0 == "typescript", LANGUAGES[case.language].2);
     let may = case.yes == Yes::Now;
-    let is_old = matches!(case.yes, Yes::Before | Yes::BeforeAgain);
     let theirs = first(case).filter(|_| may);
     let (does, words) = DOES[case.does];
     let is_right = match (theirs, &seen.says) {
@@ -293,15 +293,13 @@ fn check(case: &Case, seen: &Seen) -> Result<(), String> {
             let why = says.is_over().unwrap_or_default();
             does != "answers" && !seen.is_exact && why.contains(program) && why.contains(words)
         }
-        (None, Some(Says::Asks { mine: None, .. })) => {
-            !may && if is_ours { !is_old } else { first(case).is_some() }
-        }
-        (None, Some(Says::Missing { .. } | Says::Fetching { .. })) => is_ours && (may || is_old),
+        (None, Some(Says::Asks { mine: None, .. })) => !may && (is_ours || first(case).is_some()),
+        (None, Some(Says::Missing { .. } | Says::Fetching { .. })) => is_ours && may,
         (None, Some(Says::Lacks { why, .. })) => !is_ours && first(case).is_none() && why.contains(program),
         (None, _) => false,
     };
     let is_right = is_right && seen.started == BTreeSet::from_iter(theirs);
-    let is_asked = case.yes == Yes::None && (is_ours || first(case).is_some());
+    let is_asked = matches!(case.yes, Yes::None | Yes::Unmarked) && (is_ours || first(case).is_some());
     if !is_right {
         return Err(format!("{theirs:?} was to start: {seen:#?}"));
     }
@@ -321,12 +319,12 @@ fn run(world: &World, case: &Case) -> Result<(), String> {
     Config::write_runs_no_tools_in(&own, false).unwrap();
     match case.yes {
         Yes::None => {}
-        Yes::Before => drop(Config::write_runs_tools_in(&own, true).unwrap()),
+        Yes::Unmarked => drop(Config::write_runs_tools_in(&own, true).unwrap()),
         Yes::Now => drop(support::allow(&world.work()).unwrap()),
-        Yes::TakenBack | Yes::BeforeAgain => {
+        Yes::TakenBack | Yes::UnmarkedAgain => {
             support::allow(&world.work()).unwrap();
             exact::take_back(&own).unwrap();
-            if case.yes == Yes::BeforeAgain {
+            if case.yes == Yes::UnmarkedAgain {
                 Config::write_runs_tools_in(&own, true).unwrap();
             }
         }
@@ -338,9 +336,9 @@ fn case() -> impl Strategy<Value = Case> {
     let there = prop_oneof![2 => Just(There::Nothing), 5 => Just(There::Runs), 1 => Just(There::IsNoProgram)];
     let yes = prop_oneof![
         1 => Just(Yes::None),
-        1 => Just(Yes::Before),
+        1 => Just(Yes::Unmarked),
         1 => Just(Yes::TakenBack),
-        1 => Just(Yes::BeforeAgain),
+        1 => Just(Yes::UnmarkedAgain),
         6 => Just(Yes::Now),
     ];
     let does = prop_oneof![1 => Just(0), 1 => 1..DOES.len()];
@@ -389,7 +387,7 @@ fn the_check_sees_a_program_of_a_checkout() {
     };
     assert!(check(&case(Yes::Now), &seen(12)).is_ok());
     assert!(check(&case(Yes::Now), &seen(1)).is_err(), "the project's own was started");
-    assert!(check(&case(Yes::Before), &seen(12)).is_err(), "nobody said yes to it");
+    assert!(check(&case(Yes::Unmarked), &seen(12)).is_err(), "nobody said yes to it");
     let silent = Seen { is_exact: false, ..seen(12) };
     assert!(check(&Case { does: 2, ..case(Yes::Now) }, &silent).is_err(), "it failed without a word");
     let asks = || Says::Asks { title: "Python".into(), around: Vec::new(), mine: None };
@@ -403,7 +401,13 @@ fn the_check_sees_a_program_of_a_checkout() {
     assert!(check(&case(Yes::None), &before(true, &[])).is_ok());
     assert!(check(&case(Yes::None), &before(false, &[])).is_err(), "nobody was asked");
     assert!(check(&case(Yes::None), &before(true, &["ty"])).is_err(), "it was opened before the yes");
+    assert!(check(&case(Yes::Unmarked), &before(true, &[])).is_ok());
+    assert!(check(&case(Yes::Unmarked), &before(false, &[])).is_err(), "nobody was asked again");
     assert!(check(&case(Yes::TakenBack), &before(true, &[])).is_err(), "they had said no");
+    let ours = Case { language: 0, ..case(Yes::Unmarked) };
+    let fetches =
+        Seen { says: Some(Says::Missing { title: "TypeScript".into(), why: None }), ..before(true, &[]) };
+    assert!(check(&ours, &fetches).is_err(), "it went on to fetch one");
     let nothing = Case { there: vec![There::Nothing; FOLDERS.len()], ..case(Yes::None) };
     assert!(check(&nothing, &before(true, &[])).is_err(), "the yes gets nothing");
 }

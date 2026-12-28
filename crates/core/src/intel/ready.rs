@@ -332,11 +332,11 @@ impl Wanted {
                 self.clicked.iter().filter(|(at, _)| exact::repository_of(at).as_ref() == Some(&yes));
             let clicked: Vec<&str> = clicked.map(|(_, language)| language.as_str()).collect();
             // Nor where the computer has one already, until that failed there.
-            let programs = exact::may_listed(&root).then(|| exact::Programs::known(&root));
+            let programs = (shelf.programs)(&root);
             let mut there: BTreeMap<String, bool> = BTreeMap::new();
             let mut is_there = |language: &str| {
                 let looks = || {
-                    let theirs = programs.as_ref().map(|p| p.there(language)).unwrap_or_default();
+                    let theirs = programs.there(language);
                     let failed = exact::stood(&root, language).map(|stood| stood.failed).unwrap_or_default();
                     theirs.iter().any(|server| !failed.contains_key(&server.name))
                 };
@@ -373,7 +373,7 @@ impl Wanted {
         Wanted {
             auto: cfg.ui.auto_packs(),
             repositories: picked.collect(),
-            yeses: cfg.runs_tools_in.clone(),
+            yeses: exact::given(cfg),
             tells: cfg.tells_names.clone(),
             ..Wanted::default()
         }
@@ -432,6 +432,8 @@ pub struct Shelf {
     notes: PathBuf,
     tools: PathBuf,
     servers: Vec<Server>,
+    /// The person's own programs, for the project at a folder.
+    programs: fn(&Path) -> exact::Programs,
 }
 
 impl Shelf {
@@ -442,6 +444,7 @@ impl Shelf {
             notes: crate::brand::cache_dir()?.join("languages"),
             tools: exact::tools_dir()?,
             servers: exact::servers().to_vec(),
+            programs: exact::Programs::known,
         })
     }
 
@@ -542,7 +545,6 @@ impl Failure {
 struct Listing {
     at: u64,
     /// The number of the list of languages then: another may know a file by a name that was not kept.
-    #[serde(default)]
     list: u64,
     files: BTreeMap<String, usize>,
 }
@@ -819,8 +821,8 @@ pub fn read(wanted: &Wanted, shelf: &Shelf) -> Ready {
             Some(true) => tools.iter().copied().filter(is_here).collect(),
             _ => Vec::new(),
         };
-        let theirs = root.filter(|root| runs_tools == Some(true) && exact::may_listed(root));
-        let theirs = theirs.map(exact::Programs::known);
+        let theirs = root.filter(|_| runs_tools == Some(true));
+        let theirs = theirs.map(shelf.programs);
         // Those that are there for a language, in the order they are asked.
         let readers = |name: &str| {
             let reads = |s: &&Server| s.languages.contains_key(name);
@@ -1412,6 +1414,7 @@ mod tests {
             notes: dir.path().join("notes"),
             tools: dir.path().join("tools"),
             servers,
+            programs: |root| exact::Programs::of("".as_ref(), root),
         };
         std::fs::create_dir_all(&root).unwrap();
         let git = |root: &Path, args: &[&str]| {

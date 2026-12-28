@@ -219,7 +219,7 @@ fn info(row: &[Made], at: usize) -> BranchInfo {
     let pr: PullRequest = serde_json::from_value(serde_json::json!({
         "id": at, "title": "A", "description": "", "state": m.pr.unwrap_or(PrState::Open),
         "author": if m.mine { "Ada" } else { "Dot" }, "author_is_me": m.mine,
-        "source_branch": format!("b{at}"), "source_commit": null, "destination_branch": onto, "draft": m.draft,
+        "source_branch": format!("b{at}"), "source_commit": null, "from_fork": false, "partial": false, "destination_branch": onto, "draft": m.draft,
         "comment_count": 0, "approvals": approvals, "reviewer_is_me": m.people[0].is_some(),
         "reviewers": people, "created_on": "", "updated_on": "", "url": null,
     }))

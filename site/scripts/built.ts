@@ -25,11 +25,6 @@ for (const path of [links.artifacts, ...Object.values(links.stacks)]) {
     broken.push(`Broken help link ${path}`);
   }
 }
-for (const line of readFileSync(join(dist, '_redirects'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'))) {
-  const [from, to] = line.split(' ');
-  if (fileOf(from!)) broken.push(`_redirects: ${from} is a page, so nobody is led on`);
-  if (!to || !fileOf(to)) broken.push(`_redirects: ${to} is not there`);
-}
 const cards = new Set<string>();
 for (const [file, html] of pages) {
   if (file === '404.html') continue;

@@ -153,6 +153,7 @@ The repositories where a person turned on **Exact ⌘-click**: the languages' ow
 repository.
 
 - `clone`: the folder git keeps it in. It counts for its worktrees too. A repository in another one's checkout needs an entry for both.
+  An entry counts only with its mark in `[[runs_own_tools]]`.
 - `origin`: where it came from then. Another clone in that folder is not meant.
 
 ## `[[runs_no_tools_in]]`
@@ -169,6 +170,7 @@ The language tools of the person's own (`[tool]` in `languages/NAME/language.tom
 
 - `clone` and `origin`: as in `[[runs_tools_in]]`, which has to name the repository too.
 - `tools`: each the language and the hash of its row as it was then. Another row is asked about anew.
+  `* on this computer` is the mark of the yes in `[[runs_tools_in]]`.
 
 ## `[[tells_names]]`
 

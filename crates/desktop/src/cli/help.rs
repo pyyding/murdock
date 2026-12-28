@@ -18,7 +18,12 @@ pub(super) fn help_cmd(args: &[String]) -> Result<()> {
 
 pub(super) fn unknown(name: &str) -> String {
     let all = listed().flat_map(|(_, s)| s.names.iter().copied());
-    let meant = nearest(name, all).map(|n| format!("; did you mean `{CLI} {n}`?")).unwrap_or_default();
+    let meant = match name {
+        // What other tools for stacks call it.
+        "submit" => Some("push"),
+        _ => nearest(name, all),
+    };
+    let meant = meant.map(|n| format!("; did you mean `{CLI} {n}`?")).unwrap_or_default();
     format!("unknown command `{name}`{meant}\n`{CLI} help` lists them all")
 }
 

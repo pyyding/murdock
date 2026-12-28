@@ -37,8 +37,7 @@ fn teach(args: &[String]) -> Result<()> {
     if setup.here().next().is_some() {
         println!(
             "{} cannot use part of this repository's Reach setup. Put each right, then run `{CLI} reach teach` again\n\
-             until this list is gone. Nothing is carried over from an earlier build: write a pack again, do not\n\
-             move it, and ask the person before you change or delete a committed file.",
+             until this list is gone, and ask the person before you change or delete a committed file.",
             murdock_core::brand::NAME
         );
         for p in setup.here() {

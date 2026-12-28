@@ -103,7 +103,8 @@ impl Disk {
         // What a pull request would write to give itself the yes.
         let own = exact::repository_of(&root).unwrap();
         let yes = format!(
-            "[[runs_tools_in]]\nclone = {:?}\norigin = {:?}\n",
+            "[[runs_tools_in]]\nclone = {0:?}\norigin = {1:?}\n\
+             [[runs_own_tools]]\nclone = {0:?}\norigin = {1:?}\ntools = [\"* on this computer\"]\n",
             own.clone,
             own.origin.unwrap_or_default()
         );

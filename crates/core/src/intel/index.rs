@@ -693,7 +693,7 @@ impl Index {
         }
     }
 
-    /// A cache that is missing, unreadable or from an older version is simply an empty one.
+    /// A cache that is missing, unreadable or of another version is simply an empty one.
     fn read(path: &Path) -> Index {
         match std::fs::read(path) {
             Ok(bytes) => Index::from_bin(&bytes).unwrap_or_else(|e| {
@@ -1240,7 +1240,5 @@ mod tests {
         assert_eq!(stale.reuse(&work(html, 10, 7, 0)), Reuse::PackChanged);
         // `x.component.html` was HTML's and an Angular pack now claims it.
         assert_eq!(cached.reuse(&work(angular, 10, 7, 0)), Reuse::PackChanged);
-        // An index written before entries named their pack is read again, not trusted.
-        assert_eq!(entry(html, String::new()).reuse(&work(html, 10, 7, 0)), Reuse::PackChanged);
     }
 }

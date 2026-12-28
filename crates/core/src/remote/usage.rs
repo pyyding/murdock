@@ -11,7 +11,6 @@ use crate::usage::Stats;
 pub struct MachineUsage {
     pub id: String,
     pub name: String,
-    #[serde(default)]
     pub here: bool,
     pub read_at: String,
     pub repos: Vec<RepoUsage>,
@@ -71,12 +70,6 @@ fn read_one(r: &client::Remote) -> MachineUsage {
             got
         }
         Err(e) => {
-            let why = match &e {
-                client::Error::Refused { status: 404, .. } => {
-                    "its Murdock is too old to share usage".to_string()
-                }
-                e => e.to_string(),
-            };
             let mut last = load(&r.id).unwrap_or(MachineUsage {
                 id: r.id.clone(),
                 name: r.name.clone(),
@@ -85,7 +78,7 @@ fn read_one(r: &client::Remote) -> MachineUsage {
                 repos: Vec::new(),
                 error: None,
             });
-            last.error = Some(why);
+            last.error = Some(e.to_string());
             last
         }
     }

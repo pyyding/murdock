@@ -1168,8 +1168,7 @@ fn a_push_refuses_a_destination_that_would_swallow_another_pull_requests_commits
     let says = format!("{err:#}");
     assert!(says.contains("feat-b holds feat-a's commits"), "{says}");
 
-    // A store written past `track` — by hand, or by a Murdock from before the check — meets the
-    // same wall before anything leaves the machine.
+    // A store written past `track`, by hand, meets the same wall before anything leaves the machine.
     let mut store = Store::load(&git).unwrap();
     store.branches.get_mut("feat-b").unwrap().parent = "main".to_string();
     store.save(&git, "by hand").unwrap();

@@ -14,7 +14,6 @@ pub struct Asset {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption: Option<String>,
     pub added: String,
-    #[serde(default)]
     pub describe: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uploaded: Option<String>,

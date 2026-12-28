@@ -1788,7 +1788,8 @@ mod tests {
             let mut info = info(&format!("b{id}"), "main", Some(id), "2026-10-01");
             let pr = info.pr.as_mut().unwrap();
             (pr.author_is_me, pr.reviewer_is_me) = (false, asked);
-            let me = serde_json::json!({ "name": "Ada", "approved": false, "is_me": true });
+            let me = serde_json::json!({ "name": "Ada", "approved": false, "changes_requested": false,
+                "asked_again": false, "is_me": true });
             pr.reviewers = asked.then(|| serde_json::from_value(me).unwrap()).into_iter().collect();
             info
         };

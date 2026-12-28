@@ -202,13 +202,9 @@ impl Shelf for Row {
         true
     }
 
-    fn may_listed(&self, _: &Path) -> bool {
-        true
-    }
-
     fn listed(&self, language: &str, _: &Path, _: &Programs) -> Option<Listed> {
         let reads = self.theirs.iter().map(|(one, _)| one).filter(|one| one.languages.contains_key(language));
-        Some(Listed { title: "Fake".into(), wanted: "0".into(), may: true, there: reads.cloned().collect() })
+        Some(Listed { title: "Fake".into(), wanted: "0".into(), there: reads.cloned().collect() })
     }
 
     fn find(
@@ -284,7 +280,7 @@ impl Shelf for Bare {
     }
 
     fn listed(&self, _: &str, _: &Path, _: &Programs) -> Option<Listed> {
-        Some(Listed { title: "Fake".into(), wanted: "theirs".into(), may: false, there: Vec::new() })
+        Some(Listed { title: "Fake".into(), wanted: "theirs".into(), there: Vec::new() })
     }
 
     fn knows_their_folders(&self) -> bool {

@@ -109,13 +109,7 @@ impl Section {
             return Some((Section::Connection, Some(id.to_string())));
         }
         let name = name.to_lowercase();
-        let alias = match name.as_str() {
-            "open-files-in" => Some(Section::Editor),
-            "how-it-s-going" | "how-its-going" => Some(Section::Usage),
-            "add-a-connection" => Some(Section::Connection),
-            _ => None,
-        };
-        alias.or_else(|| LINKED.into_iter().find(|s| s.link() == name)).map(|s| (s, None))
+        LINKED.into_iter().find(|s| s.link() == name).map(|s| (s, None))
     }
 
     pub(crate) fn title(self) -> &'static str {
@@ -708,12 +702,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_section_has_a_link_of_its_own_and_old_names_still_open() {
+    fn every_section_has_a_link_of_its_own() {
         for s in LINKED {
             assert_eq!(Section::from_link(s.link()), Some((s, None)), "{s:?}");
         }
-        assert_eq!(Section::from_link("how-it-s-going"), Some((Section::Usage, None)));
-        assert_eq!(Section::from_link("open-files-in"), Some((Section::Editor, None)));
         assert_eq!(Section::from_link("connection/work"), Some((Section::Connection, Some("work".into()))));
         assert_eq!(Section::from_link("nonsense"), None);
     }

@@ -223,10 +223,8 @@ pub struct PullRequest {
     pub source_commit: Option<String>,
     pub source_url: Option<String>,
     /// Its source branch is in another repository.
-    #[serde(default)]
     pub from_fork: bool,
     pub destination_branch: String,
-    #[serde(default)]
     pub draft: bool,
     pub comment_count: u64,
     pub approvals: u64,
@@ -243,7 +241,6 @@ pub struct PullRequest {
     /// Bitbucket is known to say it.
     pub destination_commit: Option<String>,
     pub stack: Option<HostStack>,
-    #[serde(default)]
     pub partial: bool,
     /// When the host gave this copy: the moment it was asked for it (`cache` dates what it serves,
     /// and a catch-up that vouches for it again leaves the date). Two copies of one pull request — a
@@ -836,10 +833,8 @@ pub struct Reviewer {
     pub id: Option<String>,
     pub name: String,
     pub approved: bool,
-    #[serde(default)]
     pub changes_requested: bool,
     /// The host asks them once more, after the verdict above. The verdict still counts for the merge.
-    #[serde(default)]
     pub asked_again: bool,
     pub is_me: bool,
     pub avatar: Option<String>,
@@ -888,17 +883,13 @@ pub struct Comment {
     /// Text a person reads, never the host's markup (`markup::html_to_text`).
     pub body: String,
     pub body_raw: Option<String>,
-    #[serde(default)]
     pub kept: bool,
     pub created_on: String,
-    #[serde(default)]
     pub edited: bool,
     pub parent: Option<u64>,
     pub deleted: bool,
     pub inline: Option<InlineAnchor>,
-    #[serde(default)]
     pub pending: bool,
-    #[serde(default)]
     pub resolved: bool,
 }
 

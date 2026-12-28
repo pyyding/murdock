@@ -112,7 +112,7 @@ impl World {
             root.display()
         );
         let yes = format!(
-            "[[runs_tools_in]]\nclone = {0:?}\n[[runs_own_tools]]\nclone = {0:?}\ntools = [\"{LANGUAGE} {1}\"]\n",
+            "[[runs_tools_in]]\nclone = {0:?}\n[[runs_own_tools]]\nclone = {0:?}\ntools = [\"* on this computer\", \"{LANGUAGE} {1}\"]\n",
             own.clone, mine.row
         );
         for at in ["", ".murdock/", ".config/murdock/"] {

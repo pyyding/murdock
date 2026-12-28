@@ -81,7 +81,7 @@ def ago(**by):
 
 
 def who(name, approved=False):
-    return {"name": name, "approved": approved, "is_me": name == ME}
+    return {"name": name, "approved": approved, "changes_requested": False, "asked_again": False, "is_me": name == ME}
 
 
 def pr(branch, title, at, author=None, reviewers=(), **rest):

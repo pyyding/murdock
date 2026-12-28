@@ -115,7 +115,7 @@ phone.md docs/mobile.md 71f64ed24d8d
 phone.md docs/multi-machine.md#reachability-pairing-revocation-scoped-auth 175d1d8b109e
 review.md cli:builds 469c6003e010
 review.md cli:packs dd0e2b55b778
-review.md crates/core/src/forge/rules.rs eed7168b7e78
+review.md crates/core/src/forge/rules.rs 1c08defd7df4
 review.md crates/core/src/review/pending.rs b51766f436fd
 review.md crates/core/src/session/pending.rs 21aa3a3efd2b
 review.md docs/ui-flow.md#shortcuts d1d2e153b718

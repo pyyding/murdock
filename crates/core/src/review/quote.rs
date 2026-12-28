@@ -87,7 +87,8 @@ mod tests {
     fn said(id: u64, author: &str, body: &str) -> Comment {
         serde_json::from_value(serde_json::json!({
             "id": id, "author": author, "author_is_me": false, "body": body, "created_on": "", "parent": null,
-            "deleted": false, "inline": null,
+            "deleted": false, "inline": null, "kept": false, "edited": false, "pending": false,
+            "resolved": false,
         }))
         .unwrap()
     }
@@ -95,7 +96,7 @@ mod tests {
     fn copied(on: Option<InlineAnchor>, comments: &[Comment]) -> String {
         let pr: PullRequest = serde_json::from_value(serde_json::json!({
             "id": 12, "title": "Count in French", "description": "", "state": "Open", "author": "Ada",
-            "author_is_me": false, "source_branch": "fr", "source_commit": null, "destination_branch": "main",
+            "author_is_me": false, "source_branch": "fr", "source_commit": null, "from_fork": false, "partial": false, "draft": false, "destination_branch": "main",
             "comment_count": 0, "approvals": 0, "reviewer_is_me": false, "reviewers": [], "created_on": "",
             "updated_on": "", "url": "https://host.test/pr/12",
         }))

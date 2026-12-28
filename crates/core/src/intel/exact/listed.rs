@@ -152,7 +152,7 @@ impl Programs {
         all
     }
 
-    fn of(path: &std::ffi::OsStr, root: &Path) -> Programs {
+    pub(in crate::intel) fn of(path: &std::ffi::OsStr, root: &Path) -> Programs {
         Programs {
             path: std::env::split_paths(path).collect(),
             root: root.into(),

@@ -189,7 +189,9 @@ fn help_is_asked_for_where_a_flag_can_be() {
 #[test]
 fn a_mistyped_command_is_named() {
     assert!(super::help::unknown("stauts").contains("`murdock status`"));
-    assert!(super::help::unknown("cleanpu").contains("murdock cleanup"));
+    assert!(super::help::unknown("claen-up").contains("`murdock clean-up`"));
+    assert!(super::help::unknown("submit").contains("`murdock push`"));
+    assert!(super::spec::find("submit").is_none());
     assert!(!super::help::unknown("frobnicate").contains("did you mean"));
 }
 
@@ -245,7 +247,7 @@ fn a_write_tells_the_window_and_a_read_does_not() {
         super::COMMANDS.iter().find(|c| c.name == name).unwrap().writes.of(&args)
     };
     assert_eq!(says("track", &[]), Some("stack"));
-    assert_eq!(says("cleanup", &["--yes"]), Some("stack"));
+    assert_eq!(says("clean-up", &["--yes"]), Some("stack"));
     for writes in [
         &["new"][..],
         &["12", "draft", "on"],

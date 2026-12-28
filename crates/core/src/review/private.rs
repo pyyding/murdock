@@ -54,17 +54,17 @@ impl Owner {
             if token == self.folder {
                 match std::fs::read_to_string(&named) {
                     Ok(folder) => self.folder = plain(&folder),
-                    Err(_) if self.person => {}
                     Err(_) => return Ok(self),
                 }
             } else if std::fs::read_to_string(&named).ok().as_deref() != Some(&self.folder) {
                 std::fs::create_dir_all(&names)?;
                 std::fs::write(&named, &self.folder)?;
             }
-            for from in [token.as_str(), ""].into_iter().filter(|from| *from != self.folder) {
-                self.carry::<Drafts>(git_dir, from)?;
-                self.carry::<PendingComments>(git_dir, from)?;
-                self.carry::<Seen>(git_dir, from)?;
+            // Written before the host had said whose token it is.
+            if token != self.folder {
+                self.carry::<Drafts>(git_dir, &token)?;
+                self.carry::<PendingComments>(git_dir, &token)?;
+                self.carry::<Seen>(git_dir, &token)?;
             }
         }
         Ok(self)

@@ -462,8 +462,8 @@ not touch opens the change and says so. A link that opens nothing says which rea
 `murdock open [PATH[:LINE]] [BASE]` makes one.
 `murdock://pr/<host>/<workspace>/<repository>/<number>` opens a pull request and `…/<repository>:<branch>` a local one,
 or its pull request once it is pushed; `murdock link` prints them. A repository without an origin is `pr/local/<its git
-folder>:<branch>` and opens only on its computer. A repository that is not on the list is offered in Settings, never added. `murdock://settings/<name>` names a section, and old names
-keep working. `murdock://trunk/<absolute path>[?file=<path>[:<line>]]` opens the page of the repository checked out
+folder>:<branch>` and opens only on its computer. A repository that is not on the list is offered in Settings, never added. `murdock://settings/<name>` names a section.
+`murdock://trunk/<absolute path>[?file=<path>[:<line>]]` opens the page of the repository checked out
 there, or a file of it on trunk. **A link only opens:** `#asset=N` a file, `#artifact=NAME` an artifact. None writes anything. A link shows something at once, and leaves a comment being written as its draft.
 
 ## Shortcuts

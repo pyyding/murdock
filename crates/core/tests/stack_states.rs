@@ -257,8 +257,8 @@ fn a_branch_without_a_pr_counts_as_merged_when_git_says_so() {
 /// Two branches cut from the same commit, both editing the same lines. One is squash-merged
 /// into trunk, which lands the other's lines under a commit git cannot match up: the second
 /// branch is behind trunk, and merging it would conflict. Behind on its own is not broken
-/// (decision 5), so the row used to read `open · waiting for review · behind main` and offer
-/// nothing while the host's merge button was unusable.
+/// (decision 5), but a row that reads `open · waiting for review · behind main` would offer
+/// nothing while the host's merge button cannot be used.
 #[test]
 fn a_branch_trunk_cannot_merge_says_so_rather_than_reading_as_merely_behind() {
     let (_t, work, git) = repo();

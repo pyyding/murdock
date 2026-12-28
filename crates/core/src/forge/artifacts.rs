@@ -54,7 +54,6 @@ pub struct Artifact {
     pub page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<u64>,
-    #[serde(default)]
     pub mine: bool,
 }
 

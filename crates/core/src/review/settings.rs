@@ -53,7 +53,7 @@ pub fn repository(root: &Path) -> Layer {
     })
 }
 
-/// The repository's layer, or why its file does not parse: a key an earlier build wrote, say.
+/// The repository's layer, or why its file does not parse: a key it does not know, say.
 /// No file is an empty layer.
 pub fn repository_read(root: &Path) -> Result<Layer, String> {
     match plain::source(&path(root)) {

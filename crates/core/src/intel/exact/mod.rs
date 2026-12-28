@@ -42,10 +42,10 @@ pub use self::tool::{Complaint, Fetch, Part, Server, With, hash_of, read_servers
 pub(in crate::intel) use self::tool::{Zipped, lock_at, remove_all, zipped};
 use self::version::{Seen, Stamp, Version};
 pub use self::yes::{
-    Repository, allow, allowed, around, asks, asks_in_short, asks_where_on, is_open, may, may_by, may_listed,
-    not_now, repositories_at, repository_of, take_back, was_asked,
+    Repository, allow, allowed, around, asks, asks_in_short, asks_where_on, is_open, may, may_by, not_now,
+    repositories_at, repository_of, take_back, was_asked,
 };
-pub(crate) use self::yes::{clear, clear_all};
+pub(crate) use self::yes::{clear, clear_all, given};
 use super::peek::{Declaration, Spot};
 use super::ready::{self, State, read_json, write_json};
 use crate::git::Git;
@@ -109,8 +109,6 @@ pub struct Listed {
     pub title: String,
     /// The program that would do, where none is here.
     pub wanted: String,
-    /// Whether they said yes to those there.
-    pub may: bool,
     /// The ones that are on the computer, and what they need of the person's too. It was only looked whether files of
     /// those names are there, which is all that is done before a yes.
     pub there: Vec<Server>,
@@ -144,10 +142,6 @@ pub trait Shelf: Send + Sync {
     fn knows_their_folders(&self) -> bool {
         true
     }
-    /// Whether the yes there is for the tools the person has, too.
-    fn may_listed(&self, _root: &Path) -> bool {
-        false
-    }
     /// Where such a program is.
     fn find(&self, _program: &str, _env: &Env, _root: &Path) -> Option<PathBuf> {
         None
@@ -174,9 +168,7 @@ pub trait Shelf: Send + Sync {
 
 /// Whether the tool may run for the project at `root`.
 fn may_run(shelf: &dyn Shelf, server: &Server, root: &Path) -> bool {
-    shelf.may(root)
-        && server.mine.as_ref().is_none_or(|mine| shelf.may_mine(mine, root))
-        && (!server.listed || shelf.may_listed(root))
+    shelf.may(root) && server.mine.as_ref().is_none_or(|mine| shelf.may_mine(mine, root))
 }
 
 /// This app's own.
@@ -207,10 +199,10 @@ impl Shelf for Ours {
         let all = listed::of(language);
         let (title, wanted) = (all.first()?.title.clone(), all[0].program.clone());
         let mut there = programs.there(language);
-        let may = yes::may_listed(root);
+        let may = yes::may(root);
         // After the yes, a tool that misses something says so itself.
         there.retain(|server| may || !self.knows_their_folders() || programs.misses(server).is_none());
-        Some(Listed { title, wanted, may, there })
+        Some(Listed { title, wanted, there })
     }
 
     fn stops(&self, server: &Server, programs: &Programs) -> Option<String> {
@@ -221,10 +213,6 @@ impl Shelf for Ours {
 
     fn knows_their_folders(&self) -> bool {
         crate::login_path::is_sure()
-    }
-
-    fn may_listed(&self, root: &Path) -> bool {
-        yes::may_listed(root)
     }
 
     fn find(&self, program: &str, env: &Env, root: &Path) -> Option<PathBuf> {
@@ -573,17 +561,15 @@ impl All {
                 none = Some(Says::Lacks { title: ours.title.clone(), why: why.clone() });
             }
             let ours = ours.filter(|_| stops.is_none());
-            if let Some(Listed { title, wanted, may, there }) = listed {
-                none = none.or(Some(match may || self.shelf.knows_their_folders() {
+            if let Some(Listed { title, wanted, there }) = listed {
+                none = none.or(Some(match has_a_yes || self.shelf.knows_their_folders() {
                     true => Says::Lacks {
                         why: format!("{wanted}, which would make {title} exact, is not on this computer"),
                         title,
                     },
                     false => Says::Asks { title, around: yes::around(root), mine: None },
                 }));
-                // A yes for ours alone goes on as that.
-                let is_ours_alone = has_a_yes && !may && ours.is_some();
-                servers.extend(there.into_iter().filter(|_| !is_ours_alone));
+                servers.extend(there);
             }
             servers.extend(ours);
         }

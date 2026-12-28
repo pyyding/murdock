@@ -31,7 +31,7 @@ pub struct Config {
     pub t3: T3,
     #[serde(default)]
     pub keys: BTreeMap<String, Keys>,
-    /// The repositories a person lets the languages' own tools run for.
+    /// The repositories a person lets the languages' own tools run for, as far as `exact::allowed` counts them.
     #[serde(default)]
     pub runs_tools_in: Vec<crate::intel::exact::Repository>,
     /// Those a person said no for, or took the yes back for: nobody asks there by themselves.

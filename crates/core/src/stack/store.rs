@@ -12,7 +12,6 @@ const DATA_FILE: &str = "data.json";
 // puts one such store under another, so three levels; deep test: a_store_keeps_one_read
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Store {
-    #[serde(default)]
     pub branches: BTreeMap<String, Tracked>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hop: Option<Hop>,

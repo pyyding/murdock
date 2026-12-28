@@ -9,9 +9,8 @@ use murdock_core::trace::{Flow, Outcome};
 mod support;
 use support::*;
 
-/// `landed_prefix` used to ask git four questions about every commit of the range, so a
-/// restack of a long branch read as hung. Its cost is now a handful of processes whatever the
-/// branch's length.
+/// `landed_prefix` costs a handful of processes whatever the branch's length: a question to git for
+/// every commit of the range would make a restack of a long branch read as hung.
 #[test]
 fn the_landed_prefix_of_a_long_branch_costs_a_fixed_handful_of_processes() {
     let (_t, work, git) = repo();

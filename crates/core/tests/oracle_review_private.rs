@@ -1,14 +1,14 @@
 //! Law: what is written and not sent belongs to the account that wrote it. Whoever is signed in sees
-//! their own words and nobody else's, across any number of changes of account. The first account the
-//! host names takes over what is there from before accounts were told apart, all of it and once, with
-//! its pictures; an account known by its email address is one the host need not name. An answer that
+//! their own words and nobody else's, across any number of changes of account. What was written before
+//! the host said whose token it is goes to the account it then names, all of it and once, with its
+//! pictures; an account known by its email address is one the host need not name. An answer that
 //! comes after somebody else has signed in is still kept for the account that asked.
 //!
 //! Source: `docs/ui-flow.md`, "Whose words they are", 2026-12-14.
 //! Domain: up to seven sign-ins of three accounts, by a token or by an email address, the host saying
 //! each time who it is or not; words kept through the sign-in before the one there is now; drafts
-//! and held comments, with and without a picture; old files with any of it, one that does not read, and
-//! one carried already. Held apart: a file an older version goes on writing.
+//! and held comments, with and without a picture; a file of the token's that does not read, and one
+//! carried already.
 //! Reference: a set of words for each account, kept by the test.
 //! Production path: `Session::drafts`, `pending` and `own_pictures`, the only ways to the files.
 //! Prove it rejects: `with_one_folder_for_all_a_word_is_seen_by_another`.
@@ -82,10 +82,10 @@ fn words(s: &Session) -> (BTreeSet<String>, BTreeSet<String>) {
     )
 }
 
-/// As it was written before: one file for everyone.
-fn old(git_dir: &Path, drafts: &[String], held: &[String]) {
+/// As it is written while the host has not said whose token it is.
+fn unnamed(git_dir: &Path, token: &Owner, drafts: &[String], held: &[String]) {
     let put = |kind: &str, text: String| {
-        let dir = brand::repo_dir(git_dir).join(kind);
+        let dir = brand::repo_dir(git_dir).join(kind).join(token.token_folder());
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("pull-request-7.json"), text).unwrap();
     };
@@ -112,7 +112,6 @@ proptest! {
 
     #[test]
     fn each_account_sees_its_own_words_and_all_of_them(
-        before in 0usize..3,
         by_email in any::<bool>(),
         turns in prop::collection::vec(
             (0usize..3, any::<bool>(), any::<bool>(), any::<bool>(), any::<bool>())
@@ -121,21 +120,8 @@ proptest! {
         ),
     ) {
         let (_dir, git) = clone();
-        let git_dir = git.git_common_dir();
         let shot = tempfile::Builder::new().suffix(".png").tempfile().unwrap();
-        // What each wrote. `None` is what was there before and is nobody's by name.
-        let mut first: Vec<String> = (0..before).map(|i| format!("old {i}")).collect();
-        if before > 0 {
-            std::fs::write(shot.path(), "old picture").unwrap();
-            let store = murdock_core::review::attachments::Store::new(git_dir);
-            let mut texts = first.clone();
-            texts.push(format!("see ![]({})", assets::stage_picture(&store, shot.path()).unwrap()));
-            old(git_dir, &texts, &texts);
-            first.push("see ![old picture".into());
-        }
         let mut wrote: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-        // A token the host has named once is known by it from then on.
-        let mut known: BTreeSet<usize> = BTreeSet::new();
         let mut last: Option<(usize, Session)> = None;
         for (i, t) in turns.iter().enumerate() {
             let id = t.who.to_string();
@@ -156,12 +142,6 @@ proptest! {
                     .edit(&PR, |b| { b.comments.push(NewComment::general(&body)); Ok(()) })
                     .unwrap();
                 wrote.entry(other).or_default().insert(body);
-            }
-            if t.named || by_email {
-                known.insert(t.who);
-            }
-            if known.contains(&t.who) {
-                wrote.entry(t.who).or_default().extend(std::mem::take(&mut first));
             }
             let mine = wrote.entry(t.who).or_default();
             prop_assert_eq!(&words(&s), &(mine.clone(), mine.clone()));
@@ -189,22 +169,20 @@ proptest! {
 
 /// Stopped between the two files, the carrying is done again and adds nothing.
 #[test]
-fn carrying_the_same_file_again_adds_nothing_and_a_made_up_host_takes_nothing() {
+fn carrying_the_same_file_again_adds_nothing() {
     let (_dir, git) = clone();
     let git_dir = git.git_common_dir();
     let texts = ["one".to_string(), "two".to_string()];
-    old(git_dir, &texts, &texts);
+    let who = Owner::of("github.com", Some("1"), "t");
+    unnamed(git_dir, &who, &texts, &texts);
     let all = |s: &Session| {
         (
             s.drafts().unwrap().load(&PR).unwrap().unwrap_or_default().drafts.len(),
             s.pending().unwrap().load(&PR).unwrap().unwrap_or_default().comments.len(),
         )
     };
-    assert_eq!(all(&signed_in(&git, &Owner::made_up("me"))), (0, 0));
-    assert_eq!(all(&signed_in(&git, &Owner::local())), (0, 0));
-    let who = Owner::of("github.com", Some("1"), "t");
     assert_eq!(all(&signed_in(&git, &who)), (2, 2));
-    old(git_dir, &texts, &texts);
+    unnamed(git_dir, &who, &texts, &texts);
     assert_eq!(all(&signed_in(&git, &who)), (2, 2));
 }
 
@@ -212,35 +190,33 @@ fn carrying_the_same_file_again_adds_nothing_and_a_made_up_host_takes_nothing() 
 #[test]
 fn a_host_that_says_later_who_it_is_is_believed_then() {
     let (_dir, git) = clone();
-    let git_dir = git.git_common_dir();
-    let texts = ["one".to_string()];
-    old(git_dir, &texts, &texts);
     let nobody = Owner::of("github.com", None, "t");
     assert!(nobody.unnamed() && !Owner::with_email("bitbucket.org", None, "a@example.com").unnamed());
     let forge = Arc::new(FakeForge::new(ProviderKind::GitHub));
     forge.sign_in(nobody);
     let s = Session::over(git.clone(), forge.clone()).unwrap();
-    assert!(words(&s).0.is_empty());
-    s.drafts().unwrap().edit(&PR, |d| d.keep(draft(1, "two"))).unwrap();
+    s.drafts().unwrap().edit(&PR, |d| d.keep(draft(1, "one"))).unwrap();
     forge.sign_in(Owner::of("github.com", Some("1"), "t"));
     s.settle_owner();
-    assert_eq!(words(&s).0, ["one", "two"].map(String::from).into());
+    assert_eq!(words(&s).0, ["one"].map(String::from).into());
 }
 
-/// The old file of one that cannot be read stays where it is.
+/// A file that cannot be read stays where it is.
 #[test]
 fn a_file_that_does_not_read_is_left() {
     let (_dir, git) = clone();
     let git_dir = git.git_common_dir();
-    old(git_dir, &["one".into()], &["one".into()]);
-    let broken = brand::repo_dir(git_dir).join("pending-comments/pull-request-7.json");
+    let who = Owner::of("github.com", Some("1"), "t");
+    unnamed(git_dir, &who, &["one".into()], &["one".into()]);
+    let kept = brand::repo_dir(git_dir).join("pending-comments").join(who.token_folder());
+    let broken = kept.join("pull-request-7.json");
     std::fs::write(&broken, "{").unwrap();
-    let s = signed_in(&git, &Owner::of("github.com", Some("1"), "t"));
+    let s = signed_in(&git, &who);
     assert_eq!(words(&s).0.len(), 1);
     assert_eq!(std::fs::read_to_string(&broken).unwrap(), "{");
 }
 
-/// What it was before: whoever signs in next reads what the last one wrote.
+/// With one folder for all, whoever signs in next reads what the last one wrote.
 #[test]
 fn with_one_folder_for_all_a_word_is_seen_by_another() {
     let (_dir, git) = clone();

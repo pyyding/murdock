@@ -83,7 +83,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn error_context_survives_restart_and_old_history_stays_readable() {
+    fn error_context_survives_restart() {
         let dir = tempfile::tempdir().unwrap();
         let mut note = Note::now("merge refused", true);
         note.context =
@@ -95,8 +95,7 @@ mod tests {
         assert!(prompt.contains("merge #42"));
         assert!(prompt.contains("permission denied"));
         assert!(prompt.contains("merge refused"));
-        let old: Note = serde_json::from_str(r#"{"at":"yesterday","text":"failed","failed":true}"#).unwrap();
-        assert!(old.prompt().unwrap().contains("No additional context"));
+        assert!(Note::now("failed", true).prompt().unwrap().contains("No additional context"));
         assert!(Note::now("loaded", false).prompt().is_none());
     }
 

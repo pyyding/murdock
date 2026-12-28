@@ -871,15 +871,9 @@ fn setting_value(text: &str, key: &str, properties: bool) -> Option<String> {
     None
 }
 
-/// The packs in `dir`, each read as one of the repository's would be, or why not: for a folder
-/// packs are not loaded from, to say what loading them would come to.
-pub fn read_folder(dir: &Path) -> Vec<(PathBuf, Result<Framework>)> {
-    read_packs(dir, &Source::Repository(dir.to_path_buf()))
-}
-
 /// The name a pack goes by, read the one way every check reads it: the `name` of its
 /// `framework.toml` where that is TOML with a string `name` and an integer `format`, whatever else
-/// it holds or lacks, so a pack of an earlier format or with a key since taken out is still
+/// it holds or lacks, so a pack of another format or with an unknown key is still
 /// known by its name. `None`: not a pack, as another tool's file would not be.
 pub fn pack_name(dir: &Path) -> Option<String> {
     let text = plain::source(&dir.join("framework.toml"))?;
@@ -889,7 +883,7 @@ pub fn pack_name(dir: &Path) -> Option<String> {
 }
 
 /// Every folder under `dir` holding a `framework.toml`, read as a pack from `source`, or why not.
-fn read_packs(dir: &Path, source: &Source) -> Vec<(PathBuf, Result<Framework>)> {
+pub(super) fn read_packs(dir: &Path, source: &Source) -> Vec<(PathBuf, Result<Framework>)> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut dirs: Vec<PathBuf> = entries
         .filter_map(|e| e.ok())

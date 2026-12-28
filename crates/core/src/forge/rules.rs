@@ -193,7 +193,6 @@ pub struct MergeRules {
     pub checks: Vec<Check>,
     pub strategies: Option<Vec<MergeStrategy>>,
     pub may_bypass: bool,
-    #[serde(default)]
     pub auto_merge: Option<bool>,
 }
 

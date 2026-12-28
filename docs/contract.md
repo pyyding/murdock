@@ -55,7 +55,7 @@ This comes before anything else, so a pairing code is not used up by it. For a r
 cannot make out, it says only that the older of the two has to be updated, since it cannot know which
 that is. `/v1/machine` never changes its number.
 
-Two desktops get the same answers. They no longer refuse to pair over the number itself.
+Two desktops get the same answers.
 
 ## The record
 

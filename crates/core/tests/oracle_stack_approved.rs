@@ -47,13 +47,13 @@ fn green(all: &[Stands]) -> bool {
 
 fn info(at: usize, m: &Made) -> BranchInfo {
     let reviewers = if m.objects {
-        serde_json::json!([{"name": "Bea", "approved": false, "changes_requested": true, "is_me": false}])
+        serde_json::json!([{"name": "Bea", "approved": false, "changes_requested": true, "asked_again": false, "is_me": false}])
     } else {
         serde_json::json!([])
     };
     let pr: PullRequest = serde_json::from_value(serde_json::json!({
         "id": at, "title": "A", "description": "", "state": m.pr.unwrap_or(PrState::Open), "author": "Ada",
-        "author_is_me": m.mine, "source_branch": format!("b{at}"), "source_commit": null,
+        "author_is_me": m.mine, "source_branch": format!("b{at}"), "source_commit": null, "from_fork": false, "partial": false,
         "destination_branch": "main", "draft": m.draft, "comment_count": 0, "approvals": m.approvals,
         "reviewer_is_me": !m.mine, "reviewers": reviewers, "created_on": "", "updated_on": "", "url": null,
     }))

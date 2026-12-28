@@ -135,24 +135,23 @@ pub fn may_by(root: &Path, yeses: &[Repository]) -> bool {
     !yeses.is_empty() && !all.is_empty() && all.iter().all(|repository| yeses.contains(repository))
 }
 
-/// What the yes for the tools a person has themselves is kept as, among those to their own rows. No language has that name.
+/// Kept among the yeses to a person's own rows, it says that the yes was given under the words of `asks`: for the tools on
+/// their computer too. No language has that name.
 const LISTED: &str = "*";
 const LISTED_KEY: &str = "* on this computer";
 
-/// Whether the yes there counts for the tools the person has themselves. One from before 2026-12-26 was for those that this
-/// app fetches.
-pub fn may_listed(root: &Path) -> bool {
-    let all = repositories_at(root);
-    let yeses = Config::load().map(|cfg| cfg.runs_own_tools).unwrap_or_default();
-    let has_it = |at: &Repository| {
-        yeses.iter().any(|yes| yes.repository == *at && yes.tools.iter().any(|tool| tool == LISTED_KEY))
-    };
-    !all.is_empty() && all.iter().all(has_it) && may(root)
-}
-
 /// The repositories a person said yes for.
 pub fn allowed() -> Vec<Repository> {
-    Config::load().map(|cfg| cfg.runs_tools_in).unwrap_or_default()
+    Config::load().map(|cfg| given(&cfg)).unwrap_or_default()
+}
+
+/// The same, as these settings have them. An entry without its mark is no yes: nobody knows what it was said to.
+pub(crate) fn given(cfg: &Config) -> Vec<Repository> {
+    let is_marked = |at: &Repository| {
+        let mut rows = cfg.runs_own_tools.iter().filter(|rows| rows.repository == *at);
+        rows.any(|rows| rows.tools.iter().any(|tool| tool == LISTED_KEY))
+    };
+    cfg.runs_tools_in.iter().filter(|at| is_marked(at)).cloned().collect()
 }
 
 /// Keeps a person's yes, for the repository at `root` and each one it lies in. Only what they pressed or typed under the
@@ -197,7 +196,7 @@ pub fn is_open(root: &Path) -> bool {
     let all = repositories_at(root);
     let is_no = |repository: &Repository| cfg.runs_no_tools_in.contains(repository);
     let Some(own) = all.first() else { return false };
-    !may_by(root, &cfg.runs_tools_in) && !all.iter().any(is_no) && times_asked(own) < ASKED
+    !may_by(root, &given(&cfg)) && !all.iter().any(is_no) && times_asked(own) < ASKED
 }
 
 /// The question was up for the project at `root`, and a person had the time to read it.
@@ -259,7 +258,7 @@ pub(crate) fn clear_all() {
 /// who ends or fetches a tool calls this after, and so does the next look at what is missing.
 pub(crate) fn clear(servers: &[Server]) {
     let Some(tools) = super::tools_dir() else { return };
-    let is_unwanted = || Config::load().is_ok_and(|cfg| cfg.runs_tools_in.is_empty());
+    let is_unwanted = || Config::load().is_ok_and(|cfg| given(&cfg).is_empty());
     for server in servers {
         let mut folders = kept_of(server);
         // A tool of the person's own is fetched by a try, and not when it is missed.

@@ -25,7 +25,6 @@
     "murdock/no-bare-scroll": "error",
     "murdock/no-alert-and-leave": "error",
     "murdock/no-raw-fetch": "error",
-    "murdock/no-old-name": "error",
     "murdock/no-asserted-reach": "error",
     "murdock/no-back-after-wait": "error",
     "murdock/stack-symbol-means-stack": "error",

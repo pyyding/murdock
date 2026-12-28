@@ -33,17 +33,13 @@ pub struct Grant {
     pub scope: Scope,
     pub hash: String,
     pub created: u64,
-    #[serde(default)]
     pub last_used: Option<u64>,
-    #[serde(default)]
     pub revoked: Option<u64>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct File {
-    #[serde(default)]
     codes: Vec<Code>,
-    #[serde(default)]
     grants: Vec<Grant>,
 }
 

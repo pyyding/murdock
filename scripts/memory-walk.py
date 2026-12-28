@@ -111,7 +111,7 @@ def make_code(home, env, rng):
         text = "\n\n".join(f"## {rng.choice(WORDS).title()}\n\n" + " ".join(rng.choice(WORDS) for _ in range(60)) + ".\n\n- `" + rng.choice(WORDS) + "` first\n- then **" + rng.choice(WORDS) + "**" for _ in range(4))
         prs.append({"branch": branch, "into": into, "title": f"PAY-{400 + n} {WORDS[n].title()} for every {WORDS[n + 9]}", "description": text,
                     "author": None if n % 2 else "Carla Mendes", "at": f"2026-11-{1 + n % 28:02}T09:00:00+00:00",
-                    "reviewers": [{"id": "me", "name": "Astrid", "approved": False, "changes_requested": False, "is_me": True, "avatar": None}] if n % 2 == 0 else [],
+                    "reviewers": [{"id": "me", "name": "Astrid", "approved": False, "changes_requested": False, "asked_again": False, "is_me": True, "avatar": None}] if n % 2 == 0 else [],
                     "builds": [{"links": [], "name": b, "state": "Passed", "url": f"https://ci.example/{b}", "description": None, "updated_on": "2026-11-18T09:00:00Z"} for b in ("lint", "unit", "e2e")]})
         for k in range(10):
             comments.append({"branch": branch, "author": "Jonas Berg" if k % 2 else None, "at": "2026-11-18T10:00:00+00:00", "body": " ".join(rng.choice(WORDS) for _ in range(40)) + ".",

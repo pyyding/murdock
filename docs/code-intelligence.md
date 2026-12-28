@@ -174,8 +174,8 @@ opened or started, TypeScript's included. There is no rule for one tool and none
 - **What it gives away.** The tool may run the project's code as the person, with their files and sign-ins, now and in later pull
   requests: a build file is a program, and so is what it fetches. Nothing walls a build in. The question says so (`exact/yes.rs`,
   `asks`, `asks_where_on`), and that it counts for every language. Whoever changes what a tool may do changes that sentence.
-- **A yes from before 2026-12-26 is for our tools alone.** Its words said that the app fetches them. For those the person has, the yes of now is kept
-  beside it (`yes::may_listed`). With an old one ours go on, and a language that only theirs reads is asked about.
+- **An entry without its mark is no yes** (decided 2026-12-28). The mark says that the words were those of now, which name the person's own tools
+  (`yes::given`). Nothing runs or is fetched by one without it, and the question comes as if nobody had answered.
 - **A tool that the person named themselves needs a yes of its own** beside this one: "Its own tool", in section 11.
 - **It is asked when code of the repository is opened** (decided 2026-12-26), by a small card over the end of the code
   (`app/exact_ask.rs`). It moves nothing, takes no key and covers none of the code's buttons, and it is not drawn over a comment, lines that wait
@@ -625,7 +625,7 @@ the labels and the baseline `reach label` and `reach check --save` write in `.gi
 
 ### A setup it cannot use (2026-12-17)
 
-A repository's Reach setup can go out of date under a newer Murdock, and none of it is carried over (pre-alpha).
+A repository's Reach setup can fall out of step with the Murdock that reads it.
 `intel::reach_setup::check` makes one list of what cannot be used. Each entry has a kind, whose it is (the
 repository's, or Murdock's own packs and catalog), what it costs and what puts it right:
 
@@ -633,17 +633,12 @@ repository's, or Murdock's own packs and catalog), what it costs and what puts i
 |---|---|---|
 | a pack refused: a later `format`, a key this build does not know | doors may be missing | writing it again in this clone's own `.git/<ID>/frameworks/` |
 | an applied pack's query its grammar no longer compiles | doors may be missing | writing the query again where it is, asking first if it is committed: the pack loads, so a copy under it would not |
-| a folder of packs that is not read: a hidden folder of the checkout or of the clone's git directory whose `frameworks/` holds manifests with a string `name` and an integer `format`, however old the rest | doors may be missing | writing each of its packs again where packs are read; the folder may then be deleted, if the person says so |
 | `.murdock/review.toml` does not parse | none of its settings are read | fixing it, after asking |
-| a review file in a folder that is not read, with no `.murdock/review.toml` | the same | moving it, after asking |
 
-What a pack costs is said once: **a pack name seen anywhere that no loaded pack provides**. A refused pack and a pack in
-a folder that is not read are both such sightings, named the same way (`framework::pack_name`: the manifest's `name`,
-else the folder's), and both stop counting once a pack of that name loads from anywhere, Murdock's own included. So
-following `reach teach` leaves nothing, even though the old folder is still there, and nothing is said of old
-copies of `spring-web`, `flyway` or `liquibase`, which Murdock has itself. Whose an entry is comes from one
-place, `Source::whose`: the repository's for its own folder, this clone's and `MURDOCK_FRAMEWORKS`, Murdock's for
-its own and the catalog.
+A refused pack goes by its manifest's `name`, else its folder's (`framework::pack_name`), and stops counting once a pack
+of that name loads from anywhere, Murdock's own included. So following `reach teach` leaves nothing. Whose an entry is
+comes from one place, `Source::whose`: the repository's for its own folder, this clone's and `MURDOCK_FRAMEWORKS`,
+Murdock's for its own and the catalog.
 
 `reach teach` lists each with its remedy; `intel entrypoints` and `frameworks` print them as `refused` lines; `doctor`
 names them, Murdock's own included.

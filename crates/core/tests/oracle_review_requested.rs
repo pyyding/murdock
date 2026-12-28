@@ -21,7 +21,7 @@ fn a_review_is_requested_until_it_is_answered() {
             "changes_requested": said == Some(false), "asked_again": again });
         let pr: PullRequest = serde_json::from_value(serde_json::json!({
             "id": 1, "title": "A", "description": "", "state": state, "author": "Bea", "author_is_me": mine,
-            "source_branch": "a", "source_commit": null, "destination_branch": "main", "draft": draft,
+            "source_branch": "a", "source_commit": null, "from_fork": false, "partial": false, "destination_branch": "main", "draft": draft,
             "comment_count": 0, "approvals": 0, "reviewer_is_me": reviewer, "created_on": "", "updated_on": "",
             "reviewers": if reviewer { vec![me] } else { Vec::new() }, "url": null,
         }))

@@ -1696,7 +1696,7 @@ fn a_page_read_asked_after_my_write_in_the_same_second_shows_it() {
     }
     let mut shown = lock(&rig.shown);
     assert!(shown.pages[&1].pr.approved_by_me());
-    // Kept what the page it replaced showed, as one second used to decide, it would not say it.
+    // Kept what the page it replaced showed, it would not say it.
     let before = shown.first[&1].clone();
     let page = shown.pages.get_mut(&1).unwrap();
     (page.pr.reviewers, page.pr.approvals) = (before.reviewers, before.approvals);

@@ -2,21 +2,17 @@
 //! each with where it is, what it costs and what puts it right.
 //!
 //! The setup is the framework packs (the repository's `.murdock/frameworks/`, this clone's own
-//! folder, Murdock's own and the catalog) and `.murdock/review.toml`. Any of it can go out of date
-//! under a newer Murdock: a pack from a later `format` or with a key this one does not know, a query
-//! the grammar no longer compiles, packs or a review file in a folder Murdock does not read, a review
-//! file with a key since taken out. Each loses doors, or the file's settings, without a word.
-//! [`check`] names them, and the commands print its one list.
-//! Nothing is migrated (pre-alpha): old state is pointed out, and `reach teach` has it set up again.
+//! folder, Murdock's own and the catalog) and `.murdock/review.toml`. Any of it can fall out of step with
+//! the Murdock that reads it: a pack of a later `format` or with a key this one does not know, a query
+//! the grammar does not compile, a review file that does not parse. Each loses doors, or the file's
+//! settings, without a word. [`check`] names them, and the commands print its one list.
 //!
-//! A problem lasts only while it costs something: a refused pack, or a folder of packs that is not
-//! read, stops being one once a pack of the same name loads from where packs are read. That is
-//! what setting Reach up again does, so following `reach teach` leaves nothing to say.
+//! A problem lasts only while it costs something: a refused pack stops being one once a pack of the same
+//! name loads. That is what setting Reach up again does, so following `reach teach` leaves nothing to say.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::Lang;
-use super::deps::plain;
 pub use super::framework::Whose;
 use super::framework::{self, Frameworks};
 
@@ -32,26 +28,22 @@ pub struct Problem {
     pub why: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// A pack found and not loaded.
     Pack,
     /// An applied pack's query that does not compile against its language's grammar.
     Query,
-    /// A folder of packs where none are read; the packs in it no pack loaded elsewhere stands for.
-    Folder { packs: Vec<String> },
     /// `.murdock/review.toml` does not parse, so none of it is read.
     ReviewFile,
-    /// A review file in a folder Murdock does not read, with none where it does.
-    ReviewElsewhere,
 }
 
 impl Problem {
     /// What it costs.
     pub fn consequence(&self) -> &'static str {
         match self.kind {
-            Kind::Pack | Kind::Query | Kind::Folder { .. } => "doors may be missing",
-            Kind::ReviewFile | Kind::ReviewElsewhere => "none of its settings are read",
+            Kind::Pack | Kind::Query => "doors may be missing",
+            Kind::ReviewFile => "none of its settings are read",
         }
     }
 
@@ -71,13 +63,7 @@ impl Problem {
                  the person first if the file is committed"
                     .to_string()
             }
-            (Kind::Folder { packs }, _) => format!(
-                "write {} again in {clone}; once each loads there this folder is no longer read for anything, and \
-                 it can be deleted if the person says so",
-                packs.join(", ")
-            ),
             (Kind::ReviewFile, _) => format!("fix .{id}/review.toml where it says, after asking the person"),
-            (Kind::ReviewElsewhere, _) => format!("move it to .{id}/review.toml, after asking the person"),
         }
     }
 
@@ -102,8 +88,8 @@ impl Setup {
     }
 }
 
-/// The setup of the checkout at `root`. Reads the packs, compiles their queries and looks in the
-/// checkout's and the clone's hidden folders: off the window's thread.
+/// The setup of the checkout at `root`. Reads the packs, compiles their queries: off the window's
+/// thread.
 pub fn check(root: &Path) -> Setup {
     check_with(root, &framework::load(root))
 }
@@ -124,93 +110,26 @@ fn check_with(root: &Path, found: &Frameworks) -> Setup {
             why: framework::one_line(&e),
         });
     }
-    if !review.is_file() {
-        problems.extend(review_elsewhere(root));
-    }
     Setup { problems, clone: clone_said }
 }
 
-/// A pack seen where it does not load from: refused in a folder packs are read from, or left in
-/// one they are not.
-struct Seen {
-    name: String,
-    whose: Whose,
-    /// The pack's folder; for one left unread, the folder of packs it is in.
-    at: PathBuf,
-    /// Why it did not load, or would not where packs are read.
-    why: Option<String>,
-    read_here: bool,
-}
-
-/// What every pack problem costs, said once: a pack name seen anywhere that no loaded pack
-/// provides. A pack seen and not loaded costs nothing while another of its name loads, wherever
-/// from, so writing it again where packs are read is the whole remedy; names are read one way
-/// ([`framework::pack_name`], else the folder's), so a refused pack and an unread one match alike.
+/// The packs refused where packs are read. One costs nothing while another of its name loads, wherever from,
+/// so writing it again is the whole remedy. Its name is what [`framework::pack_name`] reads, else its folder's.
 fn packs_missing(root: &Path, found: &Frameworks) -> Vec<Problem> {
     let loaded: Vec<&str> = found.names().collect();
-    let folder_name = |p: &Path| p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-    let mut seen: Vec<Seen> = found
-        .refused
-        .iter()
-        .map(|r| {
-            let at = PathBuf::from(&r.what);
-            Seen {
-                name: Some(&at)
-                    .filter(|a| a.is_absolute())
-                    .and_then(|a| framework::pack_name(a))
-                    .unwrap_or_else(|| folder_name(&at)),
-                whose: r.source.whose(),
-                at,
-                why: Some(r.why.clone()),
-                read_here: true,
-            }
+    let name = |at: &Path| {
+        let said = at.is_absolute().then(|| framework::pack_name(at)).flatten();
+        said.unwrap_or_else(|| at.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string())
+    };
+    let missing = found.refused.iter().filter(|r| !loaded.contains(&name(Path::new(&r.what)).as_str()));
+    missing
+        .map(|r| Problem {
+            kind: Kind::Pack,
+            whose: r.source.whose(),
+            what: within(root, &r.what),
+            why: r.why.clone(),
         })
-        .collect();
-    for dir in elsewhere(root).into_iter().map(|d| d.join("frameworks")) {
-        for (pack, read) in framework::read_folder(&dir) {
-            let Some(name) = framework::pack_name(&pack) else { continue };
-            let why = read.err().map(|e| framework::one_line(&format!("{e:#}")));
-            seen.push(Seen { name, whose: Whose::Repository, at: dir.clone(), why, read_here: false });
-        }
-    }
-    let mut out: Vec<Problem> = Vec::new();
-    for s in seen.into_iter().filter(|s| !loaded.contains(&s.name.as_str())) {
-        if s.read_here {
-            out.push(Problem {
-                kind: Kind::Pack,
-                whose: s.whose,
-                what: within(root, &s.at.display().to_string()),
-                why: s.why.unwrap_or_default(),
-            });
-            continue;
-        }
-        let what = within(root, &s.at.display().to_string());
-        // Why it would not load where packs are read either, as it is: what writing it again fixes.
-        let note = s.why.map(|w| format!("; {} would not load as it is: {w}", s.name)).unwrap_or_default();
-        match out.iter_mut().find(|p| p.what == what && matches!(p.kind, Kind::Folder { .. })) {
-            Some(Problem { kind: Kind::Folder { packs }, why, .. }) => {
-                packs.push(s.name);
-                why.push_str(&note);
-            }
-            _ => out.push(Problem {
-                kind: Kind::Folder { packs: vec![s.name] },
-                whose: Whose::Repository,
-                what,
-                why: note,
-            }),
-        }
-    }
-    for p in &mut out {
-        if let Kind::Folder { packs } = &p.kind {
-            p.why = format!(
-                "{} does not read packs here, and no pack loaded is named {}{}",
-                crate::brand::NAME,
-                packs.join(" or "),
-                p.why
-            );
-        }
-    }
-    out
+        .collect()
 }
 
 /// The applied packs' queries that do not compile against the grammar of their language, as a
@@ -238,53 +157,6 @@ fn queries_refused(root: &Path, found: &Frameworks) -> Vec<Problem> {
     out
 }
 
-/// A review file in a folder that is not read, where the one that is read is missing: its
-/// settings are not applied. Only a file that reads as review settings.
-fn review_elsewhere(root: &Path) -> Vec<Problem> {
-    let mut out = Vec::new();
-    for dir in elsewhere(root).into_iter().filter(|d| d.parent() == Some(root)) {
-        let at = dir.join("review.toml");
-        let Some(text) = plain::source(&at) else { continue };
-        let Ok(layer) = toml::from_str::<crate::review::settings::Layer>(&text) else { continue };
-        if layer.is_empty() {
-            continue;
-        }
-        out.push(Problem {
-            kind: Kind::ReviewElsewhere,
-            whose: Whose::Repository,
-            what: within(root, &at.display().to_string()),
-            why: format!("{} reads only .{}/review.toml", crate::brand::NAME, crate::brand::ID),
-        });
-    }
-    out
-}
-
-/// The hidden folders of the checkout, and the folders of the clone's git directory, that are not
-/// Murdock's own: where packs or a review file left under another name would be. Real paths: a
-/// linked worktree's git directory is wherever its `.git` file points.
-fn elsewhere(root: &Path) -> Vec<PathBuf> {
-    let own = format!(".{}", crate::brand::ID);
-    let listed = |dir: &Path| -> Vec<PathBuf> {
-        let mut found: Vec<PathBuf> =
-            std::fs::read_dir(dir).map(|e| e.flatten().map(|e| e.path()).collect()).unwrap_or_default();
-        found.sort();
-        found
-    };
-    let named = |p: &PathBuf| p.file_name().and_then(|n| n.to_str()).map(str::to_string).unwrap_or_default();
-    let mut out: Vec<PathBuf> = listed(root)
-        .into_iter()
-        .filter(|p| {
-            let n = named(p);
-            n.starts_with('.') && n != own && n != ".git" && p.is_dir()
-        })
-        .collect();
-    let common = framework::clone_dir(root).and_then(|d| Some(d.parent()?.parent()?.to_path_buf()));
-    if let Some(common) = common {
-        out.extend(listed(&common).into_iter().filter(|p| named(p) != crate::brand::ID && p.is_dir()));
-    }
-    out
-}
-
 /// A path under the checkout, written from it (`.murdock/frameworks/web`); any other as it is.
 fn within(root: &Path, what: &str) -> String {
     Path::new(what).strip_prefix(root).map_or_else(|_| what.to_string(), |p| p.display().to_string())
@@ -292,6 +164,8 @@ fn within(root: &Path, what: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// A checkout as `clone_dir` finds one: a `.git` with a `HEAD`, no git run.
@@ -314,8 +188,8 @@ mod tests {
         write(&dir.join("framework.toml"), &toml);
     }
 
-    /// A pack as an earlier build wrote it: an earlier format and a key since taken out.
-    fn stale_pack(dir: &Path, name: &str) {
+    /// A pack this build refuses: another format, and a key it does not know.
+    fn refused_pack(dir: &Path, name: &str) {
         write(
             &dir.join("framework.toml"),
             &format!("format = 0\nname = \"{name}\"\nversion = \"1\"\nroutes = [\"src/**\"]\n"),
@@ -323,7 +197,7 @@ mod tests {
     }
 
     fn kinds(s: &Setup) -> Vec<(Kind, String)> {
-        s.here().map(|p| (p.kind.clone(), p.what.clone())).collect()
+        s.here().map(|p| (p.kind, p.what.clone())).collect()
     }
 
     fn clone(root: &Path) -> PathBuf {
@@ -346,39 +220,8 @@ mod tests {
     fn cases() -> Vec<Case> {
         vec![
             Case {
-                // Under names Murdock's own packs do not have: a debug build loads its spring-web
-                // and flyway, which cost those copies nothing.
-                name: "stale-format packs committed under another folder's name",
-                stale: |root| {
-                    stale_pack(&root.join(".formerly/frameworks/acme-web"), "acme-web");
-                    stale_pack(&root.join(".formerly/frameworks/acme-flyway"), "acme-flyway");
-                },
-                said: |_| {
-                    (
-                        Kind::Folder { packs: vec!["acme-flyway".into(), "acme-web".into()] },
-                        ".formerly/frameworks".into(),
-                    )
-                },
-                remedy: |root| {
-                    pack(&clone(root).join("acme-web"), "acme-web");
-                    pack(&clone(root).join("acme-flyway"), "acme-flyway");
-                },
-            },
-            Case {
-                name: "packs left in a folder of the clone's git directory",
-                stale: |root| pack(&root.join(".git/formerly/frameworks/web"), "web"),
-                said: |_| (Kind::Folder { packs: vec!["web".into()] }, ".git/formerly/frameworks".into()),
-                remedy: |root| pack(&clone(root).join("web"), "web"),
-            },
-            Case {
-                name: "a pack in an unread folder goes by its manifest's name, not its folder's",
-                stale: |root| stale_pack(&root.join(".formerly/frameworks/web-old"), "web"),
-                said: |_| (Kind::Folder { packs: vec!["web".into()] }, ".formerly/frameworks".into()),
-                remedy: |root| pack(&clone(root).join("web"), "web"),
-            },
-            Case {
-                name: "a refused pack goes by its manifest's name too",
-                stale: |root| stale_pack(&own(root).join("web-old"), "web"),
+                name: "a refused pack goes by its manifest's name, not its folder's",
+                stale: |root| refused_pack(&own(root).join("web-old"), "web"),
                 said: |_| (Kind::Pack, format!(".{}/frameworks/web-old", crate::brand::ID)),
                 remedy: |root| pack(&clone(root).join("web"), "web"),
             },
@@ -395,7 +238,7 @@ mod tests {
             },
             Case {
                 name: "a refused pack of this clone, written again over itself",
-                stale: |root| stale_pack(&clone(root).join("web"), "web"),
+                stale: |root| refused_pack(&clone(root).join("web"), "web"),
                 said: |root| (Kind::Pack, within(root, &clone(root).join("web").display().to_string())),
                 remedy: |root| pack(&clone(root).join("web"), "web"),
             },
@@ -409,22 +252,12 @@ mod tests {
                 remedy: |root| write(&own(root).join("web/rust.scm"), "(function_item) @door\n"),
             },
             Case {
-                name: "a review file with a key since taken out",
+                name: "a review file with a key it does not know",
                 stale: |root| {
                     write(&crate::review::settings::path(root), "order = \"path\"\nlong_gone = 3\n")
                 },
                 said: |_| (Kind::ReviewFile, format!(".{}/review.toml", crate::brand::ID)),
                 remedy: |root| write(&crate::review::settings::path(root), "order = \"path\"\n"),
-            },
-            Case {
-                name: "a review file left in a folder not read",
-                stale: |root| write(&root.join(".formerly/review.toml"), "order = \"path\"\n"),
-                said: |_| (Kind::ReviewElsewhere, ".formerly/review.toml".into()),
-                remedy: |root| {
-                    let text = std::fs::read_to_string(root.join(".formerly/review.toml")).unwrap();
-                    write(&crate::review::settings::path(root), &text);
-                    std::fs::remove_file(root.join(".formerly/review.toml")).unwrap();
-                },
             },
         ]
     }
@@ -461,30 +294,13 @@ mod tests {
         for p in s.here() {
             let r = p.remedy(&s.clone);
             match p.kind {
-                Kind::Pack | Kind::Folder { .. } => assert!(r.contains(&s.clone), "{r}"),
+                Kind::Pack => assert!(r.contains(&s.clone), "{r}"),
                 Kind::Query => assert!(r.contains("where it is"), "{r}"),
-                Kind::ReviewFile | Kind::ReviewElsewhere => {
+                Kind::ReviewFile => {
                     assert!(r.contains(&format!(".{}/review.toml", crate::brand::ID)), "{r}")
                 }
             }
         }
-    }
-
-    /// Law (finding 2): a manifest an earlier build wrote still counts as a pack in a folder not
-    /// read, and says why it would not load as it is; another tool's file in such a folder is not
-    /// a pack.
-    #[test]
-    fn a_stale_pack_in_a_folder_not_read_is_said_with_why_it_would_not_load() {
-        let tmp = repo();
-        let root = tmp.path();
-        stale_pack(&root.join(".formerly/frameworks/acme-web"), "acme-web");
-        write(&root.join(".tool/frameworks/x/framework.toml"), "something = 1\n");
-        std::fs::create_dir_all(root.join(".vscode")).unwrap();
-        let s = check(root);
-        let said: Vec<String> = s.here().map(Problem::says).collect();
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].contains("acme-web would not load as it is"), "{said:?}");
-        assert!(said[0].contains("unknown field `routes`"), "{said:?}");
     }
 
     /// Law (finding 1): a pack name costs nothing while any loaded pack has it, Murdock's own
@@ -495,22 +311,29 @@ mod tests {
         let root = tmp.path();
         let murdocks = tmp.path().join("murdocks");
         pack(&murdocks.join("acme-web"), "acme-web");
-        stale_pack(&root.join(".formerly/frameworks/acme-web"), "acme-web");
+        refused_pack(&own(root).join("acme-web"), "acme-web");
         let theirs = |source: framework::Source| {
-            let (_, read) = framework::read_folder(&murdocks).pop().unwrap();
-            framework::Framework { source, ..read.unwrap() }
+            let (_, read) = framework::read_packs(&murdocks, &source).pop().unwrap();
+            read.unwrap()
         };
         let refused = framework::Refusal {
             what: murdocks.join("acme-web").display().to_string(),
             why: "framework pack format 2".into(),
             source: framework::Source::Checkout(murdocks.clone()),
         };
-        let found = Frameworks { refused: vec![refused.clone()], ..Frameworks::default() };
+        let here = framework::Refusal {
+            what: own(root).join("acme-web").display().to_string(),
+            source: framework::Source::Repository(own(root)),
+            ..refused.clone()
+        };
+        let both = vec![refused.clone(), here];
+        let found = Frameworks { refused: both.clone(), ..Frameworks::default() };
         let s = check_with(root, &found);
         assert_eq!(s.problems.iter().filter(|p| p.whose == Whose::Murdock).count(), 1, "{:?}", s.problems);
-        assert_eq!(s.here().count(), 1, "the old folder's pack loads from nowhere: {:?}", s.problems);
-        // A newer build: Murdock's own acme-web loads, and with it both go.
+        assert_eq!(s.here().count(), 1, "the repository's own is refused too: {:?}", s.problems);
+        // Once Murdock's own acme-web loads, both go.
         let found = Frameworks {
+            refused: both,
             idle: vec![theirs(framework::Source::Checkout(murdocks.clone()))],
             ..Frameworks::default()
         };

@@ -437,7 +437,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Stack,
-        s(&["clean-up", "cleanup"], Asks, "Delete every branch whose work is merged or given up")
+        s(&["clean-up"], Asks, "Delete every branch whose work is merged or given up")
             .forms(&["[--yes]"])
             .flags(&[DRY, YES])
             .notes(&["Local only. `undo` brings the branches back, not the worktrees: the plan names the files git ignores there, which go for good."]),
@@ -463,7 +463,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Publish,
-        s(&["push", "submit"], Lease, "Push this branch and the stack under it, and open the pull request of each that has none")
+        s(&["push"], Lease, "Push this branch and the stack under it, and open the pull request of each that has none")
             .forms(&["[ONTO] [--draft] [--dry-run] [--yes]", "--all [--yes]", "--over BRANCH [--rewrite BRANCH] [--yes]"])
             .flags(&[
                 on(&["--all"], "every local pull request, parents first"),

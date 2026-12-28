@@ -222,7 +222,7 @@ fn allow(args: &[String]) -> Result<()> {
     let (root, repository) = here(args)?;
     let name = repository.name();
     let mine = exact::mine_in(&root);
-    if exact::may_listed(&root) && mine.iter().all(|(_, may)| *may) {
+    if exact::may(&root) && mine.iter().all(|(_, may)| *may) {
         let already = format!("{} is on in {name} already", exact_click());
         if safe::must_ask() {
             bail!(Misuse(already));

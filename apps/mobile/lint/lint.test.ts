@@ -13,7 +13,6 @@ const trap: Record<string, string> = {
   'no-raw-fetch': "export const c = () => fetch('/v1/act');",
   'no-back-after-wait': 'export const i = async (router: { back(): void }) => { await null; router.back(); };',
   'no-asserted-reach': 'export function k(x: { y: number } | null) { const l = () => x!.y; return l; }',
-  'no-old-name': `export const d = '${['git', 'gut'].join('')} serve';`,
   'stack-symbol-means-stack': "export const e = 'square.stack.3d.up';",
   'no-system-ink': "export const j = 'borderedProminent';",
   'no-raw-colour': "export const h = '#1C7A3E';",
