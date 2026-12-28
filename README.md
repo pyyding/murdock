@@ -2,22 +2,61 @@
 
 # Murdock
 
-Murdock is a PR workbench for Bitbucket Cloud, GitHub and GitLab: a desktop app for macOS and Linux, and a command line.
+Murdock is a PR workbench for Bitbucket, GitHub and GitLab. It focuses on artifacts, PR stacking and digesting PRs nicely, not on the code part.
 
-- **Stacks.** Split work into pull requests that build on each other. Murdock keeps them in order when one changes
-  or merges: it restacks, pushes, and merges the whole stack when you ask.
-- **Review.** The description, the diff, comments, builds and what a merge still needs, in one window. You can read a
-  pull request without cloning its repository. 267 languages are coloured from the start.
-- **Your agent.** Everything the app does has a command, so a coding agent or a script can do it too. Murdock itself
-  contains no AI.
-
-There is no Murdock server and no Murdock account. Tokens stay in your system's secret store.
-[CONTEXT.md](CONTEXT.md) says what Murdock is and is not.
+It has no AI dependencies or features, and no code reading helpers. Your agents review the code and you don't read it anyways. You can tho, it has excellent code support.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/wide-dark.png">
   <img src="docs/media/wide.png" alt="A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording">
 </picture>
+
+## Why another one
+
+There are lots of similar tools with different focuses:
+
+| | Focus |
+|---|---|
+| [GitButler](https://gitbutler.com) | Changing git history, by hand or by agent |
+| [nit](https://nit.sidwebworks.com) | Reviewing code in the browser |
+| [px0](https://px0.ai) | Reading and reviewing code with your agent beside it |
+| **Murdock** | Artifacts, PR stacking and digesting PRs nicely. Not the code part |
+
+## What it focuses on
+
+- **Artifacts.** Its main strength is showing them big, on the PR's home page and in the wide screen layout. Pictures, recordings, diagrams, and interactive HTML with JS and all, so your agent can put a working prototype right in the PR and you click around in it.
+- **PR stacking.** Also on Bitbucket, which has no stacks of its own.
+- **Digesting PRs.** What it does, how it looks, who approved it, what the builds say and what's still missing before you can merge, all on one page. On your iPhone too, once that app is released.
+
+You can also check your unpushed work as a local PR, or open a project and browse the code. Cmd-click works for most languages. If yours doesn't, ask your agent to write a pack.
+
+There is no Murdock server and no Murdock account. Tokens stay in your system's secret store.
+
+## Artifacts in Bitbucket
+
+Murdock has the same pitfall every Bitbucket client has: Bitbucket has no public API for PR attachments. The usual recommendation is to use the Downloads API, and that's the default here too.
+
+It has serious downsides. Anything uploaded in Bitbucket's own UI won't show in Murdock, and your project's Downloads section will become a graveyard of assets.
+
+But you can [write an adapter](docs/artifact-adapters.md) for PR artifacts, so ask your agent to plug any source into it.
+
+## What breaks in your other repos
+
+Something interesting: you can ask your agent to map your whole setup and adapt Murdock to your codebase. It spans multiple repos, so your reviewer agents get static analysis as input.
+
+Say an API contract changes in one repo. Ask for its reach, and the usages in your other repositories that it could break get flagged. Some hosted review tools go cross-repo too. Here it runs on your machine, without AI, and any agent can use it.
+
+## With T3 Code
+
+I use it together with [T3 Code](https://github.com/pingdotgg/t3code). It works nicely if you make a custom frontend that can open Murdock links. Without one it's kinda hard to like using Murdock, because it's hard to navigate between the two. The other way works out of the box: a PR links to the T3 threads that built it.
+
+## How it got here
+
+It was initially built to bring PR stacking to Bitbucket. Then it got PR tours, agent reviewers and so on. But because we don't read code anymore, all of this agent mambojambo got ripped out. I'm expecting to rip out even more stuff hehe.
+
+Claude wrote the whole thing. I've been using it mainly with Bitbucket. GitHub and GitLab are tested against real sandbox repos.
+
+The UI is slop designed. I clean it up daily, but it's still not perfect, because it's early and I'm trying to figure out how devs will review PRs in 2027. Soon we probably won't even do that.
 
 ## Install
 
