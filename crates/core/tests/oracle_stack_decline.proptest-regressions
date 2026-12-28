@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a7410d41225fca84b4d2688958c61dcd305550ded41d574dad587ecb49ca103f # shrinks to tree = [(0, 1, false, false), (1, 1, false, false), (2, 1, false, false), (3, 2, false, true), (3, 2, false, false)], k = Index(78147943712573701), host = GitHub, linked = 5, moves = true, fail = None, amended = false

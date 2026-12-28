@@ -195,7 +195,7 @@ pub fn plan(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) -> 
     };
     plan.goes.iter_mut().zip(holds).for_each(|(g, holds)| g.holds = holds);
     if let Some(git) = git {
-        plan.links = linked(git, forge, &pr, &plan)?;
+        plan.links = linked(git, forge, &pr, &plan, heads)?;
     }
     Ok(plan)
 }
@@ -244,7 +244,13 @@ fn began(git: &Git, store: &Store, (branch, onto): (&str, &str), tip: &str) -> O
 }
 
 /// What the host is told is one stack afterwards, where it links them: it takes one apart as its base changes.
-fn linked(git: &Git, forge: &dyn Forge, pr: &PullRequest, plan: &Plan) -> Result<Vec<Link>> {
+fn linked(
+    git: &Git,
+    forge: &dyn Forge,
+    pr: &PullRequest,
+    plan: &Plan,
+    mut on_it: Vec<&PullRequest>,
+) -> Result<Vec<Link>> {
     if !forge.capabilities().merges_stacks {
         return Ok(Vec::new());
     }
@@ -256,8 +262,11 @@ fn linked(git: &Git, forge: &dyn Forge, pr: &PullRequest, plan: &Plan) -> Result
         }
     }
     let mut out: Vec<Link> = Vec::new();
-    for g in plan.goes.iter().filter(|g| !g.from_fork) {
-        let through = Some(g.deed.branch.as_str());
+    // The one it was linked with comes first, or one beside it would take its place on what is under them.
+    let number = |p: &PullRequest| p.stack.as_ref().map(|s| s.number);
+    on_it.sort_by_key(|p| (p.stack.is_none(), number(p) != number(pr)));
+    for p in on_it.into_iter().filter(|p| !p.from_fork) {
+        let through = Some(p.source_branch.as_str());
         let does =
             links::Does { from: &plan.branch, to: &plan.onto, closes: Some(pr), replaced: None, through };
         // A pull request is in one stack.

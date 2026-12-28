@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc dd750dc6461aae06a91e9a0f4a3392bcd6b51231f5182a555f2c53ae7ef95d4f # shrinks to n = 4, held = Index(7378697629483820647), which = Index(439458552), (folds, theirs) = (false, false), also = Some(Index(529167667039305474))

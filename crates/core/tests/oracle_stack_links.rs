@@ -4,7 +4,7 @@
 //! Source: `docs/hosts.md`, GitHub's stacks: a run links only what its plan names (2026-12-23).
 //! Domain: two to four stacked branches with their pull requests open on a host that keeps stacks, none to all of them
 //! linked there from the bottom up, the lowest maybe somebody else's; any one of mine renamed, or folded into one of
-//! mine; a linked stack beside them.
+//! mine; a linked stack beside them; and maybe one more of mine beside a linked one, on the same branch and in no stack.
 //! Reference: the line of branches as the case has it. A new pull request is in no stack, and one sent elsewhere takes
 //! its stack apart, so all that are left are linked anew, but for a fold at the top, which touches none.
 //! Production path: `stack::{rename, fold}::{plan, run}`.
@@ -28,6 +28,7 @@ proptest! {
         held in any::<prop::sample::Index>(),
         which in any::<prop::sample::Index>(),
         (folds, theirs) in any::<(bool, bool)>(),
+        also in prop::option::of(any::<prop::sample::Index>()),
     ) {
         // The lowest that can be taken.
         let low = usize::from(theirs) + usize::from(folds);
@@ -48,6 +49,15 @@ proptest! {
         forge.link_stack(&[id("x0"), id("x1")], "main").unwrap();
         if held > 1 {
             forge.link_stack(&names[..held].iter().map(|b| id(b)).collect::<Vec<_>>(), "main").unwrap();
+        }
+        // It is read before the linked one, by its name. A fold of the highest
+        // linked one leaves no linked one for it to be beside.
+        let beside_one = also.filter(|_| held > 1 && !(folds && at == held - 1)).map(|i| names[i.index(held - 1)].clone());
+        if let Some(on) = &beside_one {
+            sh(&work, &["checkout", "-q", "-b", "a", on]);
+            commit(&work, "a", "x\n", "a");
+            track(&git, "a", on).unwrap();
+            submit_current_branch(&git, &forge, Some(on), false, &asks_nobody(&git)).unwrap();
         }
         if theirs {
             forge.set_author("b0", "Astrid");
@@ -71,6 +81,7 @@ proptest! {
         };
         prop_assert!(ran.stopped.is_none(), "{:?}", ran);
         prop_assert_eq!((stack("x0"), stack("x1")), (beside, beside));
+        prop_assert!(beside_one.is_none() || stack("a").is_none(), "{:?}", ran);
         if folds { names.remove(at); } else { names[at] = "new".into(); }
         if folds && at == n - 1 {
             prop_assert_eq!(&named, &None);

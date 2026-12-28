@@ -409,7 +409,8 @@ The base is never worked out from history.
     - The host refuses one: nothing is declined. It refuses the decline after that: what went stays where it went, and
       the answer says so. No undo is offered.
     - The page of the first that stood on it, in the stack's order, comes in its place at once, moved or not.
-    - GitHub takes its own stack apart when a base changes; what is left of a line is linked again.
+    - GitHub takes its own stack apart when a base changes; what is left of a line is linked again,
+      and one beside it takes the place of none. A push, a rename and a fold choose between the two the same way.
 
 ### Branch states the UI must show
 

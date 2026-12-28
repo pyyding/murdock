@@ -96,6 +96,17 @@ fn line_while(
     line
 }
 
+/// Whether its pull request is in one of the host's `stacks`.
+fn is_in(i: &BranchInfo, stacks: &[u64]) -> bool {
+    open(i).and_then(|p| p.stack.as_ref()).is_some_and(|s| stacks.contains(&s.number))
+}
+
+/// Where a line goes on more than one way, the first is followed: one of a stack taken `apart`, not one beside it.
+fn linked_first(mut rows: Vec<BranchInfo>, apart: &[u64]) -> Vec<BranchInfo> {
+    rows.sort_by_key(|i| !is_in(i, apart));
+    rows
+}
+
 /// What a push of `chain` links: a stack that it changes something of and that is not one there yet.
 pub(super) fn planned(
     git: &Git,
@@ -115,6 +126,7 @@ pub(super) fn planned(
         .filter_map(|i| if let Intent::Retarget(pr) = i { pr.stack.as_ref() } else { None })
         .map(|s| s.number)
         .collect();
+    let rows = &linked_first(rows.to_vec(), &apart);
     let mut links: Vec<Link> = Vec::new();
     for (top, _) in chain.iter().filter(|(b, _)| chain.iter().all(|(_, on)| on != b)) {
         let line = line(rows, store, top, &|i| open(i).is_some() || opens(&i.branch));
@@ -218,11 +230,9 @@ pub(super) fn after(
             p.destination_branch = to.to_string();
         }
     }
+    let rows = linked_first(rows, &apart);
     let opens = |b: &str| b == *to && matches!(replaced, Some((_, None)));
-    let was_linked = |b: &str| {
-        let held = merge::row_of(&rows, b).and_then(open).and_then(|p| p.stack.as_ref());
-        through.is_some() && held.is_some_and(|s| apart.contains(&s.number))
-    };
+    let was_linked = |b: &str| through.is_some() && merge::row_of(&rows, b).is_some_and(|i| is_in(i, &apart));
     let goes_on = |b: &str| store.is_tracked(b) || was_linked(b);
     let is_open = |i: &BranchInfo| open(i).is_some() || opens(&i.branch);
     let line = line_while(&rows, through.unwrap_or(to), &is_open, &goes_on);

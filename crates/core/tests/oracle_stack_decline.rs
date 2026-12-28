@@ -2,7 +2,7 @@
 //! other went anywhere; no branch moved, here or on origin; the record of the stack says what the host says; and the
 //! next restack keeps every commit. Where the host refused a write, it is not declined, and what is said of the rest is
 //! what the host has (`stack::decline`). Left alone, only it closes. On the host's own stacks, all that are left of a
-//! line are one again.
+//! line are one again, and none beside it takes the place of one.
 //!
 //! Source: `docs/stacking-model.md` decision 35.
 //! Domain: two to five branches in any tree on trunk, one or two commits each, each with an open pull request, some of
@@ -232,16 +232,12 @@ proptest! {
         prop_assert_eq!(now.get("here"), was.get("here"));
         prop_assert_eq!(now.get(&me.1), was.get(&me.1));
 
+        // What is left of the line is one stack still, whatever stands beside it.
         if !refused && is_linked && moves && line.contains(&k) && !on_it.is_empty() {
-            // One line of what is left, by the first that went.
-            let first = p.goes.iter().find(|g| line.contains(&(1..=tree.len()).find(|i| id(*i) == g.deed.pr).unwrap()));
-            if let Some(first) = first {
-                let held = |id: u64| forge.get_pr(id).unwrap().stack.map(|s| s.number);
-                let left: Vec<u64> = line.iter().filter(|i| **i != k).map(|i| id(*i)).collect();
-                // With what is beside it a line can go another way up, but never is one left out that is under it.
-                if left.len() > 1 && p.goes.len() == 1 {
-                    prop_assert!(left.iter().all(|id| held(*id).is_some() && held(*id) == held(first.deed.pr)), "{:?}", ran);
-                }
+            let held = |i: usize| forge.pr(&name(i)).stack.map(|s| s.number);
+            let left: Vec<usize> = line.iter().copied().filter(|i| *i != k).collect();
+            if left.len() > 1 {
+                prop_assert!(left.iter().all(|i| held(*i).is_some() && held(*i) == held(left[0])), "{:?}", ran);
             }
         }
         // What was the declined one's is theirs now: a restack of any of them drops nothing.

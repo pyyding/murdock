@@ -1379,6 +1379,24 @@ fn a_branch_beside_a_linked_one_is_not_linked() {
     assert_eq!(push_sentence(&done).unwrap(), "Opened #5");
 }
 
+/// To send the lowest elsewhere takes the stack apart, and the one that was in it is linked again.
+#[test]
+fn a_push_that_sends_one_elsewhere_links_the_ones_it_was_linked_with() {
+    let (_t, work, git, forge) = two_stacks();
+    sh(&work, &["checkout", "-q", "-b", "a0", "b1"]);
+    commit(&work, "a0", "x\n", "a0");
+    track(&git, "a0", "b1").unwrap();
+    submit_current_branch(&git, &forge, Some("b1"), false, &asks_nobody(&git)).unwrap();
+    forge.link_stack(&["b1", "b2"].map(|b| forge.pr(b).id), "main").unwrap();
+    sh(&work, &["checkout", "-q", "b1"]);
+    sh(&work, &["rebase", "-q", "--onto", "a1", "main", "b1"]);
+    track(&git, "b1", "a1").unwrap();
+    let p = plan::push(&git, &forge, "b1", None).unwrap();
+    assert_eq!(p.steps.last().unwrap(), "Link #1, #3 and #4 as one stack", "{p:?}");
+    submit_current_branch(&git, &forge, None, false, &p.asks).unwrap();
+    assert_eq!(linked(&forge, &["a1", "b1", "b2", "a0"]), [true, true, true, false]);
+}
+
 /// Sent to another branch than its plan was read for, it is in no stack that the plan named.
 #[test]
 fn a_push_onto_another_branch_links_nothing() {
