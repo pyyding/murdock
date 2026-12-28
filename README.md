@@ -102,11 +102,6 @@ and prints the `--yes=CODE` that carries out that plan.
 
 `just --list` shows the recipes for building, checking and running a checkout.
 
-## Taking part
-
-Bug reports and ideas are very welcome: [open an issue](https://github.com/pyyding/murdock/issues/new/choose), or choose
-**Report a problem** in the app. We do not take code from others for now.
-
 ## Built with
 
 Murdock stands on the work of others. Thank you.
