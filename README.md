@@ -88,23 +88,7 @@ and prints the `--yes=CODE` that carries out that plan.
 - [How stacks work](docs/stacking-model.md) and [how one is merged](docs/stack-merge.md)
 - [The other pages](docs/README.md), mostly for work on Murdock itself
 
-## Layout
-
-| Folder | What it holds |
-|---|---|
-| `crates/core` | Hosts, git, stacks and review. No UI |
-| `crates/desktop` | The app and the `murdock` command |
-| `crates/bitbucket`, `crates/jira`, `crates/http` | Clients for Bitbucket Cloud and Jira, and the HTTP they share |
-| `crates/page`, `crates/page-inline` | The programs that show an HTML page on Linux |
-| `apps/mobile` | The iPhone app, not released yet |
-| `packs` | Languages: grammars and the queries that colour them |
-| `site` | getmurdock.com |
-
-`just --list` shows the recipes for building, checking and running a checkout.
-
 ## Built with
-
-Murdock stands on the work of others. Thank you.
 
 **The app**
 
