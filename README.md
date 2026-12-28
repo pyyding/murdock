@@ -4,7 +4,7 @@
 
 Murdock is a PR workbench for Bitbucket, GitHub and GitLab. Its focus is Bitbucket and modern forge DX: PR stacking, inline artifacts and usability on mobile.
 
-It has no AI dependencies or features, and no code reading helpers. Your agents review the code and you don't read it anyways. You can tho, it has excellent code support.
+It has no AI dependencies or features, and no code tours. Your agents review the code and you don't read it anyways. You can tho, it has excellent code support.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/wide-dark.png">
@@ -25,6 +25,7 @@ There are lots of similar tools with different focuses:
 
 | | Focus |
 |---|---|
+| [Graphite](https://graphite.com) | PR stacking and AI review, on GitHub only |
 | [GitButler](https://gitbutler.com) | Changing git history, by hand or by agent |
 | [nit](https://nit.sidwebworks.com) | Reviewing code in the browser |
 | [px0](https://px0.ai) | Reading and reviewing code with your agent beside it |
@@ -48,11 +49,9 @@ It has serious downsides. Anything uploaded in Bitbucket's own UI won't show in 
 
 But you can [write an adapter](docs/artifact-adapters.md) for PR artifacts, so ask your agent to plug any source into it.
 
-## What breaks in your other repos
+## Cross-repo impact
 
-Something interesting: you can ask your agent to map your whole setup and adapt Murdock to your codebase. It spans multiple repos, so your reviewer agents get static analysis as input.
-
-Say an API contract changes in one repo. Ask for its reach, and the usages in your other repositories that it could break get flagged. Some hosted review tools go cross-repo too. Here it runs on your machine, without AI, and any agent can use it.
+Change an API in one repo and something in another can break. [Reach](https://getmurdock.com/docs/reach) shows which routes, jobs and screens a change touches, and your agent can map all your repos to find what calls them. Use it to make your local reviewer nicer, or build your own guardrails on it.
 
 ## With T3 Code
 
