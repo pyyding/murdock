@@ -8,6 +8,7 @@ scripts/page-check.sh, with no display at all. This script plays the app.
     process included, which the page's can read), no device, no open file of the app's, and cannot see
     what this machine and its network cards are called; with --card also the same with the graphics card,
     and its nodes alone;
+  - it is drawn dark in a dark window and light in a light one, with no white before, and follows a change in place;
   - when the app is gone it all ends, also when the program inside hangs;
   - a page that takes too much memory is ended with the reason, also in a loop without an end and also when
     many processes that nobody waits for have a little each; what they share counts once;
@@ -75,7 +76,7 @@ def listen():
 class Page:
     """One run of the program, as the app runs it: what it said, and how many frames it drew."""
 
-    def __init__(self, html, *args, **env):
+    def __init__(self, html, *args, dark=False, **env):
         memory = os.memfd_create("frames", os.MFD_ALLOW_SEALING)
         os.ftruncate(memory, BYTES)
         self.pixels = mmap.mmap(memory, BYTES)
@@ -83,6 +84,7 @@ class Page:
         mine = os.open("/dev/null", os.O_RDONLY)
         os.dup2(mine, 77)
         self.said, self.frames, self.changed = [], 0, threading.Condition()
+        self.colours = []
         self.run = subprocess.Popen(
             [PROGRAM, *args],
             stdin=subprocess.PIPE,
@@ -94,7 +96,7 @@ class Page:
         )
         pages.append(self)
         size = {"w": 900, "h": 700, "scale": 1.0}
-        self.ask({"scheme": "check-artifact", "policy": WIDE, "html": html, "size": size})
+        self.ask({"scheme": "check-artifact", "policy": WIDE, "html": html, "size": size, "dark": dark})
         self.left = False
         self.reads = threading.Thread(target=self.read, daemon=True)
         self.reads.start()
@@ -127,6 +129,10 @@ class Page:
         for said in map(json.loads, self.lines()):
             with self.changed:
                 if isinstance(said, dict) and "Frame" in said:
+                    w, h = said["Frame"]["w"], said["Frame"]["h"]
+                    middle = (h // 2 * w + w // 2) * 4
+                    colour = self.pixels[middle : middle + 3][::-1].hex()
+                    self.colours += [colour] if self.colours[-1:] != [colour] else []
                     self.frames += 1
                     self.ask("Took")
                 else:
@@ -145,6 +151,11 @@ class Page:
     def drew(self, within=60):
         with self.changed:
             return self.changed.wait_for(lambda: self.frames or "over" in self.said, within) and self.frames
+
+    def turns(self, colour, within=10):
+        """Whether its middle has this colour, now or soon."""
+        with self.changed:
+            return self.changed.wait_for(lambda: self.colours[-1:] == [colour], within)
 
     def inside(self):
         """Every process below the program the app started: its name, its id, and whether it is inside the
@@ -275,6 +286,33 @@ def cut_off(name, port, *args, **env):
     return drawn, len(seen)
 
 
+def looks(*args):
+    """A page is told whether the window is dark, from its first frame on, and hears it change where it is read."""
+    page = """<style>:root { color-scheme: light dark } body { margin: 0 } div { height: 1000px; background: #ddeeff }
+      div + div { height: 3000px; background: #eeffdd }
+      @media (prefers-color-scheme: dark) { div { background: #112233 } div + div { background: #223311 } }</style>
+      <div></div><div></div>"""
+    for dark, first, read, other in ((False, "ddeeff", "eeffdd", "223311"), (True, "112233", "223311", "eeffdd")):
+        run = Page(page, *args, dark=dark)
+        if not run.turns(first):
+            bad(f"a page in a window with dark {dark} is drawn {run.colours}, {run.said}")
+        white = [c for c in run.colours if dark and int(c[:2], 16) > 0x60]
+        if white:
+            bad(f"a dark page came with a flash: {run.colours}")
+        run.ask({"Scroll": {"n": 1, "x": 9, "y": 9, "dx": 0, "dy": -1500, "wheel": True, "ended": False, "mods": 0}})
+        if not run.turns(read):
+            bad(f"the page does not scroll: {run.colours}")
+        run.ask({"Dark": not dark})
+        if not run.turns(other):
+            bad(f"the page did not follow the window, or lost its place: {run.colours}")
+        run.end()
+    # One that names no colour is black on white, as its author saw it.
+    run = Page("<p>hi", *args, dark=True)
+    if not run.turns("ffffff"):
+        bad(f"a page without dark colours was given some: {run.colours}")
+    run.end()
+
+
 def orphan(port):
     """The app is killed while the program inside stands still: nothing of the page may stay."""
     page = Page(hostile(port))
@@ -353,7 +391,10 @@ def main():
         return
     drawn, seen = cut_off("cut off", port)
     said = [f"drawn with {drawn}: 0 ways out of {seen} kinds of process", stood_in]
+    looks()
+    said.append("it has the window's look, and follows it")
     if "--card" in sys.argv:
+        looks("--card")
         drawn, seen = cut_off("cut off, on the card", port, "--card")
         said.append(f"with {drawn}: 0 of {seen}")
         page = Page(hostile(port), "--card", PAGE_INLINE_TEST_NO_IMPORT="1")

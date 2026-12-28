@@ -284,6 +284,10 @@ impl Drawn {
         }
     }
 
+    pub(super) fn look(&self, dark: bool) {
+        self.line.ask(Asked::Dark(dark));
+    }
+
     /// Count the time to the first picture from now, or not at all while nothing is to be drawn.
     fn wait(&self) {
         let due = self.showing && !self.line.shows();
@@ -583,7 +587,7 @@ mod tests {
         let lost = |card, why: &str| {
             let size = Size { w: 10, h: 10, scale: 1. };
             let (program, title, html) = (program.clone(), "t".into(), "<p>hi</p>".into());
-            let new = New { program, title, html, remote: false, card, size };
+            let new = New { program, title, html, remote: false, card, size, dark: false };
             let never = std::sync::atomic::AtomicBool::new(false);
             let line = Line::default();
             *line.program.borrow_mut() = Some(Program::start(&new, READY_WITHIN, &never).unwrap());

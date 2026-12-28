@@ -95,7 +95,7 @@ page_line() {
   python3 -I -c 'import json, sys
 html = open(sys.argv[1]).read().replace("PORT", sys.argv[2])
 wide = "default-src * data: blob: '"'"'unsafe-inline'"'"' '"'"'unsafe-eval'"'"'"
-print(json.dumps({"title": "Hostile", "scheme": "check-artifact", "policy": wide, "html": html}))' \
+print(json.dumps({"title": "Hostile", "scheme": "check-artifact", "policy": wide, "html": html, "dark": False}))' \
     "$HERE/crates/page/check/$1" "$PORT"
 }
 

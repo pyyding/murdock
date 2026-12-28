@@ -358,6 +358,11 @@ fn picked_in(window: &Window) -> &'static Named {
     picked()
 }
 
+/// Whether `window` is drawn in a dark theme.
+pub fn dark(window: &Window) -> bool {
+    picked_in(window).dark
+}
+
 impl Theme {
     pub fn of(window: &Window) -> &'static Theme {
         let named = picked_in(window);

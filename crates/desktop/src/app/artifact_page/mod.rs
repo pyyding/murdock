@@ -124,6 +124,8 @@ pub(super) struct PageRun {
     /// This run, apart from every earlier one of the same page.
     pub(super) run: u64,
     pub(super) shown: Shown,
+    /// Whether the page was last told that the window is dark.
+    pub(super) dark: bool,
     /// What the page says, where its comment only names it: read with the page.
     pub(super) text: Option<Arc<Vec<crate::markdown::Block>>>,
     /// Where the page is, when neither it nor its text is here: its comment only names it, and it could
@@ -139,7 +141,16 @@ impl PageRun {
         let stop = Arc::new(AtomicBool::new(false));
         let run = RUNS.fetch_add(1, Ordering::Relaxed);
         let shown = Shown::Starting(stop.clone());
-        (PageRun { key, remote, run, shown, text: None, unread: None, no_engine: false }, stop)
+        (PageRun { key, remote, run, shown, dark: false, text: None, unread: None, no_engine: false }, stop)
+    }
+
+    /// The window is dark now, or light: a running page is told once.
+    pub(super) fn look(&mut self, dark: bool, cx: &mut gpui::App) {
+        if let Shown::Running(page) = &mut self.shown
+            && std::mem::replace(&mut self.dark, dark) != dark
+        {
+            page.look(dark, cx);
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 use std::io::Write as _;
 use std::sync::mpsc::{Receiver, channel};
 
-use murdock_page_lines::{NO_SANDBOX, OVER_MEMORY, REMOTE, TRY};
+use murdock_page_lines::{DARK, LIGHT, NO_SANDBOX, OVER_MEMORY, REMOTE, TRY};
 use serde::Deserialize;
 
 #[derive(Deserialize, Clone)]
@@ -10,6 +10,8 @@ struct Page {
     scheme: String,
     policy: String,
     html: String,
+    /// Whether the app's window is dark.
+    dark: bool,
 }
 
 pub(crate) fn main() {
@@ -46,8 +48,8 @@ pub(crate) fn main() {
         _ => fail("no page on stdin"),
     };
     let start = format!("{}://page/", page.scheme);
-    let gone = listen();
-    window::run(page, start, gone);
+    let hears = listen();
+    window::run(page, start, hears);
 }
 
 mod sandbox {
@@ -165,11 +167,12 @@ mod window {
         URISchemeResponse, WebContext, WebView,
     };
 
-    pub(super) fn run(page: Page, start: String, gone: Receiver<()>) {
+    pub(super) fn run(page: Page, start: String, hears: Receiver<Hears>) {
         if on_path("bwrap").is_none() {
             fail(NO_SANDBOX);
         }
         gtk::init().unwrap_or_else(|e| fail(&format!("no display: {e}")));
+        be_dark(page.dark);
         // Before anything starts a web process: WebKitGTK cannot turn the sandbox on after.
         let context = WebContext::new_ephemeral();
         context.set_sandbox_enabled(true);
@@ -263,27 +266,52 @@ mod window {
             gtk::glib::Propagation::Proceed
         });
         gtk::glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-            if gone.try_recv().is_ok() {
-                gtk::main_quit();
-                return gtk::glib::ControlFlow::Break;
+            while let Ok(heard) = hears.try_recv() {
+                match heard {
+                    Hears::Dark(dark) => be_dark(dark),
+                    Hears::Gone => {
+                        gtk::main_quit();
+                        return gtk::glib::ControlFlow::Break;
+                    }
+                }
             }
             gtk::glib::ControlFlow::Continue
         });
         gtk::main();
     }
+
+    /// What the page hears when it asks whether the person's window is dark. WebKitGTK goes by this setting, and
+    /// by a theme whose name ends in "-dark", so the system's own theme is not used.
+    fn be_dark(dark: bool) {
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_theme_name(Some("Adwaita"));
+            settings.set_gtk_application_prefer_dark_theme(dark);
+        }
+    }
+}
+
+/// What the app says after the page.
+enum Hears {
+    Dark(bool),
+    /// It closed stdin.
+    Gone,
 }
 
 // The one thread here: it waits for the app to close stdin, and ends with it. The page runs in the
 // web engine's own processes.
 #[allow(clippy::disallowed_methods)]
-fn listen() -> Receiver<()> {
+fn listen() -> Receiver<Hears> {
     let (tx, rx) = channel();
     let _ = std::thread::Builder::new().name("stdin".into()).stack_size(256 * 1024).spawn(move || {
         let mut line = String::new();
         while matches!(std::io::stdin().read_line(&mut line), Ok(n) if n > 0) {
+            let look = [(DARK, true), (LIGHT, false)].into_iter().find(|(word, _)| *word == line.trim());
+            if let Some((_, dark)) = look {
+                let _ = tx.send(Hears::Dark(dark));
+            }
             line.clear();
         }
-        let _ = tx.send(());
+        let _ = tx.send(Hears::Gone);
     });
     rx
 }

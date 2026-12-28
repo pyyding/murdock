@@ -64,6 +64,7 @@ struct Drawn {
 }
 
 struct Run {
+    display: Ptr,
     view: Ptr,
     toplevel: Ptr,
     clipboard: Ptr,
@@ -218,6 +219,7 @@ unsafe fn start(page: Page, memory: Memory, card: Option<(&PathBuf, Display)>, n
         if (w.wpe_display_connect)(display, &mut failure) == 0 {
             fail(&format!("WPE WebKit gives no off-screen display: {}", said(failure)));
         }
+        be_dark(display, page.dark);
         let limits = (w.webkit_memory_pressure_settings_new)();
         (w.webkit_memory_pressure_settings_set_memory_limit)(limits, MEMORY_MB);
         (w.webkit_memory_pressure_settings_set_kill_threshold)(limits, 1.);
@@ -259,6 +261,7 @@ unsafe fn start(page: Page, memory: Memory, card: Option<(&PathBuf, Display)>, n
         let clipboard = (w.wpe_display_get_clipboard)(display);
         let on_card = reader.is_some();
         let run = Box::leak(Box::new(Run {
+            display,
             view,
             toplevel,
             clipboard,
@@ -292,6 +295,20 @@ unsafe fn start(page: Page, memory: Memory, card: Option<(&PathBuf, Display)>, n
 unsafe fn connect(object: Ptr, name: &CStr, to: Ptr) {
     // SAFETY: the caller's promise.
     unsafe { (wpe().g_signal_connect_data)(object, name.as_ptr(), to, NONE, NONE, 0) };
+}
+
+/// What the page hears when it asks whether the person's window is dark.
+///
+/// # Safety
+/// `display` is a live `WPEDisplay`.
+unsafe fn be_dark(display: Ptr, dark: bool) {
+    let w = wpe();
+    // SAFETY: the display's own settings, and a key of WPE's that takes a yes or no.
+    unsafe {
+        let settings = (w.wpe_display_get_settings)(display);
+        let (key, no_error) = (wpe::DARK.as_ptr(), std::ptr::null_mut());
+        (w.wpe_settings_set_boolean)(settings, key, dark as c_int, wpe::BY_THE_PROGRAM, no_error);
+    }
 }
 
 /// Turn off what a page here has no use for. WebRTC finds its own way past a page's policy, so a page
@@ -475,7 +492,8 @@ extern "C" fn serve(request: Ptr, served: Ptr) {
     unsafe {
         let page = &(*served.cast::<Served>()).page;
         let empty = run_now().is_none_or(|run| run.stage.get() == Stage::Empty);
-        let html = if empty { "" } else { page.html.as_str() };
+        // What is drawn of the empty one can be seen for a frame: white, it flashed in a dark window.
+        let html = if empty { "<meta name=color-scheme content='light dark'>" } else { page.html.as_str() };
         let size = html.len();
         let body = (w.g_memory_input_stream_new_from_data)(html.as_ptr(), size as isize, NONE);
         let answer = (w.webkit_uri_scheme_response_new)(body, size as i64);
@@ -730,6 +748,7 @@ impl Run {
                     self.hand_on();
                 }
                 Asked::Show(on) => (w.wpe_view_set_visible)(self.view, on as c_int),
+                Asked::Dark(dark) => be_dark(self.display, dark),
                 Asked::Focus(true) => (w.wpe_view_focus_in)(self.view),
                 Asked::Focus(false) => {
                     self.held.set(0);

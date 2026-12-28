@@ -471,7 +471,10 @@ impl Main {
         if let Some(artifact_page::Shown::Running(page)) = run.map(|r| &r.shown)
             && let Some(page) = page.inside()
         {
-            let page = div().flex().flex_1().min_h_0().min_w_0().overflow_hidden().child(page);
+            let page = div().relative().flex().flex_1().min_h_0().min_w_0().overflow_hidden().child(page);
+            // On macOS the page is a view of the system's, whose corners gpui cannot cut.
+            let ground = if self.reading.artifact_fills() { t.background } else { super::panel::ground(t) };
+            let page = page.when(cfg!(not(target_os = "macos")), |d| d.children(rounded(ground, t)));
             let box_ = div().flex().flex_col().size_full().min_w_0().gap_2().children(says).child(page);
             return box_.debug_selector(|| "artifact-large".into()).into_any_element();
         }
@@ -513,6 +516,14 @@ impl Main {
         let box_ = div().flex().flex_col().size_full().min_w_0().gap_2();
         box_.child(says).child(paper.flex_1().min_h_0()).into_any_element()
     }
+}
+
+/// Over a page, which is drawn square: its corners in the ground it stands on, and the edge a picture has.
+fn rounded(ground: gpui::Hsla, t: &Theme) -> [Div; 2] {
+    // grid: a frame as thick as `rounded_lg` is round, outside the page but for its corners.
+    let round = px(8.);
+    let corners = div().absolute().inset(-round).rounded(round * 2.).border(round).border_color(ground);
+    [corners, div().absolute().inset_0().rounded_lg().border_1().border_color(t.border_variant)]
 }
 
 fn runs_here(r: &artifact_page::PageRun) -> bool {

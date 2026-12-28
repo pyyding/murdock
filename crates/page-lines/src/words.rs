@@ -13,6 +13,8 @@ pub struct Page {
     pub html: String,
     /// About the size it will be shown at: what a page measures as it loads is near what it gets.
     pub size: Size,
+    /// Whether the window is dark, which a page may ask (`prefers-color-scheme`).
+    pub dark: bool,
 }
 
 /// A page's size in its own points, and how many pixels it draws for each.
@@ -49,6 +51,8 @@ pub enum Asked {
     /// The last frame was read: the memory is the program's again.
     Took,
     Show(bool),
+    /// The window is dark now, or light.
+    Dark(bool),
     Focus(bool),
     Move {
         n: u64,

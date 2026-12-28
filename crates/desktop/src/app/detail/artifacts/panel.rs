@@ -40,7 +40,7 @@ const FILL_TOP: f32 = 8.;
 const FILL_GAP: f32 = 12.;
 
 /// The panel's ground: just off the page's.
-fn ground(t: &Theme) -> Hsla {
+pub(super) fn ground(t: &Theme) -> Hsla {
     // tone: a step so small that no edge is needed.
     t.background.blend(t.editor.opacity(0.4))
 }

@@ -610,9 +610,10 @@ impl Main {
         let title = format!("{} · {}", s.a.name, murdock_core::brand::NAME);
         cx.spawn(async move |this, cx| {
             let closed = stop.clone();
-            let room =
-                cx.update_window(window, |_, window, _| (gpui::size(px(w), px(h)), window.scale_factor()));
-            let room = room.unwrap_or_default();
+            let looks = cx.update_window(window, |_, window, _| {
+                ((gpui::size(px(w), px(h)), window.scale_factor()), crate::theme::dark(window))
+            });
+            let (room, dark) = looks.unwrap_or_default();
             let launched = cx
                 .background_executor()
                 .off(move || {
@@ -628,7 +629,8 @@ impl Main {
                         }
                     });
                     let unread = artifact_page::whereabouts(&s).filter(|_| html.is_err() && elsewhere);
-                    let page = html.and_then(|html| Page::launch(title, html, remote, card, room, &stop));
+                    let page =
+                        html.and_then(|html| Page::launch(title, html, remote, card, room, dark, &stop));
                     (text.map(|says| (says, stamp)), unread, page)
                 })
                 .await;
@@ -649,7 +651,7 @@ impl Main {
                         // Its file could not be read: what it said before is not what it says.
                         this.reading.arts.look_again(&again);
                     }
-                    (r.text, r.unread) = (text.map(|(says, _)| says), unread);
+                    (r.text, r.unread, r.dark) = (text.map(|(says, _)| says), unread, dark);
                     let (shown, running) = match started {
                         Ok(p) => {
                             tracing::info!(target: "murdock::ui", "artifact page runs, remote {remote}");
@@ -702,14 +704,17 @@ impl Main {
 
     /// A page runs only while its artifact is shown large. While the change is being read it is kept, hidden;
     /// once another artifact or none is in front, it is stopped. Before every frame.
-    pub(super) fn settle_page(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn settle_page(&mut self, window: &gpui::Window, cx: &mut Context<Self>) {
         let Some(key) = self.media.page.as_ref().map(|r| r.key) else { return };
         let reading = matches!(self.reading.detail(), Some(Load::Loading));
         let shown = self.on_the_page() && self.reading.artifact_in_front().is_some_and(|s| s.key == key);
         if !shown && !reading {
             self.media.page = None;
-        } else if let Some(artifact_page::Shown::Running(p)) = self.media.page.as_ref().map(|r| &r.shown) {
-            p.show(shown, cx);
+        } else if let Some(r) = self.media.page.as_mut() {
+            if let artifact_page::Shown::Running(p) = &r.shown {
+                p.show(shown, cx);
+            }
+            r.look(crate::theme::dark(window), cx);
         }
     }
 

@@ -28,6 +28,9 @@ pub const LOAD_COMMITTED: c_int = 2;
 pub const DECIDE_NAVIGATION: c_int = 0;
 pub const DECIDE_RESPONSE: c_int = 2;
 pub const OVER_MEMORY: c_int = 1;
+pub const DARK: &CStr = c"/wpe-platform/dark-mode";
+/// A setting the program makes, over what the platform says.
+pub const BY_THE_PROGRAM: c_uint = 1;
 /// Something to read, an error, or the other end gone.
 pub const SOURCE_ANY: c_uint = 1 | 8 | 16;
 
@@ -147,6 +150,7 @@ functions! { Wpe:
     wpe_display_get_clipboard: fn(Ptr) -> Ptr;
     wpe_display_get_egl_display: fn(Ptr, *mut *mut Failure) -> Ptr;
     wpe_display_get_type: fn() -> usize;
+    wpe_display_get_settings: fn(Ptr) -> Ptr;
     wpe_drm_device_new: fn(Str, Str) -> Ptr;
     wpe_event_keyboard_new: fn(c_uint, Ptr, c_uint, u32, c_uint, c_uint, c_uint) -> Ptr;
     wpe_event_pointer_button_new: fn(c_uint, Ptr, c_uint, u32, c_uint, c_uint, f64, f64, c_uint) -> Ptr;
@@ -154,6 +158,7 @@ functions! { Wpe:
     wpe_event_scroll_new: fn(Ptr, c_uint, u32, c_uint, f64, f64, c_int, c_int, f64, f64) -> Ptr;
     wpe_event_unref: fn(Ptr);
     wpe_input_method_context_get_type: fn() -> usize;
+    wpe_settings_set_boolean: fn(Ptr, Str, c_int, c_uint, *mut *mut Failure) -> c_int;
     wpe_toplevel_headless_get_type: fn() -> usize;
     wpe_toplevel_resize: fn(Ptr, c_int, c_int) -> c_int;
     wpe_toplevel_scale_changed: fn(Ptr, f64);

@@ -1411,7 +1411,7 @@ impl Render for Main {
         self.notices.settle(self.editing.discarding);
         self.mark_deleting();
         self.artifacts_follow(cx);
-        self.settle_page(cx);
+        self.settle_page(window, cx);
         self.settle_film(window, cx);
         self.drop_unshown_rename();
         self.watch_seen(window, cx);

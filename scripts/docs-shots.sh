@@ -133,6 +133,8 @@ for name in $DESKTOP; do
     export MURDOCK_THEME="$look"
     new_world
     desktop
+    # Still up, it wrote into the world as the next look deleted it.
+    headless down >/dev/null 2>&1 || true
   done
   break
 done

@@ -117,6 +117,10 @@ Murdock itself, the CLI and `serve` link no web engine on Linux, and on macOS on
 WebKit; a check step (`scripts/no-web-engine.sh`) keeps it so. Releases for Linux ship both page programs
 in `bin/` beside the app.
 
+**It has the window's look.** `prefers-color-scheme` answers dark in a dark theme and light in a light one, whatever the
+system says, and changes with the theme while the page stays where it is. A page without dark colours is left as its
+author made it. The phone's web view goes by the look the phone app has.
+
 **No network until asked.** On Linux a page starts with no network at all, so no policy gap can
 leak anything: the program starts a copy of itself in a network namespace of its own (bubblewrap)
 and waits on it, so the copy ends with it, where there is no interface but a loopback that is down,

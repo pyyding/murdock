@@ -32,6 +32,8 @@ pub(in crate::app) struct New {
     pub(super) card: bool,
     /// About the size it will have.
     pub(super) size: Size,
+    /// Whether the window is dark.
+    pub(super) dark: bool,
 }
 
 /// Why the page is not drawn in the window. All of it comes before the page is in the engine, so no page
@@ -168,6 +170,7 @@ impl Program {
             policy: policy(new.remote),
             html: with_policy(&new.html, new.remote),
             size: new.size,
+            dark: new.dark,
         });
         let (says, heard) = async_channel::bounded(64);
         let deaf = says.clone();
@@ -271,7 +274,18 @@ mod tests {
         let program = dir.path().join("page");
         write::write_program(&program, &format!("#!/bin/sh\n{script}\n"));
         let size = Size { w: 10, h: 10, scale: 1. };
-        (dir, New { program, title: "t".into(), html: "<p>hi</p>".into(), remote: false, card, size })
+        (
+            dir,
+            New {
+                program,
+                title: "t".into(),
+                html: "<p>hi</p>".into(),
+                remote: false,
+                card,
+                size,
+                dark: false,
+            },
+        )
     }
 
     /// What the app hears of a program that runs `script`, up to the first thing it does not take.

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
-use murdock_page_lines::{NO_SANDBOX, PROXY, REMOTE, TRY};
+use murdock_page_lines::{DARK, LIGHT, NO_SANDBOX, PROXY, REMOTE, TRY};
 
 use super::{READY_WITHIN, policy, scheme, with_policy};
 
@@ -138,12 +138,13 @@ pub(super) fn page_command(program: &Path, window: bool, remote: bool) -> Comman
     cmd
 }
 
-fn line(title: &str, html: &str, remote: bool) -> Result<String> {
+fn line(title: &str, html: &str, remote: bool, dark: bool) -> Result<String> {
     let page = serde_json::json!({
         "title": title,
         "scheme": scheme(),
         "policy": policy(remote),
         "html": with_policy(html, remote),
+        "dark": dark,
     });
     Ok(format!("{}\n", serde_json::to_string(&page)?))
 }
@@ -155,10 +156,17 @@ impl Helper {
         title: &str,
         html: &str,
         remote: bool,
+        dark: bool,
         stop: &AtomicBool,
     ) -> Result<Helper, NoWindow> {
-        let page = line(title, html, remote).map_err(|e| NoWindow::Other(format!("{e:#}")))?;
+        let page = line(title, html, remote, dark).map_err(|e| NoWindow::Other(format!("{e:#}")))?;
         Self::begin(remote.then_some(REMOTE), &page, stop)
+    }
+
+    /// Whether the window is dark now. One that is gone says so by itself.
+    pub(super) fn look(&mut self, dark: bool) {
+        let word = if dark { DARK } else { LIGHT };
+        let _ = writeln!(self.stdin, "{word}").and_then(|()| self.stdin.flush());
     }
 
     /// Whether a page would get a window: the program loads its engine and goes into its sandbox, and no
@@ -214,6 +222,8 @@ impl Helper {
         let path = beside_the_app("page").context("the page program is not installed beside the app")?;
         let mut cmd = page_command(&path, true, arg == Some(REMOTE));
         cmd.args(arg);
+        // The page goes by the look of the app, not by one this names.
+        cmd.env_remove("GTK_THEME");
         // Its window goes through X, Xwayland on a Wayland desktop: WebKitGTK on Wayland
         // breaks on some drivers, and X is there wherever the desktop runs X programs.
         #[cfg(target_os = "linux")]

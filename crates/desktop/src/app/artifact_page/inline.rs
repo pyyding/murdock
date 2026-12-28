@@ -27,7 +27,10 @@ use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
 use objc2::{
     AllocAnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel,
 };
-use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSMenu};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization as _, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSEvent,
+    NSEventModifierFlags, NSMenu,
+};
 use objc2_foundation::{
     NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObjectProtocol, NSOperatingSystemVersion,
     NSPoint, NSProcessInfo, NSRect, NSString, NSURL, NSURLRequest,
@@ -61,6 +64,8 @@ pub(in crate::app) struct Page {
     since: Instant,
     /// Whether every request goes to the proxy that is not there, or why not.
     cut_off: Result<(), NoProxy>,
+    /// Whether the page has dark colours, as far as its text says.
+    has_dark: bool,
     // The view holds its delegates weakly.
     view: Retained<PageView>,
     _navigation: Retained<Navigation>,
@@ -77,17 +82,18 @@ impl Page {
         remote: bool,
         _card: bool,
         _room: (gpui::Size<gpui::Pixels>, f32),
+        dark: bool,
         _stop: &AtomicBool,
-    ) -> Result<(String, bool)> {
-        Ok((html, remote))
+    ) -> Result<(String, bool, bool)> {
+        Ok((html, remote, dark))
     }
 
     pub(in crate::app) fn open(
-        (html, remote): (String, bool),
+        (html, remote, dark): (String, bool, bool),
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Page> {
-        Self::start(&html, remote, window, cx)
+        Self::start(&html, remote, dark, window, cx)
     }
 
     /// The page itself, where it runs inside the panel.
@@ -98,8 +104,14 @@ impl Page {
     /// Whether the panel shows it now: gpui hides a view that is not painted.
     pub(in crate::app) fn show(&self, _on: bool, _cx: &mut App) {}
 
+    /// Tell it whether the window is dark now, which a page may ask.
+    pub(in crate::app) fn look(&mut self, dark: bool, cx: &mut App) {
+        self.view.be_dark(dark);
+        self.native.set_background(behind(dark && self.has_dark), cx);
+    }
+
     /// Make the page's view in `window`. It shows once committed (`shows`); `news` says when it stops.
-    fn start(html: &str, remote: bool, window: &mut Window, cx: &mut App) -> Result<Page> {
+    fn start(html: &str, remote: bool, dark: bool, window: &mut Window, cx: &mut App) -> Result<Page> {
         let mtm = MainThreadMarker::new().context("the page is made on the window's thread")?;
         let scheme = scheme();
         let start = format!("{scheme}://page/");
@@ -165,18 +177,19 @@ impl Page {
             // Two fingers, or two taps of two, zoom it as in Safari. Every page has a view of its own, so the next
             // one is not zoomed.
             view.setAllowsMagnification(true);
+            view.be_dark(dark);
             let url = NSURL::URLWithString(&NSString::from_str(&start)).context("the page's address")?;
             view.loadRequest(&NSURLRequest::requestWithURL(&url));
             let native = NativeView::new(NonNull::from(&*view).cast::<c_void>(), window, cx)?;
             native.reserve_action::<crate::Back>();
-            // What WebKit draws under a page that names no colour: the window's own ground here is black, and
-            // shows for a frame or two when the page comes or its size changes.
-            native.set_background(gpui::white(), cx);
+            let has_dark = html.contains("color-scheme");
+            native.set_background(behind(dark && has_dark), cx);
             Ok(Page {
                 native,
                 signals,
                 since: Instant::now(),
                 cut_off,
+                has_dark,
                 view,
                 _navigation: navigation,
                 _ui: ui,
@@ -231,6 +244,11 @@ impl Page {
         (!self.shows() && self.since.elapsed() > READY_WITHIN)
             .then(|| format!("the page did not show within {} s", READY_WITHIN.as_secs()))
     }
+}
+
+/// What shows for a frame or two where the page comes or its size changes: near what WebKit draws under it.
+fn behind(dark: bool) -> gpui::Hsla {
+    if dark { gpui::rgb(0x1e1e1e).into() } else { gpui::white() }
 }
 
 /// A second layer behind the switch: removed from each page it loads into, before the page's own
@@ -518,6 +536,13 @@ define_class!(
 );
 
 impl PageView {
+    /// Its appearance is the window's theme, whatever the system's is: WebKit answers a page by it.
+    fn be_dark(&self, dark: bool) {
+        // SAFETY: AppKit's own names, there since macOS 10.14.
+        let name = unsafe { if dark { NSAppearanceNameDarkAqua } else { NSAppearanceNameAqua } };
+        self.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
+    }
+
     fn zoom(&self, to: Zoom) {
         // SAFETY: WKWebView's own, on the main thread, where a view lives.
         unsafe {

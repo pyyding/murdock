@@ -28,6 +28,9 @@ pub const CARD: &str = "--card";
 pub const REMOTE: &str = "--remote";
 /// Whether a page could run, with none run: the window's program puts its walls up, says so and ends.
 pub const TRY: &str = "--try";
+/// What the window's program is told when the app's own window turns dark, or light.
+pub const DARK: &str = "dark";
+pub const LIGHT: &str = "light";
 /// Why no page runs where bubblewrap is missing, as both programs say it.
 pub const NO_SANDBOX: &str = "bubblewrap, which keeps a page cut off, is not installed";
 /// How the network is reached where a proxy stands before it. A page gets these only with the network: an
