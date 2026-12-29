@@ -16,7 +16,8 @@ use gpui::{
 };
 use murdock_core::fuzzy::{Field, Fit, Query, keep_sure, rank};
 use murdock_core::git::grep::{self, Grep, Stop};
-use murdock_core::{config::RepoRef, forge::url::parse_pr_url, stack::BranchInfo};
+use murdock_core::link::{self, Link, Which};
+use murdock_core::{forge::url::parse_pr_url, stack::BranchInfo};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -198,8 +199,8 @@ const COUNT_PAUSE: std::time::Duration = std::time::Duration::from_millis(150);
 pub(super) enum Item {
     Link {
         text: String,
-        repo: RepoRef,
-        id: u64,
+        repo: String,
+        which: Which,
         clipboard: bool,
     },
     Repo(Repository),
@@ -337,26 +338,38 @@ fn with_commands(mut rows: Vec<Row>, typed: &str, query: &Query, editor: EditorA
     rows
 }
 
+/// The repository and the pull request that `text` is a link to, the host's own or ours in either form.
+fn linked(text: &str) -> Option<(String, Which)> {
+    let Some(ours) = link::pasted(text) else {
+        return parse_pr_url(text).map(|(repo, id)| (repo.full_name(), Which::Number(id)));
+    };
+    match link::parse(&ours) {
+        Ok(Link::Pr { at, which }) if at.repo.is_local() => Some((at.repo.repo, which)),
+        Ok(Link::Pr { at, which }) => Some((at.repo.full_name(), which)),
+        _ => None,
+    }
+}
+
 impl Palette {
     pub(super) fn list_changed(&mut self) {
         self.stale = true;
     }
 
     fn unsearched(&self, typed: &str) -> Answer {
-        if let Some((repo, id)) = parse_pr_url(typed) {
+        if let Some((repo, which)) = linked(typed) {
             let text = typed.trim().to_string();
-            return Answer::of(vec![Item::Link { text, repo, id, clipboard: false }.into()]);
+            return Answer::of(vec![Item::Link { text, repo, which, clipboard: false }.into()]);
         }
-        let clip = self.clip.as_ref().and_then(|text| Some((text.clone(), parse_pr_url(text)?)));
-        let linked = clip.is_some();
-        let link = clip.map(|(text, (repo, id))| Item::Link { text, repo, id, clipboard: true }.into());
+        let clip = self.clip.as_ref().and_then(|text| Some((text.clone(), linked(text)?)));
+        let has_link = clip.is_some();
+        let link = clip.map(|(text, (repo, which))| Item::Link { text, repo, which, clipboard: true }.into());
         let repos = self.pool.repos.iter().map(|(_, r)| Item::Repo(r.clone()).into());
         let mut rows: Vec<Row> = link.into_iter().chain(repos).collect();
         let mut selected = 0;
         if self.editor != EditorAt::NoChange {
             rows.insert(0, Item::OpenFile.into());
             let editor = self.editor == EditorAt::Full;
-            selected = usize::from(rows.len() > 1 && (linked || !editor));
+            selected = usize::from(rows.len() > 1 && (has_link || !editor));
         }
         Answer { selected, ..Answer::of(rows) }
     }
@@ -582,7 +595,7 @@ impl Main {
             .then(|| cx.read_from_clipboard())
             .flatten()
             .and_then(|item| item.text())
-            .filter(|text| parse_pr_url(text).is_some())
+            .filter(|text| linked(text).is_some())
             .map(|text| text.trim().to_string());
         self.window.palette_generation += 1;
         let generation = self.window.palette_generation;
@@ -651,7 +664,7 @@ impl Main {
         let (mut searches, mut directory) = (false, false);
         type Look = Box<dyn FnOnce() -> Answer + Send>;
         let look: Look = match (p.level, &mut p.files) {
-            (Level::Base, _) if empty || parse_pr_url(&typed).is_some() => {
+            (Level::Base, _) if empty || linked(&typed).is_some() => {
                 let answer = p.unsearched(&typed);
                 return self.palette_found(asked, answer, landed, window, cx);
             }
@@ -1219,12 +1232,15 @@ impl Main {
         };
         let plain = |text: String| StyledText::new(text);
         match item {
-            Item::Link { repo, id, clipboard, .. } => row
+            Item::Link { repo, which, clipboard, .. } => row
                 .child(icon::draw(Icon::PrOpen, t.text_accent))
-                .child(title(plain(format!("Open pull request #{id}"))))
+                .child(title(plain(match which {
+                    Which::Number(id) => format!("Open pull request #{id}"),
+                    Which::Branch(branch) => format!("Open {branch}"),
+                })))
                 .child(meta(plain(match clipboard {
-                    true => format!("{} · from the clipboard", repo.full_name()),
-                    false => repo.full_name(),
+                    true => format!("{repo} · from the clipboard"),
+                    false => repo.clone(),
                 }))),
             Item::Repo(entry) => {
                 let full = entry.repo.full_name();
@@ -1428,6 +1444,23 @@ mod tests {
 
     fn found(paths: &[Listed], typed: &str) -> Vec<String> {
         files(files_found(paths, typed).rows)
+    }
+
+    #[test]
+    fn a_link_is_read_in_each_of_its_forms() {
+        let ours = |rest: &str| format!("{}{rest}", murdock_core::brand::LINK);
+        let named = |repo: &str, which| Some((repo.to_string(), which));
+        let twelve = named("acme/webapp", Which::Number(12));
+        assert_eq!(linked("https://github.com/acme/webapp/pull/12"), twelve);
+        for (link, says) in [
+            ("pr/github.com/acme/webapp/12", twelve),
+            ("pr/github.com/acme/webapp:a/b", named("acme/webapp", Which::Branch("a/b".into()))),
+            ("pr/local/home/ada/ledger/.git:new", named("ledger", Which::Branch("new".into()))),
+            ("settings/agents", None),
+        ] {
+            assert_eq!(linked(&ours(link)), says, "{link}");
+            assert_eq!(linked(&format!(" {}\n", link::web(&ours(link)))), says, "{link} on the web");
+        }
     }
 
     #[test]

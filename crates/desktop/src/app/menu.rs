@@ -16,7 +16,7 @@ use murdock_core::{
     brand::NAME,
     config::RepoRef,
     forge::{Member, PrState},
-    link::Which,
+    link::{Which, web},
     stack::{
         Action, BranchInfo, BranchState,
         asked::names_of,
@@ -435,7 +435,7 @@ pub(super) fn quoted(c: &Change, id: u64, whole: bool) -> String {
 }
 
 impl Main {
-    /// The app's own link to a pull request, or to a local one by its branch.
+    /// The app's own link to a pull request, or to a local one by its branch, as chats open it.
     pub(super) fn link_to(&self, repo: usize, pr: Option<u64>, branch: Option<&str>) -> Option<String> {
         let session = &self.repos.get(repo)?.session;
         let trunk = self.repos.trunk_of(repo);
@@ -444,7 +444,7 @@ impl Main {
                 .filter(|b| session.has_local(b) && trunk.as_deref() != Some(b))
                 .map(|b| Which::Branch(b.into()))
         };
-        Some(session.place.url(&pr.map(Which::Number).or_else(here)?))
+        Some(web(&session.place.url(&pr.map(Which::Number).or_else(here)?)))
     }
 
     pub(super) fn change_actions(&self, repo: usize, info: &BranchInfo) -> Vec<(SharedString, MenuAct)> {

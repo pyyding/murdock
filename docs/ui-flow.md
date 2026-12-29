@@ -466,9 +466,10 @@ not touch opens the change and says so. A link that opens nothing says which rea
 `murdock://pr/<host>/<workspace>/<repository>/<number>` opens a pull request and `…/<repository>:<branch>` a local one,
 or its pull request once it is pushed; `murdock link` prints them. A repository without an origin is `pr/local/<its git
 folder>:<branch>` and opens only on its computer.
-`murdock link --web` prints the same as `/open#pr/…` on the site, for chats that open only web links. The page hands
-it to the app and refuses every link that is not of a pull request; what follows the `#` never reaches the site. `murdock open`
-and the key that opens a copied link take either form. A repository that is not on the list is offered in Settings, never added. `murdock://settings/<name>` names a section.
+`murdock link --web` prints the same as `/open#pr/…` on the site, for chats that open only web links, and the app's menus
+copy that one ("Copy the link" of a pull request on a host copies the host's address). The page hands
+it to the app and refuses every link that is not of a pull request; what follows the `#` never reaches the site. `murdock open`,
+the key that opens a copied link and the palette take either form. A repository that is not on the list is offered in Settings, never added. `murdock://settings/<name>` names a section.
 `murdock://trunk/<absolute path>[?file=<path>[:<line>]]` opens the page of the repository checked out
 there, or a file of it on trunk. **A link only opens:** `#asset=N` a file, `#artifact=NAME` an artifact. None writes anything. A link shows something at once, and leaves a comment being written as its draft.
 

@@ -124,10 +124,7 @@ impl crate::app::Repos {
 impl Main {
     pub(super) fn paste_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = cx.read_from_clipboard().and_then(|item| item.text()).unwrap_or_default();
-        if let Some(ours) = link::pasted(&text) {
-            return self.open_url(&ours, window, cx);
-        }
-        if parse_pr_url(&text).is_none() {
+        if link::pasted(&text).is_none() && parse_pr_url(&text).is_none() {
             self.answer("clipboard has no pull request link");
             crate::frames::notify(cx);
             return;
@@ -136,6 +133,9 @@ impl Main {
     }
 
     pub(super) fn open_link(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ours) = link::pasted(text) {
+            return self.open_url(&ours, window, cx);
+        }
         let Some((repo, id)) = parse_pr_url(text) else {
             self.answer(format!("not a PR link: {}", text.trim()));
             crate::frames::notify(cx);
@@ -781,7 +781,7 @@ impl Main {
                 let again = button("link-retry", "Try again").small();
                 let again = if primary { again.outlined() } else { again.primary() };
                 let retry = o.url.clone();
-                let copy = o.url.clone();
+                let copy = if is_pr_link(&o.url) { link::web(&o.url) } else { o.url.clone() };
                 let again = again.on_click(
                     cx.listener(move |this, _: &ClickEvent, window, cx| this.open_url(&retry, window, cx)),
                 );
@@ -948,6 +948,27 @@ mod tests {
         main.read_with(cx, |m, _| {
             assert!(says(m).unwrap().0.ends_with("has no pull request #999"), "{:?}", says(m))
         });
+    }
+
+    /// What the menus copy is a web address, and pasting it leads back.
+    #[gpui::test]
+    fn a_copied_link_is_for_the_web_and_opens_when_pasted(cx: &mut gpui::TestAppContext) {
+        let (main, cx, _, id, _dir) = linked(cx);
+        main.read_with(cx, |m, _| {
+            let session = &m.repos[0].session;
+            session.branch_states_over(Some(&session.refs().unwrap())).map(drop).unwrap();
+        });
+        let draft = DetailKey::Draft { repo: 0, branch: "new".into() };
+        for (pr, key) in [(None, draft), (Some(id), DetailKey::Pr { repo: 0, id })] {
+            let copied = main.read_with(cx, |m, _| m.link_to(0, pr, Some("new"))).unwrap();
+            assert!(copied.starts_with(murdock_core::brand::WEB_LINK), "{copied}");
+            main.update_in(cx, |m, window, cx| {
+                m.copy_text("the link", copied, cx);
+                m.paste_link(window, cx);
+            });
+            cx.run_until_parked();
+            main.read_with(cx, |m, _| assert_eq!(m.reading.detail_key.as_ref(), Some(&key)));
+        }
     }
 
     /// A link can start the app: it waits for the repositories, and then needs no list.
