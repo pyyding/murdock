@@ -648,9 +648,11 @@ impl Main {
         let long = c.description.blocks().len() > BLOCKS_SHOWN;
         let head = div().id("readme").debug_selector(|| "readme".into()).flex().flex_col();
         let text = self.description_prose(head, c, long.then_some(BLOCKS_SHOWN), t, cx);
-        let rest = long.then(|| {
+        let rest = (long || c.description.is_cut()).then(|| {
             let path = c.front_in_repo().unwrap_or_default();
-            let way = control(t, text_link(t, "readme-whole", format!("Open {path} to read the rest"), None));
+            // A line that is cut here is cut there too, beside the ways to all of it.
+            let says = if long { format!("Open {path} to read the rest") } else { format!("Open {path}") };
+            let way = control(t, text_link(t, "readme-whole", says, None));
             way.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.open_text_in_repo(path.to_string(), None, cx)
             }))
@@ -856,7 +858,7 @@ mod tests {
         main.read_with(cx, |m, _| {
             let Some(Load::Ready(c)) = m.reading.detail() else { panic!("nothing is read") };
             let text = |r: &crate::change::DiffRow| match r {
-                crate::change::DiffRow::Line { text, .. } => Some(text.to_string()),
+                crate::change::DiffRow::Line { text, .. } => Some(text.whole().to_string()),
                 _ => None,
             };
             (m.reading.detail_key.clone(), c.rows.iter().filter_map(text).collect())

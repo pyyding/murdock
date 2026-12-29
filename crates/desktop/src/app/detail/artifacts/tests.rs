@@ -636,6 +636,10 @@ fn a_very_long_text_is_drawn_up_to_a_limit_and_says_that_it_goes_on() {
     let goes_on = "It goes on: open the file for the rest.";
     assert_eq!(last(&lines(2001)), (2001, goes_on.into()));
     assert_eq!(last(&"é".repeat(300 * 1024)), (2, goes_on.into()), "cut between letters");
+    let read = crate::change::as_read(&format!("one\n\n{}\n\ntwo", "word ".repeat(40_000)));
+    let part = read[1].prose().unwrap().text.clone();
+    assert!(part.ends_with('\u{2026}') && part.chars().count() == murdock_core::review::LONGEST_LINE + 1);
+    assert_eq!(super::looked::first_lines(&read, usize::MAX).pop().unwrap().to_string(), goes_on);
 }
 
 #[test]

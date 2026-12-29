@@ -22,6 +22,7 @@ use crate::app::{Handler, comment_body};
 use crate::highlight::{FileSyntax, Highlights, Span};
 use crate::icon::{self, Icon};
 use crate::inline::{Mark, Prose};
+use crate::long_line::{self, LineText, Seen};
 use crate::markdown::{self, Block};
 use crate::moved::Files;
 use crate::page::RAIL_W;
@@ -57,7 +58,7 @@ pub enum DiffRow {
         kind: LineKind,
         old_no: Option<u32>,
         new_no: Option<u32>,
-        text: SharedString,
+        text: LineText,
         emphasis: Vec<Range<usize>>,
         unpushed: bool,
     },
@@ -220,6 +221,9 @@ pub enum RowAct {
     Unfold,
     Copy,
     CopyThread,
+    /// The whole of a line that is shown in part.
+    CopyLine,
+    OpenLine,
     Picture,
     PictureMenu,
 }
@@ -240,7 +244,7 @@ pub fn row_tokens<'a>(highlights: &'a Highlights, file: Option<usize>, row: &Dif
         _ => (&parsed.new, new_no),
     };
     match no.filter(|n| *n > 0).and_then(|n| side.get(n as usize - 1)) {
-        Some(line) if line.len == text.len() => line.spans,
+        Some(line) if line.len == text.whole().len() => line.spans,
         _ => &[],
     }
 }
@@ -714,7 +718,7 @@ const MOST_BLOCKS: usize = 2000;
 pub fn as_read(text: &str) -> Arc<Vec<Block>> {
     let end = text.floor_char_boundary(MOST_TEXT);
     let mut blocks = markdown::blocks(&text[..end]);
-    if end < text.len() || blocks.len() > MOST_BLOCKS {
+    if markdown::cut_long_lines(&mut blocks) | (end < text.len()) | (blocks.len() > MOST_BLOCKS) {
         blocks.truncate(MOST_BLOCKS);
         blocks.extend(markdown::blocks("*It goes on: open the file for the rest.*"));
     }
@@ -1296,7 +1300,7 @@ impl Change {
         }
         let own = self.rows.iter().zip(self.row_file.iter()).filter(|(_, of)| **of == Some(file));
         own.filter_map(|(row, _)| match row {
-            DiffRow::Line { new_no: Some(no), text, .. } => Some((*no, text.clone())),
+            DiffRow::Line { new_no: Some(no), text, .. } => Some((*no, text.whole().clone())),
             _ => None,
         })
         .collect()
@@ -1436,7 +1440,7 @@ impl Change {
                 kind: LineKind::Context,
                 old_no: no,
                 new_no: no,
-                text: text.clone(),
+                text: text.clone().into(),
                 emphasis: Vec::new(),
                 unpushed: false,
             });
@@ -1539,7 +1543,7 @@ impl Change {
             return None;
         };
         let path = self.file_at(ix)?.path.clone();
-        Some(Struck { path, no: *no, text: text.clone() })
+        Some(Struck { path, no: *no, text: text.whole().clone() })
     }
 
     /// A pull request as the list has it, before its page is read: its words and its people, and none of its files.
@@ -2334,9 +2338,10 @@ pub fn status_tag(status: FileStatus) -> (&'static str, Tone) {
     }
 }
 
+/// The text of a row, as far as it is shown.
 pub fn row_text(row: &DiffRow) -> Option<&str> {
     match row {
-        DiffRow::Line { text, .. } => Some(text),
+        DiffRow::Line { text, .. } => Some(text.shown()),
         DiffRow::CommentLine { says, .. } => Some(&says.text.text),
         _ => None,
     }
@@ -2363,7 +2368,8 @@ pub fn row_said(row: &DiffRow) -> Option<Said> {
             shape.picture.is_none().then_some(said)
         }
         DiffRow::Comment { by, .. } => Some(Said { tie: Tie::Apart, ..by.author.clone().into() }),
-        _ => row_text(row).map(|text| text.to_string().into()),
+        DiffRow::Line { text, .. } => Some(text.shown().clone().into()),
+        _ => None,
     }
 }
 
@@ -2605,11 +2611,37 @@ pub fn anchor_at(a: &InlineAnchor) -> SharedString {
     }
 }
 
+impl Change {
+    /// What `sel` takes of the code. Where it goes to the end of what is shown of a line, it takes all of the line.
+    pub fn copied(&self, sel: Selection) -> String {
+        let cut = |row: usize| match self.rows.get(row) {
+            Some(DiffRow::Line { text, .. }) => Some(text).filter(|text| text.is_cut()),
+            _ => None,
+        };
+        let (start, _) = sel.ends();
+        let sel = sel.moved(|spot| match cut(spot.at.line) {
+            Some(text) if spot.byte >= text.shown().len() && (start.at != spot.at || start.byte == 0) => {
+                select::Spot { byte: text.whole().len(), ..spot }
+            }
+            _ => spot,
+        });
+        let (from, to) = sel.ends();
+        let said = |row: usize| match cut(row) {
+            Some(text) => Some((row.into(), text.whole().clone().into())),
+            None => Some((row.into(), row_said(self.rows.get(row)?)?)),
+        };
+        let of = |row: &usize| select::column::code_of(&self.row_file, *row) == sel.column;
+        sel.text((from.at.line..=to.at.line).filter(of).filter_map(said))
+    }
+}
+
 pub fn picked_lines(c: &Change, a: usize, b: usize) -> Option<(String, String, usize)> {
     let path = c.file_at(a)?.path.clone();
     let numbered: Vec<(Option<u32>, &str)> = (a..=b)
         .filter_map(|ix| match c.rows.get(ix) {
-            Some(DiffRow::Line { old_no, new_no, text, .. }) => Some((new_no.or(*old_no), text.as_ref())),
+            Some(DiffRow::Line { old_no, new_no, text, .. }) => {
+                Some((new_no.or(*old_no), text.whole().as_ref()))
+            }
             _ => None,
         })
         .collect();
@@ -2664,7 +2696,7 @@ pub struct Struck {
     pub text: SharedString,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct RowStyle<'a> {
     /// Of a text that is no change, so it has one number.
     pub plain: bool,
@@ -2675,13 +2707,59 @@ pub struct RowStyle<'a> {
     pub pushed: bool,
     pub across: Pixels,
     pub ch: Pixels,
+    /// What of its text is drawn.
+    pub seen: Seen,
     pub found: &'a [Range<usize>],
     pub current: Option<(usize, usize)>,
     pub link: Option<&'a Range<usize>>,
     /// The thread that begins at this row has the keyboard's place in its answer.
     pub answer: Option<(usize, &'a gpui::FocusHandle)>,
-    /// Hears a press on a picture of a comment.
+    /// Hears a press on a picture of a comment, and on what stands beside a line that is shown in part.
     pub pictures: Option<&'a Handler<(usize, RowAct)>>,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The most that was drawn of one line.
+    pub(crate) static LETTERS_DRAWN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// What is drawn of row `row` where the code is pushed `across`. `view`: how many columns the window has room for.
+pub fn seen_at(row: &DiffRow, across: Pixels, ch: Pixels, view: usize, window: &Window) -> Seen {
+    let DiffRow::Line { text, .. } = row else { return Seen { at: 0..usize::MAX, column: 0. } };
+    let wide = |c| long_line::drawn_wide(c, ch.into(), window);
+    long_line::seen(text.shown(), (-across / ch).max(0.) as usize, view, wide)
+}
+
+/// The colours in the part of a line that is drawn, counted from where it begins.
+fn spans_in(seen: &Seen, tokens: &[Span]) -> Vec<Span> {
+    let first = tokens.partition_point(|s| s.range().end <= seen.at.start);
+    let here = tokens[first..].iter().take_while(|s| s.range().start < seen.at.end);
+    here.filter_map(|s| Some(Span::new(seen.clip(&s.range())?, s.token()))).collect()
+}
+
+/// Beside a line that is shown in part: how much of it that is, and the ways to all of it.
+fn cut_note(t: &Theme, ix: usize, says: String, opens: bool, on: Option<&Handler<(usize, RowAct)>>) -> Div {
+    let act = |id: &'static str, icon: Icon, tip: &'static str, act: RowAct| {
+        let on = on.cloned();
+        button((id, ix), "").small().icon(icon).on_code().tooltip(tip).on_click(move |_, window, cx| {
+            if let Some(on) = &on {
+                on(&(ix, act), window, cx)
+            }
+        })
+    };
+    div()
+        .flex()
+        .items_center()
+        .flex_shrink_0()
+        .gap_1()
+        .font_family(SANS)
+        .typeset(t, Role::Meta)
+        .child(select::label(says))
+        .child(act("copy-line", Icon::Copy, "Copy the whole line", RowAct::CopyLine))
+        .children(
+            opens.then(|| act("open-line", Icon::External, "Open the file in your editor", RowAct::OpenLine)),
+        )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2696,8 +2774,21 @@ pub fn diff_row(
     resolve: Option<&Handler<usize>>,
     own: Option<&Handler<(usize, RowAct)>>,
 ) -> Stateful<Div> {
-    let RowStyle { plain, lit, picked, struck, pushed, across, ch, found, current, link, answer, pictures } =
-        style;
+    let RowStyle {
+        plain,
+        lit,
+        picked,
+        struck,
+        pushed,
+        across,
+        ch,
+        seen,
+        found,
+        current,
+        link,
+        answer,
+        pictures,
+    } = style;
     let base = div()
         .id(("d", ix))
         .w_full()
@@ -2737,20 +2828,30 @@ pub fn diff_row(
                 LineKind::Context => (" ", None),
             };
             let no = |n: &Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+            let (note, line) = (text.note(), text);
+            let text = line.shown();
             let (sel, past) = rt.over(ix, text.len());
             let under = if past { None } else { sel };
-            let styled = StyledText::new(text.clone()).with_highlights(runs(
+            let part = if seen.at == (0..text.len()) {
+                text.clone()
+            } else {
+                text[seen.at.clone()].to_string().into()
+            };
+            #[cfg(test)]
+            LETTERS_DRAWN.set(LETTERS_DRAWN.get().max(part.len()));
+            let highlights = runs(
                 t,
-                text,
-                tokens,
-                emphasis,
+                &part,
+                &spans_in(&seen, tokens),
+                &seen.clip_all(emphasis),
                 *kind,
-                under,
+                under.and_then(|r| seen.clip(&r)),
                 t.selection,
-                found,
-                current,
-                link,
-            ));
+                &seen.clip_all(found),
+                current.and_then(|(a, b)| seen.clip(&(a..b))).map(|r| (r.start, r.end)),
+                link.and_then(|r| seen.clip(r)).as_ref(),
+            );
+            let styled = StyledText::new(part).with_highlights(highlights);
             let layout = styled.layout().clone();
             let content = div()
                 .flex_1()
@@ -2765,7 +2866,7 @@ pub fn diff_row(
                         .flex_shrink_0()
                         .flex()
                         .items_center()
-                        .ml(across)
+                        .ml(across + ch * seen.column)
                         .when(struck, |c| c.line_through())
                         .child(styled),
                 )
@@ -2784,6 +2885,7 @@ pub fn diff_row(
                 rt.on,
                 select::Follows {
                     names: Some(select::Names { on: rt.link, is: select::is_name }),
+                    part: Some(seen.at.start),
                     ..Default::default()
                 },
             );
@@ -2819,7 +2921,8 @@ pub fn diff_row(
                     r.relative().child(div().absolute().inset_0().bg(t.selection)).child(rail)
                 })
                 .child(gutter)
-                .child(content);
+                .child(content)
+                .children(note.map(|note| cut_note(t, ix, note, new_no.is_some(), pictures)));
             if *unpushed && !pushed && !struck && !lit {
                 r = r.border_color(Tone::Warning.color(t));
             }
@@ -3330,6 +3433,11 @@ fn band(t: &Theme, ch: Pixels, at: InBox, pending: bool, depth: usize, lit: bool
         .when(at.closes(), |d| d.border_b_1().rounded_b(px(BOX_RADIUS)))
 }
 
+/// Whether one of `ranges`, which stand in order and not over each other, has `at` in it.
+fn holds(ranges: &[Range<usize>], at: usize) -> bool {
+    ranges.get(ranges.partition_point(|r| r.end <= at)).is_some_and(|r| r.start <= at)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn runs(
     t: &Theme,
@@ -3372,20 +3480,20 @@ fn runs(
         if end > text.len() || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
             continue;
         }
-        let on_word = emphasis.iter().any(|r| r.contains(&start));
+        let on_word = holds(emphasis, start);
         let surface = crate::theme::contrast::Surface::of(line, on_word);
         let color = tokens
-            .iter()
-            .find(|s| s.range().contains(&start))
+            .get(tokens.partition_point(|s| s.range().end <= start))
+            .filter(|s| s.range().contains(&start))
             .map(|s| crate::theme::contrast::token(t, s.token(), surface));
         let background_color = if current.as_ref().is_some_and(|r| r.contains(&start)) {
             Some(t.find_current)
         } else if sel.as_ref().is_some_and(|r| r.contains(&start)) {
             Some(selected)
-        } else if found.iter().any(|r| r.contains(&start)) {
+        } else if holds(found, start) {
             Some(t.find_match)
         } else {
-            emphasis.iter().any(|r| r.contains(&start)).then_some(strong)
+            on_word.then_some(strong)
         };
         let underline = link.filter(|r| r.contains(&start)).and_then(|_| crate::peek::underline().underline);
         if color.is_some() || background_color.is_some() || underline.is_some() {
@@ -3511,6 +3619,28 @@ pub(crate) mod tests {
             head: "0".repeat(40),
             updated: "2026-09-02".into(),
         }
+    }
+
+    /// Of a line that is shown in part, what is not shown is copied with the whole line, and with no word at the end.
+    #[test]
+    fn a_copy_takes_what_is_not_shown_of_a_line_only_with_all_of_it() {
+        use murdock_core::review::LONGEST_LINE;
+        let long = "x".repeat(2 * LONGEST_LINE);
+        let diff = format!(
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,3 @@\n one\n+{long}\n two\n"
+        );
+        let c = pr_change_of(&diff, Vec::new());
+        let row = |says: &str| c.rows.iter().position(|r| row_text(r).is_some_and(|t| t.starts_with(says)));
+        let [one, at, two] = ["one", "xx", "two"].map(|says| row(says).unwrap());
+        let copied = |from: (usize, usize), to: (usize, usize)| {
+            let [from, to] = [from, to].map(|(row, byte)| select::Spot { at: row.into(), byte });
+            c.copied(Selection::all(select::column::code(0), from, to))
+        };
+        assert_eq!(copied((at, 0), (at, LONGEST_LINE)), long);
+        assert_eq!(copied((at, 0), (at, 7)), long[..7]);
+        assert_eq!(copied((at, LONGEST_LINE - 5), (at, LONGEST_LINE)), "xxxxx");
+        assert_eq!(copied((one, 0), (at, LONGEST_LINE)), format!("one\n{long}"));
+        assert_eq!(copied((at, LONGEST_LINE - 5), (two, 3)), format!("{}\ntwo", &long[LONGEST_LINE - 5..]));
     }
 
     pub(crate) fn pr_change(comments: Vec<Comment>) -> Change {
@@ -3648,7 +3778,7 @@ pub(crate) mod tests {
         let thread = &found[1];
         assert_eq!(thread.comments.len(), 2, "a reply belongs to the thread it answers");
         assert_eq!(thread.comments[1].depth, 1);
-        assert!(matches!(&c.rows[thread.line.unwrap()], DiffRow::Line { text, .. } if text == "TWO"));
+        assert!(matches!(&c.rows[thread.line.unwrap()], DiffRow::Line { text, .. } if text.whole() == "TWO"));
         let body: Vec<&str> =
             thread.comments[0].body.clone().filter_map(|ix| row_text(&c.rows[ix])).collect();
         assert_eq!(body, ["on the new line"]);
@@ -3688,7 +3818,7 @@ pub(crate) mod tests {
             .iter()
             .position(|r| matches!(c.rows[*r], DiffRow::Comment { .. }))
             .expect("the thread is in the file's own rows");
-        assert!(matches!(&c.rows[rows[head - 2]], DiffRow::Line { text, .. } if text == "TWO"));
+        assert!(matches!(&c.rows[rows[head - 2]], DiffRow::Line { text, .. } if text.whole() == "TWO"));
         let box_rows: Vec<&DiffRow> = rows[head - 1..head + 6].iter().map(|r| &c.rows[*r]).collect();
         assert!(matches!(box_rows[0], DiffRow::Air { at: InBox::Top, .. }));
         assert!(matches!(box_rows[1], DiffRow::Comment { at: InBox::Mid, depth: 0, .. }));

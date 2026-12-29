@@ -14,6 +14,7 @@ use murdock_kit::list::{List, Step};
 use crate::change::{Change, DiffRow, Struck};
 use crate::find::{Find, Hit};
 use crate::history::History;
+use crate::long_line::{NOTE_COLUMNS, columns};
 use crate::moved::Moved;
 use crate::page::{self, PageModel, StepPane};
 use crate::scroll::{self, Editor, Wheel};
@@ -1214,8 +1215,8 @@ impl DiffView {
         let Some(code) = code.cloned() else { return };
         code.scroll_to_item(at, ScrollStrategy::Center);
         let Some(cell) = cell.cloned() else { return };
-        let Some(text) = change.rows.get(hit.row).and_then(|r| match r {
-            DiffRow::Line { text, .. } => Some(text.clone()),
+        let Some((text, cut)) = change.rows.get(hit.row).and_then(|r| match r {
+            DiffRow::Line { text, .. } => Some((text.shown().clone(), text.is_cut())),
             _ => None,
         }) else {
             return;
@@ -1227,9 +1228,11 @@ impl DiffView {
             false => page::across(&self.ide.model, &self.ide.panes, &self.ide.code, &self.ide.across, 0, ch),
         }
         .view;
-        let start = text.get(..hit.range.start).map_or(0, page::columns);
-        let end = text.get(..hit.range.end).map_or(start, page::columns);
-        cell.set(across_to(cell.get(), ch * start as f32, ch * (end - start) as f32, view));
+        // The note beside a line that is shown in part stands over the end of the code.
+        let note = if cut { ch * NOTE_COLUMNS as f32 } else { px(0.) };
+        let start = text.get(..hit.range.start).map_or(0, columns);
+        let end = text.get(..hit.range.end).map_or(start, columns);
+        cell.set(across_to(cell.get(), ch * start as f32, ch * (end - start) as f32, (view - note).max(ch)));
     }
 
     fn code_top(&self, step: usize, on_page: bool) -> usize {

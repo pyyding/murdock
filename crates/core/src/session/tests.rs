@@ -466,7 +466,7 @@ fn marked(diff: &Diff, ahead: &Ahead) -> Vec<String> {
         .iter()
         .flat_map(|f| f.hunks.iter().flat_map(|h| &h.lines).map(move |l| (f, l)))
         .filter(|(f, l)| ahead.unpushed(&f.path, l.kind, l.old_no, l.new_no))
-        .map(|(_, l)| l.text.clone())
+        .map(|(_, l)| l.text.to_string())
         .collect()
 }
 

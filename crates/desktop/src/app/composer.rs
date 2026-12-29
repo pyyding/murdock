@@ -1237,6 +1237,17 @@ impl Main {
                     self.copy_comment(id, act == RowAct::CopyThread, cx);
                 }
             }
+            (Some(DiffRow::Line { text, .. }), RowAct::CopyLine) => {
+                let whole = text.whole().to_string();
+                self.copy_text("the line", whole, cx);
+            }
+            (Some(DiffRow::Line { new_no, .. }), RowAct::OpenLine) => {
+                let (path, line) = (c.file_at(row).map(|f| f.path.to_string()), *new_no);
+                if let Some(path) = path {
+                    self.open_in_editor(&path, line, None, cx);
+                }
+            }
+            (_, RowAct::CopyLine | RowAct::OpenLine) => {}
             (Some(DiffRow::Resolved { ids, open, .. }), RowAct::Unfold) => {
                 let (Some(&root), show) = (ids.first(), !*open) else { return };
                 self.show_thread(root, show, cx);

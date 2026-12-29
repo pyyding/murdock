@@ -286,6 +286,7 @@ struct Drawn {
     /// None for what is drawn in place of a text, as a picture is: it is copied, and no pointer takes it.
     layout: Option<TextLayout>,
     align: TextAlign,
+    part: Option<usize>,
 }
 
 impl Drawn {
@@ -309,17 +310,30 @@ impl Drawn {
         );
         // In the gap past the room, all the text or none.
         match at.y >= r.top() && at.y <= r.bottom() {
-            true => in_room(layout, self.align, text, at),
-            false => uncut(text, &layout.text(), hit_in(layout, self.align, at)),
+            true => in_room(layout, (self.align, self.part), text, at),
+            false => in_text(layout, self.part, text, hit_in(layout, self.align, at)),
         }
     }
 }
 
 /// The byte of `text` a pointer takes in its room: over or under the letters, it is of the nearest row.
-fn in_room(layout: &TextLayout, align: TextAlign, text: &str, at: Point<Pixels>) -> usize {
+fn in_room(
+    layout: &TextLayout,
+    (align, part): (TextAlign, Option<usize>),
+    text: &str,
+    at: Point<Pixels>,
+) -> usize {
     let all = layout.bounds();
     let y = at.y.min(all.bottom() - px(1.)).max(all.top());
-    uncut(text, &layout.text(), hit_in(layout, align, point(at.x, y)))
+    in_text(layout, part, text, hit_in(layout, align, point(at.x, y)))
+}
+
+/// The byte of `text` that byte `i` of what is drawn of it is.
+fn in_text(layout: &TextLayout, part: Option<usize>, text: &str, i: usize) -> usize {
+    match part {
+        Some(from) => (from + i).min(text.len()),
+        None => uncut(text, &layout.text(), i),
+    }
 }
 
 /// The byte of `text` that byte `i` of `drawn` is, where there was no room for all of it: past the dots that
@@ -696,6 +710,8 @@ pub struct Follows<'a> {
     pub pressed: bool,
     /// The edge the text's rows keep to.
     pub align: TextAlign,
+    /// Of a long line only a part is drawn: the byte it begins at.
+    pub part: Option<usize>,
 }
 
 /// Makes `el`, which draws `said` as `layout`, text of its column: a press on all of it begins a selection, opens
@@ -708,7 +724,8 @@ pub fn grab(
     on: &Handler<Drag>,
     follows: Follows<'_>,
 ) -> Div {
-    let Follows { names, links, click, pressed, align } = follows;
+    let Follows { names, links, click, pressed, align, part } = follows;
+    let set = (align, part);
     let is = names.as_ref().map_or((|_| false) as fn(&str) -> bool, |n| n.is);
     let names = names.map(|n| n.on.clone());
     let (on, peek) = (on.clone(), names.clone());
@@ -718,12 +735,12 @@ pub fn grab(
     let links_down = links.clone();
     let name = move |text: &str, byte| word_at(text, byte).filter(|w| is(&text[w.clone()]));
     let (at_ask, asked) = (layout.clone(), said.text.clone());
-    let spot = move |at| Some(Spot { at: place, byte: in_room(&at_ask, align, &asked, at) });
+    let spot = move |at| Some(Spot { at: place, byte: in_room(&at_ask, set, &asked, at) });
     asks(el, column, spot, Some(on.clone()))
         .relative()
-        .child(drawn(column, place, said, Some(layout), align))
+        .child(drawn(column, place, said, Some(layout), set))
         .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
-            let byte = in_room(&at_down, align, &text, ev.position);
+            let byte = in_room(&at_down, set, &text, ev.position);
             let link = link_at(&links_down, byte).filter(|_| ev.click_count == 1);
             let spot = Spot { at: place, byte };
             if pressed && link.is_none() && !ev.modifiers.shift {
@@ -760,7 +777,7 @@ pub fn grab(
         })
         .on_mouse_move(move |ev, window, cx| {
             let Some(peek) = names.as_ref().filter(|_| !drag::over(TEXT, ev)) else { return };
-            let word = || name(&over, in_room(&at_over, align, &over, ev.position));
+            let word = || name(&over, in_room(&at_over, set, &over, ev.position));
             match ev.modifiers.secondary(cx).then(word).flatten() {
                 Some(w) => peek(&Link::Over(column, place, w), window, cx),
                 None => peek(&Link::Off, window, cx),
@@ -769,7 +786,7 @@ pub fn grab(
         .on_mouse_up(MouseButton::Left, move |ev, window, cx| {
             let Some(pressed) = PRESSED.take().filter(|p| p.clicks(column, place)) else { return };
             match pressed.link {
-                Some(i) if link_at(&links, in_room(&at_up, align, &up, ev.position)) == Some(i) => {
+                Some(i) if link_at(&links, in_room(&at_up, set, &up, ev.position)) == Some(i) => {
                     follow(&links[i].1, cx)
                 }
                 Some(_) => {}
@@ -913,7 +930,7 @@ pub fn keep_off(_: &MouseDownEvent, _: &mut Window, _: &mut App) {
 pub fn says(el: Div, column: Column, place: Place, said: Option<Said>) -> Div {
     asks(el, column, |_| None, None)
         .relative()
-        .children(said.map(|said| drawn(column, place, said, None, TextAlign::Left)))
+        .children(said.map(|said| drawn(column, place, said, None, (TextAlign::Left, None))))
 }
 
 fn drawn(
@@ -921,7 +938,7 @@ fn drawn(
     place: Place,
     said: Said,
     layout: Option<TextLayout>,
-    align: TextAlign,
+    (align, part): (TextAlign, Option<usize>),
 ) -> impl IntoElement {
     canvas(
         move |room, window, _| {
@@ -929,7 +946,7 @@ fn drawn(
             let shown = room.intersect(&window.content_mask().bounds).intersect(&shows.cut);
             let view = shows.view;
             DRAWN.with_borrow_mut(|d| {
-                d.push(Drawn { column, place, said, room, shown, view, layout, align });
+                d.push(Drawn { column, place, said, room, shown, view, layout, align, part });
             });
         },
         |_, _, _, _| {},

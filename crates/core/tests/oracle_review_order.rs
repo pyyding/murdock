@@ -25,7 +25,7 @@ fn file(path: &str, lines: &[String]) -> FileDiff {
         .enumerate()
         .map(|(i, t)| Line {
             kind: LineKind::Added,
-            text: t.clone(),
+            text: t.as_str().into(),
             old_no: None,
             new_no: Some(i as u32 + 1),
             no_newline: false,

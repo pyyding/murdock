@@ -1,8 +1,9 @@
 use super::{
-    model::{FileBlock, FileRow, PageItem, PageModel, StepPane, across, change_section, columns},
+    model::{FileBlock, FileRow, PageItem, PageModel, StepPane, across, change_section},
     tree::{parent_row, repo_tree, shown_rows, tree},
 };
 use crate::change::{Change, DiffRow};
+use crate::long_line::columns;
 use gpui::{SharedString, UniformListScrollHandle, px};
 use murdock_core::review::FileStatus;
 use std::{cell::Cell, rc::Rc, sync::Arc};
@@ -310,7 +311,7 @@ fn a_file_outside_the_change_opens_beside_it_and_survives_a_reread() {
     let first = s.tree.iter().find_map(|n| n.file).unwrap();
     assert_eq!(back(&[ix]), Some((first, false)), "with none open, the first of the list");
     let row = c.row_at_line(ix, Some(2));
-    assert!(matches!(&c.rows[row], DiffRow::Line { text, .. } if text.as_ref() == "fn two() {}"));
+    assert!(matches!(&c.rows[row], DiffRow::Line { text, .. } if text.whole().as_ref() == "fn two() {}"));
     assert!(s.files[ix].rows.iter().all(|row| c.hunk_of(*row).is_none()), "nothing in it changed");
     c.browse.repo =
         Some(Arc::new(["b.rs", "dir/a.rs", "lib/other.rs", "zzz.md"].map(SharedString::from).to_vec()));

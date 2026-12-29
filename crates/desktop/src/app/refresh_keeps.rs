@@ -542,7 +542,7 @@ impl World {
                         None => no.0 == *old_no,
                     };
                     let line = &file.lines[numbers.iter().position(is).expect("the line is there")];
-                    assert_eq!(line.text, text.as_ref(), "the page is as described");
+                    assert_eq!(line.text, text.whole().as_ref(), "the page is as described");
                     Is::Line(line.id, line.text.clone())
                 }
                 DiffRow::Comment { id, .. } => {

@@ -278,6 +278,12 @@ nothing to search, the app says so.
 A search stands on its match until the person moves it, however the code is laid out anew meanwhile. Where that text
 is gone it stands on the next one, and the page does not scroll to it. What it counts is marked, in comments too.
 
+## A line of many megabytes
+
+Of a line longer than 10,000 characters no more is drawn or searched. The line and the search say so, and the line has
+buttons that copy all of it and open the file in the editor. A copy of what is selected goes past what is shown only
+where the line was taken from its first letter, or the selection goes on into the next one.
+
 ## A refresh
 
 One refresh, pressed or by itself, says what a `git fetch` would: origin is asked once, for the branches here, what

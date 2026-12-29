@@ -301,11 +301,13 @@ fn code_pane(
         Some(over.child(div().absolute().left_0().right_0().top(y).child(card)).child(check))
     });
     let lies: Vec<_> = lies.collect();
-    let list = uniform_list(("code", step), file.rows.len(), move |range, _, _| {
+    let ch = d.ch;
+    let list = uniform_list(("code", step), file.rows.len(), move |range, window, _| {
         let Some(file) = lines.block() else {
             return Vec::new();
         };
-        range.filter_map(|i| file.rows.get(i).copied()).map(|row| line(&lines, row)).collect()
+        let view = (window.viewport_size().width / ch) as usize + 1;
+        range.filter_map(|i| file.rows.get(i).copied()).map(|row| line(&lines, row, view, window)).collect()
     })
     .pb_1()
     .size_full()

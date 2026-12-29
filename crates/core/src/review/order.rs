@@ -254,7 +254,7 @@ mod tests {
                     .iter()
                     .map(|t| Line {
                         kind: LineKind::Added,
-                        text: t.to_string(),
+                        text: (*t).into(),
                         old_no: None,
                         new_no: Some(1),
                         no_newline: false,

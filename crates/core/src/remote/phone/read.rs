@@ -217,7 +217,7 @@ pub(super) fn rev_of(diff: &Diff, head: Option<&str>) -> String {
             all.update(format!("\0@{}+{}", h.old_start, h.new_start));
             for l in &h.lines {
                 all.update([l.kind as u8]);
-                all.update(&l.text);
+                all.update(l.text.as_bytes());
                 all.update([0]);
             }
         }

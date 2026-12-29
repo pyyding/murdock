@@ -142,7 +142,7 @@ impl FileDiff {
         let moves = FileMoves::of(read, whole.collect(), same_base).base;
         let now = |l: &Line| {
             let no = moves.now(l.old_no?);
-            (base.get((no as usize).checked_sub(1)?)? == &l.text).then_some(no)
+            (base.get((no as usize).checked_sub(1)?)?.as_str() == &*l.text).then_some(no)
         };
         let shown = |lines: &[Line]| {
             let there: Vec<u32> = lines.iter().filter_map(now).collect();

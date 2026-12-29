@@ -1478,7 +1478,7 @@ fn walk(
             .filter(|h| t.hunks.contains(&h.id))
             .flat_map(|h| &h.lines)
             .filter(|l| l.kind == crate::review::LineKind::Added)
-            .filter_map(|l| Some((l.new_no?, l.text.as_str())))
+            .filter_map(|l| Some((l.new_no?, &*l.text)))
             .collect();
         for field in written_by(file, ix, &changed) {
             let key = (t.path.clone(), field);

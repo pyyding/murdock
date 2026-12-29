@@ -5,7 +5,24 @@ use std::time::{Duration, Instant};
 const QUIET: Duration = Duration::from_millis(120);
 const STEP_LIMIT: Duration = Duration::from_secs(60);
 /// Steps with an argument that are done once the window has settled, as those without one are.
-const SETTLES: [&str; 3] = ["pr", "artifact", "peek"];
+const SETTLES: [&str; 5] = ["pr", "artifact", "peek", "file", "theme"];
+
+thread_local! {
+    static HELD: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) };
+}
+
+/// Notes the longest the window's thread went without answering, whatever it did: a frame, a key, a read that landed.
+fn watch_held(cx: &mut gpui::App) {
+    const EVERY: Duration = Duration::from_millis(4);
+    cx.spawn(async move |cx| {
+        loop {
+            let at = Instant::now();
+            cx.background_executor().timer(EVERY).await;
+            HELD.set(HELD.get().max(at.elapsed().saturating_sub(EVERY)));
+        }
+    })
+    .detach();
+}
 
 /// One step of two fingers on a trackpad in the middle of the window, sent as the system sends one.
 fn fingers(touch_phase: gpui::TouchPhase, dx: f32, cx: &mut gpui::AsyncWindowContext) {
@@ -36,6 +53,7 @@ impl Main {
         let Ok(steps) = std::env::var(format!("{}BENCH", murdock_core::brand::ENV_PREFIX)) else { return };
         let steps: Vec<String> =
             steps.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        watch_held(cx);
         cx.spawn_in(window, async move |this, cx| {
             let wait_settled = async |cx: &mut gpui::AsyncWindowContext| {
                 let started = Instant::now();
@@ -58,6 +76,7 @@ impl Main {
             for step in steps {
                 let (h0, g0) = (murdock_core::trace::http_total(), murdock_core::trace::git_total());
                 let at = Instant::now();
+                HELD.set(Duration::ZERO);
                 if let Some((kind, arg)) = step.split_once(':').filter(|(kind, _)| !SETTLES.contains(kind)) {
                     tracing::info!(target: "murdock::bench", step = %step, "step start");
                     crate::frames::mark(&step);
@@ -73,6 +92,38 @@ impl Main {
                                 .ok();
                                 cx.background_executor().timer(Duration::from_millis(80)).await;
                             }
+                        }
+                        // `key:ctrl-a`, and then the frame it asks for.
+                        "key" => {
+                            cx.update(|window, cx| {
+                                if let Ok(k) = gpui::Keystroke::parse_with_os(arg, crate::keys::host_os()) {
+                                    window.dispatch_keystroke(k, cx);
+                                }
+                            })
+                            .ok();
+                            cx.background_executor().timer(Duration::from_millis(400)).await;
+                        }
+                        // `press:3` clicks three times where the code is.
+                        "press" => {
+                            cx.update(|window, cx| {
+                                let size = window.viewport_size();
+                                let position = gpui::point(size.width * 0.6, size.height * 0.3);
+                                let (button, modifiers) = (gpui::MouseButton::Left, Default::default());
+                                for click_count in 1..=arg.parse().unwrap_or(1) {
+                                    let down = gpui::MouseDownEvent {
+                                        button,
+                                        position,
+                                        modifiers,
+                                        click_count,
+                                        first_mouse: false,
+                                    };
+                                    window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+                                    let up = gpui::MouseUpEvent { button, position, modifiers, click_count };
+                                    window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+                                }
+                            })
+                            .ok();
+                            cx.background_executor().timer(Duration::from_millis(400)).await;
                         }
                         "scroll" => {
                             let n: u32 = arg.parse().unwrap_or(40);
@@ -195,7 +246,7 @@ impl Main {
                         _ => tracing::warn!(target: "murdock::bench", "no step `{step}`"),
                     }
                     crate::frames::mark("");
-                    tracing::info!(target: "murdock::bench", step = %step, ok = true, ms = at.elapsed().as_millis() as u64, http = 0, git = 0, "step");
+                    tracing::info!(target: "murdock::bench", step = %step, ok = true, ms = at.elapsed().as_millis() as u64, held_ms = HELD.get().as_millis() as u64, http = 0, git = 0, "step");
                     continue;
                 }
                 crate::frames::mark(&step);
@@ -213,6 +264,7 @@ impl Main {
                     step = %step,
                     ok,
                     ms = settled.as_millis() as u64,
+                    held_ms = HELD.get().as_millis() as u64,
                     http = murdock_core::trace::http_total() - h0,
                     git = murdock_core::trace::git_total() - g0,
                     "step"
@@ -343,6 +395,17 @@ impl Main {
                 self.reading.show_pane(super::Pane::Files, cx);
                 true
             }
+            "whole" => {
+                self.expand_whole_file(cx);
+                true
+            }
+            "commit" => {
+                let Some(repo) = self.reading.detail_repo() else { return false };
+                let Some(Load::Ready(c)) = self.reading.detail() else { return false };
+                let Some(sha) = c.commits.first().map(|r| r.commit.sha.clone()) else { return false };
+                self.go_in_place(DetailKey::Commit { repo, sha }, cx);
+                true
+            }
             "comment" | "compose" => {
                 let Some(Load::Ready(c)) = self.reading.detail() else { return false };
                 let Some(row) = c
@@ -413,6 +476,12 @@ impl Main {
                 let Some((repo, id)) = arg.split_once('/') else { return false };
                 let (Ok(repo), Ok(id)) = (repo.parse(), id.parse()) else { return false };
                 self.go_in_place(DetailKey::Pr { repo, id }, cx);
+            }
+            // A file by its path, of the change or of the repository.
+            "file" => self.open_path(arg.to_string(), None, cx),
+            "theme" => {
+                let Some(theme) = crate::theme::all().find(|t| t.id == arg) else { return false };
+                self.pick_theme(theme.id, cx);
             }
             "artifact" => {
                 let Ok(at) = arg.parse() else { return false };

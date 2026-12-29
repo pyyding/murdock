@@ -49,6 +49,30 @@ impl Prose {
         self
     }
 
+    /// Nothing where no line of it is longer than what is shown of one.
+    pub fn with_long_lines_cut(&self) -> Option<Self> {
+        use murdock_core::review::{LONGEST_LINE, shown_of};
+        if !self.text.split('\n').any(|line| line.len() > LONGEST_LINE && shown_of(line).len() < line.len()) {
+            return None;
+        }
+        const GOES_ON: &str = "\u{2026}";
+        let (mut text, mut from, mut at) = (String::new(), Vec::new(), 0);
+        for line in self.text.split_inclusive('\n') {
+            let says = line.strip_suffix('\n').unwrap_or(line);
+            let shown = shown_of(says);
+            text.push_str(shown);
+            from.extend(at..at + shown.len());
+            if shown.len() < says.len() {
+                text.push_str(GOES_ON);
+                from.extend([at + says.len(); GOES_ON.len()]);
+            }
+            text.push_str(&line[says.len()..]);
+            from.extend(at + says.len()..at + line.len());
+            at += line.len();
+        }
+        Some(self.part(text, &from))
+    }
+
     pub fn part(&self, text: String, from: &[usize]) -> Self {
         let cut = |r: &Range<usize>| {
             let end = |at: usize| from.partition_point(|b| *b < at);
@@ -493,5 +517,16 @@ mod tests {
         for r in &p.code {
             assert!(p.text.is_char_boundary(r.start) && p.text.is_char_boundary(r.end));
         }
+    }
+
+    #[test]
+    fn a_long_line_is_cut_and_its_spans_with_it() {
+        assert_eq!(parse("a `b` c").with_long_lines_cut(), None);
+        let long = format!("`one` {}`far`\nthen `two`", "é".repeat(20_000));
+        let cut = parse(&long).with_long_lines_cut().unwrap();
+        assert_eq!(spans(&cut), ["one", "two"]);
+        let (first, rest) = cut.text.split_once('\n').unwrap();
+        assert!(first.starts_with("one é") && first.ends_with("é\u{2026}"));
+        assert_eq!((first.chars().count(), rest), (10_001, "then two"));
     }
 }

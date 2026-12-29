@@ -19,6 +19,7 @@ mod intel;
 mod keys;
 mod layer;
 mod logging;
+mod long_line;
 mod markdown;
 mod memory;
 mod menu;

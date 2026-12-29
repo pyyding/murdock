@@ -771,7 +771,7 @@ impl Main {
         match what {
             MenuFor::Row(column, row) => {
                 let line = match c.rows.get(row) {
-                    Some(DiffRow::Line { text, .. }) => Some(text.as_str()),
+                    Some(DiffRow::Line { text, .. }) => Some(text.whole().as_str()),
                     _ => None,
                 };
                 if let Some((what, text)) = super::code::copy_of(self.selected_text(column), line) {

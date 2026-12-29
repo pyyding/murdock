@@ -4,7 +4,7 @@ use gpui::{
 };
 use murdock_core::review::LineKind;
 
-use crate::{change::DiffRow, theme::Theme};
+use crate::{change::DiffRow, long_line::start, theme::Theme};
 
 // grid: wide enough to point at, and to read as the scroll bar it stands in for.
 pub const RAIL_W: f32 = 12.;
@@ -12,6 +12,8 @@ pub const RAIL_W: f32 = 12.;
 const MARK_MIN: f32 = 4.;
 /// How tall the code is taken to be before its first layout.
 const UNMEASURED: f32 = 1000.;
+/// So many bytes of the first line stand on the card.
+const ON_CARD: usize = 200;
 
 struct Run<'a> {
     from: usize,
@@ -58,7 +60,7 @@ fn runs<'a>(all: &'a [DiffRow], rows: &[usize], apart: f32) -> Vec<Run<'a>> {
                         removed: 0,
                         line: new_no.or(*old_no),
                         scope,
-                        first: text.trim(),
+                        first: start(text.shown().trim(), ON_CARD),
                     });
                 }
                 open = true;

@@ -31,6 +31,9 @@ pub(super) enum Strikes {
     Amend,
 }
 
+/// A longer selection is no word to look for.
+const SEED_MOST: usize = 1000;
+
 fn is_line(c: &Change, row: usize) -> bool {
     matches!(c.rows.get(row), Some(DiffRow::Line { .. }))
 }
@@ -989,6 +992,11 @@ impl Main {
 
     fn selection_text(&self) -> Option<String> {
         let sel = self.code.selection.filter(|s| !s.is_empty())?;
+        if select::is_code(sel.column)
+            && let Some(Load::Ready(c)) = self.reading.detail()
+        {
+            return Some(c.copied(sel));
+        }
         Some(sel.text(self.words(sel.column)))
     }
 
@@ -1159,7 +1167,7 @@ impl Main {
     fn find_seed(&self) -> Option<String> {
         let sel = self.code.selection.filter(|s| !s.is_empty())?;
         let text = self.selection_text().filter(|_| select::is_code(sel.column))?;
-        (!text.is_empty() && !text.contains('\n')).then_some(text)
+        (!text.is_empty() && text.len() <= SEED_MOST && !text.contains('\n')).then_some(text)
     }
 
     pub(super) fn find_toggle_here(

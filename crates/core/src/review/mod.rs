@@ -16,6 +16,7 @@ pub mod settings;
 pub mod viewed;
 
 use std::fmt;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Scope {
@@ -83,11 +84,23 @@ pub enum LineKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub kind: LineKind,
-    pub text: String,
+    /// Shared with whoever draws it: one line of a source map can be many megabytes.
+    pub text: Arc<str>,
     pub old_no: Option<u32>,
     pub new_no: Option<u32>,
     pub no_newline: bool,
     pub emphasis: Vec<std::ops::Range<usize>>,
+}
+
+/// So many characters of a line are shown: a file that a program wrote can be one line of many megabytes.
+pub const LONGEST_LINE: usize = 10_000;
+
+/// What is shown of a line. Its work is bounded, however long the line is.
+pub fn shown_of(line: &str) -> &str {
+    if line.len() <= LONGEST_LINE {
+        return line;
+    }
+    line.char_indices().nth(LONGEST_LINE).map_or(line, |(end, _)| &line[..end])
 }
 
 /// How many unchanged lines git leaves round a change (`Git::DIFF_ARGS`): fewer after one, and the file ends there.
@@ -132,7 +145,7 @@ impl FileDiff {
             let first_new = first_line_of(hunk.new_start, hunk.new_count);
             let start = (first_new as usize).saturating_sub(1).min(new_side.len());
             out.extend(new_side[cursor.min(start)..start].iter().map(|l| (*l).to_string()));
-            out.extend(hunk.lines.iter().filter(|l| l.kind != LineKind::Added).map(|l| l.text.clone()));
+            out.extend(hunk.lines.iter().filter(|l| l.kind != LineKind::Added).map(|l| l.text.to_string()));
             cursor = start + hunk.new_count as usize;
         }
         out.extend(new_side[cursor.min(new_side.len())..].iter().map(|l| (*l).to_string()));
@@ -151,7 +164,7 @@ impl FileDiff {
         };
         let context = |n: u32| Line {
             kind: LineKind::Context,
-            text: new_side.get(n as usize - 1).copied().unwrap_or_default().to_string(),
+            text: new_side.get(n as usize - 1).copied().unwrap_or_default().into(),
             old_no: Some((n as i64 - offset) as u32),
             new_no: Some(n),
             no_newline: false,
@@ -339,7 +352,7 @@ pub fn parse(text: &str, scope: Scope) -> Diff {
             }
             h.lines.push(Line {
                 kind,
-                text: text.to_string(),
+                text: text.into(),
                 old_no: o,
                 new_no: n,
                 no_newline: false,
@@ -395,6 +408,10 @@ fn mark_intraline(lines: &mut [Line]) {
         let pairs = (added_start - removed_start).min(i - added_start);
         for k in 0..pairs {
             let (old, new) = (removed_start + k, added_start + k);
+            // The words of a line that is shown in part are not compared: on two bundles it took minutes.
+            if [old, new].iter().any(|at| shown_of(&lines[*at].text).len() < lines[*at].text.len()) {
+                continue;
+            }
             let (a, b) = word_changes(&lines[old].text, &lines[new].text);
             lines[old].emphasis = a;
             lines[new].emphasis = b;
@@ -616,7 +633,7 @@ Binary files a/img.png and b/img.png differ
         assert_eq!((l[1].old_no, l[1].new_no), (Some(2), None));
         assert_eq!(l[2].kind, LineKind::Added);
         assert_eq!((l[2].old_no, l[2].new_no), (None, Some(2)));
-        assert_eq!(l[3].text, "pub mod git;");
+        assert_eq!(l[3].text.as_ref(), "pub mod git;");
         assert_eq!((l[4].old_no, l[4].new_no), (Some(3), Some(4)));
 
         let new = &d.files[1];
@@ -648,10 +665,10 @@ Binary files a/img.png and b/img.png differ
     fn locate_finds_the_line_a_host_comment_is_on() {
         let d = parse(SAMPLE, Scope::PullRequest(7));
         let (h, l) = d.locate("new.txt", Some(1), None).unwrap();
-        assert_eq!((h.id.as_str(), l.text.as_str()), ("new.txt:pull-request:7:h1", "hello"));
+        assert_eq!((h.id.as_str(), &*l.text), ("new.txt:pull-request:7:h1", "hello"));
         let (h, l) = d.locate("gone.rs", None, Some(2)).unwrap();
         assert_eq!(
-            (h.id.as_str(), l.text.as_str(), l.kind),
+            (h.id.as_str(), &*l.text, l.kind),
             ("gone.rs:pull-request:7:h1", "two", LineKind::Removed)
         );
         assert!(d.locate("new.txt", Some(9), None).is_none());
@@ -719,20 +736,20 @@ mod expand_tests {
 
         assert!(f.expand(0, true, 5, &side));
         assert_eq!(f.hunks[0].new_start, 1);
-        assert_eq!(f.hunks[0].lines[0].text, "l1");
+        assert_eq!(f.hunks[0].lines[0].text.as_ref(), "l1");
         assert_eq!((f.hunks[0].lines[0].old_no, f.hunks[0].lines[0].new_no), (Some(1), Some(1)));
         assert!(!f.expand(0, true, 5, &side), "already at the top");
 
         assert!(f.expand(0, false, 2, &side));
         assert_eq!(f.hunks.len(), 2);
-        assert_eq!(f.hunks[0].lines.last().unwrap().text, "l6");
+        assert_eq!(f.hunks[0].lines.last().unwrap().text.as_ref(), "l6");
         assert!(f.expand(0, false, 20, &side), "reaches the next hunk");
         assert_eq!(f.hunks.len(), 1, "merged");
         let nums: Vec<u32> = f.hunks[0].lines.iter().filter_map(|l| l.new_no).collect();
         assert_eq!(nums, vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
         assert!(f.expand(0, false, 20, &side));
-        assert_eq!(f.hunks[0].lines.last().unwrap().text, "l12");
+        assert_eq!(f.hunks[0].lines.last().unwrap().text.as_ref(), "l12");
         assert!(!f.expand(0, false, 20, &side), "end of file");
     }
 
@@ -771,13 +788,28 @@ mod expand_tests {
         let f = &mut d.files[0];
         while f.expand(0, false, u32::MAX, &side) {}
         assert_eq!(f.hunks.len(), 1, "merged on the way");
-        assert_eq!(f.hunks[0].lines.last().unwrap().text, "l12");
+        assert_eq!(f.hunks[0].lines.last().unwrap().text.as_ref(), "l12");
     }
 }
 
 #[cfg(test)]
 mod old_side_tests {
     use super::*;
+
+    #[test]
+    fn the_words_of_a_line_that_is_shown_in_part_are_not_compared() {
+        let of = |n: usize| {
+            let line = "word ".repeat(n / 5);
+            let diff = format!("diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1 @@\n-{line}old\n+{line}new\n");
+            parse(&diff, Scope::Staged).files[0].hunks[0]
+                .lines
+                .iter()
+                .map(|l| l.emphasis.len())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(100), [1, 1]);
+        assert_eq!(of(LONGEST_LINE), [0, 0]);
+    }
 
     const DIFF: &str = "diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -3,2 +3,2 @@\n l3\n-old4\n+new4\n@@ -7,1 +6,0 @@\n-gone7\n@@ -9,2 +8,2 @@\n l9\n-old10\n+new10\n";
 

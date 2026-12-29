@@ -479,7 +479,7 @@ impl Searched<'_> {
             let holds: Vec<_> = shown.iter().map(|(_, row, at)| (*row, at.clone())).collect();
             assert_eq!(found, holds, "{said}: what is found holds the word");
             let lit = find.lit();
-            let marked = |row| lit.in_row(row).0.to_vec().into_iter().map(move |at| (row, at));
+            let marked = |row| lit.in_row(row, 0..usize::MAX).0.to_vec().into_iter().map(move |at| (row, at));
             let marked: Vec<_> = (0..c.rows.len()).flat_map(marked).collect();
             assert_eq!(marked, holds, "{said}: what is marked holds the word");
             (find.hits.at.map(|at| shown[at].0), shown)

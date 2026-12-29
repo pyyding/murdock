@@ -71,12 +71,22 @@ fn search_in(m: &Matcher, lines: &[usize], rows: &[DiffRow]) -> Vec<Hit> {
     found
 }
 
-/// The parts of row `row` that are found, and the part of it in the match stood on.
-fn in_row(found: &[Hit], current: Option<&Hit>, row: usize) -> (Vec<Range<usize>>, Option<(usize, usize)>) {
+/// The parts of row `row` that are found in what is `shown` of it, and the part of it in the match stood on.
+fn in_row(
+    found: &[Hit],
+    current: Option<&Hit>,
+    row: usize,
+    shown: Range<usize>,
+) -> (Vec<Range<usize>>, Option<(usize, usize)>) {
     let here = |hit: &Hit| hit.parts().find(|(at, _)| *at == row).map(|(_, range)| range.clone());
     // The last one over it may go on into it.
-    let from = found.partition_point(|hit| hit.row < row).saturating_sub(1);
-    let all = found[from..].iter().take_while(|hit| hit.row <= row).filter_map(here).collect();
+    let from = found.partition_point(|hit| hit.row < row || (hit.row == row && hit.range.end <= shown.start));
+    let from = from.saturating_sub(1);
+    let all = found[from..]
+        .iter()
+        .take_while(|hit| (hit.row, hit.range.start) < (row, shown.end))
+        .filter_map(here)
+        .collect();
     (all, current.and_then(here).map(|range| (range.start, range.end)))
 }
 
@@ -299,6 +309,8 @@ pub struct Hits {
     over: Option<Option<SharedString>>,
     /// The rows searched. Weak, as they are not kept for it.
     laid: Weak<Vec<DiffRow>>,
+    /// Some line of the file is longer than what is shown of it, and is searched so far alone.
+    in_part: bool,
     /// From the top of the file down.
     pub found: Arc<Vec<Hit>>,
     pub at: Option<usize>,
@@ -334,6 +346,9 @@ impl Hits {
         self.error = None;
         let mut found = Vec::new();
         let lines = over.map_or(&[][..], |(_, lines)| lines);
+        self.in_part = lines
+            .iter()
+            .any(|row| matches!(rows.get(*row), Some(DiffRow::Line { text, .. }) if text.is_cut()));
         match Matcher::new(query, opts) {
             Err(why) => self.error = Some(why),
             Ok(None) => {}
@@ -412,6 +427,7 @@ impl Find {
             current: self.hits.current().cloned(),
             at: self.hits.at,
             searched: !self.hits.query.is_empty(),
+            in_part: self.hits.in_part,
             opts: self.opts,
             error: self.hits.error.clone().map(SharedString::from),
         }
@@ -425,25 +441,34 @@ pub struct Lit {
     current: Option<Hit>,
     pub at: Option<usize>,
     searched: bool,
+    in_part: bool,
     pub opts: Opts,
     error: Option<SharedString>,
 }
 
 impl Lit {
-    pub fn in_row(&self, row: usize) -> (Vec<Range<usize>>, Option<(usize, usize)>) {
-        in_row(&self.found, self.current.as_ref(), row)
+    pub fn in_row(&self, row: usize, shown: Range<usize>) -> (Vec<Range<usize>>, Option<(usize, usize)>) {
+        in_row(&self.found, self.current.as_ref(), row, shown)
+    }
+
+    fn tip(&self) -> Option<SharedString> {
+        let part =
+            || format!("Only the first {} characters of a line are searched", crate::long_line::most());
+        self.error.clone().or_else(|| (self.in_part && self.searched).then(|| part().into()))
     }
 
     fn tally(&self) -> SharedString {
         if self.error.is_some() {
             return "bad regex".into();
         }
+        let more = if self.in_part { "+" } else { "" };
         match (self.found.len(), self.at) {
+            (0, _) if self.searched && self.in_part => "none shown".into(),
             (0, _) if self.searched => "no matches".into(),
             (0, _) => "".into(),
-            (n, Some(at)) => format!("{} of {n}", at + 1).into(),
-            (1, None) => "1 match".into(),
-            (n, None) => format!("{n} matches").into(),
+            (n, Some(at)) => format!("{} of {n}{more}", at + 1).into(),
+            (1, None) if !self.in_part => "1 match".into(),
+            (n, None) => format!("{n}{more} matches").into(),
         }
     }
 }
@@ -504,7 +529,7 @@ pub fn bar(code: &Theme, step: usize, lit: &Lit, on: &Handler<StepAction>) -> An
                 .id(("find-tally", step))
                 .w(px(78.))
                 .flex_shrink_0()
-                .when_some(lit.error.clone(), |d, why| d.tip(why))
+                .when_some(lit.tip(), |d, why| d.tip(why))
                 .child(muted(code, lit.tally()).type_size(Size::Meta).whitespace_nowrap()),
         )
         .child(
@@ -550,6 +575,7 @@ fn matches(text: &str, query: &str) -> Vec<Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use murdock_core::review::LONGEST_LINE;
 
     #[test]
     fn a_query_is_found_wherever_it_sits_whatever_its_case() {
@@ -594,6 +620,20 @@ mod tests {
         h.at = None;
         assert_eq!(h.step(-1, over, &rows).map(|h| h.row), Some(2), "backwards from nowhere is the last one");
         assert_eq!(Hits::default().step(1, None, &[]), None);
+    }
+
+    #[test]
+    fn a_line_shown_in_part_is_searched_as_far_as_it_is_shown_and_that_is_said() {
+        let line = format!("near {} far", "x".repeat(LONGEST_LINE));
+        let (path, lines, rows) = code(&["near far", &line]);
+        let found = |query, lines: &[usize]| {
+            let mut h = Hits::default();
+            h.search(query, Opts::default(), Some((&path, lines)), &rows, 0);
+            (h.found.iter().map(|h| h.row).collect::<Vec<_>>(), h.in_part)
+        };
+        assert_eq!(found("near", &lines), (vec![0, 1], true));
+        assert_eq!(found("far", &lines), (vec![0], true));
+        assert_eq!(found("far", &lines[..1]), (vec![0], false));
     }
 
     #[test]
@@ -673,7 +713,7 @@ mod tests {
         for (row, what) in rows.iter().enumerate() {
             let text = row_text(what).unwrap_or_default();
             let bare = |r: Range<usize>| letters(&text[..r.start]).count()..letters(&text[..r.end]).count();
-            let (found, current) = in_row(&h.found, h.current(), row);
+            let (found, current) = in_row(&h.found, h.current(), row, 0..usize::MAX);
             all.extend(found.into_iter().map(bare));
             on.extend(current.map(|(a, b)| bare(a..b)));
         }

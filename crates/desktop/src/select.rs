@@ -369,7 +369,7 @@ impl Read {
         self
     }
 
-    /// What it copies, as many bytes as it draws.
+    /// What it copies: as many bytes as it draws, or the whole of what it draws the start of, with dots for the rest.
     pub fn says(mut self, said: Said) -> Self {
         self.said = said;
         self
@@ -414,7 +414,11 @@ impl RenderOnce for Read {
         let Some(((column, at), (sel, on))) = within else {
             return body(t, &self.text, self.colours, self.mono, None, Lit::default(), align).0;
         };
-        let sel = sel.and_then(|sel| sel.covers(column, at, self.said.text.len()));
+        let drawn = &self.text.text;
+        let sel = sel.and_then(|sel| sel.covers(column, at, self.said.text.len())).and_then(|r| {
+            let (from, to) = (drawn.floor_char_boundary(r.start), drawn.floor_char_boundary(r.end));
+            (from < to).then_some(from..to)
+        });
         let (body, layout) = body(t, &self.text, self.colours, self.mono, sel, Lit::default(), align);
         let body = match self.pressed {
             true => body,

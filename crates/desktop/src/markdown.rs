@@ -87,6 +87,18 @@ impl Marker {
 }
 
 impl Block {
+    fn each_prose(&mut self, mut to: impl FnMut(&mut Prose)) {
+        match self {
+            Block::Heading { text, .. } | Block::Item { text, .. } => to(text),
+            Block::Paragraph(p) | Block::Quote(p) | Block::Code(p) | Block::Diagram(p) => to(p),
+            Block::Picture { fallback, .. } => to(fallback),
+            Block::Table { table, .. } => {
+                table.head.iter_mut().chain(table.rows.iter_mut().flatten()).for_each(to)
+            }
+            Block::Rule => {}
+        }
+    }
+
     pub fn prose(&self) -> Option<&Prose> {
         match self {
             Block::Heading { text, .. } | Block::Item { text, .. } => Some(text),
@@ -155,19 +167,26 @@ pub enum Goes {
 pub struct Described {
     text: String,
     blocks: std::sync::Arc<Vec<Block>>,
+    /// Whether a line of it is drawn in part.
+    cut: bool,
 }
 
 impl Described {
     pub fn blocks(&self) -> &[Block] {
         &self.blocks
     }
+
+    pub fn is_cut(&self) -> bool {
+        self.cut
+    }
 }
 
 impl Described {
     /// A text that is no Markdown, as it is written.
     pub fn plain(text: String) -> Self {
-        let blocks = vec![Block::Code(Prose::plain(text.trim_end().to_string()))].into();
-        Self { text, blocks }
+        let mut blocks = vec![Block::Code(Prose::plain(text.trim_end().to_string()))];
+        let cut = cut_long_lines(&mut blocks);
+        Self { text, blocks: blocks.into(), cut }
     }
 
     /// A file of a repository: its lines are joined as the hosts join them, and its links go where `to` says.
@@ -184,18 +203,9 @@ impl Described {
                 Goes::Nowhere => false,
             });
         };
-        for block in &mut blocks {
-            match block {
-                Block::Heading { text, .. } | Block::Item { text, .. } => relink(text),
-                Block::Paragraph(p) | Block::Quote(p) => relink(p),
-                Block::Picture { fallback, .. } => relink(fallback),
-                Block::Table { table, .. } => {
-                    table.head.iter_mut().chain(table.rows.iter_mut().flatten()).for_each(relink)
-                }
-                Block::Code(_) | Block::Diagram(_) | Block::Rule => {}
-            }
-        }
-        Self { text, blocks: blocks.into() }
+        let cut = cut_long_lines(&mut blocks);
+        blocks.iter_mut().for_each(|block| block.each_prose(relink));
+        Self { text, blocks: blocks.into(), cut }
     }
 }
 
@@ -209,7 +219,7 @@ impl std::ops::Deref for Described {
 impl From<String> for Described {
     fn from(text: String) -> Self {
         let blocks = blocks(text.trim()).into();
-        Self { text, blocks }
+        Self { text, blocks, cut: false }
     }
 }
 
@@ -217,6 +227,19 @@ impl From<String> for Described {
 thread_local! {
     /// How many texts this thread has read.
     pub static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Leaves of every line of a file what the code view shows of one, and says whether there was more.
+pub fn cut_long_lines(blocks: &mut [Block]) -> bool {
+    let mut cut = false;
+    for block in blocks {
+        block.each_prose(|p| {
+            if let Some(part) = p.with_long_lines_cut() {
+                (*p, cut) = (part, true);
+            }
+        });
+    }
+    cut
 }
 
 pub fn blocks(src: &str) -> Vec<Block> {

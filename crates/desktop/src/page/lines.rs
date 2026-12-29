@@ -6,14 +6,14 @@ use crate::theme::*;
 
 use crate::{
     app::{FileAction, Handler, LineDrag, MenuFor},
-    change::{DiffRow, RowStyle, RowText, diff_row, row_tokens},
+    change::{DiffRow, RowStyle, RowText, diff_row, row_tokens, seen_at},
     drag, find,
     icon::{self, Icon},
     select,
     ui::{Tips, button, key_ring},
 };
 use gpui::prelude::*;
-use gpui::{Div, MouseButton, Pixels, Stateful, div, px};
+use gpui::{Div, MouseButton, Pixels, Stateful, Window, div, px};
 use std::rc::Rc;
 
 /// What draws the lines of one file, in a frame's own time.
@@ -27,7 +27,8 @@ pub(super) struct Lines {
     code: Theme,
 }
 
-pub(super) fn line(l: &Lines, row: usize) -> Stateful<Div> {
+/// `view`: how many columns of code the window has room for.
+pub(super) fn line(l: &Lines, row: usize, view: usize, window: &Window) -> Stateful<Div> {
     let Some(diff) = l.d.rows.get(row) else { return div().id(("gone", row)) };
     let lit = l.d.lit.contains(&row);
     let picked = l.d.span.is_some_and(|(a, b)| (a..=b).contains(&row));
@@ -37,8 +38,9 @@ pub(super) fn line(l: &Lines, row: usize) -> Stateful<Div> {
     let rt = RowText { column, sel: l.d.sel.as_ref(), on: &l.h.text, link: &l.h.peek };
     let link = l.d.link.as_ref().filter(|(c, at, _)| *c == column && at.line == row).map(|(_, _, r)| r);
     let act = l.d.commentable.then_some(&l.h.line);
+    let seen = seen_at(diff, l.across, l.d.ch, view, window);
     let (found, current) = match &l.find {
-        Some(f) => f.in_row(row),
+        Some(f) => f.in_row(row, seen.at.clone()),
         None => (Vec::new(), None),
     };
     let element = diff_row(
@@ -52,6 +54,7 @@ pub(super) fn line(l: &Lines, row: usize) -> Stateful<Div> {
             pushed: l.d.pushed.row(row),
             across: l.across,
             ch: l.d.ch,
+            seen,
             found: &found,
             current,
             link,

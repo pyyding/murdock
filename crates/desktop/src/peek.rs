@@ -19,6 +19,7 @@ use murdock_core::text::{plural, visible};
 use crate::app::Handler;
 use crate::highlight::{self, Span};
 use crate::icon::{self, Icon};
+use crate::long_line::start;
 use crate::popup::Popup;
 use crate::select;
 use crate::settings::CLICK;
@@ -975,7 +976,10 @@ fn places(t: &Theme, f: &Found, pick: usize, on: &Handler<Act>) -> Div {
     for (i, d) in f.peeked.found.iter().enumerate() {
         let cut =
             || div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().font_family(mono());
-        let line = d.text.get(d.line.saturating_sub(d.start) as usize).map_or("", |line| line.trim());
+        let line = d
+            .text
+            .get(d.line.saturating_sub(d.start) as usize)
+            .map_or("", |line| start(line.trim(), LINE_MOST));
         let (place, line, why) = match d.why {
             Why::FileName => (d.path.clone(), "", Some(d.why.label())),
             Why::Written => (d.place(), line, None),
@@ -993,6 +997,9 @@ fn places(t: &Theme, f: &Found, pick: usize, on: &Handler<Act>) -> Div {
     under(t, f, list)
 }
 
+/// So many bytes of a line are drawn in a card. A minified file is one line.
+const LINE_MOST: usize = 1000;
+
 fn excerpt(
     code: &Theme,
     d: &Declaration,
@@ -1001,13 +1008,22 @@ fn excerpt(
     letters: usize,
     on: &Handler<Act>,
 ) -> Div {
-    let longest =
-        d.text.iter().map(|text| text.chars().map(murdock_kit::wrap::wide).sum::<usize>()).max().unwrap_or(0);
+    let longest = d
+        .text
+        .iter()
+        .map(|text| start(text, LINE_MOST).chars().map(murdock_kit::wrap::wide).sum::<usize>())
+        .max()
+        .unwrap_or(0);
     let mut lines = div().flex().flex_col().flex_shrink_0().min_w_full().py_1();
     for (i, text) in d.text.iter().enumerate() {
         let no = d.start as usize + i;
-        let text = SharedString::from(text.clone());
-        let styled = select::read(text.clone()).coloured(runs(code, &text, body.get(i)));
+        let shown = start(text, LINE_MOST);
+        let drawn = if shown.len() < text.len() { format!("{shown}…") } else { shown.to_string() };
+        let styled = select::read(drawn).says(SharedString::from(text.clone()).into()).coloured(runs(
+            code,
+            shown,
+            body.get(i),
+        ));
         lines = lines.child(
             div()
                 .flex()
@@ -1123,9 +1139,8 @@ fn runs(code: &Theme, text: &str, tokens: Option<&Vec<Span>>) -> Vec<(Range<usiz
     tokens
         .iter()
         .map(|s| (s.range(), s.token()))
-        .filter(|(r, _)| {
-            r.end <= text.len() && text.is_char_boundary(r.start) && text.is_char_boundary(r.end)
-        })
+        .take_while(|(r, _)| r.end <= text.len())
+        .filter(|(r, _)| text.is_char_boundary(r.start) && text.is_char_boundary(r.end))
         .map(|(r, token)| (r, HighlightStyle { color: Some(code.syntax.of(token)), ..Default::default() }))
         .collect()
 }

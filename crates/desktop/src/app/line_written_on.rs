@@ -275,7 +275,7 @@ impl World {
         let DiffRow::Line { old_no, new_no, text, .. } = row else { return None };
         let from = if new_no.is_none() { *old_no } else { None };
         let id = self.at(&InlineAnchor::line(self.path.clone(), *new_no, from)).expect("the line is there");
-        assert_eq!(self.lines.iter().find(|l| l.id == id).unwrap().text, text.as_ref());
+        assert_eq!(self.lines.iter().find(|l| l.id == id).unwrap().text, text.whole().as_ref());
         Some(id)
     }
 
@@ -458,7 +458,7 @@ impl Writes<'_> {
             let (c, view) = m.reading.front().unwrap();
             let rows = view.showing_rows(0, c).unwrap();
             let is =
-                |row: &usize| matches!(&c.rows[*row], DiffRow::Line { text, .. } if text.starts_with(FOUND));
+                |row: &usize| matches!(&c.rows[*row], DiffRow::Line { text, .. } if text.whole().starts_with(FOUND));
             // Dropped before it was read, or since.
             let Some(at) = rows.iter().position(is) else {
                 let there = c.file_list.iter().any(|f| f.path.as_ref() == OUTSIDE);

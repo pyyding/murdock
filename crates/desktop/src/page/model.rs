@@ -5,6 +5,7 @@ use super::{
 use crate::{
     change::{CODE_INSET, Change, DiffRow},
     inline::{self, Prose},
+    long_line::{NOTE_COLUMNS, columns},
     when,
 };
 use gpui::{Pixels, Point, SharedString, UniformListScrollHandle, px};
@@ -280,7 +281,9 @@ pub(super) fn block(c: &Change, file: usize, rows: Vec<usize>) -> Option<FileBlo
     let widest = rows
         .iter()
         .filter_map(|r| match c.rows.get(*r) {
-            Some(DiffRow::Line { text, .. }) => Some(columns(text)),
+            Some(DiffRow::Line { text, .. }) => {
+                Some(columns(text.shown()) + if text.is_cut() { NOTE_COLUMNS } else { 0 })
+            }
             _ => None,
         })
         .max()
@@ -352,10 +355,6 @@ pub fn other_tree(c: &Change, files: &[FileBlock]) -> Vec<FileRow> {
         (Some(repo), false) => repo_tree(repo, files),
         _ => tree(files),
     }
-}
-
-pub fn columns(text: &str) -> usize {
-    text.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum()
 }
 
 pub struct Across {

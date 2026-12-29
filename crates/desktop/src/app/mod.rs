@@ -89,6 +89,8 @@ mod list;
 #[cfg(test)]
 mod list_keys;
 mod load;
+#[cfg(test)]
+mod long_lines;
 mod media;
 mod menu;
 mod mergeasked;

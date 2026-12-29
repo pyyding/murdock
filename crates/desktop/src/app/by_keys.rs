@@ -96,7 +96,7 @@ impl<'a> Keyed<'a> {
             let DiffRow::Line { text, .. } = &c.rows[row] else {
                 panic!("the keys are on {row}, which is no line")
             };
-            Some(text.to_string())
+            Some(text.whole().to_string())
         })
     }
 

@@ -270,7 +270,9 @@ impl<'a> Moved<'a> {
 
 fn line(row: &DiffRow) -> Option<FileLine<'_>> {
     match row {
-        DiffRow::Line { old_no, text, .. } => Some(FileLine { no: line_no(row)?, old: *old_no, text }),
+        DiffRow::Line { old_no, text, .. } => {
+            Some(FileLine { no: line_no(row)?, old: *old_no, text: text.whole() })
+        }
         _ => None,
     }
 }
