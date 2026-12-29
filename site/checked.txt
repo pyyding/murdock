@@ -69,7 +69,7 @@ bitbucket/iphone.md docs/mobile.md#the-computer-does-the-work 8aeb118778e5
 bitbucket/iphone.md docs/mobile.md#what-it-is-for d63529f3b92c
 bitbucket/large-pull-requests.md cli:diff 1f57653d2d87
 bitbucket/large-pull-requests.md crates/core/src/review/kinds.rs 986aa18d215a
-bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts d1d2e153b718
+bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts 0e3f233c83d9
 bitbucket/merge-a-stack.md cli:merge b24ba26babc2
 bitbucket/merge-a-stack.md cli:pr edaf64ffbdc7
 bitbucket/merge-a-stack.md docs/stack-merge.md#carrying-a-build 6f152ebfaec5
@@ -126,7 +126,7 @@ review.md cli:packs dd0e2b55b778
 review.md crates/core/src/forge/rules.rs 1c08defd7df4
 review.md crates/core/src/review/pending.rs b51766f436fd
 review.md crates/core/src/session/pending.rs 21aa3a3efd2b
-review.md docs/ui-flow.md#shortcuts d1d2e153b718
+review.md docs/ui-flow.md#shortcuts 0e3f233c83d9
 stacks.md cli:branches 89ef7130d171
 stacks.md cli:create 7057cc2afcb8
 stacks.md cli:decline b4a3beeaa8bf

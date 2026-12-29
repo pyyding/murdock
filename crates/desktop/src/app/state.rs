@@ -237,7 +237,6 @@ pub(super) struct OnScreen {
     pub(super) newer: super::detail::newer::Shown,
     pub(super) description_whole: bool,
     pub(super) link_copied: (u64, bool),
-    pub(super) commit_body_open: Option<SharedString>,
     pub(super) arts: super::detail::artifacts::Arts,
     pub(super) nav: super::threads::Nav,
     pub(super) threads_read: ThreadsRead,

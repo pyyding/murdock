@@ -1,6 +1,5 @@
 mod data;
 mod explorer;
-mod fold;
 mod ide;
 mod layout;
 mod lines;

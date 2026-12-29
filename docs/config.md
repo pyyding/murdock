@@ -192,7 +192,8 @@ How the app looks and what it opens. Settings writes most of it.
   `{column}`.
 - `file_list_width`: the width of the file tree beside an editor, in pixels, as last dragged.
 - `editor_width`: the width of the change page's editor, centred, as its right edge was last dragged. Absent:
-  1400. A narrower window gets the window's width.
+  1400. A narrower window gets the window's width, and a page 1600 wide or wider all of it that the message
+  beside the code leaves.
 - `artifacts_open`, `artifacts_width`: the artifacts panel beside a pull request's page, as it was last opened
   or closed and dragged. Absent: open in a window from 2072 wide, and as wide as the page leaves it.
 - `pages_on_graphics_card = false`: on Linux, an HTML artifact's page inside the window is drawn on the

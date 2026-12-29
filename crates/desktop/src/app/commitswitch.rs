@@ -14,8 +14,8 @@ use crate::typo::{Role, Typeset};
 use crate::ui::{Tip, Tips, Tone, key_ring, pill};
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, Point, ScrollHandle, Stateful,
-    Window, div, px,
+    AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, ScrollHandle, Stateful, Window, div,
+    px,
 };
 use murdock_core::forge::{BuildState, RanOn, build_summary};
 use murdock_core::{git::same_commit, session::CommitRow, text::plural};
@@ -275,7 +275,7 @@ impl Main {
         }
         if let Some((c, view)) = self.reading.front() {
             view.rest();
-            view.page.set_offset(Point::default());
+            view.to_top();
             if c.diff_files() > 0 {
                 view.comes_with(0, c);
             }

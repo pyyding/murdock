@@ -99,8 +99,7 @@ impl ChangeIde {
                 tree.bottom_right().max(&seen.bottom_right()),
             ),
             files: tree,
-            rest_down: px(0.),
-            rest_up: px(0.),
+            ends_page: false,
             code,
             list,
             across: self.across.first()?.clone(),
@@ -120,6 +119,8 @@ pub struct DiffView {
     pub title_end: std::rc::Rc<std::cell::Cell<Option<f32>>>,
     pub overview_at: Option<Point<Pixels>>,
     pub page: ScrollHandle,
+    /// A commit's message, where it stands beside the code.
+    pub message: ScrollHandle,
     pub page_model: Arc<PageModel>,
     page_measured: std::cell::Cell<Option<(usize, Size<Pixels>)>>,
     pub code_scroll: Vec<UniformListScrollHandle>,
@@ -129,6 +130,9 @@ pub struct DiffView {
     pub wheel: Wheel,
     pub panes: Vec<StepPane>,
     pub focused_ide: Option<usize>,
+    /// A press on an editor is not over. What it is on stays under the pointer until it is.
+    pressed: bool,
+    presses: usize,
     pub finds: Vec<Option<Find>>,
     pub column: Column,
     opened_over: Option<gpui::SharedString>,
@@ -165,6 +169,7 @@ impl DiffView {
             title_end: Default::default(),
             overview_at: None,
             page: ScrollHandle::new(),
+            message: ScrollHandle::new(),
             page_model: Arc::new(PageModel::empty()),
             page_measured: std::cell::Cell::new(None),
             code_scroll: Vec::new(),
@@ -174,6 +179,8 @@ impl DiffView {
             wheel: Wheel::default(),
             panes: Vec::new(),
             focused_ide: None,
+            pressed: false,
+            presses: 0,
             finds: Vec::new(),
             column: Column::Files,
             opened_over: None,
@@ -196,6 +203,20 @@ impl DiffView {
         self.focus_ide(step, change);
     }
 
+    pub fn pressed(&mut self) {
+        self.presses += 1;
+        self.pressed = true;
+    }
+
+    /// The press on an editor that is over now, if there was one.
+    pub fn released(&mut self) -> Option<usize> {
+        std::mem::take(&mut self.pressed).then_some(self.presses)
+    }
+
+    pub fn press_was_last(&self, press: usize) -> bool {
+        self.presses == press
+    }
+
     /// The keyboard goes there by a key. From a page of text the code comes into sight.
     pub fn stand(&mut self, side: Side, change: &Change) {
         self.press_on(side, self.step(change), change);
@@ -212,7 +233,29 @@ impl DiffView {
         self.focused_ide.filter(|_| self.on_page(change)).unwrap_or(0)
     }
 
-    fn show_editor(&self, change: &Change) {
+    /// The page was drawn as it is. Where another page's editor stood says nothing of this one's.
+    fn page_drawn(&self) -> bool {
+        self.page_measured.get().is_some_and(|(of, _)| of == Arc::as_ptr(&self.page_model) as usize)
+    }
+
+    /// The page as it was last drawn has a commit's message beside the code.
+    fn message_beside(&self) -> bool {
+        self.page_model.beside(self.page.bounds().size.width.into()).is_some()
+    }
+
+    /// Before a frame that draws the page `page_w` wide. Where the message goes from beside the code to over it,
+    /// code that was read stays in sight.
+    pub fn page_is(&self, page_w: f32) {
+        let read = || self.side != Side::Page || self.code_scroll.iter().any(|code| top_of(code) > 0);
+        if self.page_drawn() && self.message_beside() && self.page_model.beside(page_w).is_none() && read() {
+            self.page.scroll_to_bottom();
+        }
+    }
+
+    pub fn show_editor(&self, change: &Change) {
+        if self.pressed || !self.page_drawn() {
+            return;
+        }
         let step = self.step(change);
         let is = |item: &page::PageItem| matches!(item, page::PageItem::Ide(at) if *at == step);
         let at = self.page_model.items.iter().position(is).filter(|_| self.on_page(change));
@@ -424,7 +467,13 @@ impl DiffView {
         self.focused_ide = None;
         self.finds = model.sections.iter().map(|_| None).collect();
         self.page_model = Arc::new(model);
+        self.to_top();
+    }
+
+    /// A commit's page as it is opened.
+    pub fn to_top(&self) {
         self.page.set_offset(Point::default());
+        self.message.set_offset(Point::default());
     }
 
     /// The files somebody has open. The first one of the change has a tab before anybody looked at the code.
@@ -487,6 +536,7 @@ impl DiffView {
         self.opens(step, file, change);
         self.rest();
         self.focus_ide(step, change);
+        self.show_editor(change);
     }
 
     fn opens(&mut self, step: usize, file: usize, change: &Change) {
@@ -534,6 +584,7 @@ impl DiffView {
         self.rest();
         self.focus_ide(step, change);
         self.rewind_code(step, change);
+        self.show_editor(change);
         true
     }
 
@@ -643,6 +694,7 @@ impl DiffView {
             pane.cycle(delta);
         }
         self.rewind_code(step, change);
+        self.show_editor(change);
     }
 
     pub fn settle_tabs(&mut self, change: &Change) -> bool {
@@ -798,25 +850,35 @@ impl DiffView {
     /// The keys of a list, in the code.
     pub fn step_code(&self, step: Step, change: &Change) {
         let Some(code) = self.code_handle(change) else { return };
+        self.show_editor(change);
         let base = code.0.borrow().base_handle.clone();
         steps(&base, top_of(&code) as f32 * DIFF_ROW_H, DIFF_ROW_H, step);
     }
 
-    /// The same keys on a page of text. One that ends in code goes on into it, as under the wheel.
+    /// The same keys on a page of text. One that ends in code goes on into it, as under the wheel, and so does a
+    /// commit's message beside its code. Code there that was scrolled already is what is read.
     pub fn step_text(&self, step: Step, change: &Change) {
         let steps_page = |page: &ScrollHandle| steps(page, -f32::from(page.offset().y), PROSE_LINE, step);
         let code = self.code_handle(change).filter(|_| self.on_page(change));
         let Some(code) = code.map(|code| code.0.borrow().base_handle.clone()) else {
             return steps_page(&self.overview);
         };
+        // Under a title too long for the window the page scrolls, also a wide one.
+        let beside =
+            self.message_beside() && !scroll::room(&self.page, px(-1.)) && !scroll::room(&self.page, px(1.));
+        let text = if beside { &self.message } else { &self.page };
         let to_end = matches!(step, Step::First | Step::Last);
-        // Only at the page's end is the code in sight.
-        let codes = !scroll::room(&self.page, px(-1.)) && (step.on() || scroll::room(&code, px(1.)));
+        let (read, more) = (scroll::room(&code, px(1.)), scroll::room(text, px(-1.)));
+        let codes = match beside {
+            true => read || step.on() && !more,
+            // Only at the page's end is the code in sight.
+            false => !more && (step.on() || read),
+        };
         if to_end || codes {
             self.step_code(step, change);
         }
         if to_end || !codes {
-            steps_page(&self.page);
+            steps_page(text);
         }
     }
 

@@ -235,6 +235,7 @@ the right on a trackpad retrace the person's steps, and Forward goes the same st
   them all, with **All changes** first. Over the code of the whole pull request the same menu stands under "All
   changes ▾". Choosing it goes to the pull request's own code, and is no new page on the way. The file that is read
   goes along. Commit 1 is the oldest in the window and on the command line. The phone lists the newest first.
+  A commit's message stands over its code, and beside it on a page 1600 points wide or wider.
 - What is not committed is in no diff and no commit: "2 uncommitted files" in the page's Code group leads to it.
 - A file opened on a repository's page goes to that page, and the page to the list. The strip says repository › file.
 - History and Settings give back what they were opened over, whichever way they are closed.
@@ -493,8 +494,9 @@ presses the button as it goes down and Space as it is let go, and held they pres
 back to the page. A press with the mouse never takes the keyboard to a button. Over code Tab goes to the file
 tree, from there to the code and back, and Shift+Tab to the file tabs, then to Changes and Files, then to the
 buttons of the page; Tab from Changes and Files goes into the tree. On a commit's page the keys read its text
-until Tab or a press puts them in the tree. A key that opens a menu of commits or files leaves the keyboard on
-what it was opened by, and Tab out of a menu chooses nothing and goes on from there. In the code a ring shows the
+until Tab or a press puts them in the tree: the message first and then the code, side by side too. A key that
+opens a menu of commits or files leaves the keyboard on what it was opened by, and Tab out of a menu chooses
+nothing and goes on from there. In the code a ring shows the
 line the keys are on, and `c` comments on it. On a page the keys for files and hunks open the code. What closes,
 is sent or is gone back from leaves the keyboard where it was.
 

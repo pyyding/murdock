@@ -1,4 +1,7 @@
-use super::tree::{repo_tree, row_of_file, tree};
+use super::{
+    layout::{PROSE_W, is_wide},
+    tree::{repo_tree, row_of_file, tree},
+};
 use crate::{
     change::{CODE_INSET, Change, DiffRow},
     inline::{self, Prose},
@@ -11,7 +14,6 @@ use std::{cell::Cell, collections::HashSet, rc::Rc, sync::Arc};
 pub enum PageItem {
     Head,
     Ide(usize),
-    Tail,
 }
 
 pub struct FileBlock {
@@ -253,8 +255,13 @@ impl PageModel {
     pub(super) fn of(title: String, eyebrow: String, sections: Vec<Section>) -> Self {
         let mut items = vec![PageItem::Head];
         items.extend((0..sections.len()).map(PageItem::Ide));
-        items.push(PageItem::Tail);
         Self { title: inline::parse(&title), eyebrow: eyebrow.into(), sections, items, body: Vec::new() }
+    }
+
+    /// How wide a commit's message is beside its code, on a page `page_w` wide. None where it stands over the code,
+    /// or there is none.
+    pub fn beside(&self, page_w: f32) -> Option<f32> {
+        (is_wide(page_w) && !self.body.is_empty()).then(|| (page_w / 4.).min(PROSE_W))
     }
 
     pub fn panes(&self) -> Vec<StepPane> {

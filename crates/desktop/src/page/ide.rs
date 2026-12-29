@@ -1,9 +1,12 @@
 use super::{
     data::{PageData, PageHandlers, column},
     explorer::explorer,
-    layout::{Grip, IDE_GAP, IDE_LEAST, IDE_RADIUS, INNER_RADIUS, PAD, editor_w, explorer_w},
+    layout::{
+        Grip, IDE_GAP, IDE_LEAST, IDE_RADIUS, INNER_RADIUS, PAD, WIDE_LEAST, editor_w, explorer_w, is_wide,
+    },
     lines::{Lines, line},
     model::{PageItem, Section, across},
+    prose::beside,
     tabs::{outside_strip, tab_bar},
 };
 use crate::rule::{Along, Parts};
@@ -19,34 +22,32 @@ use crate::{
 };
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Bounds, CursorStyle, Div, MouseButton, MouseDownEvent, Pixels, SharedString, Stateful,
-    canvas, div, point, px, relative, uniform_list,
+    AnyElement, App, Bounds, CursorStyle, Div, MouseButton, MouseDownEvent, Pixels, SharedString, Stateful,
+    Window, canvas, div, point, px, relative, uniform_list,
 };
 use std::rc::Rc;
 
 pub fn editors(v: &DiffView, ch: Pixels) -> Vec<Editor> {
     let (page, m) = (&v.page, &v.page_model);
-    let (view, dy) = (page.bounds(), page.offset().y);
+    let dy = page.offset().y;
     m.items
         .iter()
         .enumerate()
         .filter_map(|(ix, item)| {
             let PageItem::Ide(step) = item else { return None };
             let (step, at) = (*step, page.bounds_for_item(ix)?);
-            let (top, bottom) = (at.top() + px(IDE_GAP), at.bottom());
+            let message = m.beside(at.size.width.into()).map_or(0., |wide| wide + PAD);
             let card = Bounds::from_corners(
-                point(at.left() + px(PAD), top + dy),
-                point(at.right() - px(PAD), bottom + dy),
+                point(at.left() + px(PAD), at.top() + px(IDE_GAP) + dy),
+                point(at.right() - px(PAD + message), at.bottom() - px(IDE_GAP) + dy),
             );
             let edge = px(explorer_w());
             let list = Bounds::from_corners(card.origin, point(card.left() + edge, card.bottom()));
-            let (align_top, align_bottom) = (view.top() + px(PAD) - top, view.bottom() - px(PAD) - bottom);
             Some(Editor {
                 step,
                 card,
                 files: list,
-                rest_down: align_top.max(align_bottom),
-                rest_up: view.top() - at.top(),
+                ends_page: true,
                 code: v.code_scroll.get(step)?.0.borrow().base_handle.clone(),
                 list: v.files_scroll.get(step)?.clone(),
                 across: v.code_across.get(step)?.clone(),
@@ -56,29 +57,55 @@ pub fn editors(v: &DiffView, ch: Pixels) -> Vec<Editor> {
         .collect()
 }
 
-/// It takes what the message leaves of the page. The layout says how much, in the frame that draws it.
-pub fn ide(code: &Theme, d: &Rc<PageData>, h: &Rc<PageHandlers>, s: &Section, step: usize) -> Div {
-    div()
-        .w_full()
-        .flex_grow(1.)
-        .flex_shrink_0()
-        .flex_basis(px(0.))
-        .min_h(relative(IDE_LEAST))
-        .flex()
-        .flex_col()
-        .child(div().h(px(IDE_GAP)).flex_shrink_0())
-        .child(
-            column(
-                editor_w(),
-                div()
+/// A commit's editor, as high as the page has room for however long the message over it is. On a wide page it ends
+/// with the window and has all the width that the message beside it leaves, wherever its edge was dragged to.
+#[derive(IntoElement)]
+pub(super) struct Ide {
+    pub d: Rc<PageData>,
+    pub h: Rc<PageHandlers>,
+    pub step: usize,
+}
+
+impl RenderOnce for Ide {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let Self { d, h, step } = &self;
+        let t = Theme::of(window);
+        let code = t.code();
+        let wide = is_wide(d.page_w);
+        // Only which of the two it is hangs on these. How high it is, the layout says.
+        let page = window.viewport_size().height - px(STRIP_H + crate::app::SHEET_GAP);
+        let full = page - px(2. * IDE_GAP);
+        let ends_with_window = wide || full - d.head_h.get() >= full * IDE_LEAST;
+        div()
+            .w_full()
+            .flex_shrink_0()
+            .map(|d| match ends_with_window {
+                true => d.flex_grow(1.).flex_basis(px(0.)).min_h(relative(if wide {
+                    WIDE_LEAST
+                } else {
+                    IDE_LEAST
+                })),
+                false => d.h_full(),
+            })
+            .py(px(IDE_GAP))
+            .flex()
+            .flex_col()
+            .children(d.model.sections.get(*step).map(|s| {
+                let editor = editor(code, d, h, s, *step);
+                if wide {
+                    let message = d.model.beside(d.page_w).map(|wide| beside(t, d, h, wide));
+                    let row = div().flex().flex_1().min_h_0().w_full().pl(px(PAD));
+                    let row = if message.is_none() { row.pr(px(PAD)) } else { row };
+                    return row.child(editor.flex_1().min_w_0()).children(message);
+                }
+                let editor = div()
                     .relative()
                     .flex()
-                    .child(editor(code, d, h, s, step).w_full().min_w_0())
-                    .child(width_grip(code, step, &h.step)),
-            )
-            .flex_1()
-            .min_h_0(),
-        )
+                    .child(editor.w_full().min_w_0())
+                    .child(width_grip(code, *step, &h.step));
+                column(editor_w(), editor).flex_1().min_h_0()
+            }))
+    }
 }
 
 const EDGE_GRAB: f32 = 4.;
@@ -169,8 +196,20 @@ pub fn editor(
     let focus = h.step.clone();
     frame.interactivity().capture_any_mouse_down(move |ev, window, cx| {
         if !crate::popup::taken(ev, window) {
-            focus(&StepAction::Focus(step), window, cx)
+            focus(&StepAction::Focus(step), window, cx);
+            if ev.button == MouseButton::Left {
+                focus(&StepAction::Pressed(step), window, cx)
+            }
         }
+    });
+    let (over, off) = (h.step.clone(), h.step.clone());
+    frame.interactivity().capture_any_mouse_up(move |ev, window, cx| {
+        if ev.button == MouseButton::Left {
+            over(&StepAction::Released { step, inside: true }, window, cx)
+        }
+    });
+    frame.interactivity().on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+        off(&StepAction::Released { step, inside: false }, window, cx)
     });
     frame
 }

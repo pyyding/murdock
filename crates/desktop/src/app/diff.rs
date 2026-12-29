@@ -142,6 +142,9 @@ fn keep_sizes() {
     }
 }
 
+/// The longest a second press takes to be the other half of a double click.
+const TWO_PRESSES: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl Main {
     /// Where the person is. An answer that lands once they are elsewhere moves nothing.
     pub(super) fn stands(&self) -> (Option<super::DetailKey>, Pane, bool) {
@@ -498,10 +501,12 @@ impl Main {
                 StepAction::PickTab { step, file } => view.pick_tab(*step, *file, c),
                 StepAction::MoveTab { step, to } => view.move_tab(*step, *to, c),
                 StepAction::Focus(step) => view.press_on(Side::Code, *step, c),
+                StepAction::Pressed(_) => view.pressed(),
                 StepAction::Grab { grip, at } => this.grab_edge(*grip, *at, cx),
-                StepAction::MoreBody => {
-                    this.reading.commit_body_open = Some(this.reading.detail_view.page_model.eyebrow.clone())
-                }
+                StepAction::Released { step, inside } => match view.released() {
+                    Some(press) if *inside => this.shows_editor_after(press, *step, cx),
+                    _ => return,
+                },
                 StepAction::ResetSize(grip) => {
                     page::reset_size(*grip);
                     keep_sizes();
@@ -510,6 +515,23 @@ impl Main {
             }
             crate::frames::notify(cx);
         }))
+    }
+
+    /// Of a page that shows only some of the editor, a press on it brings the rest: once no second press can follow,
+    /// which is meant for what the first one was on.
+    fn shows_editor_after(&self, press: usize, step: usize, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(TWO_PRESSES).await;
+            this.update(cx, |this, cx| {
+                let Some((c, view)) = this.reading.front() else { return };
+                if view.press_was_last(press) && view.focused_ide == Some(step) {
+                    view.show_editor(c);
+                    crate::frames::notify(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn grab_edge(&mut self, grip: page::Grip, at: (i32, i32), cx: &mut Context<Self>) {
@@ -597,14 +619,15 @@ impl Main {
             at: None,
             answer: None,
             in_tree: self.keys_in_tree(),
-            paper: t.editor,
             statuses: false,
             sel: self.code.selection,
             finds: view.find_lit(c),
             link: self.code.link_over.clone(),
             pushed,
-            body_open: self.reading.commit_body_open.as_ref() == Some(&view.page_model.eyebrow),
-            prose_w: page::description_w(self.reading.page_w),
+            page_w: self.reading.page_w,
+            message: view.message.clone(),
+            // Out of sight it is not laid out, and is higher than the window.
+            head_h: Rc::new(std::cell::Cell::new(Pixels::MAX)),
         };
         (data, handlers)
     }
@@ -620,7 +643,6 @@ impl Main {
             let kept = match item {
                 page::PageItem::Ide(step) => data.room.as_ref().is_some_and(|room| room.over.step == *step),
                 page::PageItem::Head => reads,
-                _ => false,
             };
             if kept {
                 *gone = None;
@@ -630,7 +652,6 @@ impl Main {
             Some(h) => div().h(h).flex_shrink_0().into_any_element(),
             None => page_item(t, &data, &handlers, ix),
         };
-        let last = data.model.items.len().saturating_sub(1);
         let page = div()
             .id("page")
             .flex()
@@ -638,8 +659,7 @@ impl Main {
             .flex_1()
             .overflow_y_hidden()
             .track_scroll(&self.reading.detail_view.page)
-            .children((0..last).map(item))
-            .child(item(last));
+            .children((0..data.model.items.len()).map(item));
         let sheet = div()
             .relative()
             .flex()
@@ -700,8 +720,6 @@ impl Main {
             files_scroll: view.ide.files.clone(),
             code_across: view.ide.across.clone(),
             lit: view.lit.clone(),
-            body_open: false,
-            prose_w: page::PROSE_W,
             ..data
         };
         (Rc::new(data), Rc::new(handlers))

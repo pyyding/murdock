@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use crate::theme::Theme;
 use gpui::{
-    Bounds, Div, Pixels, Point, ScrollEvent, ScrollHandle, Stateful, TouchPhase, Window, div, prelude::*, px,
+    Bounds, Div, Pixels, Point, ScrollEvent, ScrollHandle, Stateful, TouchPhase, Window, div, point,
+    prelude::*, px,
 };
 
 pub use murdock_kit::edge::{from_here_own, new_frame, page};
@@ -49,7 +50,6 @@ pub fn watch() -> impl IntoElement {
 }
 
 const GAP: Duration = Duration::from_millis(160);
-const SLACK: f32 = 8.;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Surface {
@@ -62,8 +62,8 @@ pub struct Editor {
     pub step: usize,
     pub card: Bounds<Pixels>,
     pub files: Bounds<Pixels>,
-    pub rest_down: Pixels,
-    pub rest_up: Pixels,
+    /// The page ends in it: they scroll as one, the page to its end and then what is in the editor.
+    pub ends_page: bool,
     pub code: ScrollHandle,
     pub list: ScrollHandle,
     pub across: Rc<Cell<Pixels>>,
@@ -76,7 +76,6 @@ pub struct Wheel {
     owner: Option<Surface>,
     held: bool,
     across: bool,
-    sticky: bool,
 }
 
 impl Wheel {
@@ -109,8 +108,7 @@ impl Wheel {
             return false;
         }
         if fresh {
-            self.sticky = page.bounds().contains(&ev.position);
-            let owner = pick(ev.position, dy, page.offset().y, editors);
+            let owner = pick(ev.position, dy, page, editors);
             tracing::debug!(
                 target: "murdock::ui",
                 ?owner,
@@ -123,11 +121,17 @@ impl Wheel {
         if self.held {
             return false;
         }
-        let mut owner = self.owner.unwrap_or(Surface::Page);
-        let mut moved = self.push(owner, dy, page, editors);
-        if !moved && owner != Surface::Page {
-            (owner, self.owner, self.held) = (Surface::Page, Some(Surface::Page), false);
-            moved = self.push(owner, dy, page, editors);
+        let owner = self.owner.unwrap_or(Surface::Page);
+        let from = page.offset().y;
+        let (mut moved, left) = self.push(owner, dy, page, editors);
+        if left != px(0.) && !self.held {
+            // The editors stand where they were laid out, before the page moved.
+            let at = ev.position - point(px(0.), page.offset().y - from);
+            let next = pick(at, dy, page, editors);
+            if next != owner {
+                self.owner = Some(next);
+                moved |= self.push(next, left, page, editors).0;
+            }
         }
         moved
     }
@@ -148,43 +152,30 @@ impl Wheel {
         moved
     }
 
-    fn push(&mut self, owner: Surface, dy: Pixels, page: &ScrollHandle, editors: &[Editor]) -> bool {
-        let (Surface::Code(step) | Surface::Files(step)) = owner else {
-            return self.scroll_page(dy, page, editors);
-        };
-        let Some(e) = editors.iter().find(|e| e.step == step) else { return false };
+    /// Whether it moved, and what is left of `dy` at its end.
+    fn push(
+        &mut self,
+        owner: Surface,
+        dy: Pixels,
+        page: &ScrollHandle,
+        editors: &[Editor],
+    ) -> (bool, Pixels) {
+        let (Surface::Code(step) | Surface::Files(step)) = owner else { return shift(page, dy) };
+        let Some(e) = editors.iter().find(|e| e.step == step) else { return (false, dy) };
         let inner = match owner {
             Surface::Files(_) => &e.list,
             _ => &e.code,
         };
-        let (moved, spent) = shift(inner, dy);
-        self.held = moved && spent;
-        moved
-    }
-
-    fn scroll_page(&mut self, dy: Pixels, page: &ScrollHandle, editors: &[Editor]) -> bool {
-        let mut at = page.offset();
-        let want = (at.y + dy).clamp(-page.max_offset().y, px(0.));
-        let stop = stop_between(at.y, want, dy, self.sticky, editors);
-        if let Some(stop) = stop {
-            tracing::debug!(
-                target: "murdock::ui",
-                from = f32::from(at.y), to = f32::from(want), stop = f32::from(stop),
-                "page stops on an editor"
-            );
-        }
-        self.held = stop.is_some();
-        let y = stop.unwrap_or(want);
-        let moved = y != at.y;
-        at.y = y;
-        page.set_offset(at);
-        moved
+        let (moved, left) = shift(inner, dy);
+        // Beside a page of its own, one gesture moves one of the two.
+        self.held = !e.ends_page && moved && left != px(0.);
+        (moved, left)
     }
 }
 
-fn pick(at: Point<Pixels>, dy: Pixels, page_y: Pixels, editors: &[Editor]) -> Surface {
+fn pick(at: Point<Pixels>, dy: Pixels, page: &ScrollHandle, editors: &[Editor]) -> Surface {
     let Some(e) = editors.iter().find(|e| e.card.contains(&at)) else { return Surface::Page };
-    if dy < px(0.) && e.rest_down < page_y - px(SLACK) {
+    if e.ends_page && dy < px(0.) && room(page, dy) {
         return Surface::Page;
     }
     if e.files.contains(&at) {
@@ -209,43 +200,26 @@ pub fn room(h: &ScrollHandle, dy: Pixels) -> bool {
     }
 }
 
-fn shift(h: &ScrollHandle, dy: Pixels) -> (bool, bool) {
+fn shift(h: &ScrollHandle, dy: Pixels) -> (bool, Pixels) {
     let mut at = h.offset();
     let want = at.y + dy;
     let y = want.clamp(-h.max_offset().y, px(0.));
     let moved = y != at.y;
     at.y = y;
     h.set_offset(at);
-    (moved, y != want)
-}
-
-fn stop_between(from: Pixels, to: Pixels, dy: Pixels, sticky: bool, editors: &[Editor]) -> Option<Pixels> {
-    if !sticky {
-        return None;
-    }
-    let down = dy < px(0.);
-    editors
-        .iter()
-        .map(|e| if down { e.rest_down } else { e.rest_up })
-        .filter(|s| match down {
-            true => *s < from - px(SLACK) && *s > to,
-            false => *s > from + px(SLACK) && *s < to,
-        })
-        .reduce(|a, b| if down { a.max(b) } else { a.min(b) })
+    (moved, want - y)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::point;
 
-    fn editor(step: usize, down: f32, up: f32) -> Editor {
+    fn editor(step: usize) -> Editor {
         Editor {
             step,
             card: Bounds::default(),
             files: Bounds::default(),
-            rest_down: px(down),
-            rest_up: px(up),
+            ends_page: true,
             code: ScrollHandle::new(),
             list: ScrollHandle::new(),
             across: Rc::new(Cell::new(px(0.))),
@@ -254,7 +228,7 @@ mod tests {
     }
 
     fn laid_out() -> Editor {
-        let mut e = editor(0, 0., 0.);
+        let mut e = editor(0);
         e.card = Bounds::from_corners(point(px(0.), px(0.)), point(px(400.), px(200.)));
         e.files = Bounds::from_corners(point(px(0.), px(0.)), point(px(100.), px(200.)));
         e
@@ -262,55 +236,14 @@ mod tests {
 
     #[test]
     fn a_wheel_over_the_file_list_moves_the_list_or_the_page_and_never_the_code() {
-        let editors = [laid_out()];
+        let (editors, page) = ([laid_out()], ScrollHandle::new());
         let (over_files, over_code) = (point(px(50.), px(100.)), point(px(300.), px(100.)));
         let up = px(1.);
         editors[0].code.set_offset(point(px(0.), px(-50.)));
-        assert_eq!(pick(over_files, up, px(0.), &editors), Surface::Page);
-        assert_eq!(pick(over_code, up, px(0.), &editors), Surface::Code(0));
+        assert_eq!(pick(over_files, up, &page, &editors), Surface::Page);
+        assert_eq!(pick(over_code, up, &page, &editors), Surface::Code(0));
         editors[0].list.set_offset(point(px(0.), px(-50.)));
-        assert_eq!(pick(over_files, up, px(0.), &editors), Surface::Files(0));
-        assert_eq!(
-            pick(over_files, px(-1.), px(0.), &editors),
-            Surface::Page,
-            "and not the one past its end"
-        );
-    }
-
-    #[test]
-    fn a_card_the_page_has_yet_to_park_takes_nothing_of_a_downward_gesture() {
-        let mut editors = [laid_out()];
-        editors[0].rest_down = px(-300.);
-        editors[0].code.set_offset(point(px(0.), px(-50.)));
-        editors[0].list.set_offset(point(px(0.), px(-50.)));
-        let (over_files, over_code, down) = (point(px(50.), px(100.)), point(px(300.), px(100.)), px(-1.));
-        assert_eq!(pick(over_code, down, px(0.), &editors), Surface::Page);
-        assert_eq!(pick(over_files, down, px(0.), &editors), Surface::Page, "the file list too");
-        assert_eq!(pick(over_code, px(1.), px(-300.), &editors), Surface::Code(0));
-        assert_eq!(pick(over_code, px(1.), px(0.), &editors), Surface::Code(0));
-    }
-
-    #[test]
-    fn the_page_stops_at_the_first_place_it_would_pass_going_that_way() {
-        let editors = [editor(0, -100., -40.), editor(1, -900., -700.)];
-        let (down, up) = (px(-1.), px(1.));
-        let stop_between = |from, to, dy, editors: &[Editor]| stop_between(from, to, dy, true, editors);
-        assert_eq!(stop_between(px(0.), px(-2000.), down, &editors), Some(px(-100.)));
-        assert_eq!(stop_between(px(-100.), px(-2000.), down, &editors), Some(px(-900.)));
-        assert_eq!(stop_between(px(0.), px(-40.), down, &editors), None);
-        assert_eq!(stop_between(px(-2000.), px(0.), up, &editors), Some(px(-700.)));
-        assert_eq!(stop_between(px(-800.), px(0.), up, &editors), Some(px(-700.)));
-        assert_eq!(stop_between(px(-600.), px(0.), up, &editors), Some(px(-40.)));
-        assert_eq!(stop_between(px(-100.), px(-800.), down, &editors), None);
-        assert_eq!(stop_between(px(-700.), px(0.), up, &editors), Some(px(-40.)));
-        assert_eq!(stop_between(px(-99.9), px(-800.), down, &editors), None);
-        assert_eq!(stop_between(px(-700.1), px(-690.), up, &editors), None);
-    }
-
-    #[test]
-    fn a_gesture_from_outside_the_reading_column_parks_nowhere() {
-        let editors = [editor(0, -100., -40.), editor(1, -900., -700.)];
-        assert_eq!(super::stop_between(px(0.), px(-2000.), px(-1.), false, &editors), None);
-        assert_eq!(super::stop_between(px(-2000.), px(0.), px(1.), false, &editors), None);
+        assert_eq!(pick(over_files, up, &page, &editors), Surface::Files(0));
+        assert_eq!(pick(over_files, px(-1.), &page, &editors), Surface::Page, "and not the one past its end");
     }
 }

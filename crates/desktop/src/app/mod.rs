@@ -297,6 +297,12 @@ pub enum StepAction {
         row: usize,
     },
     Focus(usize),
+    Pressed(usize),
+    /// The press is over, on the editor or off it.
+    Released {
+        step: usize,
+        inside: bool,
+    },
     PickTab {
         step: usize,
         file: usize,
@@ -313,7 +319,6 @@ pub enum StepAction {
     /// The code alone, filling the window.
     Fill,
     ResetSize(crate::page::Grip),
-    MoreBody,
     FindStep(usize, isize),
     Browse {
         whole_repo: bool,
@@ -820,7 +825,6 @@ impl Main {
                 newer: Default::default(),
                 description_whole: false,
                 link_copied: (0, false),
-                commit_body_open: None,
                 arts: Default::default(),
                 nav: threads::Nav::new(cx),
                 threads_read: Default::default(),
@@ -1408,6 +1412,7 @@ impl Render for Main {
         self.reading.window_h = f32::from(window.viewport_size().height);
         self.shut_lost_menu(cx);
         self.reading.page_w = self.page_room();
+        self.reading.detail_view.page_is(self.reading.page_w);
         let search = self.home.list_filter.input.read(cx);
         let held = search.focus_handle.contains_focused(window, cx);
         let searching = held || !search.text(cx).is_empty();

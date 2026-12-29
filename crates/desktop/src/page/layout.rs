@@ -14,9 +14,18 @@ pub const SIDE_W: f32 = 320.;
 /// Between the page's own column and its side column.
 pub const SIDE_GAP: f32 = 48.;
 
-/// How wide a commit's message is on a page `page_w` wide: `PROSE_W`, or the room where the page leaves less.
-pub fn description_w(page_w: f32) -> f32 {
-    (page_w - 2. * PAD).min(PROSE_W)
+/// A commit's page this wide or wider has the message beside the code, and one less wide has it over the code.
+pub const WIDE_PAGE: f32 = 1600.;
+
+pub fn is_wide(page_w: f32) -> bool {
+    page_w >= WIDE_PAGE
+}
+
+/// How wide the head of a commit's page is, on a page `page_w` wide: all of a wide one, else `PROSE_W`, or the
+/// room where the page leaves less.
+pub fn head_w(page_w: f32) -> f32 {
+    let room = page_w - 2. * PAD;
+    if is_wide(page_w) { room } else { room.min(PROSE_W) }
 }
 
 pub const PAGE_TOP: f32 = 8.;
@@ -27,11 +36,15 @@ const EXPLORER_MIN: i32 = 130;
 
 const EXPLORER_MAX: i32 = 460;
 
-/// The least of the page's height a commit's editor takes, with the gap over it. Under a message too long
-/// to leave that much, the page scrolls to it.
-pub(super) const IDE_LEAST: f32 = 0.6;
+/// Over and under a commit's editor, so the page scrolled to its end shows it with the same air on every side.
+pub(super) const IDE_GAP: f32 = PAD;
 
-pub(super) const IDE_GAP: f32 = 40.;
+/// The least of its full height a commit's editor has. Where a message leaves that much of the window it ends with
+/// the window; else it has its full height, and the page scrolls to it.
+pub(super) const IDE_LEAST: f32 = 0.85;
+
+/// The same on a wide page, where only a title of many lines leaves less.
+pub(super) const WIDE_LEAST: f32 = 0.5;
 
 pub const IDE_RADIUS: f32 = 12.;
 

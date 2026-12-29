@@ -165,7 +165,7 @@ fn a_commit_with_no_document_is_its_message_over_one_editor_of_every_file() {
     assert_eq!(m.title.text, "Rename one and ten");
     assert_eq!(m.body.first().and_then(|b| b.prose()).map(|p| p.text.as_ref()), Some("Why."));
     assert!(m.eyebrow.starts_with("aaaaaaa · Ada Lovelace · "), "{}", m.eyebrow);
-    assert!(matches!(m.items[..], [PageItem::Head, PageItem::Ide(0), PageItem::Tail]));
+    assert!(matches!(m.items[..], [PageItem::Head, PageItem::Ide(0)]));
     let files = &m.sections[0].files;
     assert_eq!(files.iter().map(|f| f.path.as_ref()).collect::<Vec<_>>(), ["dir/a.rs", "b.rs"]);
     assert_eq!((files[0].added, files[0].removed), (2, 2), "both hunks of the file");

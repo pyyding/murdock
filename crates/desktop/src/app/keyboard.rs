@@ -678,6 +678,9 @@ pub(super) mod tests {
         stops(&main, cx, "described-0", (30., 0.));
         let commit = crate::page::tests::commit_change();
         show(&main, cx, DetailKey::Commit { repo: 0, sha: "a".repeat(40) }, commit);
+        // On a wide page the editor has no width of its own to drag.
+        cx.simulate_resize(gpui::size(px(1440.), px(900.)));
+        cx.run_until_parked();
         stops(&main, cx, "width-grip", (-90., 0.));
         stops(&main, cx, "files-grip", (30., 0.));
         let words = [1, 3].map(|byte| Spot { at: 2.into(), byte });

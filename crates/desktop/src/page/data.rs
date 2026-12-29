@@ -1,5 +1,5 @@
 use super::{
-    ide::ide,
+    ide::Ide,
     layout::PAD,
     model::{PageItem, PageModel, StepPane},
     prose::head,
@@ -67,14 +67,15 @@ pub struct PageData {
     pub bare: &'static str,
     /// The files are a repository's, and no change's.
     pub in_repo: Option<InRepo>,
-    pub paper: gpui::Hsla,
     pub statuses: bool,
     pub sel: Option<Selection>,
     pub finds: Vec<Option<find::Lit>>,
     pub link: Option<(select::Column, select::Place, Range<usize>)>,
-    /// A commit's message is shown whole, and how wide it is.
-    pub body_open: bool,
-    pub prose_w: f32,
+    pub page_w: f32,
+    /// How far down a commit's message is, where it stands beside the code.
+    pub message: ScrollHandle,
+    /// How high a commit's message stands over the editor: said as it is laid out, before the editor is.
+    pub head_h: Rc<Cell<Pixels>>,
 }
 
 pub struct Room {
@@ -104,12 +105,12 @@ pub struct PageHandlers {
 pub fn page_item(t: &Theme, d: &Rc<PageData>, h: &Rc<PageHandlers>, ix: usize) -> AnyElement {
     let m = &d.model;
     match m.items.get(ix) {
-        Some(PageItem::Head) => head(t, m, d, h).into_any_element(),
+        Some(PageItem::Head) => head(t, m, d, h),
         Some(PageItem::Ide(i)) => match m.sections.get(*i) {
-            Some(s) => ide(t.code(), d, h, s, *i).into_any_element(),
+            Some(_) => Ide { d: d.clone(), h: h.clone(), step: *i }.into_any_element(),
             None => div().into_any_element(),
         },
-        Some(PageItem::Tail) | None => div().h(px(PAD)).flex_shrink_0().into_any_element(),
+        None => div().into_any_element(),
     }
 }
 
