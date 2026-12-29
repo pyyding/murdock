@@ -306,10 +306,17 @@ The base is never worked out from history.
       (`git/journal.rs`). So the command, the window and the phone all write to one list, also where the work
       failed or stopped halfway, and each can put back what another did from that checkout.
     - **The record comes first** (2026-12-18). It is one file, `.git/murdock/undo/ID`, with a line for each step,
-      on disk before that step: where each ref and the checkout are, and where they go. A command that cannot
+      written before that step: where each ref and the checkout are, and where they go. A command that cannot
       write it does not begin. So one that is killed, or that a full disk stops, has a way back like any other. The
       next command, and the window as it opens the repository, name it and the one command that puts it back.
       Nothing is put back or finished by itself.
+    - **Its lines do not wait for the disk** (2026-12-29). A kill loses none of them. A power cut can take the last
+      ones, with the branches moved all the same: a record without an end that was begun before the computer last
+      started has no undo, and says so and how to reach the commits it kept. One stopped before its first step has no
+      ref yet, and is not listed. An undo that goes on after such a cut looks again where the branches are; one that
+      was itself stopped since the computer started leaves them alone. Forced to the disk are its name, so that no ID
+      is given twice, and what its ref adds to git: that ref, the commit it names and the tree of what was staged. A
+      ref that names a lost object stops every fetch. The commits a person made are as safe as git makes them.
     - **An undo is written down the same way**, and the same undo again goes on where it was stopped: what is back
       already counts as done. Git holds every local ref ready to go in one transaction while origin is pushed to,
       so origin's no changes nothing here.

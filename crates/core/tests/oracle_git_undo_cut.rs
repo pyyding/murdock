@@ -16,6 +16,16 @@
 //! read as nothing. Every ID said before is still listed, a new one is none of them, the refs that hold commits
 //! stay, and the other records still take back what they did.
 //!
+//! Law, a power cut: the lines of a record do not wait for the disk, so they may be cut at any byte or be zeros, and
+//! what git did may be lost beside them. Undoing it then gives back all there was or changes nothing, its ID is not
+//! given again, the next command and its undo work, and so do a fetch and git's own clean-up.
+//!
+//! Law, not begun: a command that a power cut stopped before its first step is not listed, whatever is left of its
+//! record.
+//!
+//! Law, one session: an undo that was cut off and is run again since the computer started does the same, whether its
+//! command ran before that start or after it: a branch that the person or another command moved meanwhile stays.
+//!
 //! Law, hooks: an undo of a commit changes no file, whatever the person's hooks staged, wrote or moved; the index
 //! is what it was before the command; or it is refused and changes nothing.
 //!
@@ -33,6 +43,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::Result;
+use murdock_core::brand::{DATA_REF, ID, UNDO_REFS};
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::Git;
@@ -791,6 +802,271 @@ proptest! {
             let id = unread.as_ref().unwrap().id();
             prop_assert!(listed(&w.git()).iter().all(|e| e.id() != id), "{} is still listed after {}", id, does);
         }
+    }
+}
+
+/// What a power cut left of a record: its name and the ref of its commits are forced to the disk, its lines are not.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Left {
+    Lines,
+    /// The ref is still at what it held while the command ran.
+    OldRef,
+    NoRef,
+    NoFile,
+}
+
+/// The text of a record as an earlier start of the computer wrote it.
+fn of_an_earlier_start(text: &str) -> String {
+    let boot = boot_of(text);
+    text.replace(&boot, &"0".repeat(boot.len()))
+}
+
+fn boot_of(text: &str) -> String {
+    let (_, rest) = text.split_once("\"boot\":\"").expect("it says in which start it was begun");
+    rest.split_once('"').unwrap().0.to_string()
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 48, ..oracle::config() })]
+
+    #[test]
+    fn after_a_power_cut_an_undo_gives_all_back_or_changes_nothing(
+        at in at(), c in cmd(), killed in prop::option::weighted(0.2, cut()), undone in prop::bool::weighted(0.4),
+        end in any::<prop::sample::Index>(), after_a_line in any::<bool>(), zeros in any::<bool>(),
+        left in prop_oneof![4 => Just(Left::Lines), 1 => Just(Left::OldRef), 1 => Just(Left::NoRef), 1 => Just(Left::NoFile)],
+        lost in prop::option::of(any::<prop::sample::Index>()),
+    ) {
+        let w = World::new(&at);
+        let (mut start, kept) = (w.look(), w.kept());
+        let ref_file = w.work.join(".git").join(UNDO_REFS).join("u1");
+        let first_held = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let (seen, looks_at) = (first_held.clone(), ref_file.clone());
+        let look = move |_: &str| {
+            let mut seen = seen.borrow_mut();
+            *seen = seen.take().or_else(|| std::fs::read(&looks_at).ok());
+            Fate::Go
+        };
+        fault::during(look, || recorded(&w.work, c)).unwrap().ok();
+        let first_held = first_held.take();
+        let steps = match killed {
+            Some(_) => {
+                w.again(&kept);
+                steps_of(|| recorded(&w.work, c)).1
+            }
+            None => Vec::new(),
+        };
+        if let Some(cut) = killed.filter(|_| !steps.is_empty()) {
+            w.again(&kept);
+            cut_at(cut.among(&steps), cut, || recorded(&w.work, c));
+        }
+        let Some(entry) = newest(&w.git()) else { return Ok(()) };
+        let id = entry.id();
+        prop_assert_eq!(&id, "u1");
+        let refs = || -> BTreeMap<String, String> {
+            let all = sh(&w.work, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", DATA_REF]);
+            all.lines().filter_map(|l| l.split_once(' ')).map(|(n, at)| (n.into(), at.into())).collect()
+        };
+        if undone && matches!(entry.way, Way::Back(_)) {
+            let before = refs();
+            journal::undo(&w.git(), &entry).unwrap();
+            let after = refs();
+            let names: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+            let moved: Vec<&String> = names.into_iter().filter(|n| before.get(*n) != after.get(*n)).collect();
+            if let Some(lost) = lost.filter(|_| !moved.is_empty()) {
+                let name = *lost.get(&moved);
+                match before.get(name) {
+                    Some(was) => sh(&w.work, &["update-ref", name, was]),
+                    None => sh(&w.work, &["update-ref", "-d", name]),
+                };
+            }
+        }
+        let file = w.work.join(".git").join(ID).join("undo").join(&id);
+        let text = of_an_earlier_start(&std::fs::read_to_string(&file).unwrap()).into_bytes();
+        // Between two lines all that is left can be read, and nothing in it says that there was more.
+        let lines: Vec<usize> = (1..=text.len()).filter(|n| text[n - 1] == b'\n').collect();
+        let end = if after_a_line { *end.get(&lines) } else { end.index(text.len()) };
+        // One that only somebody's hand took away stands beside the steps it had.
+        let end = if matches!(left, Left::NoRef) { end.max(lines[1.min(lines.len() - 1)]) } else { end };
+        let mut bytes = text[..end].to_vec();
+        if zeros {
+            bytes.resize(text.len(), 0);
+        }
+        std::fs::write(&file, bytes).unwrap();
+        match (left, first_held) {
+            (Left::OldRef, Some(held)) => std::fs::write(&ref_file, held).unwrap(),
+            (Left::NoRef, _) => drop(std::fs::remove_file(&ref_file)),
+            (Left::NoFile, _) => std::fs::remove_file(&file).unwrap(),
+            _ => {}
+        }
+        let after = w.look();
+
+        let journal = || Journal::of(&w.git()).unwrap();
+        match journal().named(&id).unwrap() {
+            None => prop_assert!(after == start, "{} is not known any more", id),
+            Some(entry) => {
+                let said = entry.cut_off();
+                let out = journal::undo(&w.git(), &entry);
+                let now = w.look();
+                match &out {
+                    Err(_) => prop_assert!(now == after, "refused, and changed: {:#?}", differ(&after, &now)),
+                    Ok(_) => {
+                        if !w.beside.exists() {
+                            start.retain(|name, _| !name.starts_with("beside "));
+                        }
+                        prop_assert!(now == start, "undone by half ({:?}): {:#?}", said, differ(&start, &now));
+                    }
+                }
+            }
+        }
+        sh(&w.work, &["branch", "-q", "z", "main"]);
+        let before = w.look();
+        let delete = |git: &Recording| git.delete_branch("z", &git.rev_parse("z")?);
+        let next = journal::recorded(&w.git(), By::Command, "delete z", delete);
+        let (out, next) = next.unwrap();
+        prop_assert!(out.is_ok(), "the next command: {:?}", out);
+        let next = next.back().unwrap();
+        prop_assert!(next.id() != id, "{} is given again", id);
+        journal::undo(&w.git(), &next).unwrap();
+        prop_assert_eq!(w.look(), before);
+        for words in [&["fetch", "-q", "origin"][..], &["gc", "-q"]] {
+            let out = Command::new("git").current_dir(&w.work).args(words).output().unwrap();
+            prop_assert!(out.status.success(), "{:?}: {}", words, String::from_utf8_lossy(&out.stderr));
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 12, ..oracle::config() })]
+
+    /// Its ref is on the disk before its first step: without the one there was none of the other.
+    #[test]
+    fn a_command_a_power_cut_stopped_before_its_first_step_is_not_listed(
+        at in at(), c in cmd(), end in any::<prop::sample::Index>(), whole in any::<bool>(), zeros in any::<bool>(),
+    ) {
+        let w = World::new(&at);
+        let start = w.look();
+        let mut asked = 0;
+        let before_its_ref = move |step: &str| {
+            asked += usize::from(step == "record");
+            if asked == 4 { Fate::Stop } else { Fate::Go }
+        };
+        if fault::during(before_its_ref, || recorded(&w.work, c)).is_some() {
+            return Ok(());
+        }
+        let file = w.work.join(".git").join(ID).join("undo").join("u1");
+        prop_assert!(file.exists() && !w.work.join(".git").join(UNDO_REFS).join("u1").exists());
+        let text = of_an_earlier_start(&std::fs::read_to_string(&file).unwrap()).into_bytes();
+        let mut bytes = text[..if whole { text.len() } else { end.index(text.len()) }].to_vec();
+        if zeros {
+            bytes.resize(text.len(), 0);
+        }
+        std::fs::write(&file, bytes).unwrap();
+        prop_assert!(w.look() == start);
+        let journal = || Journal::of(&w.git()).unwrap();
+        prop_assert_eq!(journal().list().unwrap(), Vec::new());
+        prop_assert_eq!(journal().cut_off().unwrap(), Vec::new());
+        sh(&w.work, &["branch", "-q", "z", "main"]);
+        let delete = |git: &Recording| git.delete_branch("z", &git.rev_parse("z")?);
+        let (out, next) = journal::recorded(&w.git(), By::Command, "delete z", delete).unwrap();
+        prop_assert!(out.is_ok());
+        prop_assert_eq!(next.back().unwrap().id(), "u2");
+        prop_assert!(!file.exists(), "left behind");
+    }
+}
+
+/// What happens between an undo that was cut off and the same one again.
+#[derive(Debug, Clone, Copy)]
+enum Between {
+    Nothing,
+    /// The person puts a branch where the command had left it.
+    PutBack(prop::sample::Index),
+    Deleted(prop::sample::Index),
+    /// The same command once more.
+    Again,
+}
+
+fn between() -> impl Strategy<Value = Between> {
+    prop_oneof![
+        1 => Just(Between::Nothing),
+        3 => any::<prop::sample::Index>().prop_map(Between::PutBack),
+        2 => any::<prop::sample::Index>().prop_map(Between::Deleted),
+        3 => Just(Between::Again),
+    ]
+}
+
+fn branch_tips(w: &World) -> BTreeMap<String, String> {
+    let all = sh(&w.work, &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"]);
+    all.lines().filter_map(|l| l.split_once(' ')).map(|(n, at)| (n.into(), at.into())).collect()
+}
+
+/// `stop` says before which of the steps of the undo it is killed.
+fn undo_again_in_one_session(
+    at: At,
+    c: Cmd,
+    stop: impl FnOnce(&[String]) -> usize,
+    act: Between,
+) -> Result<(), TestCaseError> {
+    let w = World::new(&at);
+    let before = branch_tips(&w);
+    recorded(&w.work, c).ok();
+    let Some(entry) = newest(&w.git()).filter(|e| matches!(e.way, Way::Back(_))) else { return Ok(()) };
+    let left = branch_tips(&w);
+    let file = w.work.join(".git").join(ID).join("undo").join(entry.id());
+    let text = std::fs::read_to_string(&file).unwrap();
+    let now = boot_of(&text);
+    let text = of_an_earlier_start(&text);
+    let then = boot_of(&text);
+    std::fs::write(&file, &text).unwrap();
+
+    let kept = w.kept();
+    let (out, steps) = steps_of(|| journal::undo(&w.git(), &entry));
+    prop_assert!(out.is_ok(), "{:?}", out);
+    w.again(&kept);
+    let stop = stop(&steps);
+    let mut n = 0;
+    let kill = move |_: &str| {
+        n += 1;
+        if n == stop + 1 { Fate::Stop } else { Fate::Go }
+    };
+    prop_assert!(fault::during(kill, || journal::undo(&w.git(), &entry)).is_none());
+    let names: std::collections::BTreeSet<&String> = before.keys().chain(left.keys()).collect();
+    let moved: Vec<&String> = names.into_iter().filter(|n| before.get(*n) != left.get(*n)).collect();
+    match act {
+        Between::PutBack(which) if !moved.is_empty() => {
+            let name = *which.get(&moved);
+            match left.get(name) {
+                Some(at) => sh(&w.work, &["update-ref", name, at]),
+                None => sh(&w.work, &["update-ref", "-d", name]),
+            };
+        }
+        Between::Deleted(which) if !moved.is_empty() => {
+            sh(&w.work, &["update-ref", "-d", which.get(&moved)]);
+        }
+        Between::Again => drop(recorded(&w.work, c)),
+        _ => {}
+    }
+    let kept = w.kept();
+    let again = || (journal::undo(&w.git(), &entry).map_err(|e| format!("{e:#}")), w.look());
+    let earlier = again();
+    w.again(&kept);
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace(&then, &now)).unwrap();
+    let same = again();
+    prop_assert_eq!(&earlier.0, &same.0);
+    prop_assert!(earlier.1 == same.1, "not as in one session: {:#?}", differ(&same.1, &earlier.1));
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 48, ..oracle::config() })]
+
+    #[test]
+    fn an_undo_run_again_in_one_session_leaves_what_was_done_meanwhile(
+        at in at(), c in cmd(), cut in cut(), late in any::<bool>(), act in between(),
+    ) {
+        // Late is once its branches are back, which is when somebody can go on with them.
+        let stop = |steps: &[String]| if late { steps.len() - 1 } else { cut.among(steps) };
+        undo_again_in_one_session(at, c, stop, act)?;
     }
 }
 

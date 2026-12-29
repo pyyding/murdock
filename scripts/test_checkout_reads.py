@@ -10,7 +10,7 @@ TESTS = re.compile(r"^#\[cfg\((?:all\()?test\b.*\]\n(?:#\[.*\]\n)*mod \w+ \{\n.*
 ONLY_TESTS = ("tests.rs", "parity.rs")
 # How many bare reads a file may have: of what the app keeps, of the system's files, or of a file the person picked.
 MAY = {
-    "intel/deps/archive.rs": 2, "intel/deps/library.rs": 1, "intel/deps/mod.rs": 1, "intel/exact/family.rs": 4,
+    "intel/deps/archive.rs": 2, "intel/deps/library.rs": 1, "intel/deps/mod.rs": 1, "intel/exact/family.rs": 3,
     "intel/exact/session.rs": 1, "intel/exact/tool.rs": 3, "intel/exact/yes.rs": 1, "intel/framework.rs": 3,
     "intel/listed.rs": 5, "intel/pack.rs": 1, "intel/ready.rs": 2, "intel/taught.rs": 1, "review/kept_files.rs": 2,
     "review/attachments.rs": 2, "review/drawn.rs": 1, "review/library.rs": 1, "review/private.rs": 3, "review/viewed.rs": 1,

@@ -266,7 +266,7 @@ murdock undo u17
 
 A command that moved something ends with an ID, such as `u17`. Undo shows who did it and what goes back: the branches, the stack, the checkout with what was staged, and the copies on origin. Then it waits for your yes. Without an ID it shows the newest. What you did in the app or from your phone is in the same list, and so is a command that failed halfway.
 
-A command that was killed halfway, or stopped by a full disk, can be undone too. The next command and the app name it, with the ID to undo. If an undo is stopped, run it again and it goes on from there.
+A command that was killed halfway, or stopped by a full disk, can be undone too. The next command and the app name it, with the ID to undo. That stops working once the computer has restarted, because the end of its record may be lost. Murdock then says so, and gives you the command that shows the commits it kept. If an undo is stopped, run it again and it goes on from there.
 
 One command changes a repository at a time, whichever worktree it runs in. A second one waits up to 30 seconds and says what it waits for. Commands that only look, and dry runs, never wait.
 

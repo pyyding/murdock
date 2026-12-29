@@ -87,9 +87,9 @@ impl One {
     }
 }
 
-/// Which start of the computer this is, where the time a process started does not say it.
+/// Where the time a process started does not say it.
 fn boot() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default()
+    crate::boot::id().unwrap_or_default().to_string()
 }
 
 /// Ends what an app that was killed left running. One that still runs keeps its own.

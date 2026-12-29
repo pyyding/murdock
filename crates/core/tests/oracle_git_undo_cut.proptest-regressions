@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 5861ff191eb15d8d90f349a0998e7f0b412e40a030328f6ccb580259e66f76e3 # shrinks to at = At { on: 2, staged: false, edited: false, loose: false, beside: 1 }, c = Fold(2), cuts = [Cut { kind: Index(0), nth: Index(317195181283), fails: true, written: Index(3380768024866137406) }, Cut { kind: Index(15401625784554308906), nth: Index(16225862788144872087), fails: true, written: Index(67886207444907487) }, Cut { kind: Index(66689253833406650), nth: Index(2703954331686412343), fails: false, written: Index(4426420558922081) }]
+cc 2d1bf19ddc7d6978160b7fd9ffd6321d688005442a0b4f013b33ec2985ad2699 # shrinks to at = At { on: 3, staged: false, edited: false, loose: false, beside: 0 }, c = Rename(2), killed = None, undone = true, end = Index(14569642138624541531), after_a_line = false, zeros = false, left = Lines, lost = Some(Index(6148914691236517206))

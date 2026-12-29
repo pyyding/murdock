@@ -489,7 +489,9 @@ impl Git {
     /// asks has the repository's lock, so that one name does, and a copy left by a kill is written over.
     pub(super) fn index_tree(&self) -> Result<String> {
         let copy = self.index_copy()?;
-        let tree = self.exec_plain(&["write-tree"], &[("GIT_INDEX_FILE", &copy.to_string_lossy())], None);
+        // A record names it: what it adds to what git has goes to the disk before that does.
+        let words = ["-c", "core.fsync=loose-object", "write-tree"];
+        let tree = self.exec_plain(&words, &[("GIT_INDEX_FILE", &copy.to_string_lossy())], None);
         let _ = std::fs::remove_file(&copy);
         tree.map(|t| t.trim_end().to_string())
     }

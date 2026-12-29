@@ -1,5 +1,6 @@
 pub mod about;
 pub mod artifact_files;
+mod boot;
 pub mod brand;
 pub mod check;
 pub mod config;

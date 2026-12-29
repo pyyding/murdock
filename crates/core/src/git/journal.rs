@@ -4,6 +4,9 @@
 //! A record is a log of one operation: begun, done, being undone, undone. It is on disk before the first thing
 //! the command changes, and each step is in it before it is made. What was cut off halfway says so to whoever
 //! comes next, and its undo puts back as much as was done.
+//!
+//! Its lines do not wait for the disk: only its name does, and the ref that holds its commits. After a power cut the
+//! last ones may lack their end, and git's own refs may not be where the lines say.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -22,14 +25,14 @@ pub use super::lock::{SAYS, let_go, lock};
 pub use super::moved::Told;
 use super::moved::{self, Log, Moved};
 pub(crate) use super::moved::{landed, tells, told};
-use super::undo::{Overtaken, Plan, Pushed, Undo, Written};
+use super::undo::{Here, Overtaken, Plan, Pushed, Undo, Written};
 use super::{Git, args, fault, not_a_rev};
 use crate::brand::{CLI, UNDO_REFS};
 
 /// For each checkout: a busy one must not push out what another can still take back.
 const KEPT: usize = 50;
 
-/// Nothing that git wrote for a record is worth less than the record.
+/// A ref that names what is not on the disk stops every fetch after a power cut, and git by itself forces neither.
 const SYNCED: [&str; 2] = ["-c", "core.fsync=all"];
 
 /// What the commit under the ref of a record is called once the command has ended.
@@ -108,10 +111,21 @@ pub struct Entry {
     pub by: By,
     pub at: u64,
     pub root: PathBuf,
+    /// The start of the computer it was begun in, where that is known.
+    boot: Option<String>,
     pub way: Way,
     pub state: State,
-    /// What its undo set out to do, and whether the refs here have gone back.
-    undoing: Option<(Plan, bool)>,
+    undoing: Option<Undoing>,
+}
+
+/// How far its undo came.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Undoing {
+    plan: Plan,
+    /// Whether the refs here have gone back.
+    back: bool,
+    /// The start of the computer that this was written in.
+    boot: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -127,6 +141,12 @@ pub enum State {
 }
 
 impl Entry {
+    /// Then lines of its record may be lost, and what git did beside them.
+    fn of_an_earlier_start(&self) -> bool {
+        let boot = self.undoing.as_ref().map_or(&self.boot, |it| &it.boot);
+        boot.as_deref().zip(crate::boot::id()).is_some_and(|(then, now)| then != now)
+    }
+
     pub fn id(&self) -> String {
         format!("u{}", self.number)
     }
@@ -134,7 +154,7 @@ impl Entry {
     /// What undoing it does, or what is left of that.
     pub fn says(&self, git: &Git) -> Vec<String> {
         match (&self.undoing, &self.way) {
-            (Some((plan, _)), _) => Plan::says(plan),
+            (Some(it), _) => Plan::says(&it.plan),
             (None, Way::Back(undo)) => Undo::says(undo, git),
             (None, Way::None(_)) => Vec::new(),
         }
@@ -227,12 +247,18 @@ enum Line {
         by: By,
         at: u64,
         root: PathBuf,
+        boot: Option<String>,
     },
     Step(moved::Line),
     Done(Way),
-    Undoing(Plan),
+    Undoing {
+        plan: Plan,
+        boot: Option<String>,
+    },
     /// The refs here are where they were before.
-    Back,
+    Back {
+        boot: Option<String>,
+    },
     /// The undo changed nothing.
     Kept,
     Undone,
@@ -255,11 +281,10 @@ impl Drop for Writing {
 }
 
 impl Writing {
-    fn write(&mut self, line: &Line, synced: bool) -> Result<()> {
+    fn write(&mut self, line: &Line) -> Result<()> {
         fault::step(|| "record".into())?;
         let text = serde_json::to_string(line)? + "\n";
-        let out = self.file.write_all(text.as_bytes());
-        match out.and_then(|()| if synced { self.file.sync_data() } else { Ok(()) }) {
+        match self.file.write_all(text.as_bytes()) {
             Ok(()) => self.len += text.len() as u64,
             Err(e) => {
                 // The half of a line would spoil the next one.
@@ -287,13 +312,13 @@ impl Open {
             Some(it) => it,
             none => none.insert(Journal::of(&self.git)?.begin(&self.what, self.by)?),
         };
-        it.write(&Line::Step(line.clone()), true)
+        it.write(&Line::Step(line.clone()))
     }
 
-    /// What became of a step. Not synced: where that is lost, the step before it says enough.
+    /// What became of a step.
     pub(super) fn note(&self, line: &moved::Line) -> Result<()> {
         match &mut *self.writing.borrow_mut() {
-            Some(it) => it.write(&Line::Step(line.clone()), false),
+            Some(it) => it.write(&Line::Step(line.clone())),
             None => Ok(()),
         }
     }
@@ -308,6 +333,8 @@ pub struct Journal {
 struct Filed {
     entry: Entry,
     steps: Vec<moved::Line>,
+    /// Not one whole line is in it.
+    blank: bool,
 }
 
 impl Journal {
@@ -393,8 +420,10 @@ impl Journal {
             since.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
         let read = || {
             let text = (&file).rewind().and_then(|()| std::io::read_to_string(&file));
+            let blank = text.as_ref().is_ok_and(|text| !text.contains('\n'));
             let read = text.map_err(anyhow::Error::from).and_then(|text| Filed::parse(number, &text));
-            read.unwrap_or_else(|e| Filed::unread(number, path.clone(), &format!("{e:#}"), since))
+            let unread = |e| Filed::unread(number, path.clone(), &format!("{e:#}"), since);
+            Filed { blank, ..read.unwrap_or_else(unread) }
         };
         let mut it = read();
         if matches!(it.entry.state, State::CutOff | State::UndoCutOff) {
@@ -409,8 +438,15 @@ impl Journal {
     }
 
     /// With the way back of one that was cut off, as the repository is now. Nothing where that changed nothing.
-    fn whole(&self, Filed { mut entry, steps }: Filed) -> Option<Entry> {
+    fn whole(&self, Filed { mut entry, steps, blank }: Filed) -> Option<Entry> {
+        let held = match entry.state {
+            State::CutOff => self.held(entry.number),
+            State::Unread if blank => self.held(entry.number),
+            _ => None,
+        };
         match entry.state {
+            // Its ref is on the disk before its first step.
+            State::Unread if blank && held.is_none() => return None,
             State::Running => {
                 entry.way = Way::None(vec![Told {
                     what: "it is still running".into(),
@@ -418,9 +454,22 @@ impl Journal {
                 }]);
             }
             // Its ref is written anew once its end is in the file: that has lost the rest since.
-            State::CutOff if self.ended(entry.number) => {
+            State::CutOff if held.as_deref() == Some(ENDED) => {
                 let why = "what it says of its end is gone";
                 return Some(Filed::unread(entry.number, self.path(entry.number), why, entry.at).entry);
+            }
+            State::CutOff if entry.of_an_earlier_start() => {
+                if held.is_none() && steps.is_empty() {
+                    return None;
+                }
+                entry.way = Way::None(vec![Told {
+                    what: "the computer was started again since, and the end of its record may be lost"
+                        .into(),
+                    by_hand: format!(
+                        "every commit from before it is kept, and `git log {UNDO_REFS}u{}` shows them",
+                        entry.number
+                    ),
+                }]);
             }
             State::CutOff => {
                 let git = Git::open(&entry.root).unwrap_or_else(|_| self.git.clone());
@@ -438,10 +487,13 @@ impl Journal {
         Some(entry)
     }
 
-    fn ended(&self, number: u64) -> bool {
+    /// What the commit under its ref is called. None where there is no such ref.
+    fn held(&self, number: u64) -> Option<String> {
         let name = format!("{UNDO_REFS}u{number}");
         let said = self.git.exec_plain(&["for-each-ref", "--format=%(contents:subject)", &name], &[], None);
-        said.is_ok_and(|said| said.trim_end() == ENDED)
+        // One that cannot be asked about counts as there.
+        let said = said.map_or_else(|_| "?".into(), |said| said.trim_end().to_string());
+        (!said.is_empty()).then_some(said)
     }
 
     /// A record on disk, with every tip there is under a ref of its own, before anything is changed.
@@ -461,9 +513,10 @@ impl Journal {
             let mut it = Writing { number, path: path.clone(), file, len: 0 };
             let at = crate::now();
             let root = self.git.root().to_path_buf();
-            it.write(&Line::Begun { what: what.into(), by, at, root }, true)?;
+            it.write(&Line::Begun { what: what.into(), by, at, root, boot: boot() })?;
             fault::step(|| "record".into())?;
             std::fs::rename(&new, &path)?;
+            // Its number is not given again then, whatever a power cut takes of it.
             File::open(&self.dir)?.sync_all()?;
             let tips = || tips.iter().filter(|(name, _)| !name.starts_with(UNDO_REFS));
             let words: String = tips().map(|(name, at)| format!("{at} {name}\n")).collect();
@@ -506,12 +559,12 @@ impl Journal {
         let mut gone = Vec::new();
         for it in self.files(|n| n != newest)?.into_iter().rev() {
             let Entry { number, state, root, .. } = it.entry.clone();
-            if state == State::Unread {
+            let empty = matches!(state, State::CutOff | State::Unread) && self.whole(it).is_none();
+            if state == State::Unread && !empty {
                 continue;
             }
             let more = left.entry(root.clone()).or_default();
             *more += 1;
-            let empty = state == State::CutOff && self.whole(it).is_none();
             if *more >= KEPT || empty || (!root.exists() && matches!(state, State::Done | State::Undone)) {
                 gone.push(number);
             }
@@ -551,11 +604,12 @@ impl Filed {
             by: By::Command,
             at,
             root: PathBuf::new(),
+            boot: None,
             way: Way::None(vec![told]),
             state: State::Unread,
             undoing: None,
         };
-        Self { entry, steps: Vec::new() }
+        Self { entry, steps: Vec::new(), blank: false }
     }
 
     fn parse(number: u64, text: &str) -> Result<Self> {
@@ -565,21 +619,26 @@ impl Filed {
             let line = lines.next()?;
             Some(serde_json::from_str::<Line>(line).context("damaged, or written by another version"))
         };
-        let Some(Line::Begun { what, by, at, root }) = next().transpose()? else {
+        let Some(Line::Begun { what, by, at, root, boot }) = next().transpose()? else {
             bail!("it does not begin as a record does");
         };
         let way = Way::None(Vec::new());
-        let mut entry = Entry { number, what, by, at, root, way, state: State::CutOff, undoing: None };
+        let mut entry = Entry { number, what, by, at, root, boot, way, state: State::CutOff, undoing: None };
         let mut steps = Vec::new();
         while let Some(line) = next().transpose()? {
             match line {
                 Line::Begun { .. } => bail!("it begins twice"),
                 Line::Step(step) => steps.push(step),
                 Line::Done(way) => (entry.way, entry.state) = (way, State::Done),
-                Line::Undoing(plan) => {
-                    (entry.undoing, entry.state) = (Some((plan, false)), State::UndoCutOff);
+                Line::Undoing { plan, boot } => {
+                    let undoing = Undoing { plan, back: false, boot };
+                    (entry.undoing, entry.state) = (Some(undoing), State::UndoCutOff);
                 }
-                Line::Back => entry.undoing.iter_mut().for_each(|(_, back)| *back = true),
+                Line::Back { boot } => {
+                    if let Some(it) = &mut entry.undoing {
+                        (it.back, it.boot) = (true, boot);
+                    }
+                }
                 Line::Kept => {
                     entry.undoing = None;
                     entry.state = match &entry.way {
@@ -590,7 +649,7 @@ impl Filed {
                 Line::Undone => entry.state = State::Undone,
             }
         }
-        Ok(Self { entry, steps })
+        Ok(Self { entry, steps, blank: false })
     }
 }
 
@@ -604,6 +663,10 @@ fn is_free(take: impl Fn() -> std::result::Result<(), TryLockError>, wait: Durat
             Err(_) => std::thread::sleep(Duration::from_millis(5)),
         }
     }
+}
+
+fn boot() -> Option<String> {
+    crate::boot::id().map(str::to_string)
 }
 
 fn held_in(number: u64) -> String {
@@ -688,7 +751,7 @@ fn ended(git: &Git, moved: &Rc<Moved>) -> Record {
         let wrote = git.written_in(&moved.log(), &crate::stack::shared_branches(git), false)?;
         (record.pushed, record.moved) = (wrote.pushed.clone(), wrote.undo.is_some());
         let Some(way) = way(wrote) else { return journal.forget(&[number]) };
-        writing.write(&Line::Done(way.clone()), true)?;
+        writing.write(&Line::Done(way.clone()))?;
         drop(writing);
         // All the tips there were are still held where this fails.
         let held = match &way {
@@ -735,25 +798,30 @@ pub fn undo(git: &Git, entry: &Entry) -> Result<Vec<String>> {
     let journal = Journal::of(git)?;
     let entry = journal.named(&id)?.with_context(|| format!("{id} is gone; nothing was undone"))?;
     ensure!(entry.state != State::Undone, "{id} was undone already; nothing was changed");
-    let (plan, back) = match (entry.undoing, entry.way) {
-        (Some(begun), _) => begun,
-        (None, Way::Back(undo)) => (undo.plan(git)?, false),
+    let earlier = entry.of_an_earlier_start();
+    let (plan, here) = match (entry.undoing, entry.way) {
+        (Some(Undoing { plan, back: false, .. }), _) => (plan, Here::NotYet),
+        (Some(Undoing { plan, .. }), _) => (plan, if earlier { Here::BackUnlessLost } else { Here::Back }),
+        (None, Way::Back(undo)) => (undo.plan(git)?, Here::NotYet),
         (None, Way::None(told)) => {
             let why: Vec<String> = told.into_iter().map(|t| t.what).collect();
             bail!("{id} cannot be undone, and nothing was changed: {}", why.join("; "))
         }
     };
+    if earlier {
+        plan.has_one_of_each_rename(git).with_context(|| format!("{id} cannot be undone as it is"))?;
+    }
     let again = entry.state != State::Done;
     let mut writing = journal.again(entry.number)?;
     if entry.state != State::UndoCutOff {
-        let begun = writing.write(&Line::Undoing(plan.clone()), true);
+        let begun = writing.write(&Line::Undoing { plan: plan.clone(), boot: boot() });
         begun.context("nothing was put back, as what is about to be done could not be written down")?;
     }
-    let mut run = plan.run(git, again, back);
-    let out = run.finish(|| writing.write(&Line::Back, true));
+    let mut run = plan.run(git, again, here);
+    let out = run.finish(|| writing.write(&Line::Back { boot: boot() }));
     match out {
         Ok(said) => {
-            writing.write(&Line::Undone, true).with_context(|| {
+            writing.write(&Line::Undone).with_context(|| {
                 format!(
                     "all of {id} was put back, and that could not be written down: `{command}` again ends it"
                 )
@@ -762,7 +830,7 @@ pub fn undo(git: &Git, entry: &Entry) -> Result<Vec<String>> {
         }
         Err(e) if run.changed().is_empty() && entry.state != State::UndoCutOff => {
             // Where this is not written either, the undo reads as cut off, and goes on from nothing.
-            let _ = writing.write(&Line::Kept, true);
+            let _ = writing.write(&Line::Kept);
             Err(e)
         }
         Err(e) => Err(e.context(format!(
@@ -782,7 +850,7 @@ mod tests {
         pub fn of_a_test(what: &str, by: By) -> Self {
             let way = Way::None(vec![Told { what: "a test".into(), by_hand: "nothing".into() }]);
             let (root, state) = (PathBuf::new(), State::Done);
-            Self { number: 0, what: what.into(), by, at: 1, root, way, state, undoing: None }
+            Self { number: 0, what: what.into(), by, at: 1, root, boot: None, way, state, undoing: None }
         }
     }
 
@@ -884,7 +952,7 @@ mod tests {
             let mut writing = j.begin("long", By::Command).unwrap();
             // It takes so long to read that its end falls in between.
             for _ in 0..5_000 {
-                writing.write(&Line::Step(moved::Line::Followed), false).unwrap();
+                writing.write(&Line::Step(moved::Line::Followed)).unwrap();
             }
             let (number, its) = (writing.number, Journal::of(&j.git).unwrap());
             let (begun, reads) = std::sync::mpsc::channel();
@@ -895,7 +963,7 @@ mod tests {
                     .find(|s| *s != State::Running)
             });
             reads.recv().unwrap();
-            writing.write(&Line::Done(Way::None(Vec::new())), true).unwrap();
+            writing.write(&Line::Done(Way::None(Vec::new()))).unwrap();
             drop(writing);
             assert_eq!(read.join().unwrap(), Some(State::Done));
         }

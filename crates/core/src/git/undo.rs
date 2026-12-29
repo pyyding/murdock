@@ -494,7 +494,7 @@ impl Undo {
 
     /// Puts it back with no record of that, as for a copy that is thrown away and for tests: `journal::undo`.
     pub fn apply(&self, git: &Git) -> Result<Vec<String>> {
-        self.plan(git)?.run(git, self.cut_off, false).finish(|| Ok(()))
+        self.plan(git)?.run(git, self.cut_off, Here::NotYet).finish(|| Ok(()))
     }
 
     /// What is to be done, or why nothing can be. Changes nothing.
@@ -707,18 +707,40 @@ impl Plan {
         self.will.clone()
     }
 
-    /// `again` where it, or the command it is of, was cut off: what is there is looked at first. `back` where
-    /// the refs here are known to have gone back, and may have moved on since.
-    pub(super) fn run<'a>(&'a self, git: &'a Git, again: bool, back: bool) -> Run<'a> {
-        Run { git, plan: self, again, back, changed: Vec::new() }
+    /// Git makes the one and deletes the other, and a power cut may take either.
+    pub(super) fn has_one_of_each_rename(&self, git: &Git) -> Result<()> {
+        let now = git.refs_now()?;
+        let at = |b: &str| now.get(&format!("{HEADS}{b}"));
+        match self.renamed.iter().find(|(old, new)| at(old) == at(new)) {
+            Some((old, new)) if at(old).is_some() => {
+                bail!("{old} and {new} are both there, at one commit: delete the one you do not want")
+            }
+            Some((old, _)) => bail!("{old} is gone since"),
+            None => Ok(()),
+        }
     }
+
+    /// `again` where it, or the command it is of, was cut off: what is there is looked at first.
+    pub(super) fn run<'a>(&'a self, git: &'a Git, again: bool, here: Here) -> Run<'a> {
+        Run { git, plan: self, again, here, changed: Vec::new() }
+    }
+}
+
+/// What the record of an undo says of the refs here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Here {
+    NotYet,
+    /// They went back, and may have moved on since.
+    Back,
+    /// The same, before a power cut that may have taken that from git.
+    BackUnlessLost,
 }
 
 pub(super) struct Run<'a> {
     git: &'a Git,
     plan: &'a Plan,
     again: bool,
-    back: bool,
+    here: Here,
     changed: Vec<String>,
 }
 
@@ -732,7 +754,8 @@ impl<'a> Run<'a> {
     /// The files and `HEAD` follow the refs. `back` is called between the two.
     pub(super) fn finish(&mut self, back: impl FnOnce() -> Result<()>) -> Result<Vec<String>> {
         let (git, plan) = (self.git, self.plan);
-        if !self.back {
+        if self.here != Here::Back {
+            let went = self.here == Here::BackUnlessLost;
             let now = git.refs_now()?;
             let mut script = String::new();
             for c in &plan.refs {
@@ -741,11 +764,15 @@ impl<'a> Run<'a> {
                     continue;
                 }
                 if at != c.after.as_ref() {
+                    if went && at.is_some() {
+                        continue;
+                    }
                     bail!("{} has moved since", c.name.strip_prefix(HEADS).unwrap_or(&c.name));
                 }
                 script.push_str(&line_back(c));
             }
-            let push = self.still_on_origin()?;
+            // Origin lost nothing by a power cut here.
+            let push = if went { Vec::new() } else { self.still_on_origin()? };
             for (old, new) in &plan.renamed {
                 if git.branch_exists(new) && !git.branch_exists(old) {
                     git.rename_branch(new, old)?;
