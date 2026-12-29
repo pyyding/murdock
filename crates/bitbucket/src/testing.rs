@@ -6,8 +6,12 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+use std::time::Duration;
+
+/// How long an answer is held for a question that does not come, so that the test fails and does not hang.
+const NEVER_ASKED: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seen {
@@ -26,6 +30,8 @@ pub struct Route {
     location: Option<String>,
     /// The answer ends before the body it promised.
     cut_off: bool,
+    /// The path that is asked before this answers.
+    after: Option<String>,
     hits: AtomicUsize,
 }
 
@@ -41,6 +47,7 @@ pub fn route_then(method: &'static str, path: impl Into<String>, answers: &[(u16
         answers: answers.iter().map(|(s, b)| (*s, (*b).to_string())).collect(),
         location: None,
         cut_off: false,
+        after: None,
         hits: AtomicUsize::new(0),
     }
 }
@@ -54,6 +61,12 @@ impl Route {
     /// The status arrives and the body breaks off: the request was taken, its answer is not read.
     pub fn cut_off(mut self) -> Self {
         self.cut_off = true;
+        self
+    }
+
+    /// The answer is held back until `path` was asked too: the test decides which comes first, not the computer.
+    pub fn after(mut self, path: impl Into<String>) -> Self {
+        self.after = Some(path.into());
         self
     }
 }
@@ -104,6 +117,7 @@ pub fn serve(routes: impl FnOnce(&str) -> Vec<Route>) -> Server {
     let routes = Arc::new(routes(&base));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let seen_w = seen.clone();
+    let came = Arc::new(Condvar::new());
     let gone = Arc::new(AtomicBool::new(false));
     let stop = gone.clone();
     thread::spawn(move || {
@@ -112,14 +126,14 @@ pub fn serve(routes: impl FnOnce(&str) -> Vec<Route>) -> Server {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
-            let (routes, seen) = (routes.clone(), seen_w.clone());
-            thread::spawn(move || handle(stream, &routes, &seen));
+            let (routes, seen, came) = (routes.clone(), seen_w.clone(), came.clone());
+            thread::spawn(move || handle(stream, &routes, &seen, &came));
         }
     });
     Server { base, seen, gone }
 }
 
-fn handle(mut stream: TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>) {
+fn handle(mut stream: TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>, came: &Condvar) {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     let (head_end, content_length) = loop {
@@ -157,10 +171,15 @@ fn handle(mut stream: TcpStream, routes: &[Route], seen: &Mutex<Vec<Seen>>) {
     let body =
         String::from_utf8_lossy(&buf[head_end..(head_end + content_length).min(buf.len())]).to_string();
     seen.lock().unwrap().push(Seen { method: method.clone(), path: path.clone(), auth, body });
+    came.notify_all();
 
     let (status, body, location, cut_off) = match routes.iter().find(|r| r.method == method && r.path == path)
     {
         Some(r) => {
+            if let Some(first) = &r.after {
+                let not_yet = |seen: &mut Vec<Seen>| !seen.iter().any(|s| s.path == *first);
+                drop(came.wait_timeout_while(seen.lock().unwrap(), NEVER_ASKED, not_yet).unwrap());
+            }
             let hit = r.hits.fetch_add(1, Ordering::SeqCst);
             let (status, body) = r.answers[hit.min(r.answers.len() - 1)].clone();
             (status, body, r.location.clone(), r.cut_off)

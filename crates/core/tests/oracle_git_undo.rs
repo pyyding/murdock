@@ -11,6 +11,8 @@
 //! push, a branch made or deleted, a record in the store, or a commit on one of `a`, `b`, `c` — then maybe a
 //! commit nobody undoes, then the undo. The writes are one command's, and none deletes a branch it
 //! made, so `c` is not deleted. Trunk on origin is held apart: no undo is offered over it.
+//! A branch that is hidden and then gone is forgotten in the store by the next untrack of anybody's. Where that comes
+//! after the command, its record has moved since, and the undo is refused (2026-12-29).
 //! Reference: `for-each-ref` over the clone, `ls-remote` over origin, `branch --show-current`,
 //! `rev-parse HEAD`, `write-tree` and `status`, read with plain git, before the writes and after the undo.
 //! Now and then git's reflogs are emptied and all it can clean up is gone before the undo.
@@ -39,6 +41,7 @@ mod support;
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use murdock_core::brand::DATA_REF;
 use murdock_core::forge::cache::Cached;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, MergeRequest, ProviderKind};
@@ -278,6 +281,10 @@ fn meanwhile(theirs: &Path, w: Other, n: &mut usize) {
     });
 }
 
+fn hidden_in(git: &Git) -> Vec<String> {
+    Store::load(git).unwrap().dismissed.into_keys().collect()
+}
+
 fn records(git: &Git, of: &[&str]) -> Vec<String> {
     let store = Store::load(git).unwrap();
     of.iter().map(|b| format!("{b}: {:?}", store.get(b))).collect()
@@ -314,12 +321,17 @@ proptest! {
         // Where each branch was, here or on origin, when the command first moved it, and whether somebody
         // else has moved one of those since, or the branch the checkout was on, from where that has gone.
         let (mut ours, mut crossed) = (std::collections::BTreeMap::new(), false);
+        // The branches that its last write to the store left hidden.
+        let mut hidden = Vec::new();
         let (was_on, mut was_on_moved) = (format!("refs/heads/{}", start.2[0]), false);
         journal::recorded(&git, By::Command, "a command", |git| {
             for (w, o) in &writes {
                 let was = world(&work, &origin);
                 run(&work, git, *w, &mut n);
                 let mid = world(&work, &origin);
+                if was.0.get(DATA_REF) != mid.0.get(DATA_REF) {
+                    hidden = hidden_in(git);
+                }
                 for r in moved(&was, &mid) {
                     let from = at(&was, &r).cloned();
                     ours.entry(r).or_insert(from);
@@ -333,6 +345,8 @@ proptest! {
             }
         })
         .unwrap();
+        let now_hidden = hidden_in(&git);
+        crossed |= hidden.iter().any(|b| !now_hidden.contains(b));
         let mid = world(&work, &origin);
         crossed |= was_on_moved && (&mid.2[0], &mid.2[2]) != (&start.2[0], &start.2[2]);
         let journal = Journal::of(&git).unwrap();
@@ -393,6 +407,22 @@ fn moved(was: &World, now: &World) -> Vec<String> {
     };
     let all: BTreeSet<String> = names(was).into_iter().chain(names(now)).collect();
     all.into_iter().filter(|r| at(was, r) != at(now, r)).collect()
+}
+
+/// Untracked, then deleted: to undo the first would write down the parent of a branch that is not there.
+#[test]
+fn an_undo_gives_a_branch_that_is_gone_no_parent() {
+    let (_t, work, git) = repo();
+    sh(&work, &["branch", "a"]);
+    track(&git, "a", "main").unwrap();
+    let (_, record) =
+        journal::recorded(&git, By::Command, "untrack a", |git| untrack(git, "a").unwrap()).unwrap();
+    let host = FakeForge::new(ProviderKind::Bitbucket);
+    stack::delete_branch(&git, &host, "a").unwrap();
+    let was = sh(&work, &["rev-parse", DATA_REF]);
+    let why = journal::undo(&git, &record.entry.unwrap()).unwrap_err().to_string();
+    assert_eq!(why, "the stack's own record of it has moved since; nothing was undone");
+    assert_eq!(sh(&work, &["rev-parse", DATA_REF]), was);
 }
 
 /// The case that looked like a loss (2026-12-17), when the law above took three commands for one.

@@ -1299,21 +1299,40 @@ mod tests {
                 counts.is_none_or(|c| inside(c, card) && c.bottom() <= parts.top() + slack),
                 "{counts:?}"
             );
+            let mut bar = 0.;
             if let Some(code) = cx.debug_bounds("peek-code") {
                 prop_assert!(code.size.height >= px(rows.min(FEW) as f32 * DIFF_ROW_H), "{code:?}");
                 let hidden = px(rows as f32 * DIFF_ROW_H) - code.size.height;
                 let reached = page.read_with(cx, |p, _| p.1.scroll.max_offset().y);
                 prop_assert!(reached >= hidden, "{reached:?} of {hidden:?}");
-                let across = page.read_with(cx, |p, _| p.1.scroll.max_offset().x) > px(0.);
                 let under = cx.debug_bounds("peek-excerpt").unwrap().bottom() - code.bottom();
-                // Under both stands what shows more of the file.
-                let bar = PART_H + if across { crate::scroll::ROOM } else { 0. };
-                prop_assert!((under - px(bar)).abs() < slack, "{under:?} under {long} letters in {code:?}");
+                // Under both stands what shows more of the file, and the bar where a line runs on. One that fits to
+                // half a pixel may have it or not.
+                bar = f32::from(under) - PART_H;
+                let wide = NUMBER_W
+                    + 3. * CODE_AIR
+                    + long as f32 * f32::from(cx.update(|_, cx| crate::change::ch_w(cx)));
+                let runs_on = px(wide) - code.size.width;
+                let is = |room: f32| (bar - room).abs() < 0.6;
+                let right = match runs_on.abs() < slack {
+                    true => is(0.) || is(crate::scroll::ROOM),
+                    false => is(if runs_on > px(0.) { crate::scroll::ROOM } else { 0. }),
+                };
+                prop_assert!(right, "{under:?} under {long} letters in {code:?}");
+                let across = page.read_with(cx, |p, _| p.1.scroll.max_offset().x) > px(0.);
+                prop_assert!(
+                    runs_on.abs() < slack || across == (runs_on > px(0.)),
+                    "{long} letters in {code:?}"
+                );
             }
             if let Some(list) = cx.debug_bounds("peek-uses").filter(|_| uses > 0) {
                 prop_assert!(list.size.height >= px(uses.min(FEW) as f32 * USE_H), "{list:?}");
-                // With one declaration there is room for all three, and in a high window beside a line on a tool too.
-                let roomy = tool == 0 && declared_in == 1 && rows <= FEW || tool != 2 && h >= 900.;
+                // The card has the room over the name or under it, and all of it at its lowest takes so much, with the
+                // bar under a long line. Where there is less, the wheel gets to the rest.
+                let margin = murdock_kit::popup::MARGIN;
+                let room = (h * y.max(1. - y)).min(h - margin) - margin;
+                let least = if tool == 0 && declared_in == 1 && rows <= FEW { 250. } else { 455. };
+                let roomy = tool != 2 && room >= least + bar - 0.1;
                 prop_assert!(!roomy || inside(list, parts), "{list:?} in {parts:?}");
             }
             // The wheel alone gets to the end of it, wherever the pointer is.
@@ -1332,6 +1351,18 @@ mod tests {
             cx.update(|window, _| window.remove_window());
             Ok(())
         };
+        // Half of a window 910 high, and a bar: the list ended 10 px under what shows (2026-12-29).
+        law(((4, 7, 5, 1, 62), (500.0, 909.5723, 0.0, 0.4901828))).unwrap();
+        // The least room in which all of it is seen, with a bar and without.
+        for (looks, room) in [((4, 7, 5, 1), 455.), ((1, 3, 5, 0), 250.)] {
+            for (long, bar) in [(0, 0.), (199, crate::scroll::ROOM)] {
+                let (declared_in, rows, uses, tool) = looks;
+                let h = 2. * (room + bar + murdock_kit::popup::MARGIN);
+                law(((declared_in, rows, uses, tool, long), (500., h, 0., 0.5))).unwrap();
+            }
+        }
+        // A line that fits to half a pixel.
+        law(((1, 1, 0, 0, 68), (585.7238, 420., 0., 0.))).unwrap();
         runner.run(&(looks, at), law).unwrap();
     }
 

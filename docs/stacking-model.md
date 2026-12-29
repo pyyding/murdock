@@ -287,6 +287,7 @@ The base is never worked out from history.
     - `murdock undo ID` shows its plan and asks, then puts branches, the stack and the checkout back, and origin in
       one atomic push leased on what the command left. Anything it would put back that moved since refuses it: a
       later write is not its to throw away. A later write to the store is kept.
+      A branch that was untracked and is gone since gets no parent back: the undo is refused (2026-12-29).
     - **No half a stack on origin** (2026-12-23). Where one stacked on the branch would keep on origin what the undo
       takes off, it refuses and names that one. Undone from the top down each fits. A toast's Undo goes as soon as a
       later step makes the same check refuse it (`journal::overtaken`).

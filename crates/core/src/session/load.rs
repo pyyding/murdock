@@ -871,10 +871,17 @@ mod tests {
             )
         }
 
-        /// The list says `listed`, the pull request itself `head`. Each commit has a build of its name.
+        /// The list says `listed`, the pull request itself `head`, and where that is another only once the builds of
+        /// the listed one were asked for. Each commit has a build of its name.
         fn world(listed: &str, head: &str) -> Server {
             let get = |path: &str, body: &str| route("GET", format!("{AT}{path}"), 200, body);
+            let itself = get("/pulls/7", &pr(head, "2026-01-01T00:00:00Z"));
+            let itself = match listed == head {
+                true => itself,
+                false => itself.after(format!("{AT}/commits/{listed}/status")),
+            };
             let mut all = vec![
+                itself,
                 route("GET", "/user", 200, r#"{"login":"alice"}"#),
                 route("POST", "/graphql", 200, r#"{"data":{"viewer":{"login":"alice"},"nodes":[]}}"#),
                 route_then(
@@ -885,7 +892,6 @@ mod tests {
                         (200, &format!("[{}]", pr(head, "2026-01-02T00:00:00Z"))),
                     ],
                 ),
-                get("/pulls/7", &pr(head, "2026-01-01T00:00:00Z")),
                 get("/pulls/7/reviews?per_page=100&page=1", "[]"),
                 get("/pulls/7/comments?per_page=100&page=1", "[]"),
                 get("/issues/7/comments?per_page=100&page=1", "[]"),
