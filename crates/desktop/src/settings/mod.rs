@@ -24,7 +24,7 @@ pub(crate) use languages::{CLICK, exact_click};
 pub(crate) use repos::names_key;
 pub use repos::{Picker, Wrong};
 pub(crate) use search::Entry;
-pub(crate) use updates::notes;
+pub(crate) use updates::{commits, notes, said};
 
 use gpui::{AnyElement, App, Context, Div, Entity, SharedString, Window, div, prelude::*, px};
 use murdock_core::config::{Config, Connection, ProviderAuth, TrackerConfig};
@@ -33,11 +33,14 @@ use murdock_core::forge::registry::{self, PROVIDERS};
 use murdock_core::intel::Lang;
 use murdock_core::tracker::TrackerKind;
 
+use std::sync::Arc;
+
 use crate::app::{Main, SHEET_GAP};
 use crate::field::{InputEvent, TextField};
 use crate::settings::widgets::*;
 use crate::theme::*;
 use crate::ui::*;
+use crate::update::Commit;
 
 fn about_item(t: &Theme, cx: &mut Context<Main>) -> Control {
     let version = murdock_core::update::built::VERSION;
@@ -495,8 +498,15 @@ impl Settings {
         f32::from(self.pane_scroll.bounds().size.height)
     }
 
-    pub fn render(&self, t: &Theme, usage: Option<AnyElement>, cx: &mut Context<Main>) -> Div {
-        div().flex().flex_1().min_h_0().child(self.pane(t, usage, cx))
+    /// `waiting` is what is on main and not in this build.
+    pub fn render(
+        &self,
+        t: &Theme,
+        usage: Option<AnyElement>,
+        waiting: &Arc<[Commit]>,
+        cx: &mut Context<Main>,
+    ) -> Div {
+        div().flex().flex_1().min_h_0().child(self.pane(t, usage, waiting, cx))
     }
 
     pub fn nav(&self, t: &Theme, cx: &mut Context<Main>) -> crate::scroll::Area {
@@ -624,7 +634,13 @@ impl Settings {
             .on_click(cx.listener(move |this, _, _, cx| this.show_settings(section, cx)))
     }
 
-    fn pane(&self, t: &Theme, usage: Option<AnyElement>, cx: &mut Context<Main>) -> impl IntoElement + use<> {
+    fn pane(
+        &self,
+        t: &Theme,
+        usage: Option<AnyElement>,
+        waiting: &Arc<[Commit]>,
+        cx: &mut Context<Main>,
+    ) -> impl IntoElement + use<> {
         let body = match self.section {
             Section::Connection => self.connection_pane(t, cx),
             Section::Repositories => self.repositories_pane(t, cx),
@@ -640,7 +656,7 @@ impl Settings {
             Section::Editor => self.editor_pane(t, cx),
             Section::Agents => self.agents_pane(t, cx),
             Section::Languages => self.languages_pane(t, cx),
-            Section::Updates => self.updates_pane(t, cx),
+            Section::Updates => self.updates_pane(t, waiting, cx),
             Section::Feedback => self.feedback_pane(t, cx),
             Section::Artifacts => self.artifacts_pane(t, cx),
         };

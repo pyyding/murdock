@@ -858,7 +858,7 @@ impl Main {
             Some(settings) => {
                 let usage = (settings.section == crate::settings::Section::Usage)
                     .then(|| self.render_how(t, cx).into_any_element());
-                settings.render(t, usage, cx).into_any_element()
+                settings.render(t, usage, &self.updates.commits(), cx).into_any_element()
             }
             None => self.render_home(t, cx).into_any_element(),
         };

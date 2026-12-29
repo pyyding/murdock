@@ -161,10 +161,13 @@ thread_local! {
     static SENDERS: RefCell<Vec<(FocusHandle, Option<Press>)>> = const { RefCell::new(Vec::new()) };
     /// The main buttons of this frame, and whether each is only drawn as one.
     static MAINS: RefCell<Vec<(bool, FocusHandle)>> = const { RefCell::new(Vec::new()) };
+    /// The controls of this frame with a hover card up, each with the one control in that.
+    static CARDS: RefCell<Vec<(FocusHandle, FocusHandle)>> = const { RefCell::new(Vec::new()) };
 }
 
 pub(crate) fn new_frame() {
     MAINS.with_borrow_mut(Vec::clear);
+    CARDS.with_borrow_mut(Vec::clear);
     SENDERS.with_borrow_mut(Vec::clear);
 }
 
@@ -194,6 +197,33 @@ pub fn main(button: &FocusHandle, asked: bool) {
     MAINS.with_borrow_mut(|mains| mains.push((!asked, button.clone())));
 }
 
+/// The hover card of the control `owner` is up and has the control `inside`. It is drawn last in the window, and Tab
+/// still comes to it right after its owner, and goes on from there.
+pub fn card_of(owner: &FocusHandle, inside: &FocusHandle) {
+    CARDS.with_borrow_mut(|cards| cards.push((owner.clone(), inside.clone())));
+}
+
+/// Whether Tab went between a control and its card. Out of the card it goes on as from the control.
+fn step_by_card(back: bool, window: &mut Window, cx: &mut App) -> bool {
+    let near = |(owner, inside): &(FocusHandle, FocusHandle)| {
+        inside.is_rendered(window) && (inside.is_focused(window) || owner.is_focused(window))
+    };
+    let Some((owner, inside)) = CARDS.with_borrow(|cards| cards.iter().find(|c| near(c)).cloned()) else {
+        return false;
+    };
+    match (inside.is_focused(window), back) {
+        (false, true) => false,
+        (false, false) => {
+            window.focus(&inside, cx);
+            true
+        }
+        (true, back) => {
+            window.focus(&owner, cx);
+            back
+        }
+    }
+}
+
 fn round(window: &Window) -> Option<Round> {
     let mine = window.window_handle();
     ROUNDS.with_borrow(|all| all.iter().find(|round| round.of == mine).cloned())
@@ -213,6 +243,7 @@ pub fn top(window: &Window) -> Option<FocusHandle> {
 pub fn step(back: bool, window: &mut Window, cx: &mut App) {
     match top(window) {
         Some(card) => step_in(&card, back, window, cx),
+        None if step_by_card(back, window, cx) => {}
         None => {
             let (was, edge) = (window.focused(cx), round(window).map(|round| round.edge));
             let on_edge = |window: &Window| edge.as_ref().is_some_and(|edge| edge.is_focused(window));

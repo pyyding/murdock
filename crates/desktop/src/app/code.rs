@@ -992,13 +992,17 @@ impl Main {
         Some(sel.text(self.words(sel.column)))
     }
 
-    /// Every text of `column`, in reading order. Of code only what shows is drawn, so its texts come from
+    /// Every text of `column`, in reading order. Of code and of a long list only what shows is drawn, so their texts come from
     /// what is read; all others are drawn whole, and are read as they are drawn.
     fn words(&self, column: Column) -> Words {
         match self.reading.detail() {
             _ if column == select::column::LOG => {
                 let lines = self.reports.lines().into_iter().flat_map(|lines| lines.iter());
                 lines.enumerate().map(|(i, said)| (i.into(), said.clone())).collect()
+            }
+            _ if column == select::column::WAITS => {
+                let words = self.updates.commits().iter().flat_map(crate::settings::said).collect::<Vec<_>>();
+                words.into_iter().enumerate().map(|(i, said)| (i.into(), said)).collect()
             }
             Some(Load::Ready(c)) if select::is_code(column) => {
                 let of = |row: &usize| select::column::code_of(&c.row_file, *row) == column;
@@ -1057,7 +1061,12 @@ impl Main {
         let moved = |was: &Option<SharedString>, is: &Option<SharedString>| {
             was.as_ref().zip(is.as_ref()).is_some_and(|(was, is)| was != is)
         };
-        if !select::is_drawn(sel.column) || moved(&from, &says[0]) || moved(&to, &says[1]) {
+        // The commits that wait may all be scrolled out of sight, and none is drawn then.
+        let on_updates =
+            self.settings.as_ref().is_some_and(|s| s.section == crate::settings::Section::Updates);
+        let away = sel.column == select::column::WAITS && on_updates && !self.updates.commits().is_empty();
+        let gone = !away && !select::is_drawn(sel.column);
+        if gone || moved(&from, &says[0]) || moved(&to, &says[1]) {
             self.drop_selection();
             return crate::frames::notify(cx);
         }

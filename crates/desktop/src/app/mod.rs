@@ -427,6 +427,7 @@ pub struct Main {
     active: Option<usize>,
     pub(crate) languages: languages::Languages,
     updates: update::Updates,
+    update_card: update::UpdateCard,
     reports: reports::Reports,
     about: Option<about::About>,
     _appearance: Subscription,
@@ -660,6 +661,7 @@ impl Main {
             active: None,
             languages: Default::default(),
             updates: Default::default(),
+            update_card: update::UpdateCard::new(cx),
             reports: Default::default(),
             about: None,
             _appearance: appearance,
@@ -1262,6 +1264,10 @@ impl Main {
             self.close_layer(layer, window, cx);
             return;
         }
+        if self.update_card.shut(cx) {
+            crate::frames::notify(cx);
+            return;
+        }
         if self.film_has_keys() {
             self.media.close_film(cx);
             crate::frames::notify(cx);
@@ -1352,6 +1358,7 @@ impl Render for Main {
         if self.reading.stack_help.up().is_some() && self.top_layer().is_some() {
             self.reading.stack_help.shut(cx);
         }
+        self.update_card_follows(window, cx);
         self.swipe_settles(window, cx);
         crate::boot::mark("first_frame");
         crate::frames::begin();

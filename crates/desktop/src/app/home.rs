@@ -119,11 +119,15 @@ impl Main {
         self.settings.is_none() && !self.expanded() && !files && self.path().is_none()
     }
 
+    pub(super) fn has_corner(&self) -> bool {
+        self.corner_free() && self.onboarding.is_none()
+    }
+
     /// Settings, floating in the bottom left corner, over it what the app did and does, and on top a new version. One
     /// on the other, as side by side they reach into the rows of a narrow window, and from the bottom up, so the one
     /// that comes and goes moves nothing.
     pub(super) fn window_corner(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.corner_free() || self.onboarding.is_some() {
+        if !self.has_corner() {
             return None;
         }
         // grid: the buttons end before the text of the narrowest page starts.
@@ -131,7 +135,7 @@ impl Main {
         let corner = div().absolute().left(px(4.)).bottom(px(SHEET_GAP)).block_mouse_except_scroll();
         let corner =
             corner.debug_selector(|| "window-corner".into()).flex().flex_col().items_center().gap_1();
-        let update = self.updates.update_button(t, cx);
+        let update = self.updates.update_button(&self.update_card, t, cx);
         Some(corner.children(update).children(self.logs_way(t, cx)).child(self.settings_way(cx).small()))
     }
 
@@ -392,7 +396,7 @@ mod tests {
                 for (n, (step, came)) in steps.into_iter().enumerate() {
                     let runs = step == Step::Running;
                     main.update(cx, |m, cx| {
-                        m.updates.behind = vec![commit()];
+                        m.updates.behind = vec![commit()].into();
                         m.updates.goes(step, cx);
                         came.iter().for_each(|&came| m.updates.reached(&got(came), cx));
                         crate::frames::notify(cx);
@@ -424,7 +428,7 @@ mod tests {
                 assert!(at(cx, NEW).is_none(), "the sections stand there");
                 main.update(cx, |m, cx| {
                     m.updates.goes(Step::Offer, cx);
-                    m.updates.behind.clear();
+                    m.updates.behind = Default::default();
                 });
             }
         });

@@ -30,6 +30,8 @@ pub mod column {
     /// What the app's pages say themselves, where no column of its own stands.
     pub const WINDOW: Column = Column("window", 0);
     pub const SETTINGS: Column = Column("settings", 0);
+    /// The commits of a version that waits, all of them.
+    pub const WAITS: Column = Column("waits", 0);
     /// A comment being written, as it will be read.
     pub const PREVIEW: Column = Column("preview", 0);
     /// The line of facts over a page's title, and the list beside its text.

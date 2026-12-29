@@ -1,9 +1,9 @@
-use gpui::{Div, ParentElement, Styled, Window, div, px};
+use gpui::{App, Div, ParentElement, Styled, Window, div, px};
 
 use murdock_core::update::News;
 
 use crate::{
-    app::update::ReleaseTip,
+    app::update::{Says, Waits},
     theme::Theme,
     ui::{Tip, meta, raised, tip_ground, tip_words},
 };
@@ -41,7 +41,7 @@ const CASES: &[(&str, Option<&str>, &[&str])] = &[
     ),
 ];
 
-pub(super) fn scene(t: &Theme, window: &mut Window) -> Div {
+pub(super) fn scene(t: &Theme, window: &mut Window, cx: &App) -> Div {
     let mut col = div().flex().flex_col().gap(px(24.)).p(px(32.));
     for (text, keys, rows) in CASES {
         let tip = Tip::of(*text).keys(*keys).rows(rows.iter().copied());
@@ -73,8 +73,9 @@ pub(super) fn scene(t: &Theme, window: &mut Window) -> Div {
         ("Murdock 0.3.0 is ready", "Press to restart into it. It also goes in when you quit.", &news[..]),
         ("Murdock 0.3.0", "Getting 0.3.0 · 43 %", &news[..1]),
     ] {
-        let tip = ReleaseTip { head: head.into(), about: about.into(), news: news.to_vec() };
-        col = col.child(div().flex().child(raised(t).child(tip.says(t))));
+        let says = Says { head: head.into(), about: vec![about.into()], waits: Waits::News(news.to_vec()) };
+        let card = says.draw(t, &cx.focus_handle(), |_, _, _| {});
+        col = col.child(div().flex().child(raised(t).child(card)));
     }
     col
 }

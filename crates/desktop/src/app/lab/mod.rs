@@ -52,7 +52,7 @@ impl Render for Lab {
             "review" => root.child(review::scene(&t)),
             "menus" => root.child(crate::scroll::watch()).child(menus::scene(self, &t, window, cx)),
             "reports" => root.child(reports::scene(&t)),
-            "tooltips" => root.child(tooltips::scene(&t, window)),
+            "tooltips" => root.child(tooltips::scene(&t, window, cx)),
             "description" => root.child(description::scene(&t, window, cx)),
             "" | "rows" => root.child(rows::scene(&t)),
             other => root.items_center().justify_center().child(format!("There is no scene {other}")),

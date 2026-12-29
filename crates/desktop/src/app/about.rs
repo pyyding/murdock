@@ -104,8 +104,7 @@ impl Main {
                 }
                 this.close_about(cx);
                 if act == Act::Updates {
-                    this.open_settings(None, window, cx);
-                    this.show_settings(crate::settings::Section::Updates, cx);
+                    this.open_updates(window, cx);
                     this.check_updates_now(cx);
                 }
             })

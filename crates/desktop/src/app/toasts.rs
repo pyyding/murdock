@@ -411,10 +411,7 @@ impl Main {
         match act {
             ToastAct::Resume(r) => self.resume(r, window, cx),
             ToastAct::Refresh => self.refresh_front_and_list(cx),
-            ToastAct::WhatsNew => {
-                self.open_settings(None, window, cx);
-                self.show_settings(crate::settings::Section::Updates, cx);
-            }
+            ToastAct::WhatsNew => self.open_updates(window, cx),
             ToastAct::Undismiss { repo, branch } => {
                 self.stack_op(repo, super::ops::StackOp::Undismiss(branch), cx)
             }
