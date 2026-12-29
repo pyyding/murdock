@@ -317,8 +317,7 @@ pub(super) fn candidates(words: &[String], current: &str) -> Vec<(String, String
                 if top.name() == "help" && rest.is_empty() {
                     out.extend(listed().map(|(_, s)| own(s)));
                 }
-                let names_branch =
-                    |f: &&str| ["BRANCH", "TARGET", "PARENT", "ONTO"].iter().any(|w| f.contains(w));
+                let names_branch = |f: &&str| ["BRANCH", "TARGET", "PARENT"].iter().any(|w| f.contains(w));
                 if spec.forms.iter().any(names_branch) {
                     let branches = std::env::current_dir()
                         .ok()

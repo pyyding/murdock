@@ -1060,7 +1060,7 @@ impl Main {
                     StackOp::Pull(branch) => vec![pull_remote(git, &branch)?],
                     StackOp::PushOver(branch) => {
                         let seen = pin.as_ref().and_then(|p| p.on_origin(&branch));
-                        let yes = Yes { rewrite: &rewrite, puts_back: &asks.puts_back };
+                        let yes = Yes { rewrite: &rewrite, puts_back: &asks.puts_back, ..Yes::default() };
                         let forge = Some(session.forge.as_ref());
                         vec![murdock_core::stack::push_over_seen(git, forge, &branch, seen, &yes)?]
                     }

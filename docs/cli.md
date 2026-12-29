@@ -499,21 +499,24 @@ murdock history [N] [--json]
 Push this branch and the stack under it, and open the pull request of each that has none.
 
 ```
-murdock push [ONTO] [--draft] [--dry-run] [--yes]
+murdock push [--onto BRANCH] [--draft] [--dry-run] [--yes]
 murdock push --all [--draft] [--dry-run] [--yes]
 murdock push --over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]
 ```
 
 - `--all` — every local pull request, parents first
+- `--onto BRANCH` — open this branch's pull request onto BRANCH, or point it there
 - `--draft` — open them as drafts
 - `--over BRANCH` — replace what someone else pushed to BRANCH with yours
 - `--rewrite BRANCH` — with --over: yes to rewriting trunk or a base others build on
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
-Opening a pull request, and --over, print the plan and wait for a yes. New commits on an open pull request do not.
+Opening a pull request, pointing one elsewhere, adding to somebody else's, and --over print the plan and wait for a yes. New commits on your open pull request do not, nor does a plain --draft where your agent setup says push=draft.
 
-A push that puts back what somebody took off on origin prints that, changes nothing and ends with 3, also with a bare --yes. It goes with the --yes=CODE it prints.
+A push that puts back what somebody took off on origin prints that, changes nothing and ends with 3. It goes with the --yes=CODE it prints.
+
+A bare --yes is refused: the yes is to a plan a person saw, by its code.
 
 Every push is leased on your last one: if a teammate pushed since, it stops. Then `pull` takes theirs in, and `push --over BRANCH` replaces it.
 
@@ -521,7 +524,7 @@ Every push is leased on your last one: if a teammate pushed since, it stops. The
 
 ```sh
 murdock push --dry-run   # what would go up, and what it would replace
-murdock push --yes --draft   # open the pull request as a draft
+murdock push --draft   # open the pull request as a draft
 ```
 
 ### murdock sync

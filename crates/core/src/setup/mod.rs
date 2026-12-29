@@ -24,15 +24,24 @@ pub const DESCRIPTION_RULES: &str = "description_rules";
 pub const PUSH: &str = "push";
 pub const POINTER: &str = "pointer";
 
+/// The answer to [`PUSH`] that is a yes to a draft of each finished change, with no question at the push.
+pub const DRAFT: &str = "draft";
+
+/// The key of an answer as it is typed, as the settings have it.
+pub(crate) fn stored(key: &str) -> &str {
+    if key == "descriptions.rules" { DESCRIPTION_RULES } else { key }
+}
+
 fn for_team(key: &str, value: &str) -> bool {
     let inside = |p: &str| Path::new(p).components().all(|c| matches!(c, std::path::Component::Normal(_)));
     ![PUSH, POINTER].contains(&key) && (key != DESCRIPTION_RULES || inside(value))
 }
 
+/// The first is what holds where nothing was said.
 pub const CHOICES: [(&str, &[&str]); 3] = [
     (LOCAL_PRS, &["on", "off"]),
     (DESCRIPTIONS, &["agent", "commits"]),
-    (PUSH, &["ask", "branch", "draft", "open"]),
+    (PUSH, &["ask", "branch", DRAFT, "open"]),
 ];
 
 pub fn choices(key: &str) -> Option<&'static [&'static str]> {
@@ -43,8 +52,11 @@ fn known(key: &str) -> bool {
     choices(key).is_some() || [DESCRIPTION_RULES, POINTER].contains(&key)
 }
 
-pub const WAYS: [(&str, &str); 2] =
-    [("Yolo", "set it up as shown"), ("Make choices", "ask me one question at a time")];
+pub const WAYS: [(&str, &str); 3] = [
+    ("Yolo", "set it up as shown"),
+    ("Keep it local", "the same, but push nothing until I ask"),
+    ("Make choices", "ask me one question at a time"),
+];
 
 pub struct Question {
     pub asks: &'static str,
@@ -66,12 +78,12 @@ pub fn questions() -> Vec<Question> {
             ],
         ),
         q(
-            "What should I push when I finish?",
+            "What should I do when I finish a change?",
             &[
-                ("", "nothing until you ask"),
-                ("push=branch", "just the branch"),
-                ("push=draft", "a draft pull request, after you see the plan"),
-                ("push=open", "a pull request, after you see the plan"),
+                ("push=draft", "push it as a draft pull request, without asking again"),
+                ("push=ask", "keep it local until you ask"),
+                ("push=open", "push it and open a pull request, after you see the plan"),
+                ("push=branch", "push just the branch"),
             ],
         ),
     ]
@@ -161,6 +173,13 @@ impl Answers {
         self.from(LOCAL_PRS).map(|_| self.is(LOCAL_PRS, "on"))
     }
 
+    /// Whether this person's yes to their setup is one to a draft of each finished change: both answers are their own,
+    /// in the words there are. What a default or a team fills in is no yes of theirs.
+    pub fn drafts_unasked(&self) -> bool {
+        let mine = |key: &str, value: &str| self.said.get(key) == Some(&(value.into(), From::Mine));
+        mine(LOCAL_PRS, "on") && mine(PUSH, DRAFT)
+    }
+
     pub fn title_rules(&self) -> Option<&str> {
         Some(self.get(DESCRIPTION_RULES)).filter(|f| !f.is_empty())
     }
@@ -230,6 +249,31 @@ mod tests {
         assert_eq!(Answers::of(&Layer::default(), &team).get(PUSH), "open");
     }
 
+    /// `setup apply` writes it at a first setup, as `oracle_cli_setup` has it.
+    #[test]
+    fn the_push_question_leads_with_what_a_first_setup_writes() {
+        let all = questions();
+        let push = all.iter().find(|q| q.answers.iter().any(|(a, _)| a.starts_with("push="))).unwrap();
+        let (key, value) = push.answers[0].0.split_once('=').unwrap();
+        assert_eq!((stored(key), value), (PUSH, DRAFT));
+    }
+
+    #[test]
+    fn a_draft_goes_up_unasked_only_where_the_person_said_so_themselves() {
+        let on = |push: &str| layer(&format!("local_prs = \"on\"\npush = \"{push}\""));
+        let none = Layer::default();
+        assert!(Answers::of(&none, &on(DRAFT)).drafts_unasked());
+        for push in ["ask", "branch", "open", "Draft", "draft-unasked", "nightly"] {
+            assert!(!Answers::of(&none, &on(push)).drafts_unasked(), "{push}");
+        }
+        assert!(!Answers::of(&none, &layer("local_prs = \"on\"")).drafts_unasked());
+        assert!(!Answers::of(&on(DRAFT), &none).drafts_unasked(), "a team's file");
+        for on_or_not in ["local_prs = \"off\"\n", "local_prs = \"disabled\"\n", "local_prs = \"On\"\n", ""] {
+            let mine = layer(&format!("{on_or_not}push = \"draft\""));
+            assert!(!Answers::of(&on(DRAFT), &mine).drafts_unasked(), "{on_or_not}, and on by the team");
+        }
+    }
+
     #[test]
     fn a_team_names_no_file_outside_its_repository() {
         for (file, holds) in
@@ -254,10 +298,12 @@ mod tests {
     #[test]
     fn every_question_offers_answers_that_are_there() {
         for q in questions() {
-            assert!(q.answers[0].0.is_empty(), "{}: the default is given as nothing", q.asks);
+            let nothing = q.answers.iter().rposition(|(a, _)| a.is_empty());
+            assert!(nothing.is_none_or(|at| at == 0), "{}: the default comes first", q.asks);
             for word in q.answers.iter().flat_map(|(a, _)| a.split_whitespace()) {
                 let (key, value) = word.split_once('=').unwrap();
-                let open = key == "descriptions.rules";
+                let key = stored(key);
+                let open = key == DESCRIPTION_RULES;
                 assert!(open || choices(key).is_some_and(|c| c.contains(&value)), "{word}");
             }
         }

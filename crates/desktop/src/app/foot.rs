@@ -94,7 +94,8 @@ impl Main {
             line(t, icon, t.warning, says, again)
         });
         let agent = self.home.agent_line.then(|| {
-            let says = "Set up your coding agent, so you can read what it made before you push.";
+            let says =
+                "Set up your coding agent, so each change it finishes is a pull request you can read here.";
             let see = button("agent-see", "See what it does").tone(Tone::Accent).on_click(
                 cx.listener(|this, _: &ClickEvent, window, cx| this.open_agent_settings(window, cx)),
             );

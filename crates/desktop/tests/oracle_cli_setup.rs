@@ -202,11 +202,13 @@ const CONFIGS: [Option<&str>; 3] = [
     Some("merge = \"squash\"\n\n[checks.lint]\ncommand = \"lint {files}\"\n\n"),
 ];
 
-const ANSWERS: [&str; 6] = [
+/// The last goes with no other (`off_goes_with_no_other_answer`).
+const ANSWERS: [&str; 7] = [
     "descriptions=commits",
     "descriptions.rules=HOME/mine.md",
     "push=draft",
     "push=branch",
+    "push=ask",
     "push=open",
     "local_prs=off",
 ];
@@ -214,6 +216,8 @@ const ANSWERS: [&str; 6] = [
 fn answers(w: &World, picks: &[usize]) -> Vec<String> {
     let home = w.home().display().to_string();
     let mut out: Vec<String> = vec!["setup".into(), "apply".into(), "local_prs=on".into()];
+    let off = ANSWERS.len() - 1;
+    let picks: &[usize] = if picks.contains(&off) { &[off] } else { picks };
     out.extend(picks.iter().map(|i| ANSWERS[*i].replace("HOME", &home)));
     out
 }
@@ -297,6 +301,82 @@ proptest! {
         let hidden = std::fs::read_to_string(w.config()).unwrap().replacen("repo = \"two\"\n", "repo = \"two\"\nhidden = true\n", 1);
         std::fs::write(w.config(), hidden).unwrap();
         prop_assert!(w.rules("two").contains("not one of the repositories"));
+    }
+}
+
+/// The new default is a yes to a plan that says so. An older setup, or one switched off, is given none by any other.
+#[test]
+fn a_draft_is_agreed_to_only_by_a_plan_that_says_so() {
+    let unasked = |out: &str| out.contains("without asking") && out.contains("draft pull request for each");
+    let agent = ["setup", "apply", "--agent", "claude"];
+    // What was there, what is typed, and whether drafts then go up unasked.
+    for (was, typed, goes) in [
+        ("", "", true),
+        ("", "push=draft", true),
+        ("", "push=ask", false),
+        ("", "descriptions=commits", true),
+        ("", "local_prs=off", false),
+        ("local_prs = \"on\"", "", false),
+        ("local_prs = \"on\"", "descriptions=commits", false),
+        ("local_prs = \"on\"\npush = \"ask\"", "push=draft", true),
+        ("local_prs = \"on\"\npush = \"Draft\"", "", false),
+        ("push = \"draft\"", "", true),
+        ("local_prs = \"disabled\"\npush = \"draft\"", "", false),
+        ("local_prs = \"on\"\npush = \"open\"", "", false),
+        ("local_prs = \"off\"", "local_prs=on", false),
+        ("local_prs = \"off\"", "local_prs=on push=draft", true),
+    ] {
+        let set = format!("[workflow]\n{was}\n\n");
+        let w = World::new(None, (!was.is_empty()).then_some(set.as_str()), None);
+        let before = w.rules("one");
+        assert!(!before.contains("push --draft"), "{was}: {before}");
+        let args: Vec<&str> = agent.into_iter().chain(typed.split_whitespace()).collect();
+        let plan = w.yes(ELSEWHERE, &args).unwrap_or_default();
+        assert_eq!(unasked(&plan), goes, "{was} {typed}: {plan}");
+        assert_eq!(w.rules("one").contains("push --draft` without asking"), goes, "{was} {typed}");
+    }
+    let w = World::new(None, None, None);
+    w.yes(ELSEWHERE, &agent);
+    w.yes(ELSEWHERE, &["setup", "clear"]);
+    assert!(unasked(&w.yes(ELSEWHERE, &agent).unwrap()), "after a clear it is a first setup again");
+}
+
+#[test]
+fn off_goes_with_no_other_answer() {
+    let w = World::new(None, None, None);
+    let before = w.files();
+    for (typed, says) in [
+        ("local_prs=off push=draft", "push=draft would do nothing"),
+        ("descriptions=commits local_prs=off", "descriptions=commits would do nothing"),
+    ] {
+        let ran = w.run(
+            ELSEWHERE,
+            &["setup", "apply", "--agent", "claude"].into_iter().chain(typed.split(' ')).collect::<Vec<_>>(),
+        );
+        assert!(
+            ran.code == 2 && ran.out.contains(says) && ran.out.contains("nothing was changed"),
+            "{}",
+            ran.out
+        );
+        assert_eq!(before, w.files());
+    }
+}
+
+/// Said by what is kept here, and only of a connection whose pictures go nowhere.
+#[test]
+fn the_plan_says_where_pictures_stay_on_this_computer() {
+    let on = |more: &str| format!("[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\n{more}\n");
+    let line = "stay on this computer for work: `";
+    for (more, stays) in [("", false), ("downloads = false", true)] {
+        let config = on(more);
+        let w = World::new(None, Some(&config), None);
+        let picked = std::fs::read_to_string(w.config())
+            .unwrap()
+            .replace("provider = \"github\"", "provider = \"bitbucket\"");
+        std::fs::write(w.config(), picked).unwrap();
+        let plan = w.run(ELSEWHERE, &["setup", "apply", "--agent", "claude"]);
+        assert_eq!(plan.out.contains(line), stays, "{more}: {}", plan.out);
+        assert!(!plan.out.to_lowercase().contains("extension"), "{}", plan.out);
     }
 }
 
@@ -395,7 +475,7 @@ fn the_guides_own_command_shows_a_plan() {
     let plan = w.run(ELSEWHERE, &args);
     assert_eq!(plan.code, 3, "{line}");
     // The plan is the first answer's text: what it does, from where, how, and how to clear it.
-    // Leave room for two source notes, the two choices and code fences.
+    // Leave room for two source notes, the three choices and code fences.
     assert!(plan.out.lines().count() <= 14, "{}", plan.out);
     for part in [
         "rules",

@@ -6,6 +6,8 @@
 
 mod support;
 
+use murdock_core as _;
+
 use std::path::{Path, PathBuf};
 
 use support::tool::files_under;

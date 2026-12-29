@@ -37,7 +37,7 @@ use crate::git::gone::Heard;
 use crate::git::journal::Recording;
 use crate::git::{CommitMessage, Git, Holdings, Reach, Refs, Unfinished, twelve};
 use crate::progress;
-use asked::Asks;
+use asked::{Asks, Does, Goes};
 use deed::Deed;
 use effect::Effect;
 pub(crate) use exact::MayLand;
@@ -2100,14 +2100,23 @@ fn tracked_here(git: &Git, store: &Store) -> Vec<String> {
     store.topological().into_iter().filter(|b| git.branch_exists(b)).collect()
 }
 
-/// Those of `chain` that a push opens a pull request for. What the host did not answer is no reason here: the
-/// push stops at it, after what it refuses without the host.
-pub fn opening(git: &Git, forge: &dyn Forge, mut chain: Vec<(String, String)>) -> Vec<(String, String)> {
+/// Those of `chain` that a push opens a pull request for, and whether it points one elsewhere. What the host did not
+/// answer is no reason here: the push stops at it, after what it refuses without the host.
+pub fn opening(
+    git: &Git,
+    forge: &dyn Forge,
+    mut chain: Vec<(String, String)>,
+) -> (Vec<(String, String)>, bool) {
     if chain.len() > 1 {
         let _ = forge.prs_for_branches(&names_in(&chain));
     }
-    chain.retain(|(b, to)| matches!(intent(git, forge, b, to), Ok(Intent::Create)));
-    chain
+    let mut points = false;
+    chain.retain(|(b, to)| {
+        let does = intent(git, forge, b, to);
+        points |= matches!(does, Ok(Intent::Retarget(_)));
+        matches!(does, Ok(Intent::Create))
+    });
+    (chain, points)
 }
 
 fn is_unpushed(git: &Git, branch: &str) -> bool {
@@ -2143,15 +2152,8 @@ pub fn untracked_onto(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Stri
     }
 }
 
-fn push_unverified_pr(
-    git: &Git,
-    forge: &dyn Forge,
-    branch: &str,
-    pr: PullRequest,
-    asks: &Asks,
-) -> Result<Report<Submitted>> {
-    let mut look = Look::ask(git, &[branch])?;
-    look.hear(git, forge);
+/// Refuses what does more to somebody else's pull request than put commits on it.
+pub(crate) fn may_add_to(git: &Git, look: &Look, branch: &str, pr: &PullRequest) -> Result<()> {
     let (commit, over) = look.pair(branch).with_context(|| format!("{branch}: no such branch here"))?;
     let remote = over.context("origin has no copy of this PR branch")?;
     let host_head = pr.source_commit.as_deref().context("the host did not report this PR's head")?;
@@ -2164,7 +2166,28 @@ fn push_unverified_pr(
     if !git.is_ancestor(remote, commit) {
         bail!("#{} from {branch} was opened by {}; not pushing over someone else's branch", pr.id, pr.author);
     }
-    refuse_swallowing(git, &Store::load(git)?, branch, &pr.destination_branch)?;
+    refuse_swallowing(git, &Store::load(git)?, branch, &pr.destination_branch)
+}
+
+pub(crate) fn adds_to(look: &Look, branch: &str, pr: &PullRequest) -> Result<Goes> {
+    let of = [(branch.to_string(), pr.destination_branch.clone())];
+    goes(look, &of, &[Intent::Standing(pr.clone())])
+        .pop()
+        .with_context(|| format!("{branch}: no such branch here"))
+}
+
+fn push_unverified_pr(
+    git: &Git,
+    forge: &dyn Forge,
+    branch: &str,
+    pr: PullRequest,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let mut look = Look::ask(git, &[branch])?;
+    look.hear(git, forge);
+    may_add_to(git, &look, branch, &pr)?;
+    let store = Store::load(git)?;
+    held_to_plan(git, &store, &look, vec![adds_to(&look, branch, &pr)?], asks)?;
     let yes = Yes { puts_back: &asks.puts_back, ..Yes::default() };
     progress::run(plan::title::push_plain(branch), || upload(git, &mut look, &[branch], &yes))?;
     Ok(Report::ok(vec![Submitted::Open { pr, sent: true }]))
@@ -2617,6 +2640,7 @@ fn submit_chain(
     }
     let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
     missing_destinations(git, chain, &plans, &names)?;
+    held_to_plan(git, &store, look, goes(look, chain, &plans), asks)?;
     for ((branch, destination), intent) in chain.iter().zip(&plans) {
         if matches!(intent, Intent::Create) {
             let (msg, _) = pr_text(git, &store, branch, Some(destination))?;
@@ -2639,9 +2663,11 @@ fn submit_chain(
     }
     .context("uploading the branches")?;
 
+    let went: Vec<&str> = names.iter().zip(&news).filter(|(_, sent)| **sent).map(|(b, _)| *b).collect();
     let mut out = Vec::new();
     let mut left = chain.iter().zip(plans).zip(news);
     while let Some((((branch, destination), intent), sent)) = left.next() {
+        let opens_it = matches!(intent, Intent::Create);
         let step = match intent {
             Intent::Standing(pr) => Ok(Submitted::Open { pr, sent }),
             Intent::Retarget(pr) => progress::run(plan::title::retarget(pr.id, destination), || {
@@ -2656,26 +2682,78 @@ fn submit_chain(
                 Ok(Submitted::Kept { branch: branch.clone(), destination: destination.clone(), sent })
             }
         };
-        match step {
-            Ok(done) => out.push(done),
-            Err(e) => {
-                // Those above it went up with it, and the next run finds nothing new on them.
-                out.extend(left.filter_map(|((_, intent), sent)| match intent {
-                    Intent::Standing(pr) if sent => Some(Submitted::Open { pr, sent }),
-                    _ => None,
-                }));
-                return Ok(Report::stopped(out, Stopped::at(branch, format!("{e:#}"), Next::Again)));
+        let stops = match step {
+            Ok(Submitted::Created(o)) if draft && !o.pr.draft => {
+                let why = format!(
+                    "a draft was asked for, and the host opened #{} ready for review. {}",
+                    o.pr.id,
+                    went_up(&went)
+                );
+                out.push(Submitted::Created(o));
+                (why, Next::ByHand)
             }
-        }
+            Ok(done) => {
+                out.push(done);
+                continue;
+            }
+            // It was up before it was refused, and is not taken back.
+            Err(e) if opens_it => (format!("{e:#}. {}", went_up(&went)), Next::Again),
+            Err(e) => (format!("{e:#}"), Next::Again),
+        };
+        // Those above it went up with it, and the next run finds nothing new on them.
+        out.extend(left.filter_map(|((_, intent), sent)| match intent {
+            Intent::Standing(pr) if sent => Some(Submitted::Open { pr, sent }),
+            _ => None,
+        }));
+        return Ok(Report::stopped(out, Stopped::at(branch, stops.0, stops.1)));
     }
     out.extend(links::tell(forge, &asks.links, chain, &out));
     Ok(Report::ok(out))
+}
+
+/// What a push of `chain` does with each branch, as a plan keeps it.
+pub(crate) fn goes(look: &Look, chain: &[(String, String)], intents: &[Intent]) -> Vec<Goes> {
+    let one = |((branch, onto), intent): (&(String, String), &Intent)| {
+        let (commit, over) = look.pair(branch)?;
+        let pr = match intent {
+            Intent::Create => Does::Opens,
+            Intent::Standing(pr) => Does::Stands(pr.id),
+            Intent::Retarget(pr) => Does::Points(pr.id),
+            Intent::Kept => Does::Kept,
+        };
+        let (commit, over) = (commit.to_string(), over.map(str::to_string));
+        Some(Goes { branch: branch.clone(), onto: onto.clone(), commit, over, pr })
+    };
+    chain.iter().zip(intents).filter_map(one).collect()
+}
+
+/// Refuses a push that is not the one its plan had: the branches, their commits, the tips they go over and what
+/// becomes of each pull request. What says more of why it may not go comes first.
+fn held_to_plan(git: &Git, store: &Store, look: &Look, now: Vec<Goes>, asks: &Asks) -> Result<()> {
+    if asks.goes.is_empty() || now.iter().all(|g| asks.goes.contains(g)) {
+        return Ok(());
+    }
+    let names: Vec<&str> = now.iter().map(|g| g.branch.as_str()).collect();
+    look.refuse_unpulled(git, &names)?;
+    look.refuse_untold(git, store, &names, &asks.puts_back)?;
+    Err(plan::Moved.into())
 }
 
 fn look_at(git: &Git, forge: &dyn Forge, names: &[&str]) -> Result<Look> {
     let mut look = Look::ask(git, names)?;
     spare_merged(git, Some(forge), &mut look)?;
     Ok(look)
+}
+
+fn went_up(branches: &[&str]) -> String {
+    match branches {
+        [] => "This push sent no commits".into(),
+        _ => format!(
+            "{} went up to origin and stay{} there",
+            crate::text::and(branches),
+            if branches.len() == 1 { "s" } else { "" }
+        ),
+    }
 }
 
 fn names_in(chain: &[(String, String)]) -> Vec<&str> {
@@ -2944,6 +3022,9 @@ pub fn push_over_seen(
     look.note(git);
     let over = look.pair(branch).and_then(|(_, over)| over);
     let remote = over.context("origin does not have the branch")?.to_string();
+    if yes.commit.is_some_and(|shown| look.pair(branch).is_none_or(|(now, _)| now != shown)) {
+        return Err(plan::Moved.into());
+    }
     if seen.is_some_and(|s| s != remote) {
         bail!("someone pushed to {branch} while you were looking; nothing was pushed. Look again");
     }

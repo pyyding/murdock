@@ -15,7 +15,7 @@ A coding agent can use the Murdock CLI to read a pull request and its comments, 
 
 ## Set up your agent
 
-One prompt makes your agent give each finished change a local pull request, and tells it which commands need your yes: [Set up your coding agent](/docs/agent-setup).
+One prompt makes your agent put each finished change up as a draft pull request, or keep it local, and tells it which commands need your yes: [Set up your coding agent](/docs/agent-setup).
 
 ## Find and clone a repository
 
@@ -77,7 +77,7 @@ When the host does not answer, or refuses the token, a command that only reads p
 
 Murdock cannot tell who's typing. It tells an agent to ask you before using these flags.
 
-- `--yes=CODE`, after a plan. A bare `--yes` accepts whatever the plan is now; `murdock setup`, `murdock artifact storage set` and `murdock artifact storage clear` refuse it, and so does a push that puts back what somebody took off on origin. The code is for one plan: if something has changed since, Murdock prints the new plan and does nothing. A merge cannot be undone.
+- `--yes=CODE`, after a plan. A bare `--yes` accepts whatever the plan is now; `murdock setup`, `murdock artifact storage set`, `murdock artifact storage clear` and `murdock push` refuse it. The code is for one plan: if something has changed since, Murdock prints the new plan and does nothing. A merge cannot be undone.
 - `--rewrite BRANCH`, which allows a force push to `main` or to a branch others build on.
 - `--over BRANCH`, which replaces what a teammate pushed.
 - `murdock merge setup edit --on`, which turns on stack merges for a repository.
@@ -90,7 +90,7 @@ If a command was killed halfway, the next one names it and the ID that undoes it
 
 When you say “make this one pull request”, the command is `murdock fold`. It puts the branch on top into the one under it.
 
-## Answer a review
+## Read a review
 
 Your agent can read a thread with `murdock comments 12 COMMENT`, check whether it is right and tell you what it found. Answer the reviewer yourself.
 

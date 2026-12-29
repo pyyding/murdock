@@ -11,11 +11,14 @@
 //! what changes between the plan of the second run and its last write (each command's own checks and
 //! the host's: `oracle_stack_merge`, `oracle_stack_push`, `oracle_forge_schedule`); what `push --over`
 //! rewrites, whose plan names the commits that go instead; `--dry-run`; a
-//! bare `--yes`, which is Open; what needs a release or the network (`APART`).
+//! bare `--yes`, which is Open for all but a push; what needs a release or the network (`APART`).
 //! Reference: `judge`, over the texts alone: what was printed then, and what the same command prints
 //! now when it is asked again without a yes. What is printed beside a plan and says nothing of what
 //! it does (`said`) counts for nothing. It knows no command and no code. `rewritten`, over origin's
 //! history before and after a push, for what its plan calls rewritten.
+//! What goes up with no yes is held to `adds_only`, over git, the made-up host and what the stack was built as; its
+//! domain is `push --draft` from each kind of branch after any of the same things, and it stops a push where this
+//! repository has not heard of what a teammate did as well.
 //! Production path: the binary itself, so `cli::run`, `cli::safe::Plan::ask` and the command.
 //! Prove it rejects: `a_run_that_does_not_look_would_fail`, `a_plan_that_hides_a_rewrite_would_fail`.
 
@@ -37,6 +40,7 @@ struct Pr {
     author: Option<&'static str>,
     state: &'static str,
     build: &'static str,
+    draft: bool,
     /// The commit it was merged or declined at.
     head: Option<String>,
     waits: bool,
@@ -60,6 +64,8 @@ struct World {
     n: usize,
     /// Where `w` was when its commit was read.
     read: String,
+    /// What the host has after a run is written down, to be read by `on_host`.
+    keeps: bool,
 }
 
 fn git_in(dir: &Path, home: &Path, args: &[&str]) -> String {
@@ -139,6 +145,7 @@ impl World {
                 shared: vec![],
                 n: one.n,
                 read: one.read.clone(),
+                keeps: false,
             }
         })
     }
@@ -157,6 +164,7 @@ impl World {
             shared: vec![],
             n: 0,
             read: String::new(),
+            keeps: false,
         };
         let (home, work, origin) = (w.home(), w.work(), w.origin());
         for dir in [&home.join(".config").join(ID), &work, &origin, &home.join("run")] {
@@ -283,7 +291,17 @@ impl World {
     fn open(&mut self, branch: &'static str, into: &str) {
         let (title, into) = (format!("Does {branch}"), into.into());
         let (state, build) = ("Open", "Passed");
-        self.prs.push(Pr { branch, title, into, author: None, state, build, head: None, waits: false });
+        self.prs.push(Pr {
+            branch,
+            title,
+            into,
+            author: None,
+            state,
+            build,
+            draft: false,
+            head: None,
+            waits: false,
+        });
     }
 
     /// The host as it is now, and what is held back here, in the files the binary reads.
@@ -296,7 +314,7 @@ impl World {
         };
         let build = |p: &Pr| json!({ "name": "ci", "state": p.build, "url": null, "description": null, "updated_on": at });
         let pr = |p: &Pr| {
-            json!({ "branch": p.branch, "title": p.title, "into": p.into, "author": p.author,
+            json!({ "branch": p.branch, "draft": p.draft, "title": p.title, "into": p.into, "author": p.author,
                 "state": p.state, "at": at, "head": head(p), "waits_at": head(p).filter(|_| p.waits),
                 "builds": [build(p)] })
         };
@@ -362,6 +380,7 @@ impl World {
             .env(env_var!("FAKE_ORIGIN"), self.origin())
             .env(env_var!("FAKE_WRITES"), self.tmp.path().join("asked"))
             .envs(self.rules.then_some((env_var!("FAKE_RULES"), "builds")))
+            .envs(self.keeps.then(|| (env_var!("FAKE_KEEP"), self.tmp.path().join("keep.json"))))
             .stdin(stdin)
             .output()
             .unwrap();
@@ -501,7 +520,7 @@ const ASKS: [Asks; 36] = [
     // Each puts back what somebody took off: the branch itself, one under it, over it, and one that is gone.
     Asks {
         command: "push",
-        typed: "push a",
+        typed: "push --onto a",
         ready: |w| {
             w.go("b");
             happens(w, Rewound("b"));
@@ -518,7 +537,7 @@ const ASKS: [Asks; 36] = [
     Asks { command: "push", typed: "push --over b", ready: |w| happens(w, Rewound("b")) },
     Asks {
         command: "push",
-        typed: "push a --draft",
+        typed: "push --onto a --draft",
         ready: |w| {
             w.go("b");
             w.on_origin(&["update-ref", "-d", "refs/heads/b"]);
@@ -1084,10 +1103,10 @@ const CHANGES: [(&str, &[Between]); 36] = [
     ("push --all", &[Here("c"), Here("d"), Amended("c"), Amended("d"), Worded, OnTop]),
     ("push --all --draft", &[Here("b"), Here("d"), Amended("b"), Rewound("b")]),
     ("push --over e", &[Here("e"), Amended("e"), There("e")]),
-    ("push a", &[Here("b"), Amended("b"), There("b")]),
+    ("push --onto a", &[Here("b"), Amended("b"), There("b")]),
     ("push --draft", &[Here("b"), Amended("a"), There("a")]),
     ("push --over b", &[Here("b"), Amended("b"), There("b")]),
-    ("push a --draft", &[Here("b"), Amended("b")]),
+    ("push --onto a --draft", &[Here("b"), Amended("b")]),
     (
         "decline 1",
         &[
@@ -1671,6 +1690,679 @@ proptest! {
 #[test]
 fn a_yes_to_a_sync_that_cannot_be_acted_on_any_more_says_so() {
     assert_eq!(a_code_does_its_own("a", 0, &[There("a"), Ended("a", "Declined")]), Ok(false));
+}
+
+// ---- what goes up with no yes: drafts, where the person's own setup says so
+
+const DRAFTS: &str = "local_prs = \"on\"\npush = \"draft\"\n";
+
+impl World {
+    /// `said` as the person's own answers, in place of any that `setup apply` wrote.
+    fn set_up(&self, said: &str) {
+        let file = self.home().join(".config").join(ID).join("config.toml");
+        let was = std::fs::read_to_string(&file).unwrap();
+        let mut answers = false;
+        let rest = was.lines().filter(|line| {
+            answers = if line.starts_with('[') { *line == "[workflow]" } else { answers };
+            !answers
+        });
+        let rest = rest.collect::<Vec<_>>().join("\n");
+        std::fs::write(file, format!("{rest}\n[workflow]\n{said}")).unwrap();
+    }
+
+    /// Whether nothing of `old` is missing from `new`, whichever of the two repositories has them.
+    fn holds(&self, new: &str, old: &str) -> bool {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(self.work())
+            .args(["merge-base", "--is-ancestor", old, new])
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", self.origin().join("objects"))
+            .output()
+            .unwrap();
+        out.status.success()
+    }
+
+    /// What the host has now: branch, where it goes, whether it is a draft, its state.
+    fn on_host(&self) -> Vec<(String, String, bool, String)> {
+        let kept = std::fs::read_to_string(self.tmp.path().join("keep.json")).unwrap();
+        let kept: Value = serde_json::from_str(&kept).unwrap();
+        let word = |p: &Value, key: &str| p[key].as_str().unwrap().to_string();
+        let one = |p: &Value| {
+            let draft = p["draft"].as_bool().unwrap();
+            (word(p, "source_branch"), word(p, "destination_branch"), draft, word(p, "state"))
+        };
+        kept["prs"].as_array().unwrap().iter().map(one).collect()
+    }
+}
+
+/// `branch` and what it was stacked on when the world was built, each with its parent, the top one first.
+fn chain(branch: &str) -> Vec<(&str, &str)> {
+    let on = |b: &str| match b {
+        "b" => "a",
+        "c" => "b",
+        _ => "main",
+    };
+    std::iter::successors(Some((branch, on(branch))), |(_, p)| (*p != "main").then(|| (*p, on(p)))).collect()
+}
+
+fn is_open(w: &World, b: &str) -> bool {
+    w.prs.iter().any(|p| p.branch == b && p.state == "Open")
+}
+
+/// Whether a push of `top` is one the yes at setup was to: it sends commits, on top of what origin has where it opens
+/// anything, opens `top` alone where it was never there, and leaves every pull request where it goes.
+fn adds_only(w: &World, top: &str) -> bool {
+    let (there, stack) = (w.there_now(), chain(top));
+    let opens = stack.iter().any(|(b, _)| !is_open(w, b));
+    stack.into_iter().all(|(b, parent)| {
+        let here = w.git(&["rev-parse", b]);
+        let on_origin = there.iter().find(|(n, _)| n == b).map(|(_, at)| at.as_str());
+        let heard = w.git(&["for-each-ref", "--format=%(objectname)", &format!("refs/remotes/origin/{b}")]);
+        let nothing_taken_off = heard.is_empty() || on_origin.is_some_and(|at| w.holds(at, &heard));
+        let mine = w.prs.iter().filter(|p| p.branch == b).all(|p| match p.state {
+            "Open" => p.author.is_none() && p.into == parent,
+            _ => p.state != "Declined",
+        });
+        let goes_alone = b == top || is_open(w, b);
+        (!opens || on_origin.is_none_or(|at| w.holds(&here, at))) && nothing_taken_off && mine && goes_alone
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Went {
+    Up,
+    Waited,
+    /// It fails, with the setup and without.
+    Refused,
+}
+
+/// After `between`, `push --draft` on `top` without the setup and then with it.
+fn drafts(top: &str, between: &[Between]) -> Result<Went, String> {
+    let mut w = World::new();
+    w.keeps = true;
+    w.go(top);
+    between.iter().for_each(|b| happens(&mut w, *b));
+    w.go(top);
+    w.put();
+    w.set_up("");
+    let typed = ["push", "--draft"];
+    let (asks, _) = w.untold(&typed);
+    let plain = adds_only(&w, top);
+    w.set_up(DRAFTS);
+    let (before, there) = (w.kept(), w.there_now());
+    let ran = w.run(&typed);
+    let is = |ok: bool, why: &str| match ok {
+        true => Ok(()),
+        false => Err(format!("{top} after {between:?}: {why}\n{asks:?}\n{ran:?}")),
+    };
+    if ran.code != 0 {
+        is(w.kept() == before, "it changed something")?;
+        if ran.code != 3 {
+            is(ran.code == asks.code, "it does not end as without the setup")?;
+            return Ok(Went::Refused);
+        }
+        is(!plain, "it asks about what was agreed to")?;
+        is(ran.gave().is_some() && ran.out.contains("- "), "it shows no plan to agree to")?;
+        if asks.code == 3 {
+            is(ran.gave() == asks.gave(), "it does not wait for the same yes")?;
+            is(ran.out.starts_with(&asks.out), "it does not show the same plan")?;
+        }
+        return Ok(Went::Waited);
+    }
+    is(plain, "it did more than was agreed to, and nobody was asked")?;
+    if asks.code == 3 {
+        is(
+            ran.out.starts_with(&asks.out) && ran.out.contains("Not asked: "),
+            "it does not say what it does",
+        )?;
+    }
+    let stack = chain(top);
+    let opens = stack.iter().filter(|(b, _)| !is_open(&w, b)).count();
+    is(opens == 0 || w.rewritten(&there).is_empty(), "it rewrote a branch")?;
+    for (b, at) in w.there_now() {
+        let sent = stack.iter().any(|(s, _)| *s == b);
+        let was = there.iter().any(|(n, was)| *n == b && *was == at);
+        is(if sent { at == w.git(&["rev-parse", &b]) } else { was }, &format!("{b} is elsewhere on origin"))?;
+    }
+    // A host that was told nothing kept nothing.
+    if opens == 0 && !w.tmp.path().join("keep.json").exists() {
+        return Ok(Went::Up);
+    }
+    let host = w.on_host();
+    for p in &w.prs {
+        let same = host.iter().any(|(b, into, draft, state)| {
+            (&**b, &**into, *draft, &**state) == (p.branch, &*p.into, false, p.state)
+        });
+        is(same, &format!("the pull request of {} is another way", p.branch))?;
+    }
+    let new = &host[w.prs.len()..];
+    is(new.len() == opens, "it opened others")?;
+    for (b, into, draft, _) in new {
+        is(*draft && stack.contains(&(b, into)), &format!("{b} did not open as a draft onto its parent"))?;
+    }
+    Ok(Went::Up)
+}
+
+fn all_go(all: &[(&'static str, &'static [Between])], how: Went) {
+    each(all, |(top, between)| match drafts(top, between)? {
+        went if went == how => Ok(()),
+        went => Err(format!("{top} after {between:?}: {went:?}, not {how:?}")),
+    });
+}
+
+#[test]
+fn a_finished_change_goes_up_as_a_draft_with_no_yes() {
+    let all: [(&str, &[Between]); 10] = [
+        ("d", &[]),
+        // The ones under it have theirs, and get what is new.
+        ("c", &[]),
+        ("c", &[Here("a"), Here("c")]),
+        ("d", &[Fetched, There("a"), There("main")]),
+        ("d", &[Goes("t", "a"), Held]),
+        ("d", &[Amended("d")]),
+        ("d", &[SetUp]),
+        ("b", &[Here("b")]),
+        // One that opens nothing asks nobody about a rewrite of my own branch (2026-12-29, left as it was).
+        ("b", &[Amended("b")]),
+        ("b", &[]),
+    ];
+    all_go(&all, Went::Up);
+}
+
+#[test]
+fn what_is_more_than_a_draft_still_waits_for_a_yes() {
+    let all: [(&str, &[Between]); 11] = [
+        ("c", &[Rewound("a")]),
+        ("c", &[Rewound("b")]),
+        ("c", &[Amended("b"), Here("c")]),
+        ("c", &[Goes("b", "main")]),
+        ("c", &[Goes("a", "t")]),
+        // Nothing opens here, and each points a pull request elsewhere.
+        ("b", &[Goes("b", "main"), Here("b")]),
+        ("b", &[Goes("a", "t")]),
+        ("d", &[Opened, Ended("d", "Declined")]),
+        // The host has nothing of the new commit, and nobody may take it for a branch it never saw.
+        ("d", &[Opened, Ended("d", "Declined"), Here("d")]),
+        ("d", &[Opened, Ended("d", "Declined"), Amended("d")]),
+        ("a", &[Rewound("a")]),
+    ];
+    all_go(&all, Went::Waited);
+}
+
+#[test]
+fn a_push_that_is_refused_is_refused_with_the_setup_too() {
+    all_go(&[("c", &[There("b")]), ("c", &[There("b"), Here("b")])], Went::Refused);
+}
+
+/// The host makes one stack of them, and a teammate's pull request is in it.
+#[test]
+fn a_draft_that_is_linked_to_a_teammates_waits_for_a_yes() {
+    let mut w = World::new();
+    w.github = true;
+    w.git(&["fetch", "-q", "origin"]);
+    w.git(&["branch", "-q", "t", "origin/t"]);
+    w.pr("t").into = "d".into();
+    w.go("t");
+    w.ok(&["track", "d"]);
+    w.go("d");
+    w.set_up(DRAFTS);
+    let before = w.kept();
+    let ran = w.run(&["push", "--draft"]);
+    assert!(ran.out.contains("Teammate One's #4 as one stack"), "{ran:?}");
+    assert_eq!((ran.code, w.kept() == before), (3, true), "{ran:?}");
+}
+
+/// Nothing but the person's own yes to drafts, in a repository they picked, is one.
+#[test]
+fn only_the_persons_own_setup_lets_a_draft_go_unasked() {
+    type Set = fn(&World);
+    let all: [(&str, Set); 14] = [
+        ("none", |_| {}),
+        ("the push answer left out", |w| w.set_up("local_prs = \"on\"\n")),
+        ("ask", |w| w.set_up("local_prs = \"on\"\npush = \"ask\"\n")),
+        ("branch", |w| w.set_up("local_prs = \"on\"\npush = \"branch\"\n")),
+        ("open", |w| w.set_up("local_prs = \"on\"\npush = \"open\"\n")),
+        ("another word", |w| w.set_up("local_prs = \"on\"\npush = \"drafts\"\n")),
+        ("on in another word", |w| w.set_up(&DRAFTS.replace("\"on\"", "\"disabled\""))),
+        ("on by the team alone", |w| {
+            std::fs::create_dir_all(w.work().join(format!(".{ID}"))).unwrap();
+            std::fs::write(w.work().join(format!(".{ID}/workflow.toml")), "local_prs = \"on\"\n").unwrap();
+            w.set_up("push = \"draft\"\n");
+        }),
+        ("a push option", |w| {
+            w.git(&["config", "--add", "push.pushOption", "merge_request.create"]);
+            w.set_up(DRAFTS);
+        }),
+        ("switched off", |w| w.set_up(&DRAFTS.replace("\"on\"", "\"off\""))),
+        ("not set up", |w| w.set_up("push = \"draft\"\n")),
+        ("a team's", |w| {
+            std::fs::create_dir_all(w.work().join(format!(".{ID}"))).unwrap();
+            std::fs::write(w.work().join(format!(".{ID}/workflow.toml")), DRAFTS).unwrap();
+        }),
+        ("not picked", |w| {
+            let file = w.home().join(".config").join(ID).join("config.toml");
+            let was = std::fs::read_to_string(&file).unwrap();
+            std::fs::write(file, was.replacen("path = ", "hidden = true\npath = ", 1)).unwrap();
+            w.set_up(DRAFTS);
+        }),
+        ("a base", |w| {
+            let file = w.home().join(".config").join(ID).join("config.toml");
+            let was = std::fs::read_to_string(&file).unwrap();
+            std::fs::write(file, was.replacen("path = ", "bases = [\"d\"]\npath = ", 1)).unwrap();
+            w.set_up(DRAFTS);
+        }),
+    ];
+    each(&all, |(name, set)| {
+        let w = World::new();
+        w.go("d");
+        set(&w);
+        w.put();
+        let before = w.kept();
+        let ran = w.run(&["push", "--draft"]);
+        match (ran.code, w.kept() == before) {
+            (3, true) => Ok(()),
+            _ => Err(format!("{name}: {ran:?}")),
+        }
+    });
+}
+
+/// What `setup apply` writes and what the push then does are one: by the default, and by each answer to the question.
+#[test]
+fn the_answer_given_at_setup_is_what_the_push_keeps_to() {
+    let all = [("", 0), ("push=draft", 0), ("push=ask", 3), ("push=branch", 3), ("push=open", 3)];
+    each(&all, |(answer, code)| {
+        let w = World::new();
+        w.go("d");
+        let args: Vec<&str> =
+            ["setup", "apply", "--agent", "codex"].into_iter().chain(answer.split_whitespace()).collect();
+        w.yes(&args);
+        let ran = w.run(&["push", "--draft"]);
+        if ran.code == *code { Ok(()) } else { Err(format!("{answer}: {ran:?}")) }
+    });
+}
+
+/// The yes at setup is to `push --draft` as it stands and to nothing an agent can add to it.
+#[test]
+fn no_other_push_is_covered_by_the_setup() {
+    let all = [
+        "push",
+        "push --all --draft",
+        "push --onto a --draft",
+        "push --onto main --draft",
+        "push --draft --dry-run",
+        "push --draft --yes=0badc0de",
+        "push --over e",
+        "push --over e --draft",
+    ];
+    each(&all, |typed| {
+        let mut w = World::new();
+        w.ok(&["delete", "e", "--yes"]);
+        if typed.contains("--over") {
+            w = World::new();
+        }
+        w.go("d");
+        w.put();
+        let typed: Vec<&str> = typed.split(' ').collect();
+        let (asks, _) = w.untold(&typed);
+        w.set_up(DRAFTS);
+        let before = w.kept();
+        let ran = w.run(&typed);
+        let same = (ran.code, &ran.out) == (asks.code, &asks.out) && w.kept() == before;
+        if same { Ok(()) } else { Err(format!("{typed:?}: {asks:?}\n{ran:?}")) }
+    });
+}
+
+impl World {
+    /// `typed` by who is there to be asked, and answers nothing.
+    fn at_a_terminal(&self, typed: &str) -> Ran {
+        let bin = env!("CARGO_BIN_EXE_murdock");
+        let line = format!("{bin} {typed}");
+        let words: Vec<&str> = match cfg!(target_os = "linux") {
+            true => vec!["-qec", &line, "/dev/null"],
+            false => ["-q", "/dev/null"].into_iter().chain(line.split(' ')).collect(),
+        };
+        self.typed("script", &words, Stdio::null())
+    }
+
+    /// `typed` waits for a yes, with the setup and without, by its code or at a terminal, and says `says`.
+    fn waits(&self, typed: &str, says: &str) -> Ran {
+        let before = self.kept();
+        let words: Vec<&str> = typed.split(' ').collect();
+        let ran = self.run(&words);
+        assert!(ran.out.contains(says), "{typed}: {says}: {ran:?}");
+        assert_eq!((ran.code, self.kept() == before), (3, true), "{typed}: {ran:?}");
+        let there = self.at_a_terminal(typed);
+        assert!(there.out.contains("[y/N]") && self.kept() == before, "{typed} at a terminal: {there:?}");
+        ran
+    }
+}
+
+/// `push=draft`, and one change the person wants kept here: its local pull request is made and nothing is sent. What
+/// is finished on top of it does not carry it up. Once they ask, it goes as any.
+#[test]
+fn a_change_kept_local_goes_up_only_when_that_is_asked_for() {
+    let mut w = World::new();
+    w.set_up(DRAFTS);
+    w.go("main");
+    w.ok(&["create", "kept"]);
+    w.here("kept");
+    let (there, asked) = (w.there_now(), w.tmp.path().join("asked"));
+    let host = std::fs::read_to_string(&asked).unwrap_or_default();
+    w.ok(&["track", "main", "--title", "Kept here"]);
+    assert_eq!((w.there_now(), std::fs::read_to_string(&asked).unwrap_or_default()), (there, host));
+    let listed = |w: &World| w.run(&["local"]).out;
+    assert!(listed(&w).contains("Kept here") && listed(&w).contains("kept → main"), "{}", listed(&w));
+
+    w.ok(&["create", "next"]);
+    w.here("next");
+    w.ok(&["track", "kept", "--title", "Stands on it"]);
+    let ran = w.waits("push --draft", "Push kept, next to origin");
+    assert!(ran.err.contains("kept, which it stands on, is a local pull request still"), "{ran:?}");
+    assert!(listed(&w).contains("Kept here"), "{}", listed(&w));
+
+    w.keeps = true;
+    w.go("kept");
+    for b in ["kept", "next"] {
+        w.go(b);
+        let ran = w.run(&["push", "--draft"]);
+        assert!(ran.code == 0 && ran.out.contains("Not asked: "), "{b}: {ran:?}");
+        assert!(w.on_host().iter().any(|(of, _, draft, _)| of == b && *draft), "{:?}", w.on_host());
+    }
+    assert!(!listed(&w).contains("Kept here"), "{}", listed(&w));
+}
+
+/// What git sends elsewhere as well, or tells the host besides, is more than a draft of this repository.
+#[test]
+fn a_draft_goes_unasked_only_to_the_repository_it_is_of() {
+    let elsewhere = |w: &World| {
+        let to = w.tmp.path().join("elsewhere.git");
+        std::fs::create_dir(&to).unwrap();
+        git_in(&to, &w.home(), &["init", "-q", "--bare"]);
+        to.display().to_string()
+    };
+    type Set = fn(&World, &str);
+    let all: [(&str, Set, i32); 5] = [
+        ("another address", |w, to| drop(w.git(&["remote", "set-url", "--push", "origin", to])), 3),
+        (
+            "a second one",
+            |w, to| {
+                w.git(&["remote", "set-url", "--add", "--push", "origin", URL]);
+                w.git(&["remote", "set-url", "--add", "--push", "origin", to]);
+            },
+            3,
+        ),
+        (
+            "by a rule for every address",
+            |w, to| drop(w.git(&["config", &format!("url.{to}.pushInsteadOf"), URL])),
+            3,
+        ),
+        (
+            "another repository there",
+            |w, _| {
+                drop(w.git(&["remote", "set-url", "--push", "origin", &URL.replace("widgets", "gadgets")]))
+            },
+            3,
+        ),
+        (
+            "its own, written another way",
+            |w, _| {
+                drop(w.git(&["remote", "set-url", "--push", "origin", "ssh://git@gitlab.com/acme/widgets"]))
+            },
+            0,
+        ),
+    ];
+    each(&all, |(name, set, code)| {
+        let w = World::new();
+        w.go("d");
+        w.put();
+        w.set_up(DRAFTS);
+        let to = elsewhere(&w);
+        set(&w, &to);
+        let before = w.kept();
+        let ran = w.run(&["push", "--draft"]);
+        let there = git_in(Path::new(&to), &w.home(), &["for-each-ref"]);
+        let same = (w.kept() == before) == (*code == 3);
+        if ran.code == *code && there.is_empty() && same {
+            Ok(())
+        } else {
+            Err(format!("{name}: {there} {ran:?}"))
+        }
+    });
+}
+
+#[test]
+fn a_plan_names_the_push_options_git_is_set_to() {
+    let w = World::new();
+    w.go("d");
+    w.put();
+    for option in ["gone", "", "merge_request.create", "ci.skip"] {
+        w.git(&["config", "--add", "push.pushOption", option]);
+    }
+    w.waits("push --draft", "Tells the host the push options git is set to: merge_request.create, ci.skip\n");
+}
+
+/// Somebody else's pull request gets no commit that nobody agreed to, though the push opens nothing.
+#[test]
+fn commits_for_a_teammates_pull_request_wait_for_a_yes() {
+    for (set, tracked) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut w = World::new();
+        w.git(&["fetch", "-q", "origin"]);
+        w.git(&["branch", "-q", "t", "origin/t"]);
+        w.go("t");
+        if tracked {
+            w.ok(&["track", "main"]);
+        }
+        w.here("t");
+        w.put();
+        if set {
+            w.set_up(DRAFTS);
+        }
+        w.waits("push", "#4 was opened by Teammate One");
+        let ran = w.waits("push --draft", "#4 gets your new commit: ");
+        let was = w.there_now();
+        let yes = format!("--yes={}", ran.gave().unwrap());
+        let ran = w.run(&["push", "--draft", &yes]);
+        assert!(ran.code == 0 && w.there_now() != was, "{ran:?}");
+    }
+}
+
+/// Nobody waits to be asked, and everyone who follows it is told all the same.
+#[test]
+fn a_draft_is_marked_ready_only_after_a_yes() {
+    let mut w = World::new();
+    w.keeps = true;
+    w.pr("w").draft = true;
+    w.put();
+    let ran = w.waits("pr 5 draft off", "#5 asks nobody to review it");
+    let bare = w.run(&["pr", "5", "draft", "off", &format!("--yes={}", ran.gave().unwrap())]);
+    assert_eq!(bare.code, 0, "{bare:?}");
+    assert!(w.on_host().iter().all(|(_, _, draft, _)| !draft), "{:?}", w.on_host());
+}
+
+/// It moves what others read and review, though it opens nothing and rewrites nothing.
+#[test]
+fn a_push_that_points_a_pull_request_elsewhere_waits_for_a_yes() {
+    for set in [false, true] {
+        let mut w = World::new();
+        happens(&mut w, Goes("b", "main"));
+        w.go("b");
+        w.put();
+        if set {
+            w.set_up(DRAFTS);
+        }
+        for typed in ["push", "push --draft", "push --onto a"] {
+            w.waits(typed, "#2");
+        }
+    }
+}
+
+/// A host that takes no drafts is asked once, nothing is opened in place of one, and the push says what went up.
+#[test]
+fn a_draft_the_host_does_not_keep_stops_the_push_and_says_so() {
+    let refused = format!("{}=create_pr=422 no drafts on this plan", env_var!("FAKE_FAIL"));
+    let ready = format!("{}=1", env_var!("FAKE_NO_DRAFTS"));
+    for (how, says, opened) in [
+        (&refused, "422 no drafts on this plan. d went up to origin and stays there", 0),
+        (&ready, "a draft was asked for, and the host opened #6 ready for review. d went up to origin", 1),
+    ] {
+        let mut w = World::new();
+        w.keeps = true;
+        w.go("d");
+        w.put();
+        w.set_up(DRAFTS);
+        let ran = w.typed("env", &[how, env!("CARGO_BIN_EXE_murdock"), "push", "--draft"], Stdio::null());
+        assert!(ran.code == 1 && ran.err.contains(says), "{ran:?}");
+        let new = |w: &World| w.on_host().iter().filter(|(b, ..)| b == "d").count();
+        let kept = w.tmp.path().join("keep.json").exists();
+        assert_eq!(if kept { new(&w) } else { 0 }, opened, "{ran:?}");
+        assert!(w.there_now().iter().any(|(b, _)| b == "d"), "{ran:?}");
+        let calls = std::fs::read_to_string(w.tmp.path().join("asked")).unwrap();
+        assert_eq!(calls.lines().filter(|c| *c == "create_pr").count(), 1, "{calls}");
+    }
+}
+
+/// `b` is made again while origin is asked, at each time it is: what goes up is what the plan had, or nothing.
+#[test]
+fn a_push_sends_what_its_plan_showed_or_nothing() {
+    let (mut stopped, mut went) = (0, 0);
+    for set in [true, false] {
+        for at in 1..=8 {
+            let mut w = World::new();
+            w.go("c");
+            w.here("c");
+            w.put();
+            if set {
+                w.set_up(DRAFTS);
+            }
+            let yes = if set {
+                vec![]
+            } else {
+                vec![format!("--yes={}", w.run(&["push", "--draft"]).gave().unwrap())]
+            };
+            let again = w.git(&["commit-tree", "b^{tree}", "-p", "b^", "-m", "Made again"]);
+            let (ssh, times) = (w.home().join("ssh"), w.tmp.path().join("times"));
+            let was = std::fs::read_to_string(&ssh).unwrap();
+            let work = w.work();
+            let meanwhile = format!(
+                "echo >> '{times}'\n[ $(wc -l < '{times}') = {at} ] && git -C '{}' update-ref refs/heads/b {again}\n",
+                work.display(),
+                times = times.display(),
+            );
+            std::fs::write(&ssh, meanwhile + &was).unwrap();
+            let before = w.there_now();
+            let typed: Vec<&str> =
+                ["push", "--draft"].into_iter().chain(yes.iter().map(String::as_str)).collect();
+            let ran = w.run(&typed);
+            let now = w.there_now();
+            let tip = |all: &[(String, String)], b: &str| {
+                all.iter().find(|(n, _)| n == b).map(|(_, at)| at.clone())
+            };
+            assert_eq!(
+                tip(&now, "b"),
+                tip(&before, "b"),
+                "{at}: b is rewritten, and no plan said so: {ran:?}"
+            );
+            if now == before {
+                assert_ne!(ran.code, 0, "{at}: {ran:?}");
+                stopped += 1;
+            } else {
+                assert_eq!(ran.code, 0, "{at}: {ran:?}");
+                went += 1;
+            }
+        }
+    }
+    assert!(stopped > 1 && went > 1, "it was made again too early or too late every time: {stopped} {went}");
+}
+
+#[test]
+fn a_host_that_does_not_answer_lets_nothing_up() {
+    let w = World::new();
+    w.go("d");
+    w.put();
+    w.set_up(DRAFTS);
+    let before = w.kept();
+    for failing in [
+        "prs_for_branches=timeout",
+        "list_open_prs=timeout;prs_for_branches=timeout",
+        "shared_branches=503 down",
+    ] {
+        let fail = format!("{}={failing}", env_var!("FAKE_FAIL"));
+        let ran = w.typed("env", &[&fail, env!("CARGO_BIN_EXE_murdock"), "push", "--draft"], Stdio::null());
+        assert!(ran.code != 0 && w.kept() == before, "{failing}: {ran:?}");
+    }
+}
+
+/// `push b` reads as "push b", and pushed where I stand onto it. It is neither now (2026-12-29).
+#[test]
+fn a_branch_named_to_a_push_without_its_flag_pushes_nothing() {
+    let all = [
+        "push b",
+        "push d",
+        "push main",
+        "push 4",
+        "push nowhere",
+        "push --draft b",
+        "push b --draft",
+        "push --all b",
+    ];
+    each(&all, |typed| {
+        let w = World::new();
+        w.go("d");
+        w.set_up(DRAFTS);
+        w.put();
+        let before = w.kept();
+        for ran in [w.run(&typed.split(' ').collect::<Vec<_>>()), w.at_a_terminal(typed)] {
+            let says = format!("{}{}", ran.out, ran.err);
+            if ran.code != 2 || w.kept() != before || !says.contains("push [--onto BRANCH]") {
+                return Err(format!("{typed}: {ran:?}"));
+            }
+        }
+        Ok(())
+    });
+}
+
+/// A push takes no yes to a plan nobody saw, at a terminal either: agents run in one too (2026-12-29).
+#[test]
+fn a_bare_yes_pushes_nothing() {
+    let all = ["push", "push --draft", "push --all", "push --onto a", "push --over e", "push --dry-run"];
+    each(&all, |typed| {
+        let w = World::new();
+        w.go("d");
+        w.set_up(DRAFTS);
+        w.put();
+        let before = w.kept();
+        for yes in ["--yes", "-y"] {
+            let typed = format!("{typed} {yes}");
+            for ran in [w.run(&typed.split(' ').collect::<Vec<_>>()), w.at_a_terminal(&typed)] {
+                let says = format!("{}{}", ran.out, ran.err);
+                if ran.code != 2 || w.kept() != before || !says.contains("--yes=CODE") {
+                    return Err(format!("{typed}: {ran:?}"));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { max_shrink_iters: 60, ..ProptestConfig::with_cases(cases(64)) })]
+
+    /// Whatever happened before, by whomever: with the setup it either only adds, or waits as it would without.
+    #[test]
+    fn a_push_nobody_was_asked_about_only_adds(
+        top in prop::sample::select(vec!["b", "c", "d", "e"]),
+        between in prop::collection::vec(
+            prop_oneof![
+                3 => prop::sample::select(
+                    BETWEEN.into_iter().filter(|b| matches!(b.of(), Some("a" | "b" | "c" | "d" | "e"))).collect::<Vec<_>>()
+                ),
+                1 => prop::sample::select(&BETWEEN[..]),
+            ],
+            0..4,
+        ),
+    ) {
+        drafts(top, &between).map_err(TestCaseError::fail)?;
+    }
 }
 
 fn cases(usual: u32) -> u32 {

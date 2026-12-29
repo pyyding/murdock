@@ -1,6 +1,6 @@
 use anyhow::Result;
 
-use super::asked::{Asks, Stays};
+use super::asked::{Asks, Does, Stays};
 use super::pull::{self, Pulls, Way};
 use super::{Back, BranchStatus, Intent, Opens, links};
 use super::{
@@ -23,6 +23,12 @@ pub struct Plan {
     /// Whether it brings a branch up to date with where it goes, and whether what it pushes replaces what origin has.
     pub moves: bool,
     pub forces: bool,
+    /// Of a stack's push: it opens pull requests and sends my own, and points, puts back and links nothing else.
+    pub adds: bool,
+    /// Origin did not say what it has, so what a push would replace there is not known.
+    pub unheard: bool,
+    /// What git is set to tell the host with every push (`push.pushOption`), as it can open and change things there.
+    pub options: Vec<String>,
 }
 
 /// Where a stack's branches stand, here and on origin.
@@ -434,8 +440,10 @@ pub fn back_by(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<Vec
 fn plain(git: &Git, store: &Store, look: &super::Look, branch: &str, steps: Vec<String>) -> Result<Plan> {
     let mut asks = Asks::default();
     asks.puts_back = look.puts_back(git, store, &[branch])?;
-    let notes = asks.puts_back.iter().map(Back::to_string).collect();
-    Ok(Plan { steps, notes, asks, ..Plan::default() })
+    let mut notes: Vec<String> = asks.puts_back.iter().map(Back::to_string).collect();
+    let options = if look.sends(branch) { git.push_options()? } else { Vec::new() };
+    notes.extend(options_note(&options));
+    Ok(Plan { steps, notes, asks, options, ..Plan::default() })
 }
 
 /// Whether a note of a push is of what it asks about first.
@@ -1074,10 +1082,72 @@ fn pushes(
     asks.puts_back = look.puts_back(git, store, &names)?;
     notes.extend(asks.puts_back.iter().map(Back::to_string));
     notes.extend(rewrites_note(git, look, &names));
+    let options = if names.iter().any(|b| look.sends(b)) { git.push_options()? } else { Vec::new() };
+    notes.extend(options_note(&options));
     if steps.is_empty() {
         notes.insert(0, super::said::NOTHING_NEW.into());
     }
-    Ok(Plan { steps, notes, asks, ..Plan::default() })
+    asks.goes = super::goes(look, chain, intents);
+    let unheard = look.unasked().is_some();
+    let adds = opens == Opens::Every
+        && !unheard
+        && asks.puts_back.is_empty()
+        && !asks.links.iter().any(links::Link::has_theirs)
+        && intents.iter().all(|i| matches!(i, Intent::Create | Intent::Standing(_)));
+    let forces = names.iter().any(|b| look.rewrites(git, b));
+    Ok(Plan { steps, notes, asks, adds, unheard, forces, options, ..Plan::default() })
+}
+
+fn options_note(options: &[String]) -> Option<String> {
+    let all: Vec<&str> = options.iter().map(String::as_str).collect();
+    let s = crate::text::plural(all.len());
+    (!all.is_empty()).then(|| format!("Tells the host the push option{s} git is set to: {}", all.join(", ")))
+}
+
+/// Why the push of a stack, as `planned`, needs a person's yes though they agreed once to drafts of what is finished.
+/// `None`: it needs none. A push that opens nothing may rewrite my own branches, as it may for anybody.
+pub fn beyond_a_draft(git: &Git, forge: &dyn Forge, planned: &Plan) -> Result<Option<String>> {
+    if planned.unheard || forge.is_away() {
+        let who = if planned.unheard { "origin" } else { "the host" };
+        return Ok(Some(format!("{who} did not answer, so what is there now is not known")));
+    }
+    if !planned.adds || planned.blocked.is_some() {
+        return Ok(Some("it does more than send your commits and open drafts".into()));
+    }
+    if planned.steps.is_empty() {
+        return Ok(None);
+    }
+    if planned.forces && !planned.asks.is_empty() {
+        return Ok(Some("it rewrites a branch on origin".into()));
+    }
+    if !planned.options.is_empty() {
+        return Ok(Some("git is set to tell the host more with each push".into()));
+    }
+    if !git.pushes_home()? {
+        return Ok(Some("origin pushes to another address than this repository's own, or to several".into()));
+    }
+    let goes = &planned.asks.goes;
+    // Each finished change goes up as it is finished, so one that did not was kept here, or is not finished.
+    let under = &goes[..goes.len().saturating_sub(1)];
+    if let Some(kept) = under.iter().find(|g| g.pr == Does::Opens) {
+        return Ok(Some(format!("{}, which it stands on, is a local pull request still", kept.branch)));
+    }
+    let names: Vec<&str> = goes.iter().map(|g| g.branch.as_str()).collect();
+    let bases = super::bases::Keep::of(git, forge)?;
+    // As the host has them: one that ended on other commits than these is told apart only there.
+    let there = forge.prs_for_branches(&names)?;
+    for b in names {
+        match there.get(b).map(|pr| (pr.id, pr.state)) {
+            None | Some((_, PrState::Open | PrState::Merged)) => {}
+            Some((id, _)) => return Ok(Some(format!("#{id} from {b} was closed, and this opens another"))),
+        }
+        match bases.is_base(b) {
+            Some(false) => {}
+            Some(true) => return Ok(Some(format!("others build on {b}"))),
+            None => return Ok(Some(format!("the host did not say whether others build on {b}"))),
+        }
+    }
+    Ok(None)
 }
 
 fn kept_note(chain: &[(String, String)], intents: &[Intent]) -> Option<String> {
@@ -1133,7 +1203,14 @@ fn push_as(
             && !pr.author_is_me
         {
             steps.push(title::push_plain(branch));
-            return plain(git, &store, &look_for_push(git, Some(forge), &[branch])?, branch, steps);
+            let look = look_for_push(git, Some(forge), &[branch])?;
+            super::may_add_to(git, &look, branch, &pr)?;
+            let mut plan = plain(git, &store, &look, branch, steps)?;
+            let whose = format!("#{} was opened by {}", pr.id, pr.author);
+            let brings = brings(git, &store, &look, &pr, &pr.destination_branch)?;
+            plan.notes.splice(0..0, [whose].into_iter().chain(brings));
+            plan.asks.goes = vec![super::adds_to(&look, branch, &pr)?];
+            return Ok(plan);
         }
         let chain: Vec<(String, String)> = if opens == Opens::Every || store.is_tracked(branch) {
             super::stack_chain(&store, branch)?

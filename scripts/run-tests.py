@@ -31,10 +31,9 @@ from pathlib import Path
 
 NOTE = "--note"
 BUILD = ["--workspace", "--features", "murdock-core/test-packs"]
-# A commit or push leaves a detached `git maintenance run --auto` that races a test copying the repository.
+# The machine's git settings, also for a program without the guard that sets them itself (`core/src/test_guard.rs`).
 # GIT_CONFIG_COUNT does not reach the other end of a local push; GIT_CONFIG_SYSTEM does.
-# An author too: four tests committed as whoever ran them, and failed where nobody is named.
-GIT_CONFIG = "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[user]\n\tname = t\n\temail = t@example.invalid\n"
+GIT_CONFIG = Path(__file__).resolve().parent.parent / "crates/core/tests/support/no-host/gitconfig"
 # Every test thread gets the smallest stack the app has anywhere, a Mac's background thread's
 # 512 KiB (crates/core/src/work.rs): on a test thread's own 2 MiB a 190-deep recursion passed, and
 # took the app down. The test programs alone: rustc and rustdoc overflow on it.
@@ -403,8 +402,7 @@ def run(kept, facts=None, laws=None):
         signal.signal(s, end)
     with memory() as folder:
         os.environ["TMPDIR"] = folder
-        Path(folder, "gitconfig").write_text(GIT_CONFIG)
-        os.environ["GIT_CONFIG_SYSTEM"] = str(Path(folder, "gitconfig"))
+        os.environ["GIT_CONFIG_SYSTEM"] = str(GIT_CONFIG)
         # One a core: at two, the longest test waited for its turn and took half as long again.
         ok = run_all(jobs, cores(), took, built, json.loads(Path(laws).read_text()) if laws else None)
     times.write_text(json.dumps(took, indent=0, sort_keys=True))

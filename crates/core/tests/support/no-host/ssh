@@ -1,0 +1,4 @@
+#!/bin/sh
+# What `ssh` is to every test program (`core/src/test_guard.rs`).
+echo "a test tried to reach a host over ssh: $*" >&2
+exit 1

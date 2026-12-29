@@ -1,7 +1,7 @@
 ---
-title: Set up your coding agent to make local pull requests
+title: Set up your coding agent to make pull requests
 nav: Set up your agent
-description: "Copy one prompt to Claude Code, Codex or another agent, and every finished change gets a local pull request. Clear it all in one step."
+description: "Copy one prompt to Claude Code, Codex or another agent. Each finished change goes up as a draft pull request, or stays local. Clear it in one step."
 section: agents
 order: 1
 covers:
@@ -9,7 +9,7 @@ covers:
   - crates/core/src/setup/rules.rs
 ---
 
-Copy one prompt to your coding agent. From then on, each change it finishes gets a local pull request: a title and a description you can read in Murdock before anything is pushed.
+Copy one prompt to your coding agent. From then on, each change it finishes gets a title and a description, and goes up as a draft pull request. Or keep it local until you say so: one choice in the plan.
 
 ```prompt Set up my agent
 Set up Murdock for the repositories I picked. Run `murdock setup` and follow the steps. Show me the plan and wait for my yes.
@@ -24,15 +24,22 @@ One setup covers the repositories you pick across all your connections, includin
 Your agent reads your instructions and shows you a plan. It names the files it read, explains when it will commit and push, and shows how to clear the setup. Nothing changes until you agree.
 
 - **Yolo** sets it up as shown.
+- **Keep it local** is the same, but nothing is pushed until you ask.
 - **Make choices** walks you through one question at a time. You see the revised plan before you agree.
 
 | | Default | You can pick |
 |---|---|---|
 | Local pull requests | each finished change is committed on its own branch without asking, and gets one | none |
 | Titles and descriptions | Murdock's rules | your own rules or template, or the commit messages |
-| Pushing | never by itself | the branch, a draft pull request, or a pull request |
+| Pushing | a draft pull request, without asking again | nothing until you ask, a pull request, or just the branch |
 
-Say it in your own words: "push a draft when you finish" is enough.
+Say it in your own words: "keep it local" is enough. For a single change, say "keep this one local": it gets its local pull request, and is not pushed until you ask.
+
+### What a draft push covers
+
+Your yes to the plan lets the agent push each branch as it finishes it, and open a draft for it. Everyone who can read the repository can see a draft, and nobody is asked to review it until you mark it ready. The agent still shows you a plan first when the branch stands on one you kept local, and when opening a draft would also rewrite a pushed branch. It does so too when a push would point a pull request elsewhere, add to somebody else's, bring back what somebody removed, open a closed pull request again, or touch a branch others build on. If your host refuses a draft, the push stops and says what went up. Once a pull request is open, the agent can force-push your own branch without asking, as long as nobody else has pushed to it. That ends with an undo ID.
+
+After a push the agent can read the comments and find out why CI failed. It tells you what is true and fixes what you agree to. You answer the people who wrote.
 
 ## What it changes on your computer
 
@@ -63,7 +70,7 @@ Your repository's own instructions still hold where they say otherwise, with one
 Tell your agent what to change, or do it yourself. Each command shows its plan first.
 
 ```sh
-murdock setup apply push=draft
+murdock setup apply push=ask
 murdock setup clear
 ```
 

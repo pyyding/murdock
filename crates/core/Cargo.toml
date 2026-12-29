@@ -67,9 +67,11 @@ toml = "1"
 test-packs = []
 # Lets a test call a host's `comment` itself (`forge::Posting`). Only the tests below turn it on.
 raw-comments = []
+# Links the guard into a test program that keeps it from every host (`test_guard`).
+test-guard = []
 
 [dev-dependencies]
-murdock-core = { path = ".", features = ["raw-comments"] }
+murdock-core = { path = ".", features = ["raw-comments", "test-guard"] }
 # Signs the manifests the updater's laws are tried on.
 minisign = "0.11"
 # Writes the phone app's copy of the daemon's types (`remote/phone/types.rs`).

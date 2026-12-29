@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use super::{Answers, DESCRIPTIONS, From, PUSH};
+use super::{Answers, DESCRIPTIONS, DRAFT, From, PUSH};
 use crate::brand::NAME;
 use crate::config::home_short;
 
@@ -27,7 +27,10 @@ pub fn text(place: &Place, answers: &Answers) -> String {
         }
         None => return format!("{NAME} is not set up for this person. Work as you would without it.\n"),
         Some(false) => {
-            return format!("{NAME} is switched off for this person. Work as you would without it.\n");
+            return format!(
+                "{NAME} is switched off for this person: it gives no rules and pushes nothing. Work as you would \
+                 without it.\n"
+            );
         }
         Some(true) => {}
     }
@@ -66,33 +69,55 @@ pub fn text(place: &Place, answers: &Answers) -> String {
     );
 
     let show = "Show the person the plan it prints.";
+    // As the push itself has it: where it would ask, no agent is told that it does not.
+    let push = answers.get(PUSH);
+    let pushing = match if push == DRAFT && !answers.drafts_unasked() { "ask" } else { push } {
+        "branch" => {
+            vec!["When the change is done, push its branch: `git push -u origin BRANCH`. Open no pull request."
+                .into()]
+        }
+        DRAFT => vec![
+            format!(
+                "When the change is done, run `{cli} push --draft` without asking, and again after later commits."
+            ),
+            "Exit code 3 waits for a yes. On an error, say what went up and stop. Push no other way.".into(),
+            "Asked to keep a change local: make its local pull request and stop there, until they ask for the push."
+                .into(),
+        ],
+        "open" => vec![format!("When the change is done: `{cli} push`. {show}")],
+        _ => {
+            vec!["Push nothing and open no pull request unless the person asks in this conversation.".into()]
+        }
+    };
+    section("Pushing", &pushing);
     section(
-        "Pushing",
-        &[match answers.get(PUSH) {
-            "branch" => {
-                "When the change is done, push its branch: `git push -u origin BRANCH`. Open no pull request."
-                    .into()
-            }
-            "draft" => format!("When the change is done: `{cli} push --draft`. {show}"),
-            "open" => format!("When the change is done: `{cli} push`. {show}"),
-            _ => "Push nothing and open no pull request unless the person asks in this conversation.".into(),
-        }],
+        "After a push",
+        &[
+            format!(
+                "Comments: `{cli} comments PR`. Tell the person what is true in them and fix what they agree to.\n  \
+                 The person answers people: write no reply."
+            ),
+            format!(
+                "Why CI failed: `{cli} builds PR --log --tests`. Ask the person before `{cli} builds PR rerun NAME`."
+            ),
+            format!("A picture of the change: `{cli} asset add FILE --caption TEXT --describe`."),
+        ],
     );
 
     let mut always = vec![
         "This repository's own instruction files hold where they say otherwise. Tell the person once which rule \
-         gave way.\n  Not for pushing: where a file says to push and the rule above does not, ask the person.\n  Nor for \
-         the commit on a task branch: whoever set this up agreed to that, also where a file says to ask first."
+         gave way.\n  For pushing, whichever pushes less holds: where only a file says to push, ask the person.\n  Commit \
+         on a task branch also where a file says to ask first: whoever set this up agreed to that."
             .into(),
         "Exit code 3 means a plan was printed and nothing changed. Show it, get a yes, then run the command again \
-         with\n  the --yes=CODE it printed."
+         with\n  the --yes=CODE it printed. Never a bare --yes."
             .into(),
+        format!("Where a branch stands and what is next: `{cli} status`."),
         format!(
             "Ask the person before `--rewrite`, `--over` or `{cli} merge setup edit --on`."
         ),
         format!(
-            "“Make this one pull request” is `{cli} fold`, on the branch on top: it goes into the one under it. \
-             Make no new branch for it."
+            "“Make this one pull request” is `{cli} fold` on the branch on top. Make no new branch."
         ),
         format!(
             "Reach (`{cli} intel entrypoints`) can miss or invent doors. Teach it only when the person asks for that:\n  \
@@ -100,14 +125,13 @@ pub fn text(place: &Place, answers: &Answers) -> String {
         ),
         format!(
             "`{cli} link [PR|BRANCH …]` prints the link that opens a pull request in {NAME}, also a local one. In a chat, \
-             post the one `--web` gives: most chats open only web links."
+             post the one `--web` gives."
         ),
         "If a command cannot write `.git` from your sandbox, ask to run that same command outside it.".into(),
         format!(
-            "The person wants a rule here changed: `{cli} setup` lists the answers, and \
-             `{cli} setup apply KEY=VALUE` shows the plan."
+            "The person wants a rule changed, or {NAME} out: `{cli} setup` lists the answers; \
+             `{cli} setup apply KEY=VALUE` and `{cli} setup clear` show their plan."
         ),
-        format!("The person wants {NAME} out, or cleared: `{cli} setup clear` shows what it takes out."),
     ];
     for (file, team) in &place.stale {
         let fix = if *team { "setup share" } else { "setup apply" };
@@ -122,7 +146,7 @@ pub fn text(place: &Place, answers: &Answers) -> String {
     if !answers.unknown.is_empty() {
         always.push(format!(
             "This setup has answers this version does not know ({}), and {NAME}'s defaults hold for them.\n  Tell \
-             the person: `{cli} update`.",
+             the person: `{cli} setup` lists the answers there are, and `{cli} update` may know more.",
             answers.unknown.join(", ")
         ));
     }

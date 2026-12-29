@@ -12,6 +12,8 @@
 mod oracle;
 mod support;
 
+use murdock_core as _;
+
 use proptest::prelude::*;
 use support::*;
 

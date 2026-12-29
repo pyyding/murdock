@@ -856,14 +856,15 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             let pr = forge.get_pr(id)?;
             let waits = s.git().map_or(Ok(Vec::new()), |g| asked::waiting(g, &pr))?;
             let names = asked::names_of(&waits);
-            if !waits.is_empty() || safe::must_ask() {
+            if pr.draft || !waits.is_empty() || safe::must_ask() {
                 let mut said = Plan::new();
                 if pr.draft {
                     said.say(format!("#{id} is marked ready for review"));
                 }
                 let who = if waits.is_empty() { "nobody" } else { &names };
                 said.say(format!("#{id} asks {who} to review it"));
-                if !said.ask(args, "Ask them?")? {
+                let question = if waits.is_empty() { "Mark it ready?" } else { "Ask them?" };
+                if !said.ask(args, question)? {
                     return Ok(());
                 }
             }

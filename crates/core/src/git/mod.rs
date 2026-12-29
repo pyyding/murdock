@@ -2078,6 +2078,31 @@ impl Git {
         Ok(if to == self.remote_url(remote)? { remote.to_string() } else { to })
     }
 
+    /// Whether a push to origin goes where origin is read from, and nowhere else.
+    pub fn pushes_home(&self) -> Result<bool> {
+        let all = self.run(&args!["remote", "get-url", "--push", "--all", "origin"])?;
+        let (to, home) = (all.trim(), self.remote_url("origin")?);
+        let place = |url: &str| remote_address(url).map(|at| at.to_lowercase());
+        Ok(to == home || !to.contains('\n') && place(to).is_some() && place(to) == place(&home))
+    }
+
+    /// What git tells the host with every push, by its settings. An empty one takes back those before it.
+    pub fn push_options(&self) -> Result<Vec<String>> {
+        let set = self.run(&args!["config", "--list", "-z"])?;
+        let all = set.split('\0').filter_map(|one| {
+            let (key, value) = one.split_once('\n').unwrap_or((one, ""));
+            (key == "push.pushoption").then(|| value.to_string())
+        });
+        Ok(all.fold(Vec::new(), |mut said, one| {
+            if one.is_empty() {
+                said.clear()
+            } else {
+                said.push(one)
+            }
+            said
+        }))
+    }
+
     /// Brings the commits these branches are at there, and writes no ref for them.
     pub fn fetch_commits(&self, remote: &str, branches: &[&str]) -> Result<()> {
         let mut args = args!["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap="].to_vec();

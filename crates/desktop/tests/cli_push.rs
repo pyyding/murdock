@@ -67,6 +67,32 @@ impl World {
             .unwrap()
     }
 
+    /// Everything goes up, by the code of its plan.
+    fn push_all(&self) {
+        let said = words(&self.run(&["push", "--all"]));
+        let code = said.rsplit_once("--yes=").expect("a code").1[..8].to_string();
+        assert!(self.run(&["push", "--all", &format!("--yes={code}")]).status.success());
+    }
+
+    /// The same typed by a person, who is there to be asked.
+    fn at_a_terminal(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+        let bin = env!("CARGO_BIN_EXE_murdock");
+        let program = home::program(&self.at("work"), &self.at("home"));
+        let mut cmd = std::process::Command::new("script");
+        for (name, value) in program.get_envs() {
+            match value {
+                Some(value) => cmd.env(name, value),
+                None => cmd.env_remove(name),
+            };
+        }
+        match cfg!(target_os = "linux") {
+            true => cmd.args(["-qec", &format!("{bin} {}", args.join(" ")), "/dev/null"]),
+            false => cmd.args(["-q", "/dev/null", bin]).args(args),
+        };
+        cmd.current_dir(self.at("work")).stdin(std::process::Stdio::null());
+        cmd.envs(env.iter().copied()).output().unwrap()
+    }
+
     fn on_origin(&self) -> String {
         self.git(&self.at("work"), &["ls-remote", "--heads", "origin"])
     }
@@ -107,39 +133,33 @@ fn a_branch_is_listed_with_how_it_stands() {
     assert_eq!(here["state"], "local · 1 commit", "{here}");
 }
 
-/// One stack that is behind is named and keeps back no other, be the plan shown or not.
+/// One stack that is behind is named and keeps back no other.
 #[test]
 fn a_push_of_everything_leaves_the_stack_that_is_behind() {
-    for shown in [true, false] {
-        let w = World::new();
-        let (work, origin) = (w.at("work"), w.at("origin.git"));
-        w.git(&work, &["checkout", "-q", "-b", "other", "main"]);
-        w.git(&work, &["commit", "-q", "--allow-empty", "-m", "other"]);
-        assert!(w.run(&["track", "main"]).status.success());
-        assert!(w.run(&["push", "--all", "--yes"]).status.success());
-        w.git(&work, &["commit", "-q", "--allow-empty", "-m", "more"]);
-        let at = ["-c", "user.name=Mate", "-c", "user.email=m@example.com"];
-        let made = ["commit-tree", "feat-a^{tree}", "-p", "feat-a", "-m", "theirs"];
-        let theirs = w.git(&origin, &[&at[..], &made].concat());
-        w.git(&origin, &["update-ref", "refs/heads/feat-a", &theirs]);
-        w.git(&work, &["fetch", "-q"]);
+    let w = World::new();
+    let (work, origin) = (w.at("work"), w.at("origin.git"));
+    w.git(&work, &["checkout", "-q", "-b", "other", "main"]);
+    w.git(&work, &["commit", "-q", "--allow-empty", "-m", "other"]);
+    assert!(w.run(&["track", "main"]).status.success());
+    w.push_all();
+    w.git(&work, &["commit", "-q", "--allow-empty", "-m", "more"]);
+    let at = ["-c", "user.name=Mate", "-c", "user.email=m@example.com"];
+    let made = ["commit-tree", "feat-a^{tree}", "-p", "feat-a", "-m", "theirs"];
+    let theirs = w.git(&origin, &[&at[..], &made].concat());
+    w.git(&origin, &["update-ref", "refs/heads/feat-a", &theirs]);
+    w.git(&work, &["fetch", "-q"]);
 
-        let says = "origin/feat-a has 1 commit feat-a here does not: theirs. Pull feat-a first";
-        let mut yes = "--yes".to_string();
-        if shown {
-            let said = words(&w.run(&["push", "--all"]));
-            assert!(said.contains("Push other to origin") && said.contains(says), "{said}");
-            let code = said.split("--yes=").nth(1).and_then(|r| r.split_whitespace().next()).expect("a code");
-            yes = format!("--yes={code}");
-        }
-        let out = w.run(&["push", "--all", &yes]);
-        assert!(out.status.success() && words(&out).contains(says), "{}", words(&out));
-        assert_eq!(w.git(&origin, &["rev-parse", "other"]), w.git(&work, &["rev-parse", "other"]));
-        assert_eq!(w.git(&origin, &["rev-parse", "feat-a"]), theirs);
-    }
+    let says = "origin/feat-a has 1 commit feat-a here does not: theirs. Pull feat-a first";
+    let said = words(&w.run(&["push", "--all"]));
+    assert!(said.contains("Push other to origin") && said.contains(says), "{said}");
+    let code = said.split("--yes=").nth(1).and_then(|r| r.split_whitespace().next()).expect("a code");
+    let out = w.run(&["push", "--all", &format!("--yes={code}")]);
+    assert!(out.status.success() && words(&out).contains(says), "{}", words(&out));
+    assert_eq!(w.git(&origin, &["rev-parse", "other"]), w.git(&work, &["rev-parse", "other"]));
+    assert_eq!(w.git(&origin, &["rev-parse", "feat-a"]), theirs);
 }
 
-/// Whoever typed a bare `--yes` was not told of it, so it covers none of these. The code they are given does.
+/// A bare `--yes` is refused (`oracle_cli_yes`), and a person who is there is asked. The code of the plan is a yes to it.
 #[test]
 fn a_push_that_puts_something_back_waits_for_the_code_of_its_plan() {
     for (typed, from) in [
@@ -155,7 +175,7 @@ fn a_push_that_puts_something_back_waits_for_the_code_of_its_plan() {
             }
             let w = World::new();
             let (work, origin) = (w.at("work"), w.at("origin.git"));
-            assert!(w.run(&["push", "--all", "--yes"]).status.success());
+            w.push_all();
             let gone = w.git(&work, &["rev-parse", "feat-a"]);
             match deleted {
                 true => w.git(&origin, &["update-ref", "-d", "refs/heads/feat-a"]),
@@ -172,6 +192,14 @@ fn a_push_that_puts_something_back_waits_for_the_code_of_its_plan() {
             for yes in [&[][..], &["--yes"], &["--yes=00000000"]] {
                 let out = run(yes);
                 let said = words(&out);
+                assert_eq!(w.on_origin(), was, "{typed} {yes:?}");
+                if yes == ["--yes"] {
+                    assert_eq!(out.status.code(), Some(2), "{typed} from {from}: {said}");
+                    let out = w.at_a_terminal(&typed.split(' ').collect::<Vec<_>>(), &[]);
+                    assert!(words(&out).contains(&says) && words(&out).contains("[y/N]"), "{}", words(&out));
+                    assert_eq!(w.on_origin(), was, "{typed} at a terminal");
+                    continue;
+                }
                 assert_eq!(out.status.code(), Some(3), "{typed} from {from} {yes:?}: {said}");
                 assert!(said.contains(&says) && said.contains("nothing was changed"), "{typed}: {said}");
                 assert_eq!(w.on_origin(), was, "{typed} {yes:?}");
@@ -182,14 +210,15 @@ fn a_push_that_puts_something_back_waits_for_the_code_of_its_plan() {
             let out = run(&[&format!("--yes={code}")]);
             assert!(out.status.success(), "{typed} from {from}: {}", words(&out));
             assert_eq!(w.git(&origin, &["rev-parse", "feat-a"]), gone, "{typed}");
-            assert!(run(&["--yes"]).status.success(), "nothing is put back by it any more");
+            let again = words(&run(&[]));
+            assert!(!again.contains(&says), "nothing is put back by it any more: {again}");
         }
     }
 }
 
-/// A bare `--yes` is shown no plan, so whom it asked is said after, and why nobody.
+/// Whom it asked is said after as well, and why nobody.
 #[test]
-fn a_push_that_showed_no_plan_says_whom_it_asked() {
+fn a_push_says_whom_it_asked() {
     for (fails, says) in [
         ("", "  asked Teammate One to review it\n  Someone Gone was not asked to review it: "),
         (
@@ -210,7 +239,9 @@ fn a_push_that_showed_no_plan_says_whom_it_asked() {
             (env_var!("FAKE_REVIEWERS"), "Teammate One,Someone Gone"),
             (env_var!("FAKE_FAIL"), fails),
         ];
-        let out = w.run_with(&["push", "--yes"], &host);
+        let plan = words(&w.run_with(&["push"], &host));
+        let code = plan.rsplit_once("--yes=").expect("a code").1[..8].to_string();
+        let out = w.run_with(&["push", &format!("--yes={code}")], &host);
         let said = String::from_utf8_lossy(&out.stdout);
         assert!(said.contains(says), "{said}{}", String::from_utf8_lossy(&out.stderr));
     }
@@ -282,15 +313,13 @@ impl World {
     fn hosted(&self, args: &[&str]) -> (Option<i32>, String) {
         let at = |path: &str| self.at(path).to_str().unwrap().to_string();
         let (seed, origin, keep) = (at("host.json"), at("origin.git"), at("keep.json"));
-        let out = self.run_with(
-            args,
-            &[
-                (env_var!("FORGE"), "fake"),
-                (env_var!("FAKE_SEED"), &seed),
-                (env_var!("FAKE_ORIGIN"), &origin),
-                (env_var!("FAKE_KEEP"), &keep),
-            ],
-        );
+        let host = [
+            (env_var!("FORGE"), "fake"),
+            (env_var!("FAKE_SEED"), &*seed),
+            (env_var!("FAKE_ORIGIN"), &*origin),
+            (env_var!("FAKE_KEEP"), &*keep),
+        ];
+        let out = self.run_with(args, &host);
         (out.status.code(), words(&out))
     }
 
@@ -648,8 +677,12 @@ fn a_push_of_a_strangers_branch_asks_and_a_merge_leaves_his_branch() {
         for yes in [None, Some("--yes")] {
             let typed: Vec<&str> = args.iter().copied().chain(yes).collect();
             let (code, said) = w.hosted(&typed);
-            assert!(code == Some(3) && said.contains("Bob's open #98"), "{typed:?}: {code:?} {said}");
-            assert!(said.contains("The one commit that goes up is by Bob"), "{said}");
+            if yes.is_some() {
+                assert!(code == Some(2) && said.contains("--yes=CODE"), "{typed:?}: {code:?} {said}");
+            } else {
+                assert!(code == Some(3) && said.contains("Bob's open #98"), "{typed:?}: {code:?} {said}");
+                assert!(said.contains("The one commit that goes up is by Bob"), "{said}");
+            }
             assert_eq!(w.on_origin(), was, "{typed:?}: {said}");
         }
         let (code, said) = w.agreed(args);
@@ -763,7 +796,7 @@ fn new_stack() -> World {
 
 #[test]
 fn a_push_from_the_top_opens_the_whole_new_stack_once_it_is_agreed_to() {
-    for typed in [&["push"][..], &["push", "d"]] {
+    for typed in [&["push"][..], &["push", "--onto", "d"]] {
         let w = new_stack();
         let was = w.on_origin();
         let (code, said) = w.hosted(typed);
@@ -809,7 +842,7 @@ fn a_host_that_fails_once_stops_the_push_and_is_not_asked_twice() {
         let out = w.run_with(typed, &host);
         (out.status.code(), words(&out))
     };
-    for typed in [&["push", "--yes"][..], &["push"], &["push", "--dry-run"], &["push", "--all", "--yes"]] {
+    for typed in [&["push"][..], &["push", "--dry-run"], &["push", "--all"]] {
         let (code, said) = run(typed);
         assert_eq!(code, Some(1), "{typed:?}: {said}");
         assert!(said.contains("error: no answer from the host in time"), "{typed:?}: {said}");
@@ -826,7 +859,7 @@ fn a_host_that_fails_once_stops_the_push_and_is_not_asked_twice() {
     w.commit("work", "f", "f");
     w.git(&w.at("work"), &["branch", "-q", "-D", "d"]);
     w.git(&w.at("work"), &["checkout", "-q", "e"]);
-    let (code, said) = run(&["push", "--yes"]);
+    let (code, said) = run(&["push"]);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains("e sat on d, which is gone") && !said.contains("no answer from the host"),
@@ -834,35 +867,32 @@ fn a_host_that_fails_once_stops_the_push_and_is_not_asked_twice() {
     );
 }
 
-/// What the plan of `push --all` says stays is no error, with a plan that was shown and with a bare `--yes`. Where
-/// nothing at all can go it is one.
+/// What the plan of `push --all` says stays is no error. Where nothing at all can go it is one.
 #[test]
 fn a_push_of_everything_ends_well_where_its_plan_said_that_a_branch_stays() {
-    for yes in [None, Some("--yes")] {
-        let w = new_stack();
-        let (work, mate) = (w.at("work"), w.at("mate"));
-        // A teammate's commit on `c`, which holds back its stack.
-        w.git(&mate, &["checkout", "-q", "c"]);
-        w.commit("mate", "theirs", "theirs");
-        w.git(&mate, &["push", "-q", "origin", "c"]);
-        w.git(&work, &["fetch", "-q"]);
-        w.git(&work, &["checkout", "-q", "c"]);
-        w.commit("work", "c2", "c 2");
-        let c = w.git(&w.at("origin.git"), &["rev-parse", "c"]);
-        let typed: Vec<&str> = ["push", "--all"].into_iter().chain(yes).collect();
-        let (code, said) = w.agreed(&typed);
-        assert_eq!(code, Some(0), "{typed:?}: {said}");
-        assert!(said.contains("a, b, c stay: "), "{said}");
-        assert!(w.on_origin().contains("refs/heads/e"), "{said}");
-        assert_eq!(w.git(&w.at("origin.git"), &["rev-parse", "c"]), c);
-        let (code, said) = w.agreed(&typed);
-        assert!(code == Some(0), "nothing is left to do: {said}");
-        for b in ["d", "e"] {
-            w.git(&work, &["branch", "-q", "-D", b]);
-        }
-        let (code, said) = w.agreed(&typed);
-        assert!(code == Some(1), "nothing can go: {said}");
+    let w = new_stack();
+    let (work, mate) = (w.at("work"), w.at("mate"));
+    // A teammate's commit on `c`, which holds back its stack.
+    w.git(&mate, &["checkout", "-q", "c"]);
+    w.commit("mate", "theirs", "theirs");
+    w.git(&mate, &["push", "-q", "origin", "c"]);
+    w.git(&work, &["fetch", "-q"]);
+    w.git(&work, &["checkout", "-q", "c"]);
+    w.commit("work", "c2", "c 2");
+    let c = w.git(&w.at("origin.git"), &["rev-parse", "c"]);
+    let typed = ["push", "--all"];
+    let (code, said) = w.agreed(&typed);
+    assert_eq!(code, Some(0), "{typed:?}: {said}");
+    assert!(said.contains("a, b, c stay: "), "{said}");
+    assert!(w.on_origin().contains("refs/heads/e"), "{said}");
+    assert_eq!(w.git(&w.at("origin.git"), &["rev-parse", "c"]), c);
+    let (code, said) = w.agreed(&typed);
+    assert!(code == Some(0), "nothing is left to do: {said}");
+    for b in ["d", "e"] {
+        w.git(&work, &["branch", "-q", "-D", b]);
     }
+    let (code, said) = w.agreed(&typed);
+    assert!(code == Some(1), "nothing can go: {said}");
 }
 
 /// Numbered as the window numbers them, whether or not the branch was sent.

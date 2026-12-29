@@ -270,6 +270,11 @@ impl<'a> Keep<'a> {
             || (!self.links.contains(branch) && held.stayed.contains(branch))
     }
 
+    /// Whether others build on it, by the settings and what the host protects. `None`: the host could not say.
+    pub fn is_base(&self, branch: &str) -> Option<bool> {
+        if self.known(branch) { Some(true) } else { self.protected(branch) }
+    }
+
     /// The same, once the host was asked what it protects: one request for any number of branches.
     pub fn told(&self, branch: &str) -> bool {
         self.known(branch) || self.protected(branch) == Some(true)

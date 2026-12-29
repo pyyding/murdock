@@ -1396,14 +1396,16 @@ fn a_push_that_sends_one_elsewhere_links_the_ones_it_was_linked_with() {
     assert_eq!(linked(&forge, &["a1", "b1", "b2", "a0"]), [true, true, true, false]);
 }
 
-/// Sent to another branch than its plan was read for, it is in no stack that the plan named.
+/// Sent to another branch than its plan was read for, it is not what a person saw: nothing goes up, moves or is linked.
 #[test]
-fn a_push_onto_another_branch_links_nothing() {
+fn a_push_onto_another_branch_than_its_plans_sends_nothing() {
     let (_t, work, git, forge) = two_stacks();
     let p = plan::push(&git, &forge, "b2", None).unwrap();
     sh(&work, &["rebase", "-q", "--onto", "main", "b1", "b2"]);
-    let done = submit_current_branch(&git, &forge, Some("main"), false, &p.asks).unwrap();
-    assert_eq!(push_sentence(&done).unwrap(), "Pushed #4, now onto main");
+    let was = (sh(&work, &["ls-remote", "origin"]), forge.pr("b2").destination_branch);
+    let stops = submit_current_branch(&git, &forge, Some("main"), false, &p.asks).unwrap_err();
+    assert!(stops.is::<plan::Moved>(), "{stops:#}");
+    assert_eq!((sh(&work, &["ls-remote", "origin"]), forge.pr("b2").destination_branch), was);
 }
 
 /// The push stands where the host refuses the link, and the no is told.

@@ -213,7 +213,7 @@ fn guide(mine: &Mine) -> String {
    Replace YOU with claude or codex. Repeat --agent for each one they use. For another agent,
    use --pointer FILE with the instructions it reads every session, outside all repositories.
    Add choices from step 4 only where their files or your memory differ from the defaults.
-   If files disagree, take the safer choice.
+   If files disagree, take the safer choice. If one says to ask before a push, add push=ask.
    To switch it off or back on, add local_prs=off or local_prs=on.
 
 3. Keep your first reply to one screen. Show the whole plan in a code block, without its --yes line.
@@ -221,6 +221,8 @@ fn guide(mine: &Mine) -> String {
    point out that a yes allows commits on task branches. End with these choices:
 {ways}
 4. For Yolo or a yes, repeat the command with the --yes=CODE it printed.
+   For Keep it local, run it again with push=ask added, show only the Push line of the new plan,
+   and run that with its own --yes=CODE. They chose it: do not ask again.
    For Make choices, ask one question at a time. Give the options in plain words, suggested answer first.
    Use their instructions for that suggestion where you can. Preview their choices as in step 2.
    Show the new plan and wait for a yes before running it with its own --yes=CODE.
@@ -228,6 +230,7 @@ fn guide(mine: &Mine) -> String {
    If the sandbox blocks a write, ask to run that same command outside it.
 
 5. Run `{cli} rules` in one of their repositories. In three lines, explain what you will do from now on.
+   Where drafts go up by themselves, add that `keep this one local` is enough for a single change.
    Offer to make a local pull request for their current branch or next change.
    If a preference came only from memory, offer to add it to their instructions. Get a separate yes first.
 
@@ -242,7 +245,7 @@ mod tests {
     use super::super::spec;
     use murdock_core::brand::CLI;
     use murdock_core::setup::rules::{self, Place};
-    use murdock_core::setup::{Answers, CHOICES, DESCRIPTION_RULES, Layer, PUSH, prompt};
+    use murdock_core::setup::{Answers, CHOICES, DESCRIPTION_RULES, Layer, PUSH, prompt, questions};
 
     fn commands(text: &str) -> Vec<Vec<String>> {
         let cli = format!("{CLI} ");
@@ -319,6 +322,43 @@ mod tests {
     #[test]
     fn the_prompt_names_a_command_that_is_there() {
         assert_eq!(all_run(&prompt(CLI, true)), 1);
+    }
+
+    /// People answer people (2026-12-29): an agent is never led to a command that answers somebody.
+    #[test]
+    fn no_text_leads_an_agent_to_answer_a_person() {
+        let page = include_str!("../../../../site/src/content/docs/agent-setup.md");
+        let docs = include_str!("../../../../docs/agent-setup.md");
+        let guide = include_str!("setup.rs").split("mod tests").next().unwrap().replace("{cli}", CLI);
+        let questions: String =
+            questions().iter().flat_map(|q| q.answers.iter().map(|(_, says)| format!("{says}\n"))).collect();
+        let mut texts = vec![guide, page.into(), docs.into(), prompt(CLI, true), questions];
+        texts.extend(every().iter().map(|set| rules_of(set)));
+        for text in texts {
+            assert!(!answers_people(&text), "{text}");
+        }
+        for writes in [
+            "threads reply PR 7 TEXT",
+            "threads resolve PR 7",
+            "pr PR comment add TEXT",
+            "pr 3 comment 7 edit TEXT",
+        ] {
+            assert!(answers_people(&format!("Run `{CLI} {writes}`.")), "{writes}");
+        }
+        assert!(!answers_people(&format!("Run `{CLI} comments PR`.")));
+    }
+
+    fn answers_people(text: &str) -> bool {
+        commands(text).iter().any(|c| c[0] == "threads" || (c[0] == "pr" && c.iter().any(|w| w == "comment")))
+    }
+
+    /// Read before every change, so each word is paid for each time.
+    #[test]
+    fn the_rules_stay_short() {
+        for set in every() {
+            let words = rules_of(&set).split_whitespace().count();
+            assert!(words <= 450, "{words} words: {set:?}");
+        }
     }
 
     #[test]

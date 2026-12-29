@@ -262,6 +262,8 @@ impl std::error::Error for PutsBack {}
 pub struct Yes<'a> {
     pub rewrite: &'a [String],
     pub puts_back: &'a [Back],
+    /// The commit a push over origin was shown to send.
+    pub commit: Option<&'a str>,
 }
 
 /// The branches a host rebased on origin: each with origin's commit, and what that one's own commits sit on.

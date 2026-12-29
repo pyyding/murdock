@@ -466,6 +466,9 @@ pub struct Required {
     pub ways: Option<Vec<MergeStrategy>>,
 }
 
+/// Set: the host opens a draft that is asked for ready for review.
+pub const DRAFTS_ENV: &str = crate::env_var!("FAKE_NO_DRAFTS");
+
 pub const RULES_ENV: &str = crate::env_var!("FAKE_RULES");
 
 fn required(said: &str) -> Required {
@@ -1403,7 +1406,8 @@ impl FakeForge {
         if s.prs.iter().any(|p| p.is_of(&req.source_branch) && p.state == PrState::Open) {
             bail!("a pull request from {} is already open", req.source_branch);
         }
-        let pr = new_pr(&s, req);
+        let mut pr = new_pr(&s, req);
+        pr.draft &= std::env::var(DRAFTS_ENV).is_err();
         s.prs.push(pr.clone());
         s.told_stay.extend(req.stays.then(|| req.source_branch.clone()));
         let asked = ask(&mut s, pr.id, ids);

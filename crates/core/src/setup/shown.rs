@@ -2,7 +2,8 @@ use std::path::Path;
 
 use super::files;
 use super::mine::Mine;
-use super::{Answers, DESCRIPTIONS, LOCAL_PRS, Layer, PUSH};
+use super::{Answers, DESCRIPTIONS, DRAFT, LOCAL_PRS, Layer, PUSH};
+use crate::artifact_files::{browser, goes};
 use crate::brand::NAME;
 use crate::config::home_short;
 use crate::git::Git;
@@ -15,9 +16,36 @@ pub(super) fn explained(mine: &Mine, answers: &Answers) -> Vec<String> {
         format!("Instructions found: {}", ways(mine).join(" · ")),
     ];
     out.extend(rows(mine, answers));
+    if answers.drafts_unasked() {
+        out.push(
+            "A draft is seen by everyone who can read the repository. Nobody is asked to review it until it is \
+             marked ready."
+                .into(),
+        );
+    }
+    if answers.set_up() == Some(true) {
+        out.extend(pictures_that_stay(mine));
+    }
     out.push(format!("To clear it, ask your agent (`{cli} setup clear`) or use Settings › Agents › Clear."));
     out.push(format!("To share it later, run `{cli} setup share` in a repository."));
     out
+}
+
+/// By what is kept here alone: no host is asked. One whose own upload is still tried is not said to take none.
+fn pictures_that_stay(mine: &Mine) -> Vec<String> {
+    let (cli, link) = (&mine.cli, browser::linked());
+    let all = mine.cfg.configured();
+    let used = all.iter().filter(|c| !goes::repositories(&mine.cfg, c).is_empty());
+    used.filter(|c| !goes::of_connection(&mine.cfg, c, link.as_ref()).may_take())
+        .map(|c| {
+            let id = c.id();
+            let named = crate::text::shell_arg(&id);
+            format!(
+                "Pictures your agent adds stay on this computer for {id}: `{cli} artifact storage status \
+                 --connection {named}` says why."
+            )
+        })
+        .collect()
 }
 
 pub(super) fn ways(mine: &Mine) -> Vec<String> {
@@ -49,15 +77,15 @@ fn rows(mine: &Mine, answers: &Answers) -> Vec<String> {
     fn plain(key: &str, value: &str) -> &'static str {
         match (key, value) {
             (LOCAL_PRS, "on") => "commit each finished change on its own branch without asking",
-            (LOCAL_PRS, _) => "off",
+            (LOCAL_PRS, _) => "off: your agents get no rules from {NAME} and push nothing through it",
             (DESCRIPTIONS, "commits") => "from the commits",
             (PUSH, "branch") => "only the branch when done",
-            (PUSH, "draft") => "open a draft when done, after you see the plan",
+            (PUSH, DRAFT) => "a draft pull request for each finished change, without asking again",
             (PUSH, "open") => "open a pull request when done, after you see the plan",
-            _ => "only when you ask",
+            _ => "nothing: changes stay local until you ask",
         }
     }
-    let said = |a: &Answers, key: &str| plain(key, a.get(key)).to_string();
+    let said = |a: &Answers, key: &str| plain(key, a.get(key)).replace("{NAME}", NAME);
     let before = |key: &str| Some(said(&was, key));
     row("Local pull requests", said(answers, LOCAL_PRS), before(LOCAL_PRS));
     if answers.set_up() == Some(false) {

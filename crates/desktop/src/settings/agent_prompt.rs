@@ -142,15 +142,16 @@ struct Explained {
 fn explained() -> Explained {
     Explained {
         get: format!(
-            "Each change your agent finishes in the repositories you picked becomes a local pull request: a title, \
-             a description and the code, here in {NAME}. You read it before any push, unless you choose otherwise."
+            "Each change your agent finishes in the repositories you picked becomes a pull request you can read here in \
+             {NAME}: a title, a description and the code. It goes up as a draft, or stays local until you ask: you \
+             choose in the plan."
         ),
         you_do: "Paste the prompt into Claude Code, Codex or another agent, in any folder. It shows you a plan. \
                  Nothing changes until you say yes.",
         changes: format!(
             "Setup adds {SAID} to your agent's own instruction file, and your answers to {NAME}'s \
              settings. It leaves your repositories untouched.\nFrom then on, your agent commits finished work to \
-             its own branch without asking. It never pushes by itself unless you choose that."
+             its own branch without asking, and pushes it as a draft unless you chose Keep it local."
         ),
         undo: format!(
             "Ask your agent to clear {NAME} out. Once it is set up, you can also press Clear at the top of this page."

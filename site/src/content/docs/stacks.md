@@ -148,10 +148,11 @@ In the app the action is the button on the pull request's page, and the first it
 | `murdock track PARENT` | adds a branch you already have, or moves it to another parent |
 | `murdock push` | pushes this branch and those below it, and opens a pull request for each that has none |
 | `murdock push --all` | the same for every local one, parents first |
+| `murdock push --onto BRANCH` | pushes this branch alone, and opens its pull request onto that branch or points it there |
 | `murdock up`, `murdock down` | checks out the branch above or below |
 | `murdock rename NEW` | renames this branch. Its local pull request moves with it, and the branches on it stay stacked on it |
 
-Opening a pull request asks for confirmation. An ordinary push to an open pull request does not, unless it puts back what somebody took off on origin. In a script, a command waiting for confirmation exits with code 3. Check the plan, then repeat the command with the `--yes=CODE` it printed.
+Opening a pull request asks for confirmation, unless [agent setup](/docs/agent-setup) says finished changes go up as drafts and the push does no more than open them. An ordinary push to your open pull request does not, unless it points it elsewhere or puts back what somebody took off on origin. A push to somebody else's always asks. In a script, a command waiting for confirmation exits with code 3. Check the plan, then repeat the command with the `--yes=CODE` it printed.
 
 A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces.
 

@@ -67,7 +67,7 @@ murdock-page-lines = { path = "../page-lines" }
 
 [dev-dependencies]
 # Every language bundled for the tests, the catalog's own packs included (`core/build.rs`).
-murdock-core = { workspace = true, features = ["test-packs"] }
+murdock-core = { workspace = true, features = ["test-packs", "test-guard"] }
 tempfile = "3"
 # Generated cases for the oracles (docs/oracle.md), as core has them.
 proptest = { version = "1", default-features = false, features = ["std"] }

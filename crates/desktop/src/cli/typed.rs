@@ -36,6 +36,11 @@ impl Args {
         !self.flags.is_empty()
     }
 
+    /// Whether `flag` was typed and nothing beside it.
+    pub fn is_only(&self, flag: &str) -> bool {
+        self.words.is_empty() && self.on(flag) && self.flags.iter().all(|(name, _)| *name == flag)
+    }
+
     /// A word that every form of the command has.
     pub fn need(&self, at: usize) -> Result<&str> {
         self.word(at).with_context(|| Misuse("a word is missing\nnothing was run".into()))

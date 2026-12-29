@@ -5,7 +5,7 @@ merges, merge a stack bottom first, land a branch straight onto trunk with no pu
 
 ## Sub-features
 
-- `push`: `push --dry-run`; `push [--draft]` prints the plan, exit 3, then `--yes=CODE`; new commits on an open pull request go up without asking, and so does a push with no host, which opens nothing.
+- `push`: `push --dry-run`; `push [--draft]` prints the plan, exit 3, then `--yes=CODE` (with `push=draft` set up, `push --draft` goes on by itself; a bare `--yes` is refused); `push --onto BRANCH` opens or points it there, and a bare word is refused; new commits on an open pull request go up without asking, and so does a push with no host, which opens nothing.
 - `merge-setup`: `merge setup` says what stack merges need here.
 - `merge`: `merge PR --dry-run`, the plan, `--yes=CODE`; it stops at the first that cannot merge and says why.
 - `land`: `land BRANCH --dry-run`, the plan, `--yes=CODE`.

@@ -107,7 +107,7 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - The people asked are exactly the ones the plan of the push named (`Plan.asks`). Nothing looks them up after
   the yes. Where the choice changed since, or a pull request opens that the plan did not name, the push stops
   before it sends anything and the card comes back with the new plan. Where the host could not be read the
-  card says so and nobody is asked. A bare `push --yes` prints whom it asked.
+  card says so and nobody is asked. A push also prints whom it asked.
 - Coming back to the default ones follows them again, as the host has them at the next plan.
 - `default_reviewers` of a repository counts only where the host has none or will not say (`config.md`).
 - Nobody is asked to review their own.

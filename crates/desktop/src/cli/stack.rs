@@ -15,6 +15,7 @@ use murdock_core::{
     forge::{PrState, ProviderKind, PullRequest, local::LocalForge, objection, stack_order},
     git::{Git, NO_ORIGIN, journal::Recording, twelve},
     link::Which,
+    setup::here::Here,
     stack::{
         BranchInfo, BranchState, BranchStatus, PutsBack, Residue, Restacked, Store, Submitted, Yes,
         branch_states, decline,
@@ -826,6 +827,7 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
     let remote = git.remote_tip("origin", &branch).with_context(|| format!("origin has no {branch}"))?;
     let s = connect()?;
     let forge = Some(s.forge.as_ref());
+    let here = git.rev_parse(&branch)?;
     let lost = git.commits(&branch, &remote)?;
     let mut said = safe::Plan::new();
     if lost.is_empty() {
@@ -851,7 +853,13 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
         return Ok(());
     }
     let push = |rewrite: &[String]| {
-        push_over_seen(git, forge, &branch, Some(&remote), &Yes { rewrite, puts_back: &back })
+        push_over_seen(
+            git,
+            forge,
+            &branch,
+            Some(&remote),
+            &Yes { rewrite, puts_back: &back, commit: Some(&here) },
+        )
     };
     let said = match push(&rewrite) {
         Err(e) => {
@@ -869,6 +877,7 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
 }
 
 pub(super) fn submit(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    safe::a_code_with_yes(args)?;
     let run = if args.on("--over") { push_over_cmd } else { push_cmd };
     match run(rec, args, false) {
         // What it puts back was not shown, or somebody took that off since.
@@ -877,25 +886,34 @@ pub(super) fn submit(rec: Option<&Recording>, args: &Args) -> Result<()> {
     }
 }
 
+/// Whether the person agreed to drafts when they set their agents up. `args` is `--draft` and nothing else, so nothing
+/// an agent can type widens it.
+fn drafts_were_agreed(git: &Git, args: &Args) -> bool {
+    args.is_only("--draft")
+        && !safe::must_ask()
+        && Here::read(git).is_ok_and(|here| here.answers().drafts_unasked())
+}
+
 fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let (s, git) = moving(rec)?;
     let forge = s.forge.as_ref();
     let draft = args.on("--draft");
-    let (yes, dry) = (args.on("--yes"), args.on("--dry-run"));
+    let dry = args.on("--dry-run");
     let all = args.on("--all");
     let store = Store::load(git)?;
     let here = git.current_branch();
     let placed = here.as_ref().ok().and_then(|b| store.get(b));
-    let onto = args.word(0);
+    let onto = args.val("--onto");
     // Its own parent typed is the same push.
     let onto = onto.filter(|onto| placed.is_none_or(|t| t.parent != *onto));
-    let whole = match &here {
-        Ok(b) if !all && onto.is_none() && placed.is_some() => {
-            let theirs = |pr: &PullRequest| pr.state == PrState::Open && !pr.author_is_me;
-            !pr_of(git, forge, b)?.is_some_and(|pr| theirs(&pr))
+    // Commits for somebody else's pull request.
+    let theirs = match &here {
+        Ok(b) if !all && onto.is_none() => {
+            pr_of(git, forge, b)?.is_some_and(|pr| pr.state == PrState::Open && !pr.author_is_me)
         }
         _ => false,
     };
+    let whole = !all && onto.is_none() && placed.is_some() && !theirs;
     let candidates: Vec<(String, String)> = if all {
         // With no host to ask, origin takes each of them again.
         let own = LocalForge::default();
@@ -916,11 +934,12 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         };
         vec![(branch, destination)]
     };
-    let opening = opening(git, forge, candidates);
-    let shows = shown || dry || safe::must_ask() || (!yes && (all || !opening.is_empty()));
-    // With a bare `--yes` too: whom it asks and what it links is worked out in the plan and nowhere else.
+    let (opening, points) = opening(git, forge, candidates);
+    let shows = shown || dry || safe::must_ask() || all || theirs || points || !opening.is_empty();
+    // Whom it asks and what it links is worked out in the plan and nowhere else.
     let links = onto.is_none() && forge.capabilities().merges_stacks;
-    let planned = match (all || shows || links || !opening.is_empty(), all) {
+    let agreed_before = whole && !shown && drafts_were_agreed(git, args);
+    let planned = match (shows || links || agreed_before, all) {
         (false, _) => Plan::default(),
         (true, true) => plan::push_all(git, forge)?,
         (true, false) if whole => plan::push_stack(git, forge, &git.current_branch()?)?,
@@ -930,10 +949,11 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         }
     };
     let puts_back = !planned.asks.puts_back.is_empty();
-    let shows = shows || puts_back;
-    if let Some(why) = planned.blocked.as_ref().filter(|_| !shows && (all || !opening.is_empty())) {
-        bail!("{why}");
-    }
+    let beyond = match agreed_before {
+        true => plan::beyond_a_draft(git, forge, &planned)?,
+        false => None,
+    };
+    let shows = shows || puts_back || beyond.is_some();
     let mut planned = Plan { notes: planned.says(draft), ..planned };
     if shows {
         let mut said = safe::Plan::new();
@@ -977,9 +997,19 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
             (1, _) => "Push and open it?",
             _ => "Push and open them?",
         };
-        let agreed = match puts_back {
-            true => said.ask_by_code(args, "Push it with that?")?,
-            false => said.ask(args, question)?,
+        if let Some(why) = &beyond {
+            // Beside the plan, which is the same one without the setup.
+            eprintln!("Your setup sends drafts without asking, but not this: {why}.");
+        }
+        // Whoever is there to be asked is.
+        let unasked = agreed_before && beyond.is_none() && !safe::somebody_is_there();
+        let agreed = match (unasked, puts_back) {
+            (true, _) => {
+                said.aside("Not asked: your setup sends a finished change up as a draft.");
+                true
+            }
+            (_, true) => said.ask_by_code(args, "Push it with that?")?,
+            (_, false) => said.ask(args, question)?,
         };
         if !agreed {
             return Ok(());

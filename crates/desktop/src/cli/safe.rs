@@ -260,7 +260,7 @@ pub(super) fn waits(e: &anyhow::Error) -> bool {
     e.downcast_ref::<NeedsYes>().is_some()
 }
 
-fn somebody_is_there() -> bool {
+pub(super) fn somebody_is_there() -> bool {
     std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
 }
 

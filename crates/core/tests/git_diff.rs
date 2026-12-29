@@ -1,6 +1,8 @@
 //! What git reads out of a real repository, where a diff's own two sides come from.
 
 mod support;
+
+use murdock_core as _;
 use support::*;
 
 #[test]

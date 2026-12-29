@@ -45,6 +45,10 @@ impl Link {
         format!("The host links {}.", super::said::one_stack(&self.names()))
     }
 
+    pub(super) fn has_theirs(&self) -> bool {
+        self.line.iter().any(|m| m.theirs.is_some())
+    }
+
     fn names(&self) -> Vec<String> {
         self.line.iter().map(Member::name).collect()
     }

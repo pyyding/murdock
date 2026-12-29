@@ -2,6 +2,8 @@
 
 use std::process::{Command, Stdio};
 
+use murdock_core as _;
+
 #[test]
 fn the_app_started_by_a_test_refuses_the_persons_home() {
     let run = |home: Option<&std::path::Path>| {

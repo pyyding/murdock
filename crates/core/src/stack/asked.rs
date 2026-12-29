@@ -20,6 +20,29 @@ pub struct Asks {
     pub puts_back: Vec<Back>,
     pub links: Vec<Link>,
     pub stays: Vec<Stays>,
+    /// The chain as the plan had it, bottom first. The push sends this or nothing. Empty: no plan was made.
+    pub goes: Vec<Goes>,
+}
+
+/// A branch as a plan had it go: this commit over that tip, and what becomes of its pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Goes {
+    pub branch: String,
+    pub onto: String,
+    pub commit: String,
+    pub over: Option<String>,
+    pub pr: Does,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Does {
+    Opens,
+    /// It is open and goes there already.
+    Stands(u64),
+    /// It is open and is pointed there.
+    Points(u64),
+    /// No host has pull requests of it.
+    Kept,
 }
 
 /// The branches of a stack that a push of everything leaves, with why.

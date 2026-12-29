@@ -109,7 +109,7 @@ Replace the last argument to `comment add` with the `head` from your own diff. I
 
 ## When the CLI asks for confirmation
 
-Commands such as opening or merging a pull request print a plan first. In a terminal they wait for your yes. In a script they exit with code 3 and change nothing. They also print a code for that plan. Running the command again with `--yes=CODE` carries it out. If something has changed since, such as a new commit, it prints the new plan with a new code and changes nothing.
+Commands such as opening or merging a pull request print a plan first. In a terminal they wait for your yes. In a script they exit with code 3 and change nothing. They also print a code for that plan. Running the command again with `--yes=CODE` carries it out. If something has changed since, such as a new commit, it prints the new plan with a new code and changes nothing. A push that only opens drafts does not wait where [agent setup](/docs/agent-setup) says finished changes go up as drafts.
 
 ```text
 nothing was changed. If that is what you want, run it again with --yes=3f9a1c07

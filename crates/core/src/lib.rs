@@ -33,6 +33,8 @@ pub mod setup;
 pub mod stack;
 pub mod t3;
 pub mod tags;
+#[cfg(any(test, feature = "test-guard"))]
+mod test_guard;
 pub mod text;
 pub mod trace;
 pub mod tracker;

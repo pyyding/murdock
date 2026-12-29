@@ -7,7 +7,7 @@ use super::edits::{Edits, Write};
 use super::files::{self, absolute, found, in_repo};
 use super::mine::Mine;
 use super::shown::explained;
-use super::{Answers, DESCRIPTION_RULES, LOCAL_PRS, Layer, POINTER, TABLE, choices, lines};
+use super::{Answers, DESCRIPTION_RULES, DRAFT, LOCAL_PRS, Layer, POINTER, PUSH, TABLE, choices, lines};
 use crate::brand::NAME;
 use crate::config::{Config, home_short};
 use crate::git::Git;
@@ -50,15 +50,13 @@ pub fn apply(mine: &Mine, ask: &Ask) -> Result<Planned> {
     let mut edits = Edits::of(mine);
 
     for (key, value) in &ask.answers {
-        let one_of = |all: &[&str]| match all.contains(&value.as_str()) {
-            true => Ok(()),
-            false => Err(Refused(format!("{key} is one of {}, not `{value}`", all.join(", ")))),
-        };
-        let stored = if key == "descriptions.rules" { DESCRIPTION_RULES } else { key.as_str() };
+        let stored = super::stored(key);
         if stored == DESCRIPTION_RULES {
             layer.said.insert(stored.into(), title_rules(value)?);
         } else if let Some(all) = choices(stored) {
-            one_of(all)?;
+            if !all.contains(&value.as_str()) {
+                refuse!("{key} is one of {}, not `{value}`", all.join(", "));
+            }
             layer.said.insert(stored.into(), value.clone());
         } else {
             refuse!("there is no answer called `{key}`; `{} setup` lists them", mine.cli);
@@ -68,6 +66,16 @@ pub fn apply(mine: &Mine, ask: &Ask) -> Result<Planned> {
         layer.said.insert(LOCAL_PRS.into(), "on".into());
     }
     let on = layer.local_prs_on() == Some(true);
+    if !on && let Some((key, value)) = ask.answers.iter().find(|(k, _)| k != LOCAL_PRS) {
+        let given = ask.answers.iter().any(|(k, _)| k == LOCAL_PRS);
+        let why = if given { "local_prs=off switches the setup off" } else { "the setup is switched off" };
+        let way = if given { "leave one of them out" } else { "add local_prs=on" };
+        refuse!("{why}, so {key}={value} would do nothing: {way}");
+    }
+    // Written down, so that what an absent answer means never changes for anybody.
+    if on && before.local_prs_on().is_none() && !layer.said.contains_key(PUSH) {
+        layer.said.insert(PUSH.into(), DRAFT.into());
+    }
 
     let mut to: Vec<PathBuf> = mine.carrying(mine.personal());
     for agent in &ask.agents {
