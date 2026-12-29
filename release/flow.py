@@ -373,7 +373,8 @@ SETTINGS = {
 }
 # What a green run of the workflow has proven. Not Cargo.toml, which every release changes.
 PIPELINE = [
-    ".github/workflows/release.yml", "scripts/release*.sh", "scripts/ci-linux-deps.sh", "scripts/icon.sh", "crates/release",
+    ".github/workflows/release.yml", "scripts/release*.sh", "scripts/ci-linux-deps.sh", "scripts/ci-page-deps.sh",
+    "scripts/rust.sh", "rust-toolchain.toml", "scripts/icon.sh", "crates/release",
     "AppBundleInfo.plist", "release", ":(exclude)release/notes", ":(exclude)release/*.py",
 ]
 

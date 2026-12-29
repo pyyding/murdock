@@ -49,6 +49,12 @@ verify() {
 }
 
 case "${1:-}" in
+  ship | check | build | manifest | verify)
+    RUSTUP_TOOLCHAIN="$(./scripts/rust.sh)"
+    if [ -n "$RUSTUP_TOOLCHAIN" ]; then export RUSTUP_TOOLCHAIN; else unset RUSTUP_TOOLCHAIN; fi
+    ;;
+esac
+case "${1:-}" in
   cut | ship | check | gate) exec python3 release/flow.py "$@" ;;
   manifest | verify) "$1" ;;
   build) shift; build "$@" ;;

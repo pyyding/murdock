@@ -45,7 +45,7 @@ LIGHT = {"CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_PROFILE_DEV_STRIP": "debuginfo",
 # What the full check builds nothing for (owner, 2026-12-23), unless Rust reads it or its steps run it.
 APART = re.compile(r"(scripts|evals|upkeep|skills|docs|site|apps/mobile|\.claude)/.*|(.*/)?(AGENTS|CLAUDE|CONTEXT|README|REVIEW)\.md")
 RUST_HALF = re.compile(
-    r"scripts/(check|run-tests|laws|no-network|own-[a-z]+|instance|headless|sandbox|ui-smoke|window-names|recursion-ratchet|mac-clippy"
+    r"scripts/(check|run-tests|laws|no-network|own-[a-z]+|instance|headless|sandbox|ui-smoke|window-names|recursion-ratchet|mac-clippy|rust"
     r"|page-[a-z-]+)\.(sh|py)|scripts/guard/.*|(testdata|packs|frameworks)/.*"
     r"|apps/mobile/(src/api/(types|shapes)\.ts|package(-lock)?\.json|assets/.*)"
 )
@@ -484,6 +484,8 @@ def main():
     mine = pid_file()
     claim(mine)
     try:
+        if rust := subprocess.run([HERE / "scripts/rust.sh"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip():
+            os.environ["RUSTUP_TOOLCHAIN"] = rust
         check()
     finally:
         release(mine)

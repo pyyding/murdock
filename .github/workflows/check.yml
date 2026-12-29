@@ -18,16 +18,17 @@ jobs:
           fetch-depth: 0
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/ci-page-deps.sh
+      - run: ./scripts/ci-test-deps.sh
       - uses: actions/setup-node@v7
         with:
           node-version-file: site/package.json
-      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: ./scripts/rust.sh
       - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             target/check
-          key: check-${{ hashFiles('Cargo.lock') }}
+          key: check-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - run: git config --global user.name ci && git config --global user.email ci@localhost
       # The tests run in a network of their own (scripts/no-network.py), which Ubuntu refuses.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

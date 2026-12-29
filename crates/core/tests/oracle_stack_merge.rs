@@ -1328,7 +1328,7 @@ fn a_teammates_commit_above_stays(
     };
     let promised = |after: &After, b: &String| after.effects.iter().any(|e| e.restacks() == Some(b.as_str()));
     let (mut p, mut after) = plans();
-    let mut theirs = heard.then(&pushes);
+    let mut theirs = heard.then(pushes);
     if heard {
         sh(&work, &["fetch", "-q", "origin"]);
         (p, after) = plans();

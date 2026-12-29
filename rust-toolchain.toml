@@ -1,0 +1,6 @@
+# The one place that names the Rust this is built with: the check here, the check on GitHub and the release read it
+# (scripts/rust.sh). To raise it: write the new version here and run ./scripts/check.sh, which fetches that Rust beside
+# the ones on the machine and says what its clippy finds new. Never `stable`: a Rust that came out in the night
+# turned the check on GitHub red.
+[toolchain]
+channel = "1.100.1"

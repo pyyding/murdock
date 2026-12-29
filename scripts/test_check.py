@@ -447,6 +447,7 @@ class Steps(Folder):
         stand_in("Step", Step)
         stand_in("against", lambda tree: ("", ""))
         stand_in("bring_back", self.brought_back.append)
+        stand_in("CI", False)  # GitHub sets it, and there the check takes no "passed" from before.
         stand_in("has_display", lambda: True)
         stand_in("can_lint_for_mac", lambda: True)
         for name in ("prune", "keep_for_worktrees"):

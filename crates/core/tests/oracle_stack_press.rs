@@ -266,7 +266,7 @@ fn judge(c: &Case) -> Result<&'static str, String> {
         _ => {}
     }
 
-    let about_stale = about.as_ref().is_some_and(&stale);
+    let about_stale = about.as_ref().is_some_and(stale);
     let others = match event {
         Some(Event::Commit | Event::Push) => {
             about.as_ref().is_none_or(|d| !["b2", "b3"].contains(&&*d.branch))

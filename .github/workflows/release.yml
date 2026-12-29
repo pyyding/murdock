@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/ci-page-deps.sh
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./scripts/rust.sh
       - run: ./scripts/release.sh build
       - uses: actions/upload-artifact@v7
         with:
@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./scripts/ci-linux-deps.sh
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: ./scripts/rust.sh
       # The signing tool is built before the key is in the environment of anything.
       - run: cargo build -p murdock-release --locked
       - uses: actions/download-artifact@v8

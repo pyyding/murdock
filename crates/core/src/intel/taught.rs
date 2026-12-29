@@ -212,7 +212,7 @@ fn read(dir: &Path) -> Result<Taught, Vec<Fault>> {
     let one = |fault: Fault| vec![fault];
     let name = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
     check_name(&name).map_err(|e| one(fault(&name, format!("{e:#}"))))?;
-    let text = text_of(dir).map_err(&one)?;
+    let text = text_of(dir).map_err(one)?;
     let line = |span: Range<usize>| text[..span.start.min(text.len())].matches('\n').count() + 1;
     let file: File = toml::from_str(&text).map_err(|e| {
         let says = e.message().replace('\n', ". ");

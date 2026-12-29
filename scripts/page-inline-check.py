@@ -19,7 +19,8 @@ scripts/page-check.sh, with no display at all. This script plays the app.
   scripts/page-inline-check.py PROGRAM [--card]
 
 A debug build of the program also takes PAGE_INLINE_TEST_USR=FOLDER, a `usr` with WPE WebKit in it laid
-over the system's. Where there is none either way, only the last two points are checked, the first of them with a stand-in.
+over the system's. Where there is none either way, only the last two points are checked, the first of them with a stand-in
+that needs bubblewrap 0.11; Ubuntu 24.04 has 0.9, and there it says that it skipped it.
 """
 
 import json
@@ -348,6 +349,10 @@ def loading(code, **env):
 
 def stand_ins():
     """What needs no WPE WebKit: an engine that crashes, and how a tree of processes is measured."""
+    if not shutil.which("bwrap"):
+        bad("bubblewrap (bwrap), which keeps a page cut off, is not installed")
+    if "--overlay-src" not in subprocess.run(["bwrap", "--help"], capture_output=True, text=True).stdout:
+        return ["SKIPPED, as it needs bubblewrap 0.11: an engine that crashes, and a tree of processes over its memory"]
     # As it ends a crash would, but without a core dump, which a desktop tells the person about.
     page = loading("_exit(139);")
     if not page:
