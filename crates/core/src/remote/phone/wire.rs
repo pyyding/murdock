@@ -351,12 +351,17 @@ wire! {
         pub old: Option<u32>,
         pub new: Option<u32>,
         pub runs: Vec<Run>,
+        /// The runs are the start of a line that is too long to show, and this says how much of it. No text of it is
+        /// ever taken for the whole line.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        pub cut: Option<String>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(test, ts(optional, as = "Option<bool>"))]
         pub unpushed: bool,
     }
 
-    /// A piece of a line in one colour. A line's runs joined are the line, always: the phone
+    /// A piece of a line in one colour. A line's runs joined are the line, or what is shown of it: the phone
     /// counts text in other units than this machine does, so no offsets cross the wire.
     pub struct Run {
         pub t: String,
@@ -433,8 +438,16 @@ wire! {
         pub message: Option<String>,
     }
 
+    pub struct LogLine {
+        pub text: String,
+        /// As a `LineView`'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(test, ts(optional))]
+        pub cut: Option<String>,
+    }
+
     pub struct LogView {
-        pub lines: Vec<String>,
+        pub lines: Vec<LogLine>,
         pub omitted: u32,
         pub done: bool,
     }

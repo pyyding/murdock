@@ -162,6 +162,12 @@ test('names to look up are what a line calls and uses, never its words', () => {
   assert.deepEqual(namesIn({ ...l, runs: [] }), []);
 });
 
+test('of a line that is cut, the name at the cut is not looked up: it may go on', () => {
+  const l: LineView = { side: 'same', old: 1, new: 1, runs: [{ t: 'whole', c: 'function' }, { t: '(' }, { t: 'half', c: 'function' }] };
+  assert.deepEqual(namesIn(l), ['whole', 'half']);
+  assert.deepEqual(namesIn({ ...l, cut: 'First 10,000 characters of 15.0 MB' }), ['whole']);
+});
+
 test('markdown reads the shapes a pull request has', () => {
   const b = blocks('## Why\n\nIt *was* **slow** in `a_b_c`, see https://x.dev/a.\n\n- [x] done\n  more\n  - under\n1. one\n\n```rs\nfn a() {}\n- no\n```\n> said\n> twice\n\n| a | b |\n|---|---|\n| 1 | `2` |\n![shot](https://x/y.png)\n---');
   assert.deepEqual(b.map((x) => x.type), ['heading', 'text', 'item', 'item', 'item', 'code', 'quote', 'table', 'image', 'rule']);

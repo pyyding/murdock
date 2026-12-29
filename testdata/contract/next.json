@@ -211,9 +211,9 @@
     ],
     "FileView": [
       {"hunks":[],"note":null,"path":"","rev":""},
-      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"},
-      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"},
-      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"}
+      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"cut":"cut é🐕","new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"},
+      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"cut":"cut é🐕","new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"},
+      {"hunks":[{"context":"context é🐕","id":"id é🐕","lines":[{"cut":"cut é🐕","new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}]}],"note":"note é🐕","path":"path é🐕","rev":"rev é🐕"}
     ],
     "Found": [
       {"repos":[],"rows":[]},
@@ -252,7 +252,7 @@
     ],
     "LogView": [
       {"done":false,"lines":[],"omitted":0},
-      {"done":true,"lines":["lines é🐕"],"omitted":1}
+      {"done":true,"lines":[{"cut":"cut é🐕","text":"text é🐕"}],"omitted":1}
     ],
     "MachineInfo": [
       {"api":0,"id":"","name":""},
@@ -281,9 +281,9 @@
     ],
     "PeekView": [
       {"declared":[],"note":null,"uses":[]},
-      {"declared":[{"line":1,"lines":[{"new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":1,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]},
-      {"declared":[{"line":2,"lines":[{"new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":2,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]},
-      {"declared":[{"line":3,"lines":[{"new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":3,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]}
+      {"declared":[{"line":1,"lines":[{"cut":"cut é🐕","new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":1,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]},
+      {"declared":[{"line":2,"lines":[{"cut":"cut é🐕","new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":2,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]},
+      {"declared":[{"line":3,"lines":[{"cut":"cut é🐕","new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}],"name":"name é🐕","path":"path é🐕","place":"place é🐕","why":"why é🐕"}],"note":"note é🐕","uses":[{"line":3,"path":"path é🐕","text":"text é🐕","within":"within é🐕"}]}
     ],
     "PlanView": [
       {"blocked":null,"branch":"","confirm":"","fingerprint":"","merges":null,"moves":null,"notes":[],"op":"push","schedules":false,"steps":[],"title":"","waits":null,"ways":[],"writes":null},
@@ -335,9 +335,9 @@
     ],
     "ShownView": [
       {"lines":[],"markdown":null,"note":null,"rows":[]},
-      {"lines":[{"new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]},
-      {"lines":[{"new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]},
-      {"lines":[{"new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]}
+      {"lines":[{"cut":"cut é🐕","new":1,"old":1,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"same","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]},
+      {"lines":[{"cut":"cut é🐕","new":2,"old":2,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"added","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]},
+      {"lines":[{"cut":"cut é🐕","new":3,"old":3,"runs":[{"c":"c é🐕","e":true,"t":"t é🐕"}],"side":"removed","unpushed":true}],"markdown":"markdown é🐕","note":"note é🐕","rows":[["rows é🐕"]]}
     ],
     "TreeView": [
       {"note":null,"rows":[]},
@@ -409,9 +409,10 @@
     "HunkView": {"context":"string","id":"string","lines":"LineView[]"},
     "KeptRequest": {"body":"string?","comment":"number","key":"string","pr":"number","repo":"string","was":"string"},
     "KindRow": {"added":"number","files":"number","kind":"string","removed":"number"},
-    "LineView": {"new":"number?","old":"number?","runs":"Run[]","side":"Side","unpushed":"boolean~"},
+    "LineView": {"cut":"string~","new":"number?","old":"number?","runs":"Run[]","side":"Side","unpushed":"boolean~"},
     "LocalRow": {"branch":"string","commits":"number","needs_restack":"boolean","parent":"string?"},
-    "LogView": {"done":"boolean","lines":"string[]","omitted":"number"},
+    "LogLine": {"cut":"string~","text":"string"},
+    "LogView": {"done":"boolean","lines":"LogLine[]","omitted":"number"},
     "MachineInfo": {"api":"number","id":"string","name":"string"},
     "MemberRow": {"face":"string?","id":"string","name":"string"},
     "MergesView": {"from":"string","into":"string","title":"string"},

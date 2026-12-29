@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 
-use super::read::{FILE_LINES, Reading};
+use super::read::{FILE_LINES, Reading, first_of};
 use super::wire::*;
 use super::{no, text};
 use crate::fuzzy::{Field, Query, rank};
@@ -96,26 +96,18 @@ pub(super) fn source(s: &Session, r: &Reading, path: &str) -> Result<FileView> {
         .filter_map(|l| l.new_no)
         .collect();
     let total = text.lines().count();
-    let lines: Vec<LineView> = text
-        .lines()
-        .take(FILE_LINES)
-        .enumerate()
+    let mut room = text::Room::of(FILE_LINES);
+    let fit = text.lines().take_while(|line| room.takes(line)).enumerate();
+    let lines: Vec<LineView> = fit
         .map(|(i, l)| {
             let n = i as u32 + 1;
-            LineView {
-                side: if added.contains(&n) { Side::Added } else { Side::Same },
-                old: None,
-                new: Some(n),
-                runs: text::runs(l, colors.get(i), &[]),
-                unpushed: false,
-            }
+            let side = if added.contains(&n) { Side::Added } else { Side::Same };
+            text::line(side, (None, Some(n)), l, colors.get(i), &[])
         })
         .collect();
     out.note = match total {
         0 => Some("The file is empty.".into()),
-        n if n > FILE_LINES => {
-            Some(format!("The first {FILE_LINES} of {n} lines. The rest are on your computer."))
-        }
+        n if n > lines.len() => Some(first_of(lines.len(), n)),
         _ => None,
     };
     if !lines.is_empty() {
@@ -217,13 +209,10 @@ pub(super) fn peek(s: &Session, r: &Reading, name: &str, from: &str, line: Optio
     let note = (!notes.is_empty()).then(|| notes.join(" "));
     let declared = found.found.iter().take(DECLARED).map(|d| {
         let colors = d.lang.map(|lang| highlight::highlight(lang, &d.text.join("\n"))).unwrap_or_default();
-        let lines = d.text.iter().enumerate().map(|(i, l)| LineView {
-            side: Side::Same,
-            old: None,
-            new: Some(d.start + i as u32),
-            runs: text::runs(l, colors.get(i), &[]),
-            unpushed: false,
-        });
+        let lines =
+            d.text.iter().enumerate().map(|(i, l)| {
+                text::line(Side::Same, (None, Some(d.start + i as u32)), l, colors.get(i), &[])
+            });
         DeclaredRow {
             name: d.qualified.clone(),
             place: d.place(),
@@ -237,7 +226,7 @@ pub(super) fn peek(s: &Session, r: &Reading, name: &str, from: &str, line: Optio
         path: m.path.clone(),
         line: m.line,
         within: m.symbol.clone(),
-        text: m.text.clone(),
+        text: text::row(&m.text),
     });
     Ok(PeekView { declared: declared.collect(), uses: uses.collect(), note })
 }

@@ -117,7 +117,12 @@ export type HunkView = { id: string, context: string, lines: Array<LineView>, };
 
 export type Side = "same" | "added" | "removed";
 
-export type LineView = { side: Side, old: number | null, new: number | null, runs: Array<Run>, unpushed?: boolean, };
+export type LineView = { side: Side, old: number | null, new: number | null, runs: Array<Run>,
+/**
+ * The runs are the start of a line that is too long to show, and this says how much of it. No text of it is
+ * ever taken for the whole line.
+ */
+cut?: string, unpushed?: boolean, };
 
 export type Run = { t: string, c?: string, e?: boolean, };
 
@@ -139,7 +144,13 @@ export type BuildStep = { id: string, name: string, state: RunState, seconds: nu
 
 export type FailedTest = { step: string, name: string, message: string | null, };
 
-export type LogView = { lines: Array<string>, omitted: number, done: boolean, };
+export type LogLine = { text: string,
+/**
+ * As a `LineView`'s.
+ */
+cut?: string, };
+
+export type LogView = { lines: Array<LogLine>, omitted: number, done: boolean, };
 
 export type ShownView = { rows: Array<Array<string>>, markdown: string | null, lines: Array<LineView>, note: string | null, };
 

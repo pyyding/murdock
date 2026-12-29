@@ -255,19 +255,22 @@ impl Main {
     fn set_asks(&mut self, id: &str, add: Option<&Member>, cx: &mut Context<Self>) {
         let Some(s) = &mut self.settings else { return };
         let Some(repo) = s.asks.as_ref().map(|a| a.repo.clone()) else { return };
-        let Some(p) = s.picker.picked.iter_mut().find(|p| p.repo.same(&repo)) else { return };
+        let Some(p) = s.picker.picked(&repo) else { return };
         let mut now = p.default_reviewers.clone();
         now.retain(|r| r.id != id);
         now.extend(add.map(|m| DefaultReviewer { id: m.id.clone(), name: m.name.clone() }));
-        match Config::write_repo_reviewers(&repo, &now) {
-            Ok(_) => {
-                p.default_reviewers = now;
-                s.asks_input.update(cx, |input, cx| input.set_text("", cx));
-                s.asks_menu.shut(cx);
-                self.reread_default_reviewers(cx);
+        s.asks_input.update(cx, |input, cx| input.set_text("", cx));
+        s.asks_menu.shut(cx);
+        let shows = |cfg: &mut Config| {
+            if let Some(p) = cfg.repos.iter_mut().find(|p| p.repo.same(&repo)) {
+                p.default_reviewers = now.clone();
             }
-            Err(e) => self.fail_with("saving the default reviewers", &e),
-        }
-        crate::frames::notify(cx);
+        };
+        self.show_ahead(shows, cx);
+        let write = move || Config::write_repo_reviewers(&repo, &now);
+        self.save_and_reread(write, cx, |this, wrote, cx| match wrote {
+            Ok(_) => this.reread_default_reviewers(cx),
+            Err(e) => this.fail_with("saving the default reviewers", &e),
+        });
     }
 }

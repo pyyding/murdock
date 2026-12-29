@@ -20,7 +20,7 @@ use std::sync::{Arc, OnceLock};
 
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Context, Div, Entity, SharedString, Subscription, Window, div, px};
-use murdock_core::config::SyncHow;
+use murdock_core::config::{Config, SyncHow};
 use murdock_core::forge::PullRequest;
 use murdock_core::forge::unbuilt::{self, Newest, Told, Unbuilt};
 use murdock_core::git::Unfinished;
@@ -460,6 +460,11 @@ struct Heads {
 }
 
 impl MergePreview {
+    /// Where its tasks are to go, where it has any.
+    fn picked_tasks(&self) -> Option<Option<String>> {
+        self.tasks.as_ref().map(|t| t.pick.clone())
+    }
+
     /// `now`: the commit the host has it at, and where the branch is here.
     fn moved(&self, now: &Heads) -> Option<&'static str> {
         if self.stack.is_some() || self.fold.is_some() {
@@ -946,13 +951,8 @@ impl Main {
             };
             if changed {
                 let repo_ref = session.repo.clone();
-                cx.background_executor()
-                    .off(move || {
-                        if let Err(e) = murdock_core::config::Config::write_sync(&repo_ref, how) {
-                            tracing::warn!(target: "murdock::ui", "remember how {} syncs: {e:#}", repo_ref.full_name());
-                        }
-                    })
-                    .detach();
+                let what = format!("remember how {} syncs", repo_ref.full_name());
+                self.save_quietly(None, what, move || Config::write_sync(&repo_ref, how), cx);
             }
         }
         let rewrite: Vec<String> = self
@@ -1798,10 +1798,11 @@ impl Main {
             if let Ok(plan) = plan
                 && !plan.is_empty()
             {
-                self.remember_merge_picks(m, cx);
+                let picked = m.picked_tasks();
                 let moving = m.tasks.as_ref().and_then(|t| t.moving());
                 let on = Pressed { pr: m.id, whole: s.whole, again: m.again };
                 let (repo, plan) = (m.repo, (plan.clone(), s.after.agreed.clone()));
+                self.remember_merge_picks(repo, true, picked, cx);
                 self.run_stack_merge(repo, plan, on, moving, cx);
             }
             return;
@@ -1835,7 +1836,7 @@ impl Main {
             if lone_commit(landing, &offered) { MergeStrategy::Squash } else { self.running.merge_strategy };
         let req = MergeRequest { told, ..m.request(strategy, cx) };
         let moving = m.tasks.as_ref().and_then(|t| t.moving()).and_then(|t| t.landed(&[m.id]));
-        self.remember_merge_picks(&m, cx);
+        self.remember_merge_picks(m.repo, m.stack.is_some(), m.picked_tasks(), cx);
         self.running.remove_after_sync.retain(|(repo, id, ..)| (*repo, *id) != (m.repo, m.id));
         if let (true, Some(path)) = (m.remove_worktree, &m.worktree) {
             self.running.remove_after_sync.push((m.repo, m.id, m.branch.clone(), path.clone()));
@@ -1898,16 +1899,22 @@ impl Main {
         );
     }
 
-    fn remember_merge_picks(&self, m: &MergePreview, cx: &mut Context<Self>) {
-        let Some(session) = self.repos.session(m.repo) else { return };
+    fn remember_merge_picks(
+        &mut self,
+        repo: usize,
+        is_stack: bool,
+        tasks: Option<Option<String>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self.repos.session(repo) else { return };
         let picks = {
             let mut held = session.merge_picks.lock().unwrap_or_else(|e| e.into_inner());
-            let mut picks = match m.stack {
-                Some(_) => held.clone(),
-                None => held.clone().with_strategy(self.running.merge_strategy),
+            let mut picks = match is_stack {
+                true => held.clone(),
+                false => held.clone().with_strategy(self.running.merge_strategy),
             };
-            if let Some(t) = &m.tasks {
-                picks.move_tasks = t.pick.clone();
+            if let Some(tasks) = tasks {
+                picks.move_tasks = tasks;
             }
             if *held == picks {
                 return;
@@ -1916,13 +1923,8 @@ impl Main {
             picks
         };
         let repo = session.repo.clone();
-        cx.background_executor()
-            .off(move || {
-                if let Err(e) = murdock_core::config::Config::write_merge_picks(&repo, &picks) {
-                    tracing::warn!(target: "murdock::ui", "remember the merge picks of {}: {e:#}", repo.full_name());
-                }
-            })
-            .detach();
+        let what = format!("remember the merge picks of {}", repo.full_name());
+        self.save_quietly(None, what, move || Config::write_merge_picks(&repo, &picks), cx);
     }
 
     fn run_fold(&mut self, repo: usize, plan: FoldPlan, message: Option<String>, cx: &mut Context<Self>) {

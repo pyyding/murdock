@@ -44,7 +44,7 @@ proptest! {
         write_artifacts_panel_to(&path, Some(true), Some(width)).unwrap();
         write_suggestion_to(&path, "branches", true).unwrap();
         write_suggestion_to(&path, "pull_requests", false).unwrap();
-        write_favourites_to(&path, std::slice::from_ref(repo)).unwrap();
+        write_favourite_to(&path, repo, true).unwrap();
         write_review_to(&path, "order", Some("path".into())).unwrap();
         write_land_to(&path, repo, Land::Trunk).unwrap();
         write_sync_to(&path, repo, SyncHow::Merge).unwrap();

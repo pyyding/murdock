@@ -452,8 +452,9 @@ impl Lit {
     }
 
     fn tip(&self) -> Option<SharedString> {
-        let part =
-            || format!("Only the first {} characters of a line are searched", crate::long_line::most());
+        let part = || {
+            format!("Only the first {} characters of a line are searched", murdock_core::review::most_shown())
+        };
         self.error.clone().or_else(|| (self.in_part && self.searched).then(|| part().into()))
     }
 

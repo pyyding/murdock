@@ -2,7 +2,7 @@ use gpui::{Context, Div, SharedString, div, prelude::*, px};
 use murdock_core::artifact_files::goes::{self, Fix, Goes, Why};
 use murdock_core::artifact_files::setup;
 use murdock_core::brand::Guide;
-use murdock_core::config::Connection;
+use murdock_core::config::{Config, Connection};
 
 use super::{Section, Settings, html};
 use crate::app::Main;
@@ -40,11 +40,16 @@ impl Main {
     }
 
     pub(crate) fn pick_downloads(&mut self, connection: &str, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_downloads(connection, on);
         let said =
             format!("{connection}: Downloads for pictures and artifacts {}", if on { "on" } else { "off" });
-        self.after_config_write(wrote, said, cx);
-        self.look_where_files_go(cx);
+        let shows = |cfg: &mut Config| {
+            if let Some(conn) = cfg.connections.iter_mut().find(|c| c.id() == connection) {
+                conn.downloads = Some(on);
+            }
+        };
+        let id = connection.to_string();
+        let write = move || Config::write_downloads(&id, on);
+        self.save_setting(said, shows, write, cx, |this, cx| this.look_where_files_go(cx));
     }
 
     /// Asks which workspaces have Downloads, for what Settings says, and has the open page know where its files go.

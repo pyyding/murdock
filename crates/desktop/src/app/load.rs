@@ -377,7 +377,7 @@ impl Main {
         if self.home.searching_repositories() && !self.catalog.directory_loading {
             self.load_directory(cx);
         }
-        self.rank_top();
+        self.rank_top(cx);
         self.ask_pictures(cx);
         self.stale(Stale::All);
         self.reload_list(cx);

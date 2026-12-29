@@ -16,6 +16,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration, time::Instant};
 
 use crate::released::{self, Found};
 use crate::update::{self, Commit};
+use murdock_core::config::Config;
 use murdock_core::update::{News, Updater};
 use murdock_kit::dialog;
 
@@ -671,21 +672,15 @@ impl Main {
     }
 
     pub(crate) fn pick_auto_update(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_auto_update(on);
-        if let Ok(cfg) = murdock_core::config::Config::load() {
-            released::load_auto(&cfg.ui);
-        }
         let said = format!("automatic updates {}", if on { "on" } else { "off" });
-        self.after_config_write(wrote, said, cx);
+        let shows = |cfg: &mut Config| cfg.ui.auto_update = Some(on);
+        self.save_setting(said, shows, move || Config::write_auto_update(on), cx, |_, _| {});
     }
 
     pub(crate) fn pick_updates_from_checkout(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_updates_from_checkout(on);
-        if let Ok(cfg) = murdock_core::config::Config::load() {
-            released::load_auto(&cfg.ui);
-        }
         let said = format!("updates come from {}", if on { "the checkout" } else { "releases" });
-        self.after_config_write(wrote, said, cx);
+        let shows = |cfg: &mut Config| cfg.ui.set_updates_from_checkout(on);
+        self.save_setting(said, shows, move || Config::write_updates_from_checkout(on), cx, |_, _| {});
     }
 
     pub(crate) fn check_updates_now(&mut self, cx: &mut Context<Self>) {

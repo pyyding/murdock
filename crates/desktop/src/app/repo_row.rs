@@ -869,7 +869,7 @@ mod tests {
                 (m.nav.place, m.nav.connection_scope) = (Place::ALL, None);
                 m.nav.kept = serde_json::from_str(&serde_json::to_string(&m.nav.kept).unwrap()).unwrap();
                 m.place_is_back();
-                m.rank_top();
+                m.rank_top(cx);
                 m.read_new(cx);
                 m.rebuild_list();
                 crate::frames::notify(cx);
@@ -1237,7 +1237,7 @@ mod tests {
                     let mut session = session(dir.path(), &m.repos[ix].session.repo.clone());
                     session.forge = host.clone();
                     m.repos.get_mut(ix).unwrap().session = Arc::new(session);
-                    m.join(ix);
+                    m.join(ix, cx);
                 }
                 m.rerank(cx);
                 m.refresh(cx);

@@ -5,7 +5,7 @@
 
 use crate::theme::{FONT_MONO, mono};
 use gpui::{SharedString, TextRun, Window, font, px};
-use murdock_core::review::{LONGEST_LINE, shown_of};
+use murdock_core::review::{cut_says, shown_of};
 use murdock_kit::wrap;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -64,14 +64,8 @@ impl LineText {
 
     /// What a line that is shown in part says of the rest.
     pub fn note(&self) -> Option<String> {
-        let whole = self.whole.as_ref()?;
-        Some(format!("First {} characters of {}", most(), size(whole.len())))
+        cut_says(self.whole.as_ref()?)
     }
-}
-
-/// How many letters are shown of a line, as it is said.
-pub fn most() -> String {
-    format!("{},{:03}", LONGEST_LINE / 1000, LONGEST_LINE % 1000)
 }
 
 /// How `line` begins, for a card that shows a row of it.
@@ -81,13 +75,6 @@ pub fn start(line: &str, bytes: usize) -> &str {
 
 /// How many columns the note and its buttons take from the code.
 pub const NOTE_COLUMNS: usize = 48;
-
-fn size(bytes: usize) -> String {
-    match bytes {
-        1_000_000.. => format!("{:.1} MB", bytes as f64 / 1e6),
-        _ => format!("{} kB", bytes.div_ceil(1000)),
-    }
-}
 
 /// A line of so many bytes is drawn whole, wherever the code is scrolled to.
 const DRAWN_WHOLE: usize = 1024;
@@ -193,6 +180,8 @@ impl Seen {
 
 #[cfg(test)]
 mod tests {
+    use murdock_core::review::LONGEST_LINE;
+
     use super::*;
     use proptest::prelude::*;
 

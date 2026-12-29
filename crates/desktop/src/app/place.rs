@@ -134,8 +134,8 @@ impl Main {
                 self.scope_to(None, cx);
             }
             if !self.home.in_top(ix) {
-                self.join(ix);
-                self.rank_top();
+                self.join(ix, cx);
+                self.rank_top(cx);
             }
             self.visit(ix, cx);
         }

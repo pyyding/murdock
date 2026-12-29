@@ -124,6 +124,7 @@ mod repository;
 mod review;
 mod row;
 mod runner;
+mod saving;
 mod selector;
 #[cfg(test)]
 mod selects;
@@ -424,6 +425,7 @@ pub struct Main {
     chosen: Option<(DetailKey, review::Choice)>,
     deleting: Vec<composer::Deleting>,
     drafts: writing::DraftFiles,
+    saves: saving::Saves,
     members: Members,
     default_reviewers: asked::Defaults,
     reviewer_pick: crate::menu::Shown<ReviewerPick>,
@@ -609,6 +611,7 @@ impl Main {
         let entity = cx.entity();
         cx.on_app_quit(|this, cx| {
             this.keep_for_good(cx);
+            this.saves.finish();
             this.media.film = None;
             async {}
         })
@@ -658,6 +661,7 @@ impl Main {
             chosen: None,
             deleting: Vec::new(),
             drafts: Default::default(),
+            saves: Default::default(),
             members: Default::default(),
             default_reviewers: Default::default(),
             reviewer_pick: Default::default(),
@@ -971,11 +975,16 @@ impl Main {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, Option<String>, &mut Context<Self>) + 'static,
     ) {
+        let kept = self.all_kept();
         let read = cx.background_executor().off(read_connected);
         cx.spawn(async move |this, cx| {
             let connected = read.await;
             this.update(cx, |this, cx| {
+                let shown = (this.home.favourites.clone(), this.home.order.clone());
                 let reason = this.connect_with(connected, cx).err();
+                if kept.is_none() || kept != this.all_kept() {
+                    this.show_lists(shown, cx);
+                }
                 then(this, reason, cx);
                 crate::frames::notify(cx);
             })

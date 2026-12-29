@@ -5,7 +5,7 @@ use anyhow::Result;
 use super::each::{Said, each};
 use super::read::Reading;
 use super::wire::{ArtifactRow, ArtifactView, PageView};
-use super::{no, trouble};
+use super::{no, text, trouble};
 use crate::forge::artifacts::page::{self, Allowed};
 use crate::forge::artifacts::{Artifact, Kind, reading, short};
 use crate::session::Session;
@@ -73,13 +73,13 @@ pub(super) fn read(s: &Session, r: &Reading, key: &str, to: Allowed) -> Result<A
         no(404, "the artifact was changed or removed; go back to see the change's artifacts as they are now")
     })?;
     if !page::runs(a) {
-        return Ok(ArtifactView { markdown: a.reading(), page: None, note: None });
+        return Ok(ArtifactView { markdown: text::block(&a.reading()), page: None, note: None });
     }
     let from = r.pr.as_ref().map(|p| (s.forge.as_ref(), p.id));
     let conn = s.config.connection_of(&s.repo).ok();
     Ok(match page::html(a, from, conn.as_ref()) {
         Ok(html) => ArtifactView {
-            markdown: no_pictures(&reading(&html)),
+            markdown: text::block(&no_pictures(&reading(&html))),
             page: Some(PageView {
                 scripts: page::has_scripts(&html),
                 html: page::for_a_plain_view(&html, to),
@@ -94,7 +94,11 @@ pub(super) fn read(s: &Session, r: &Reading, key: &str, to: Allowed) -> Result<A
                 None => format!("The page could not be read: {}.", trouble(&e).trim_end_matches('.')),
             };
             let place = page::whereabouts(a).map(|w| format!(" {w}")).unwrap_or_default();
-            ArtifactView { markdown: no_pictures(&a.reading()), page: None, note: Some(why + &place) }
+            ArtifactView {
+                markdown: text::block(&no_pictures(&a.reading())),
+                page: None,
+                note: Some(why + &place),
+            }
         }
     })
 }

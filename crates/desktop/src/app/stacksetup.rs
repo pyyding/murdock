@@ -282,23 +282,18 @@ impl Main {
         let Some(s) = self.take_setup() else { return };
         let prefs = StackMergePrefs { on, dismissed: !on, commits: s.commits, checked: s.checked.clone() };
         let before = self.stack_prefs(s.repo).unwrap_or_default();
-        if let Err(e) = Config::write_stack_merge(&s.repo_ref, &prefs) {
-            self.fail_with("save the stack merge setup", &e);
-            return;
-        }
-        self.reload_prefs(cx);
-        let what = if on { "Stack merges are on" } else { "Stack merges stay off" };
-        let title = format!("{what} for {}", s.repo_ref.full_name());
-        if !on {
-            self.answer(title);
-        } else {
-            self.note(title.clone());
+        self.keep_stack_prefs(&s.repo_ref, prefs, "save the stack merge setup", cx, move |this, repo| {
+            let what = if on { "Stack merges are on" } else { "Stack merges stay off" };
+            let title = format!("{what} for {}", repo.full_name());
+            if !on {
+                return this.answer(title);
+            }
+            this.note(title.clone());
             let detail = "A stack's panel now has Merge whole stack".to_string();
             let said = murdock_core::notice::Said { title: title.clone(), detail: Some(detail) };
-            let undo = super::toasts::ToastAct::StackPrefs { repo: s.repo_ref.clone(), prefs: before };
-            self.notices.tell(murdock_core::notice::Tone::Success, &title, said, None, Some(undo));
-        }
-        crate::frames::notify(cx);
+            let undo = super::toasts::ToastAct::StackPrefs { repo: repo.clone(), prefs: before };
+            this.notices.tell(murdock_core::notice::Tone::Success, &title, said, None, Some(undo));
+        });
     }
 
     pub(super) fn restore_stack_prefs(
@@ -307,14 +302,35 @@ impl Main {
         prefs: StackMergePrefs,
         cx: &mut Context<Self>,
     ) {
-        match Config::write_stack_merge(repo, &prefs) {
-            Ok(_) => {
-                self.reload_prefs(cx);
-                self.answer(format!("Stack merge setup for {} put back", repo.full_name()));
+        self.keep_stack_prefs(repo, prefs, "put the stack merge setup back", cx, |this, repo| {
+            this.answer(format!("Stack merge setup for {} put back", repo.full_name()));
+        });
+    }
+
+    fn keep_stack_prefs(
+        &mut self,
+        repo: &RepoRef,
+        prefs: StackMergePrefs,
+        what: &'static str,
+        cx: &mut Context<Self>,
+        kept: impl FnOnce(&mut Self, &RepoRef) + 'static,
+    ) {
+        let shown = prefs.clone();
+        let shows = |cfg: &mut Config| {
+            if let Some(p) = cfg.repos.iter_mut().find(|p| p.repo.same(repo)) {
+                p.stack_merge = Some(shown);
             }
-            Err(e) => self.fail_with("put the stack merge setup back", &e),
-        }
-        crate::frames::notify(cx);
+        };
+        self.show_ahead(shows, cx);
+        let (of, repo) = (repo.clone(), repo.clone());
+        self.save_and_reread(
+            move || Config::write_stack_merge(&of, &prefs),
+            cx,
+            move |this, wrote, _| match wrote {
+                Ok(_) => kept(this, &repo),
+                Err(e) => this.fail_with(what, &e),
+            },
+        );
     }
 
     pub(super) fn dismiss_stack_banner(&mut self, repo: usize, cx: &mut Context<Self>) {
@@ -322,13 +338,9 @@ impl Main {
         let which = r.session.repo.clone();
         let mut prefs = self.stack_prefs(repo).unwrap_or_default();
         prefs.dismissed = true;
-        if let Err(e) = Config::write_stack_merge(&which, &prefs) {
-            self.fail_with("put the stack merge offer away", &e);
-            return;
-        }
-        self.reload_prefs(cx);
-        self.answer("Stack merges: set them up any time in Settings › Repositories");
-        crate::frames::notify(cx);
+        self.keep_stack_prefs(&which, prefs, "put the stack merge offer away", cx, |this, _| {
+            this.answer("Stack merges: set them up any time in Settings › Repositories");
+        });
     }
 
     pub(super) fn offers_stack_merges(&self, repo: usize) -> bool {

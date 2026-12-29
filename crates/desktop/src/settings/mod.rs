@@ -406,17 +406,21 @@ impl Settings {
 
     pub fn config_changed(&mut self) {
         let (cfg, error) = read_config();
+        self.config_is(&cfg, error);
+        self.browser_link = murdock_core::artifact_files::browser::linked();
+    }
+
+    pub fn config_is(&mut self, cfg: &Config, error: Option<String>) {
         self.config_error = error;
         self.keychain = murdock_core::secrets::refused();
         self.connections = cfg.connections();
         self.configured = cfg.configured();
-        self.from_env = from_env(&cfg);
-        self.workspaces_of = workspaces_of(&cfg);
-        self.browser_link = murdock_core::artifact_files::browser::linked();
+        self.from_env = from_env(cfg);
+        self.workspaces_of = workspaces_of(cfg);
         self.pages_on_card = cfg.ui.pages_on_graphics_card();
         self.t3 = cfg.t3.clone();
         self.review = cfg.review.clone();
-        self.picker.refresh_picked();
+        self.picker.read_picked(cfg);
     }
 
     pub fn edit(&mut self, conn: Option<Connection>, cx: &mut App) {

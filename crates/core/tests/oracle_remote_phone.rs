@@ -1416,6 +1416,31 @@ fn a_removed_line_is_not_commented_on_under_another_base() {
     assert_eq!(r.status, 200, "{}", r.body);
 }
 
+/// A bundle or a source map is one line of many megabytes. Its start crosses and says so, also among the lines of the
+/// whole file, and a comment on it is on the line all the same.
+#[test]
+fn a_line_of_many_megabytes_crosses_as_its_start() {
+    let w = World::new(false);
+    commit(&w.work, "app.js.map", &format!("{}\nlast\n", "ab1,".repeat(3_750_000)), "The map");
+    sh(&w.work, &["push", "-q", "origin", "low"]);
+    w.forge.set_source_commit("low", &sh(&w.work, &["rev-parse", "low"]));
+    let rev = w.get("change?pr=1")["rev"].as_str().unwrap().to_string();
+    for page in [format!("file?pr=1&path=app.js.map&rev={rev}"), "source?pr=1&path=app.js.map".into()] {
+        let said = w.get(&page);
+        assert!(said.to_string().len() < 200_000, "{page}");
+        let lines = said["hunks"][0]["lines"].as_array().unwrap();
+        assert_eq!(words(&lines[0]).len(), 10_000);
+        assert_eq!(lines[0]["cut"], "First 10,000 characters of 15.0 MB");
+        assert_eq!((words(&lines[1]).as_str(), &lines[1]["cut"]), ("last", &Value::Null));
+        assert_eq!(said["note"], Value::Null, "every line is there");
+    }
+    let at = json!({ "path": "app.js.map", "new": 1, "old": null });
+    let r = w.post("comment", json!({ "pr": 1, "body": "Why is it here?", "at": at, "rev": rev }));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let said = w.forge.comments(1).unwrap();
+    assert_eq!(said[0].inline.as_ref().map(|a| (a.path.as_str(), a.to)), Some(("app.js.map", Some(1))));
+}
+
 /// Nor while origin does not answer: what the base is now is not known, and that is said. A line the
 /// change added asks origin nothing.
 #[test]
@@ -3507,8 +3532,11 @@ fn a_log_that_says_it_is_done_is_whole() {
     let steps = vec![CiStep { id, name, state, done: false, seconds: None }];
     w.forge.set_run(CiRun { id: "1".into(), name: "1".into(), state, done: false, url: None, steps });
     let read = || w.get(&format!("build/log?pr=1&build={key}&step=one"));
-    assert_eq!(read(), json!({ "lines": ["compiled"], "omitted": 0, "done": false }));
-    assert_eq!(read(), json!({ "lines": ["compiled", "ok"], "omitted": 0, "done": true }));
+    assert_eq!(read(), json!({ "lines": [{ "text": "compiled" }], "omitted": 0, "done": false }));
+    assert_eq!(
+        read(),
+        json!({ "lines": [{ "text": "compiled" }, { "text": "ok" }], "omitted": 0, "done": true })
+    );
 }
 
 /// As a merge does: what the builds pass on would not have it.

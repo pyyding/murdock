@@ -124,6 +124,10 @@ impl Ui {
         self.updates.as_deref() != Some(RELEASES)
     }
 
+    pub fn set_updates_from_checkout(&mut self, on: bool) {
+        self.updates = (!on).then(|| RELEASES.into());
+    }
+
     pub fn pages_on_graphics_card(&self) -> bool {
         self.pages_on_graphics_card != Some(false)
     }
@@ -137,6 +141,18 @@ pub struct Suggestions {
     pub pull_requests: bool,
     #[serde(default)]
     pub remove_worktrees: bool,
+}
+
+impl Suggestions {
+    /// As `write_suggestion` has it read back.
+    pub fn set(&mut self, key: &str, on: bool) {
+        match key {
+            "branches" => self.branches = on,
+            "pull_requests" => self.pull_requests = on,
+            "remove_worktrees" => self.remove_worktrees = on,
+            _ => debug_assert!(false, "no suggestion is named {key}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
@@ -846,8 +862,9 @@ impl Config {
         at_home(|path| write_theme_to(path, id))
     }
 
-    pub fn write_favourites(repos: &[RepoRef]) -> Result<PathBuf> {
-        at_home(|path| write_favourites_to(path, repos))
+    /// The others stand as the file has them now.
+    pub fn write_favourite(repo: &RepoRef, starred: bool) -> Result<PathBuf> {
+        at_home(|path| write_favourite_to(path, repo, starred))
     }
 
     /// Changes the order as the file has it now, and gives it back.
@@ -910,6 +927,16 @@ impl Config {
 
     pub fn write_review(key: &str, value: Option<toml_edit::Value>) -> Result<PathBuf> {
         at_home(|path| write_review_to(path, key, value.clone()))
+    }
+
+    /// As `write_review` has it read back.
+    pub fn set_review(&mut self, key: &str, value: Option<Value>) {
+        let word = value.as_ref().and_then(|v| v.as_str()).map(|word| toml::Value::String(word.into()));
+        match key {
+            "order" => self.review.order = word.and_then(|w| w.try_into().ok()),
+            "contrast" => self.review.contrast = word.and_then(|w| w.try_into().ok()),
+            _ => debug_assert!(false, "review has no {key}"),
+        }
     }
 
     pub fn write_layout(file_list_width: Option<u32>, editor_width: u32) -> Result<PathBuf> {
@@ -1178,9 +1205,17 @@ fn named(repos: &[RepoRef]) -> toml_edit::Array {
     repos.iter().map(entry).collect()
 }
 
-pub fn write_favourites_to(path: &std::path::Path, repos: &[RepoRef]) -> Result<()> {
+/// Puts `repo` last among `favourites`, or takes it out.
+pub fn star(favourites: &mut Vec<RepoRef>, repo: &RepoRef, starred: bool) {
+    favourites.retain(|r| !r.same(repo));
+    favourites.extend(starred.then(|| repo.clone()));
+}
+
+pub fn write_favourite_to(path: &std::path::Path, repo: &RepoRef, starred: bool) -> Result<()> {
     edit_config(path, |doc| {
-        assign(&mut doc["ui"]["favourites"], named(repos));
+        let mut favourites = Config::parse(&doc.to_string())?.ui.favourites;
+        star(&mut favourites, repo, starred);
+        assign(&mut doc["ui"]["favourites"], named(&favourites));
         Ok(())
     })
 }
@@ -1926,11 +1961,36 @@ mod tests {
         std::fs::write(&path, original).unwrap();
         let before = Config::parse(original).unwrap();
         let (gone, kept) = (before.repos[0].repo.clone(), before.repos[1].repo.clone());
-        write_favourites_to(&path, &[gone.clone(), kept.clone()]).unwrap();
+        for repo in [&gone, &kept] {
+            write_favourite_to(&path, repo, true).unwrap();
+        }
         hide_repo_in(&path, &gone).unwrap();
         let after = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(after.repos, before.repos[1..]);
         assert_eq!(after.ui.favourites, vec![kept]);
+    }
+
+    #[test]
+    fn what_is_shown_ahead_of_the_file_is_what_it_then_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "").unwrap();
+        let mut shown = Config::default();
+        let read = || Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for (key, on) in
+            [("branches", true), ("pull_requests", true), ("remove_worktrees", true), ("branches", false)]
+        {
+            shown.ui.suggestions.set(key, on);
+            write_suggestion_to(&path, key, on).unwrap();
+            assert_eq!(read().ui.suggestions, shown.ui.suggestions, "{key}");
+        }
+        for (key, value) in
+            [("order", Some("path")), ("contrast", Some("warn")), ("order", None), ("contrast", None)]
+        {
+            shown.set_review(key, value.map(Value::from));
+            write_review_to(&path, key, value.map(Value::from)).unwrap();
+            assert_eq!(read().review, shown.review, "{key}");
+        }
     }
 
     #[test]
@@ -1944,14 +2004,19 @@ mod tests {
         let hosted = before.repos[0].repo.clone();
         let local = RepoRef::local(&dir.path().join("scratch/.git"));
         let favourites = vec![hosted, local];
-        write_favourites_to(&path, &favourites).unwrap();
+        // Each is written over what the file holds by then, so one starred elsewhere meanwhile stays.
+        for repo in &favourites {
+            write_favourite_to(&path, repo, true).unwrap();
+        }
         let text = std::fs::read_to_string(&path).unwrap();
         let after = Config::parse(&text).unwrap();
         assert_eq!(after.ui.favourites, favourites);
         assert_eq!(after.repos, before.repos);
         assert_eq!(after.ui.theme, before.ui.theme);
         assert!(text.contains("# keep this comment"));
-        write_favourites_to(&path, &[]).unwrap();
+        for repo in &favourites {
+            write_favourite_to(&path, repo, false).unwrap();
+        }
         let cleared = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(cleared.ui.favourites.is_empty());
         assert_eq!(cleared.repos, before.repos);

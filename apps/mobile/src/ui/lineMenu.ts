@@ -11,7 +11,7 @@ export function lineMenu({ target, path, line, browse, several }: { target: Targ
     ...(several ? [['Comment on several lines', several] as [string, () => void]] : []),
     ...(browse ? namesIn(line).map((name): [string, () => void] => [`Look up ${name}`, () => to('/look', line.new !== null ? { name, line: String(line.new) } : { name })]) : []),
     ...(browse ? [['Who wrote this line', () => to('/wrote', line.new !== null ? { line: String(line.new) } : { old: String(line.old) })] as [string, () => void]] : []),
-    ['Copy line', () => void Clipboard.setStringAsync(textOf(line))],
+    [line.cut ? 'Copy the part shown' : 'Copy line', () => void Clipboard.setStringAsync(textOf(line))],
   ];
   showOptions({ options: [...all.map(([says]) => says), 'Cancel'], cancelButtonIndex: all.length }, (n) => all[n]?.[1]());
 }

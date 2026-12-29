@@ -8,6 +8,7 @@ use crate::ui::{DialogWidth, Modal, button, dialog, modal};
 use gpui::prelude::*;
 use gpui::{App, ClickEvent, ClipboardItem, Context, Div, Window, div, px, uniform_list};
 use murdock_core::brand::NAME;
+use murdock_core::config::Config;
 use murdock_core::reports::issue::Of;
 use murdock_core::reports::{Desk, Report};
 use std::rc::Rc;
@@ -166,13 +167,17 @@ impl Main {
 
     pub(crate) fn pick_crash_reports(&mut self, asks: bool, cx: &mut Context<Self>) {
         let word = if asks { "ask" } else { "never" };
-        let wrote = murdock_core::config::Config::write_crash_reports(word);
-        if !asks && let Some(Err(e)) = Desk::here().map(|d| d.forget()) {
-            self.fail(format!("a crash report is still there: {e:#}"));
+        let shows = |cfg: &mut Config| cfg.ui.crash_reports = Some(word.into());
+        let write = move || Config::write_crash_reports(word);
+        self.save_setting(format!("crash reports: {word}"), shows, write, cx, |_, _| {});
+        if !asks {
+            let forget = || Desk::here().map_or(Ok(()), |d| d.forget());
+            self.save(forget, cx, |this, gone, _| {
+                if let Err(e) = gone {
+                    this.fail(format!("a crash report is still there: {e:#}"));
+                }
+            });
         }
-        self.after_config_write(wrote, format!("crash reports: {word}"), cx);
-        self.reload_prefs(cx);
-        crate::frames::notify(cx);
     }
 
     pub(super) fn report_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {

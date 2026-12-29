@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LineView } from '@/api/types';
 import { textOf } from '@/lib/lines';
 import { prefs } from '@/lib/prefs';
-import { c, mono, token } from './theme';
+import { c, mono, sans, token } from './theme';
 
 export function useCode() {
   const { width, height, fontScale } = useWindowDimensions();
@@ -26,7 +26,7 @@ export const Line = memo(function Line({ line, size, left, right, picked, onPres
       accessibilityHint={onPress ? (hint ?? 'Writes a comment here') : undefined}
       accessibilityActions={onLongPress ? [{ name: 'more', label: 'More about this line' }] : undefined}
       onAccessibilityAction={onLongPress}
-      accessibilityLabel={`${added ? 'added ' : removed ? 'removed ' : ''}line ${number}: ${textOf(line)}`}
+      accessibilityLabel={`${added ? 'added ' : removed ? 'removed ' : ''}line ${number}: ${[textOf(line), line.cut].filter(Boolean).join('. ')}`}
       onPress={onPress}
       onLongPress={onLongPress}
       disabled={!onPress && !onLongPress}
@@ -52,6 +52,7 @@ export const Line = memo(function Line({ line, size, left, right, picked, onPres
             {r.t}
           </Text>
         ))}
+        {line.cut ? <Text style={[styles.cut, { fontSize: size }]}>{`\n${line.cut}`}</Text> : null}
       </Text>
     </Pressable>
   );
@@ -76,6 +77,7 @@ const styles = StyleSheet.create({
   plus: { color: token.string },
   minus: { color: token.tag },
   code: { flex: 1, fontFamily: mono, color: c.text },
+  cut: { fontFamily: sans, color: c.text2 },
   gap: { height: 20 },
   hunk: { paddingRight: 14, paddingVertical: 5, backgroundColor: c.fill },
   hunkGap: { marginTop: 14 },

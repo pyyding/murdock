@@ -4,6 +4,8 @@
 use crate::off::Off;
 use gpui::{Context, Div, div, prelude::*};
 
+use murdock_core::config::Config;
+
 use super::{Section, Settings};
 use crate::app::Main;
 use crate::app::artifact_page::setup::{Opens, Setup, look};
@@ -68,10 +70,10 @@ impl Settings {
 
 impl Main {
     pub(crate) fn pick_pages_on_card(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_pages_on_graphics_card(on);
         let by = if on { "graphics card" } else { "processor" };
-        self.after_config_write(wrote, format!("the next artifact page is drawn on the {by}"), cx);
-        self.reload_prefs(cx);
+        let said = format!("the next artifact page is drawn on the {by}");
+        let shows = |cfg: &mut Config| cfg.ui.pages_on_graphics_card = Some(on);
+        self.save_setting(said, shows, move || Config::write_pages_on_graphics_card(on), cx, |_, _| {});
     }
 
     fn look_at_pages(&mut self, cx: &mut Context<Self>) {

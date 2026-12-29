@@ -135,17 +135,16 @@ fn bare_says(c: &Change) -> &'static str {
     if c.is_commit() { "No files changed in this commit" } else { "No files changed" }
 }
 
-fn keep_sizes() {
-    let (list, width) = page::dragged_sizes();
-    if let Err(e) = Config::write_layout(list, width) {
-        tracing::warn!(target: "murdock::ui", "remembering the layout: {e:#}");
-    }
-}
-
 /// The longest a second press takes to be the other half of a double click.
 const TWO_PRESSES: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Main {
+    fn keep_sizes(&mut self, cx: &mut Context<Self>) {
+        let (list, width) = page::dragged_sizes();
+        let write = move || Config::write_layout(list, width);
+        self.save_quietly(Some("layout"), "remembering the layout".into(), write, cx);
+    }
+
     /// Where the person is. An answer that lands once they are elsewhere moves nothing.
     pub(super) fn stands(&self) -> (Option<super::DetailKey>, Pane, bool) {
         (self.reading.detail_key.clone(), self.reading.pane, self.covered())
@@ -509,7 +508,7 @@ impl Main {
                 },
                 StepAction::ResetSize(grip) => {
                     page::reset_size(*grip);
-                    keep_sizes();
+                    this.keep_sizes(cx);
                 }
                 StepAction::FindStep(..) | StepAction::FindClose(_) | StepAction::FindToggle(..) => {}
             }
@@ -542,7 +541,7 @@ impl Main {
             page::Grip::FileList => page::explorer_w(),
         };
         let start = (at.0, width as i32);
-        let (me, back) = (cx.entity(), cx.entity());
+        let (me, back, kept) = (cx.entity(), cx.entity(), cx.entity());
         let moved = move |to: Point<Pixels>, _: &mut Window, cx: &mut App| {
             let before = page::dragged_sizes();
             let x = f32::from(to.x) as i32;
@@ -559,7 +558,7 @@ impl Main {
             back.update(cx, |_, cx| crate::frames::notify(cx));
         };
         crate::drag::Carry::new("editor's edge", CursorStyle::ResizeLeftRight, moved)
-            .dropped(|_, _| keep_sizes())
+            .dropped(move |_, cx| kept.update(cx, |this, cx| this.keep_sizes(cx)))
             .begin(put_back);
     }
 

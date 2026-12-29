@@ -113,23 +113,35 @@ impl Main {
     }
 
     pub(super) fn apply_bases(&mut self, repo: &RepoRef, edit: Edit, undo: bool, cx: &mut Context<Self>) {
-        let mut before = Vec::new();
-        let bases = match Config::edit_bases(repo, |names| {
-            before.clone_from(names);
-            edit.apply(names);
-        }) {
-            Ok(bases) => bases,
-            Err(e) => {
-                self.fail_with("save bases", &e);
-                return;
-            }
+        let of = repo.clone();
+        let write = move || {
+            let mut before = Vec::new();
+            let bases = Config::edit_bases(&of, |names| {
+                before.clone_from(names);
+                edit.apply(names);
+            })?;
+            anyhow::Ok((before, bases))
         };
+        // Written to the config. From there they reach the window as a change from anywhere does.
+        let repo = repo.clone();
+        self.save_and_reread(write, cx, move |this, wrote, cx| match wrote {
+            Ok((before, bases)) => this.bases_kept(&repo, &before, &bases, undo, cx),
+            Err(e) => this.fail_with("save bases", &e),
+        });
+    }
+
+    fn bases_kept(
+        &mut self,
+        repo: &RepoRef,
+        before: &[String],
+        bases: &[String],
+        undo: bool,
+        cx: &mut Context<Self>,
+    ) {
         tracing::info!(target: "murdock::ui", "{} work lands on: {}", repo.full_name(), bases.join(", "));
         let ix = self.repos.iter().position(|r| r.session.repo.same(repo));
-        let moved = ix.map_or(0, |ix| self.home.unstacked_by(ix, &before, &bases));
-        // Written to the config. From there they reach the window as a change from anywhere does.
-        self.reload_prefs(cx);
-        let inverse = undo.then(|| Edit::between(&bases, &before));
+        let moved = ix.map_or(0, |ix| self.home.unstacked_by(ix, before, bases));
+        let inverse = undo.then(|| Edit::between(bases, before));
         let added: Vec<&String> = bases.iter().filter(|b| !before.contains(b)).collect();
         let removed: Vec<&String> = before.iter().filter(|b| !bases.contains(b)).collect();
         let list = |v: &[&String]| v.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ");

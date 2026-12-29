@@ -1,4 +1,5 @@
-//! Law: a line cut into coloured runs for the phone is, joined, exactly the line; no run is
+//! Law: a line cut into coloured runs for the phone is, joined, exactly the line, or of one that is too
+//! long to show exactly what the window shows of it (`review::shown_of`); no run is
 //! empty and no two neighbours could have been one; and every character has the colour of the
 //! innermost token over it and is marked changed when a changed range covers it.
 //!
@@ -17,6 +18,7 @@ use std::ops::Range;
 use murdock_core::highlight::{Colours, Span, Token};
 use murdock_core::remote::phone::text::runs;
 use murdock_core::remote::phone::wire::Run;
+use murdock_core::review::{LONGEST_LINE, shown_of};
 use proptest::prelude::*;
 
 const TOKENS: [Token; 4] = [Token::Keyword, Token::String, Token::Comment, Token::Function];
@@ -82,6 +84,28 @@ proptest! {
         let want = expected(&text, &tokens, &changed);
         let out = runs(&text, coloured(text.len(), &tokens).get(0), &changed);
         prop_assert_eq!(read_back(&out), want);
+    }
+}
+
+proptest! {
+    #![proptest_config(oracle::config())]
+
+    /// Of a line longer than is shown, the runs are those of what is shown, whatever goes on past its end.
+    #[test]
+    fn a_long_line_is_cut_as_the_window_cuts_it(
+        unit in prop::sample::select(vec!["a,", "é", "日本 ", "👩‍👩‍👧"]),
+        past in 0usize..60,
+        raw in ranges(),
+        marks in ranges(),
+    ) {
+        let text = unit.repeat((LONGEST_LINE + past) / unit.chars().count());
+        let shown = shown_of(&text);
+        let near = |a: &usize| (shown.len() + a).saturating_sub(20);
+        let tokens: Vec<_> = raw.iter().map(|(a, b, t)| (near(a)..near(a.max(b)), TOKENS[*t])).collect();
+        let changed: Vec<_> = marks.iter().map(|(a, b, _)| near(a)..near(b)).collect();
+        let out = runs(&text, coloured(text.len(), &tokens).get(0), &changed);
+        prop_assert_eq!(out.iter().map(|r| r.t.as_str()).collect::<String>(), shown);
+        prop_assert_eq!(out, runs(shown, coloured(shown.len(), &tokens).get(0), &changed));
     }
 }
 

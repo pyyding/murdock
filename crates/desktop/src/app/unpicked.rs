@@ -30,39 +30,42 @@ impl Main {
 
     fn track_unpicked(&mut self, u: Unpicked, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %u.repo.full_name(), "track the repository a local pull request was made in");
-        let picked = Config::load().map(|cfg| u.picked(&cfg, false));
-        match picked.and_then(|p| Config::pick_repo(&p)) {
+        let of = u.clone();
+        let write = move || Config::pick_repo(&of.picked(&Config::load()?, false));
+        self.save(write, cx, move |this, wrote, cx| match wrote {
             Ok(_) => {
-                self.let_unpicked_go(&u);
-                self.answer(format!("tracking {}: its pull requests are in the list", u.name()));
-                self.after_pick(cx);
+                this.let_unpicked_go(&u, cx);
+                this.answer(format!("tracking {}: its pull requests are in the list", u.name()));
+                this.after_pick(cx);
             }
-            Err(e) => self.fail(format!("tracking {} failed: {e:#}", u.name())),
-        }
-        crate::frames::notify(cx);
+            Err(e) => this.fail(format!("tracking {} failed: {e:#}", u.name())),
+        });
     }
 
     fn never_unpicked(&mut self, u: Unpicked, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %u.repo.full_name(), "never track the repository");
-        let written = Config::load()
-            .map(|cfg| u.picked(&cfg, false))
-            .and_then(|p| Config::pick_repo(&p))
-            .and_then(|_| Config::hide_repo(&u.repo));
-        match written {
+        let of = u.clone();
+        let write = move || {
+            Config::pick_repo(&of.picked(&Config::load()?, false))?;
+            Config::hide_repo(&of.repo)
+        };
+        self.save(write, cx, move |this, wrote, cx| match wrote {
             Ok(_) => {
-                self.let_unpicked_go(&u);
-                self.answer(format!("not tracking {}; Settings › Repositories shows it again", u.name()));
+                this.let_unpicked_go(&u, cx);
+                this.answer(format!("not tracking {}; Settings › Repositories shows it again", u.name()));
             }
-            Err(e) => self.fail(format!("passing {} by failed: {e:#}", u.name())),
-        }
-        crate::frames::notify(cx);
+            Err(e) => this.fail(format!("passing {} by failed: {e:#}", u.name())),
+        });
     }
 
-    fn let_unpicked_go(&mut self, u: &Unpicked) {
+    fn let_unpicked_go(&mut self, u: &Unpicked, cx: &mut Context<Self>) {
         self.home.unpicked.retain(|n| n.path != u.path);
-        if let Err(e) = unpicked::forget(&u.path) {
-            tracing::warn!(target: "murdock::ui", "forgetting the note on {}: {e:#}", u.path.display());
-        }
+        let path = u.path.clone();
+        self.save(move || unpicked::forget(&path), cx, move |_, wrote, _| {
+            if let Err(e) = wrote {
+                tracing::warn!(target: "murdock::ui", "forgetting the note on an untracked repository: {e:#}");
+            }
+        });
     }
 
     pub(super) fn unpicked_notice(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -93,7 +96,7 @@ impl Main {
                     )
                     .child(button("unpicked-close", "").icon(Icon::Close).small().tooltip("Not now").on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.let_unpicked_go(&close);
+                            this.let_unpicked_go(&close, cx);
                             crate::frames::notify(cx);
                         }),
                     )),

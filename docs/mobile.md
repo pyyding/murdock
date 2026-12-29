@@ -39,7 +39,8 @@ that what was read has moved, and the phone reads again.
 ### The diff
 
 Text crosses in coloured pieces that joined are the line, **never as offsets**: Rust counts bytes and JavaScript UTF-16
-units. A file that is cut says so.
+units. A file that is cut says so, and so does a line: of one longer than the window shows, its start crosses and
+`cut` has the window's words for it. The same goes for a log, a looked-up piece of code and an attached file.
 
 ### Pictures
 

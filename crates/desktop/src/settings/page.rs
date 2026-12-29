@@ -1,5 +1,7 @@
 use gpui::{Context, Div, prelude::*};
 
+use murdock_core::config::Config;
+
 use super::{Section, Settings};
 use crate::app::Main;
 use crate::settings::widgets::*;
@@ -66,15 +68,12 @@ impl Main {
         value: Option<murdock_core::config::Value>,
         cx: &mut Context<Self>,
     ) {
-        let wrote = murdock_core::config::Config::write_review(key, value.clone());
-        if let Ok(cfg) = murdock_core::config::Config::load() {
-            crate::theme::contrast::set_mode(cfg.review.contrast.unwrap_or_default());
-        }
-        let said = match value {
+        let said = match &value {
             Some(v) => format!("review {key} = {v}"),
             None => format!("review {key} back to the default"),
         };
-        self.after_config_write(wrote, said, cx);
-        self.reload_prefs(cx);
+        let now = value.clone();
+        let shows = |cfg: &mut Config| cfg.set_review(key, now);
+        self.save_setting(said, shows, move || Config::write_review(key, value), cx, |_, _| {});
     }
 }

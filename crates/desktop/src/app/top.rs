@@ -9,7 +9,7 @@ use gpui::prelude::*;
 use gpui::{Context, Entity, Subscription, Window};
 use murdock_core::fuzzy::{Field, Query, rank};
 use murdock_core::{
-    config::{Config, Connection, RepoRef},
+    config::{Config, Connection, PickedRepo, RepoRef},
     forge::directory::RepoSummary,
     notice,
     order::Order,
@@ -139,7 +139,7 @@ impl Main {
         self.nav.connections = connections;
     }
 
-    pub(super) fn rank_top(&mut self) {
+    pub(super) fn rank_top(&mut self, cx: &mut Context<Self>) {
         let scope = self.nav.connection_scope.clone();
         let mut top = self.list_of(None);
         if scope.is_some() {
@@ -151,7 +151,7 @@ impl Main {
         tracing::info!(target: "murdock::ui", top = ?names, "top repositories");
         // Once there is an order, one that comes in is last in it, and is so after a restart.
         if !self.home.order.named().is_empty() {
-            self.keep_order(&self.repo_refs(&self.listed()));
+            self.keep_order(&self.repo_refs(&self.listed()), cx);
         }
     }
 
@@ -184,27 +184,39 @@ impl Main {
     }
 
     /// Names all of them in the order, as they stand, and writes it if that says anything new.
-    fn keep_order(&mut self, shown: &[RepoRef]) {
+    fn keep_order(&mut self, shown: &[RepoRef], cx: &mut Context<Self>) {
         let mut order = self.home.order.clone();
         order.keep(shown);
         if order == self.home.order {
             return;
         }
-        self.home.order = self.home.write_order(|o| o.keep(order.named())).unwrap_or_else(|e| {
-            tracing::warn!(target: "murdock::ui", "the order of the repositories is not saved: {e:#}");
-            order
+        self.home.order = order.clone();
+        let write = self.home.write_order(move |o| o.keep(order.named()));
+        self.save(write, cx, |this, wrote, _| match wrote {
+            Ok(order) => this.order_is_kept(order),
+            Err(e) => {
+                tracing::warn!(target: "murdock::ui", "the order of the repositories is not saved: {e:#}")
+            }
         });
     }
 
+    /// The file has it so. What was moved since goes on to the file, and stands here already.
+    fn order_is_kept(&mut self, order: Order) {
+        self.prefs.ui.order = order.clone();
+        if !self.saves.is_busy() {
+            self.home.order = order;
+        }
+    }
+
     /// One that was not listed is chosen: it is listed from here on, last in its connection.
-    pub(super) fn join(&mut self, ix: usize) {
+    pub(super) fn join(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(repo) = self.repos.get(ix).map(|r| r.session.repo.clone()) else { return };
         if !self.home.listed.has(&repo) {
             let mut listed = self.repo_refs(&self.listed());
             listed.push(repo.clone());
             self.home.listed.came.push(repo.clone());
             self.home.listed.welcome(&repo);
-            self.keep_order(&listed);
+            self.keep_order(&listed, cx);
         }
     }
 
@@ -212,24 +224,28 @@ impl Main {
     pub(super) fn put_in_order(&mut self, group: &[RepoRef], mv: Move, cx: &mut Context<Self>) {
         let Some(repo) = group.get(mv.from) else { return };
         let listed = self.repo_refs(&self.listed());
-        let put = self.home.write_order(|order| {
+        tracing::info!(target: "murdock::ui", repo = %repo.full_name(), to = mv.to, "repository put in order");
+        self.home.listed.settle(repo);
+        let group = group.to_vec();
+        let put = move |order: &mut Order| {
             order.keep(&listed);
-            order.put(group, mv.from, mv.to);
-        });
-        match put {
-            Ok(order) => {
-                tracing::info!(target: "murdock::ui", repo = %repo.full_name(), to = mv.to, "repository put in order");
-                self.home.order = order;
-                self.home.listed.settle(repo);
-                self.home.top = self.in_order(self.home.top.clone());
+            order.put(&group, mv.from, mv.to);
+        };
+        put(&mut self.home.order);
+        self.home.top = self.in_order(self.home.top.clone());
+        let write = self.home.write_order(put);
+        self.save_list(write, cx, |this, wrote, _| {
+            match wrote {
+                Ok(order) => this.order_is_kept(order),
+                Err(e) => this.fail(format!("saving the order of your repositories failed: {e:#}")),
             }
-            Err(e) => self.fail(format!("saving the order of your repositories failed: {e:#}")),
-        }
+            this.home.top = this.in_order(this.home.top.clone());
+        });
         crate::frames::notify(cx);
     }
 
     pub(super) fn rerank(&mut self, cx: &mut Context<Self>) {
-        self.rank_top();
+        self.rank_top(cx);
         self.read_new(cx);
         self.rebuild_list();
         crate::frames::notify(cx);
@@ -247,11 +263,11 @@ impl Main {
 
     pub(super) fn remove_from_top(&mut self, repo: RepoRef, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %repo.full_name(), "removed from top");
-        self.keep_order(&self.repo_refs(&self.listed()));
+        self.keep_order(&self.repo_refs(&self.listed()), cx);
         crate::recent::remove(&repo);
         self.home.listed.leave(&repo);
         self.leave_place(&repo);
-        self.rank_top();
+        self.rank_top(cx);
         self.show_what_was_read(cx);
         self.rebuild_list();
         self.read_chosen(cx);
@@ -260,56 +276,63 @@ impl Main {
 
     pub(crate) fn hide_repo(&mut self, repo: RepoRef, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %repo.full_name(), "repository hidden");
-        self.keep_order(&self.repo_refs(&self.listed()));
-        match Config::hide_repo(&repo) {
-            Ok(_) => {
-                self.home.favourites.retain(|r| !r.same(&repo));
-                self.home.listed.leave(&repo);
-                self.leave_place(&repo);
-                self.after_pick(cx);
-                let name = &repo.repo;
-                let said = notice::Said {
-                    title: format!("Hidden {name}"),
-                    detail: Some("Settings › Repositories shows it again".into()),
-                };
-                self.notices.tell(notice::Tone::Info, &format!("hidden {name}"), said, None, None);
-            }
-            Err(e) => self.fail(format!("hiding {} failed: {e:#}", repo.full_name())),
-        }
-        crate::frames::notify(cx);
+        self.keep_order(&self.repo_refs(&self.listed()), cx);
+        let of = repo.clone();
+        self.save(
+            move || Config::hide_repo(&of),
+            cx,
+            move |this, wrote, cx| match wrote {
+                Ok(_) => {
+                    for stars in [&mut this.home.favourites, &mut this.prefs.ui.favourites] {
+                        murdock_core::config::star(stars, &repo, false);
+                    }
+                    this.home.listed.leave(&repo);
+                    this.leave_place(&repo);
+                    this.after_pick(cx);
+                    let name = &repo.repo;
+                    let said = notice::Said {
+                        title: format!("Hidden {name}"),
+                        detail: Some("Settings › Repositories shows it again".into()),
+                    };
+                    this.notices.tell(notice::Tone::Info, &format!("hidden {name}"), said, None, None);
+                }
+                Err(e) => this.fail(format!("hiding {} failed: {e:#}", repo.full_name())),
+            },
+        );
     }
 
     /// Bind `repo` to the connection `id`, which the person chose among those that could read it.
     pub(crate) fn read_through(&mut self, repo: RepoRef, id: &str, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %repo.full_name(), id, "repository read through");
-        let written = Config::load().and_then(|cfg| {
-            let entry = cfg
-                .picked(&repo)
-                .cloned()
-                .unwrap_or_else(|| murdock_core::config::PickedRepo::of(repo.clone()));
-            Config::pick_repo(&murdock_core::config::PickedRepo { connection: Some(id.to_string()), ..entry })
-        });
-        match written {
+        let (of, id, through) = (repo.clone(), id.to_string(), Some(id.to_string()));
+        let write = move || {
+            let entry = Config::load()?.picked(&of).cloned().unwrap_or_else(|| PickedRepo::of(of));
+            Config::pick_repo(&PickedRepo { connection: through, ..entry })
+        };
+        self.save(write, cx, move |this, wrote, cx| match wrote {
             Ok(_) => {
-                self.answer(format!("reading {} through {id}", repo.full_name()));
-                self.after_pick(cx);
+                this.answer(format!("reading {} through {id}", repo.full_name()));
+                this.after_pick(cx);
             }
-            Err(e) => self.fail(format!("choosing {id} for {} failed: {e:#}", repo.full_name())),
-        }
-        crate::frames::notify(cx);
+            Err(e) => this.fail(format!("choosing {id} for {} failed: {e:#}", repo.full_name())),
+        });
     }
 
     pub(crate) fn show_repo(&mut self, repo: RepoRef, cx: &mut Context<Self>) {
         tracing::info!(target: "murdock::ui", repo = %repo.full_name(), "repository shown");
-        match Config::show_repo(&repo) {
-            Ok(_) => {
-                crate::recent::touch(&repo);
-                self.home.listed.welcome(&repo);
-                self.after_pick(cx);
-            }
-            Err(e) => self.fail(format!("showing {} failed: {e:#}", repo.full_name())),
-        }
-        crate::frames::notify(cx);
+        let of = repo.clone();
+        self.save(
+            move || Config::show_repo(&of),
+            cx,
+            move |this, wrote, cx| match wrote {
+                Ok(_) => {
+                    crate::recent::touch(&repo);
+                    this.home.listed.welcome(&repo);
+                    this.after_pick(cx);
+                }
+                Err(e) => this.fail(format!("showing {} failed: {e:#}", repo.full_name())),
+            },
+        );
     }
 
     pub(super) fn toggle_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -439,15 +462,24 @@ impl Main {
 
 impl super::state::Home {
     #[cfg(not(test))]
-    fn write_order(&self, edit: impl FnOnce(&mut Order)) -> anyhow::Result<Order> {
-        Config::edit_order(edit)
+    fn write_order(
+        &self,
+        edit: impl FnOnce(&mut Order) + Send + 'static,
+    ) -> impl FnOnce() -> anyhow::Result<Order> + Send + 'static {
+        move || Config::edit_order(edit)
     }
 
     /// A test has no home, and names the file it writes.
     #[cfg(test)]
-    fn write_order(&self, edit: impl FnOnce(&mut Order)) -> anyhow::Result<Order> {
-        let file = self.row.config.as_ref().ok_or_else(|| anyhow::anyhow!("no file to write"))?;
-        murdock_core::config::edit_order_in(file, edit)
+    fn write_order(
+        &self,
+        edit: impl FnOnce(&mut Order) + Send + 'static,
+    ) -> impl FnOnce() -> anyhow::Result<Order> + Send + 'static {
+        let file = self.row.config.clone();
+        move || {
+            let file = file.ok_or_else(|| anyhow::anyhow!("no file to write"))?;
+            murdock_core::config::edit_order_in(&file, edit)
+        }
     }
 
     pub(super) fn in_top(&self, ix: usize) -> bool {

@@ -1,5 +1,7 @@
 use gpui::{Context, Div, div, prelude::*};
 
+use murdock_core::config::Config;
+
 use super::package::Package;
 use super::{Section, Settings};
 use crate::app::Main;
@@ -57,8 +59,8 @@ impl Settings {
 
 impl Main {
     fn pick_t3(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_t3(on);
-        self.after_config_write(wrote, format!("T3 Code {}", if on { "on" } else { "off" }), cx);
-        self.load_t3(cx);
+        let said = format!("T3 Code {}", if on { "on" } else { "off" });
+        let shows = |cfg: &mut Config| cfg.t3.enabled = on;
+        self.save_setting(said, shows, move || Config::write_t3(on), cx, |this, cx| this.load_t3(cx));
     }
 }

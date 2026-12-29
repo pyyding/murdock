@@ -619,6 +619,9 @@ impl Main {
     }
 
     pub(super) fn sync_from_outside(&mut self, what: &str, by: &By, cx: &mut Context<Self>) {
+        if self.hears_later(what, by) {
+            return;
+        }
         tracing::info!(target: "murdock::ui", what, "sync from outside");
         murdock_core::secrets::ask_again();
         if what == "packs" {

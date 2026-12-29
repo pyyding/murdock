@@ -103,6 +103,24 @@ pub fn shown_of(line: &str) -> &str {
     line.char_indices().nth(LONGEST_LINE).map_or(line, |(end, _)| &line[..end])
 }
 
+/// What a line that is shown in part says of the rest. None where it is shown whole.
+pub fn cut_says(line: &str) -> Option<String> {
+    (shown_of(line).len() < line.len())
+        .then(|| format!("First {} characters of {}", most_shown(), size(line.len())))
+}
+
+/// How many characters are shown of a line, as it is said.
+pub fn most_shown() -> String {
+    format!("{},{:03}", LONGEST_LINE / 1000, LONGEST_LINE % 1000)
+}
+
+fn size(bytes: usize) -> String {
+    match bytes {
+        1_000_000.. => format!("{:.1} MB", bytes as f64 / 1e6),
+        _ => format!("{} kB", bytes.div_ceil(1000)),
+    }
+}
+
 /// How many unchanged lines git leaves round a change (`Git::DIFF_ARGS`): fewer after one, and the file ends there.
 pub const CONTEXT: usize = 3;
 

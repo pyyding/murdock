@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from '@/ui/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { touched, useRead } from '@/api/read';
 import type { Change, FileView } from '@/api/types';
@@ -56,7 +56,7 @@ function Write() {
     return up && !up.unpushed ? up : null;
   })();
   const side = at?.new !== null ? 'new' : 'old';
-  const code = file && span ? around(file, span).map(({ line, on }) => ({ text: textOf(line), on })) : [{ text: p.says || ' ', on: true }];
+  const code = file && span ? around(file, span).map(({ line, on }) => ({ text: textOf(line), on, cut: line.cut })) : [{ text: p.says || ' ', on: true, cut: undefined }];
   const shown = code.length > SHOWN ? [...code.slice(0, SHOWN / 2), null, ...code.slice(-SHOWN / 2)] : code;
   const before = leaving.useNow().has(where) && now.state !== 'sending';
   const waited = useRef(false);
@@ -129,7 +129,12 @@ function Write() {
           <>
             <Text selectable style={styles.where}>{at && placeOf(at)}</Text>
             <View style={styles.excerpt}>
-              {shown.map((l, n) => <Text key={n} numberOfLines={l?.on ? undefined : 1} style={[styles.code, l ? l.on && styles.on : styles.dim]}>{l ? l.text || ' ' : '…'}</Text>)}
+              {shown.map((l, n) => (
+                <Fragment key={n}>
+                  <Text numberOfLines={!l?.on ? 1 : l.cut ? 4 : undefined} style={[styles.code, l ? l.on && styles.on : styles.dim]}>{l ? l.text || ' ' : '…'}</Text>
+                  {l?.on && l.cut ? <Text style={[styles.cut, styles.on]}>{l.cut}</Text> : null}
+                </Fragment>
+              ))}
             </View>
             {ch?.can.comment_lines && !sending && (above || from !== null) ? (
               <View style={styles.more}>
@@ -182,6 +187,7 @@ const styles = StyleSheet.create({
   excerpt: { paddingVertical: 12, borderRadius: 12, backgroundColor: c.fill, overflow: 'hidden' },
   code: { paddingHorizontal: 12, fontFamily: mono, fontSize: 13, lineHeight: 20, color: c.text2 },
   on: { color: c.text, backgroundColor: c.picked },
+  cut: { paddingHorizontal: 12, fontSize: 13, lineHeight: 20 },
   dim: { color: c.text3 },
   more: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, minHeight: 44, alignItems: 'center' },
   draft: { gap: 6, padding: 12, borderRadius: 12, backgroundColor: c.fill },

@@ -4,9 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::read::{FILE_LINES, Reading};
-use super::wire::{
-    AssetAnswer, AssetKind, AssetRequest, AssetRow, Done, LineView, PictureRow, ShownView, Side,
-};
+use super::wire::{AssetAnswer, AssetKind, AssetRequest, AssetRow, Done, PictureRow, ShownView, Side};
 use super::{artifact, no, text};
 use crate::artifact_files;
 use crate::diagram::kept;
@@ -253,12 +251,13 @@ pub(super) fn shown(s: &Session, r: &Reading, key: &str) -> Result<ShownView> {
     }
     let kind = Drawn::of(&file);
     if kind == Drawn::Table {
-        out.rows = drawn::table(&file, FILE_LINES);
+        let cells = |row: Vec<String>| row.iter().map(|cell| text::block(cell)).collect();
+        out.rows = drawn::table(&file, FILE_LINES).into_iter().map(cells).collect();
         return Ok(out);
     }
     let body = String::from_utf8_lossy(&std::fs::read(&file)?).into_owned();
     if kind == Drawn::Markdown {
-        out.markdown = Some(body);
+        out.markdown = Some(text::block(&body));
         return Ok(out);
     }
     let total = body.lines().count();
@@ -268,9 +267,10 @@ pub(super) fn shown(s: &Session, r: &Reading, key: &str) -> Result<ShownView> {
             .map(|l| highlight::highlight(l, &body))
             .unwrap_or_default(),
     };
+    let mut room = text::Room::of(FILE_LINES);
     out.lines = body
         .lines()
-        .take(FILE_LINES)
+        .take_while(|line| room.takes(line))
         .enumerate()
         .map(|(i, l)| {
             let side = match (kind, l.as_bytes()) {
@@ -279,11 +279,11 @@ pub(super) fn shown(s: &Session, r: &Reading, key: &str) -> Result<ShownView> {
                 _ => Side::Same,
             };
             let n = Some(i as u32 + 1);
-            LineView { side, old: n, new: n, runs: text::runs(l, colors.get(i), &[]), unpushed: false }
+            text::line(side, (n, n), l, colors.get(i), &[])
         })
         .collect();
-    if total > FILE_LINES {
-        out.note = Some(format!("The first {FILE_LINES} of {total} lines."));
+    if total > out.lines.len() {
+        out.note = Some(format!("The first {} of {total} lines.", out.lines.len()));
     }
     Ok(out)
 }

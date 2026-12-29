@@ -1,5 +1,7 @@
 use gpui::{Context, Div, SharedString, prelude::*};
 
+use murdock_core::config::Config;
+
 use super::Settings;
 use crate::app::Main;
 use crate::settings::widgets::*;
@@ -52,14 +54,10 @@ pub(super) fn suggestion_id(key: &str) -> SharedString {
 
 impl Main {
     pub(crate) fn pick_suggestion(&mut self, key: &'static str, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_suggestion(key, on);
-        if wrote.is_ok()
-            && let Ok(cfg) = murdock_core::config::Config::load()
-        {
-            crate::app::load_suggestions(&cfg.ui.suggestions);
-            self.rebuild_list();
-        }
         let said = format!("suggestion {}", if on { "on" } else { "off" });
-        self.after_config_write(wrote, said, cx);
+        let shows = |cfg: &mut Config| cfg.ui.suggestions.set(key, on);
+        let write = move || Config::write_suggestion(key, on);
+        self.save_setting(said, shows, write, cx, |this, _| this.rebuild_list());
+        self.rebuild_list();
     }
 }

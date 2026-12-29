@@ -67,10 +67,6 @@ impl Picker {
         self.wrong.as_ref().filter(|w| w.field.as_ref() == field).map(|w| w.says.clone())
     }
 
-    pub fn refresh_picked(&mut self) {
-        self.read_picked(&Config::load().unwrap_or_default());
-    }
-
     pub fn read_picked(&mut self, cfg: &Config) {
         self.picked = picked(cfg);
         self.unread = unread(cfg);

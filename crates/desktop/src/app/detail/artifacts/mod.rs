@@ -253,20 +253,19 @@ impl Main {
         }
         self.media.film_engaged = open;
         self.move_row();
-        self.keep_panel();
+        self.keep_panel(cx);
         crate::frames::notify(cx);
     }
 
-    fn keep_panel(&self) {
-        let ui = &self.prefs.ui;
-        if let Err(e) = Config::write_artifacts_panel(ui.artifacts_open, ui.artifacts_width) {
-            tracing::warn!(target: "murdock::ui", "remembering the artifacts panel: {e:#}");
-        }
+    fn keep_panel(&mut self, cx: &mut Context<Self>) {
+        let (open, width) = (self.prefs.ui.artifacts_open, self.prefs.ui.artifacts_width);
+        let write = move || Config::write_artifacts_panel(open, width);
+        self.save_quietly(Some("artifacts panel"), "remembering the artifacts panel".into(), write, cx);
     }
 
     fn resize_panel(&mut self, width: Option<f32>, cx: &mut Context<Self>) {
         self.prefs.ui.artifacts_width = width.map(|w| w as u32);
-        self.keep_panel();
+        self.keep_panel(cx);
         crate::frames::notify(cx);
     }
 

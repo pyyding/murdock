@@ -224,34 +224,41 @@ impl Main {
         let Some(s) = &self.settings else { return };
         let Some(picked) = s.origin_repo.clone() else { return };
         let url = s.origin_url.read(cx).text(cx).trim().to_string();
-        let result = (|| {
-            let path = picked.path.as_ref().context("repository directory is missing")?;
-            Git::open(path)?.add_origin(&url)?;
-            anyhow::Ok(())
-        })();
-        match result {
-            Ok(()) => {
-                if let Some(s) = &mut self.settings {
-                    s.origin_repo = None;
-                    s.picker.wrong = None;
-                    if let Some(path) = picked.path {
+        let (at, origin) = (picked.path.clone(), url.clone());
+        let write = move || {
+            let path = at.as_ref().context("repository directory is missing")?;
+            Git::open(path)?.add_origin(&origin)
+        };
+        self.save(write, cx, move |this, wrote, cx| {
+            // Another may be asked for by now.
+            let mut asks = this
+                .settings
+                .as_mut()
+                .filter(|s| s.origin_repo.as_ref().is_some_and(|r| r.path == picked.path));
+            match wrote {
+                Ok(_) => {
+                    if let Some(s) = &mut asks {
+                        s.origin_repo = None;
+                        s.picker.wrong = None;
+                    }
+                    if let (Some(s), Some(path)) = (&mut this.settings, picked.path) {
                         s.picker.origins.insert(path, url);
                     }
+                    this.answer(
+                        "Origin added. Nothing fetched or pushed. Connect its host to publish pull requests.",
+                    );
+                    this.load_checkouts(cx);
+                    this.load(cx);
                 }
-                self.answer(
-                    "Origin added. Nothing fetched or pushed. Connect its host to publish pull requests.",
-                );
-                self.load_checkouts(cx);
-                self.load(cx);
+                Err(e) => match asks {
+                    Some(s) => {
+                        let field = Some(s.origin_url.clone());
+                        s.picker.wrong = Some(Wrong { says: format!("{e:#}"), field });
+                    }
+                    None => this.fail(format!("origin not added: {e:#}")),
+                },
             }
-            Err(e) => {
-                if let Some(s) = &mut self.settings {
-                    let field = Some(s.origin_url.clone());
-                    s.picker.wrong = Some(Wrong { says: format!("{e:#}"), field });
-                }
-                crate::frames::notify(cx);
-            }
-        }
+        });
     }
 
     pub(crate) fn open_settings(
@@ -553,16 +560,26 @@ impl Main {
             return;
         }
         tracing::info!(target: "murdock::ui", "remove connection {id}");
-        match Config::drop_connection(&id) {
-            Ok(_) => self.answer(format!("removed the connection “{id}”; the clones stay")),
-            Err(e) => self.fail(format!("remove failed: {e:#}")),
-        }
-        let first = Config::load().ok().and_then(|c| c.connections().first().cloned());
-        if let Some(settings) = &mut self.settings {
+        settings.removing = None;
+        // The form leaves it now: what is typed while the file is written stays.
+        if settings.editing.as_deref() == Some(id.as_str()) {
+            let first = settings.connections.iter().find(|c| c.id() != id).cloned();
             settings.edit(first, cx);
         }
-        self.after_pick(cx);
-        self.load_checkouts(cx);
+        crate::frames::notify(cx);
+        let of = id.clone();
+        self.save_and_reread(
+            move || Config::drop_connection(&of),
+            cx,
+            move |this, wrote, cx| {
+                match wrote {
+                    Ok(_) => this.answer(format!("removed the connection “{id}”; the clones stay")),
+                    Err(e) => this.fail(format!("remove failed: {e:#}")),
+                }
+                this.after_pick(cx);
+                this.load_checkouts(cx);
+            },
+        );
     }
 
     pub(crate) fn show_settings(&mut self, section: Section, cx: &mut Context<Self>) {
@@ -630,29 +647,40 @@ impl Main {
             crate::frames::notify(cx);
             return;
         };
-        let result = Config::load()
-            .and_then(|cfg| cfg.connection(&id).ok_or_else(|| anyhow::anyhow!("connection {id} was removed")))
-            .and_then(|mut conn| {
-                if !conn.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&workspace)) {
-                    conn.workspaces.push(workspace.clone());
+        let (to, added) = (id.clone(), workspace.clone());
+        let write = move || {
+            let conn = Config::load()?.connection(&to);
+            let mut conn = conn.with_context(|| format!("connection {to} was removed"))?;
+            if !conn.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&added)) {
+                conn.workspaces.push(added);
+            }
+            Config::update_connection(&to, &conn)
+        };
+        self.save_and_reread(write, cx, move |this, wrote, cx| {
+            match wrote {
+                Ok(_) => {
+                    if let Some(settings) = &mut this.settings {
+                        // Another may be typed by now.
+                        if settings.workspaces.read(cx).text(cx).trim() == workspace {
+                            settings.workspaces.update(cx, |input, cx| input.set_text("", cx));
+                        }
+                        settings.picker.wrong = None;
+                    }
+                    this.load_checkouts(cx);
+                    this.answer(format!("added {workspace} to {id}"));
                 }
-                Config::update_connection(&id, &conn)
-            });
-        match result {
-            Ok(_) => {
-                settings.workspaces.update(cx, |input, cx| input.set_text("", cx));
-                settings.config_changed();
-                settings.picker.wrong = None;
-                self.load_checkouts(cx);
-                self.answer(format!("added {workspace} to {id}"));
+                Err(e) => {
+                    let says = format!("could not add {workspace}: {e:#}");
+                    match &mut this.settings {
+                        Some(settings) => {
+                            let field = Some(settings.workspaces.clone());
+                            settings.picker.wrong = Some(Wrong { says, field });
+                        }
+                        None => this.fail(says),
+                    }
+                }
             }
-            Err(e) => {
-                let field = Some(settings.workspaces.clone());
-                settings.picker.wrong =
-                    Some(Wrong { says: format!("could not add {workspace}: {e:#}"), field });
-            }
-        }
-        crate::frames::notify(cx);
+        });
     }
 
     pub(crate) fn pick_editor(&mut self, id: &'static str, cx: &mut Context<Self>) {
@@ -664,20 +692,26 @@ impl Main {
         crate::editor::pick(id);
         crate::editor::set_custom(&command);
         let name = crate::editor::picked().name;
-        let saved = Config::write_editor(id, Some(command.as_str()).filter(|c| !c.is_empty()));
-        match saved {
-            Ok(_) => self.note(format!("open files in {name}")),
-            Err(e) => self.fail(format!("open files in {name}, saving it failed: {e:#}")),
-        }
+        let write = move || Config::write_editor(id, Some(command.as_str()).filter(|c| !c.is_empty()));
+        self.save_named(Some("editor"), write, cx, move |this, wrote, _| match wrote {
+            Ok(_) => this.note(format!("open files in {name}")),
+            Err(e) => this.fail(format!("open files in {name}, saving it failed: {e:#}")),
+        });
         crate::frames::notify(cx);
     }
 
     pub(crate) fn pick_theme(&mut self, id: &'static str, cx: &mut Context<Self>) {
         crate::theme::pick(id);
-        match Config::write_theme(id) {
-            Ok(_) => self.note(format!("theme {id}")),
-            Err(e) => self.fail(format!("theme {id}, saving it failed: {e:#}")),
-        }
+        self.prefs.ui.theme = Some(id.to_string());
+        self.save_named(
+            Some("theme"),
+            move || Config::write_theme(id),
+            cx,
+            move |this, wrote, _| match wrote {
+                Ok(_) => this.note(format!("theme {id}")),
+                Err(e) => this.fail(format!("theme {id}, saving it failed: {e:#}")),
+            },
+        );
         self.with_settings(|s| s.lit = None);
         crate::frames::notify(cx);
     }
@@ -820,33 +854,6 @@ impl Main {
                     None => self.fail(format!("{id} was not saved: {e}")),
                 }
             }
-        }
-        crate::frames::notify(cx);
-    }
-}
-
-impl Main {
-    pub(crate) fn reload_prefs(&mut self, cx: &mut Context<Self>) {
-        if let Ok(cfg) = murdock_core::config::Config::load() {
-            crate::reports::load(&cfg);
-            super::load_suggestions(&cfg.ui.suggestions);
-            self.prefs = cfg;
-        }
-        self.take_bases(cx);
-    }
-
-    pub(crate) fn after_config_write(
-        &mut self,
-        wrote: anyhow::Result<std::path::PathBuf>,
-        said: String,
-        cx: &mut Context<Self>,
-    ) {
-        match wrote {
-            Ok(_) => self.note(said),
-            Err(e) => self.fail(format!("{said}: saving it failed: {e:#}")),
-        }
-        if let Some(settings) = &mut self.settings {
-            settings.config_changed();
         }
         crate::frames::notify(cx);
     }

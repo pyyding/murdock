@@ -3,6 +3,7 @@ use super::{
     composer::{Composer, ComposerKind, STAYED},
     review::{Choosing, SETTLED, Told},
     runner::OpKind,
+    saving::InOrder,
     tabs::DetailKey,
     toasts::ToastAct,
 };
@@ -36,7 +37,7 @@ use murdock_core::{
     },
 };
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -58,11 +59,9 @@ pub(super) enum Slot {
     Room { row: usize, step: usize },
 }
 
-type DraftJob = Box<dyn FnOnce() + Send>;
-
 #[derive(Default)]
 pub(super) struct DraftFiles {
-    jobs: Arc<DraftJobs>,
+    jobs: Arc<InOrder>,
     asked: HashMap<DetailKey, u64>,
     out: Vec<Out>,
 }
@@ -73,22 +72,6 @@ struct Out {
     draft: u64,
     shown: Option<u64>,
     waits: std::rc::Weak<()>,
-}
-
-#[derive(Default)]
-struct DraftJobs {
-    waiting: Mutex<VecDeque<DraftJob>>,
-    one_at_a_time: Mutex<()>,
-}
-
-impl DraftJobs {
-    fn run(&self) {
-        let _turn = self.one_at_a_time.lock().unwrap();
-        loop {
-            let Some(job) = self.waiting.lock().unwrap().pop_front() else { return };
-            job();
-        }
-    }
 }
 
 impl Drop for DraftFiles {
@@ -204,10 +187,10 @@ impl Main {
         let asked = self.drafts.asked.entry(key.clone()).or_default();
         *asked += 1;
         let mine = *asked;
-        jobs.waiting.lock().unwrap().push_back(Box::new(move || {
+        jobs.push(None, move || {
             let now = session.drafts().and_then(|lib| job(&lib, &Scope::PullRequest(id)));
             *said.lock().unwrap() = Some(now);
-        }));
+        });
         cx.spawn(async move |this, cx| {
             cx.background_executor().off(move || jobs.run()).await;
             let Some(now) = kept.lock().unwrap().take() else { return };

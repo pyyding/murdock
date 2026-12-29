@@ -84,4 +84,5 @@ export const stateSymbol: Record<string, string> = {
 
 export const codeSize = { upright: 9, sideways: 9, least: 7, most: 18 } as const;
 
+export const sans = Platform.select({ ios: 'System', default: 'sans-serif' });
 export const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });

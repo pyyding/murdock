@@ -235,20 +235,18 @@ impl Main {
     }
 
     pub(super) fn set_favourite(&mut self, repo: RepoRef, starred: bool, cx: &mut Context<Self>) {
-        let mut favourites = self.home.favourites.clone();
-        favourites.retain(|r| !r.same(&repo));
-        if starred {
-            favourites.push(repo.clone());
-        }
-        match Config::write_favourites(&favourites) {
-            Ok(_) => {
-                tracing::info!(target: "murdock::ui", repo = %repo.full_name(), starred, "repository favourite");
-                self.home.favourites = favourites;
-                self.rerank(cx);
-            }
-            Err(e) => self.fail(format!("saving repository favourite failed: {e:#}")),
-        }
-        crate::frames::notify(cx);
+        tracing::info!(target: "murdock::ui", repo = %repo.full_name(), starred, "repository favourite");
+        murdock_core::config::star(&mut self.home.favourites, &repo, starred);
+        self.rerank(cx);
+        let of = repo.clone();
+        self.save_list(
+            move || Config::write_favourite(&of, starred),
+            cx,
+            move |this, wrote, _| match wrote {
+                Ok(_) => murdock_core::config::star(&mut this.prefs.ui.favourites, &repo, starred),
+                Err(e) => this.fail(format!("saving repository favourite failed: {e:#}")),
+            },
+        );
     }
 
     fn repository_row(

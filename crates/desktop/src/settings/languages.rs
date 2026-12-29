@@ -3,6 +3,7 @@ use crate::select;
 use crate::typo::{Role, Typeset};
 use gpui::{Context, Div, FontWeight, SharedString, div, prelude::*, px};
 use murdock_core::brand::{CLI, NAME};
+use murdock_core::config::Config;
 use murdock_core::intel::Lang;
 use murdock_core::intel::exact;
 use murdock_core::intel::pack::{self, Origin};
@@ -574,26 +575,16 @@ impl Main {
     }
 
     pub(crate) fn pick_auto_packs(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_auto_packs(on);
-        if wrote.is_ok() {
-            AUTO.store(on, std::sync::atomic::Ordering::Relaxed);
-        }
-        self.after_config_write(
-            wrote,
-            format!("adding languages by themselves {}", if on { "on" } else { "off" }),
-            cx,
-        );
-        self.catch_up_languages(Pace::Now, cx);
-        crate::frames::notify(cx);
+        let said = format!("adding languages by themselves {}", if on { "on" } else { "off" });
+        let shows = |cfg: &mut Config| cfg.ui.auto_packs = Some(on);
+        let write = move || Config::write_auto_packs(on);
+        self.save_setting(said, shows, write, cx, |this, cx| this.catch_up_languages(Pace::Now, cx));
     }
 
     pub(crate) fn pick_fetch_libraries(&mut self, on: bool, cx: &mut Context<Self>) {
-        let wrote = murdock_core::config::Config::write_fetch_libraries(on);
-        if wrote.is_ok() {
-            FETCHES.store(on, std::sync::atomic::Ordering::Relaxed);
-        }
-        let says = format!("fetching a library’s code {}", if on { "on" } else { "off" });
-        self.after_config_write(wrote, says, cx);
+        let said = format!("fetching a library’s code {}", if on { "on" } else { "off" });
+        let shows = |cfg: &mut Config| cfg.ui.fetch_libraries = Some(on);
+        self.save_setting(said, shows, move || Config::write_fetch_libraries(on), cx, |_, _| {});
     }
 
     pub(crate) fn reload_packs(&mut self, cx: &mut Context<Self>) {

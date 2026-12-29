@@ -1,5 +1,4 @@
 use super::{Main, ops::StackOp};
-use crate::off::Off;
 use crate::select;
 use crate::typo::{Size, Typeset};
 use crate::{
@@ -95,13 +94,8 @@ impl Main {
         *session.land.lock().unwrap_or_else(|e| e.into_inner()) = Some(land);
         let which = session.repo.clone();
         tracing::info!(target: "murdock::ui", "{} lands on {}", which.full_name(), land.as_str());
-        cx.background_executor()
-            .off(move || {
-                if let Err(e) = Config::write_land(&which, land) {
-                    tracing::warn!(target: "murdock::ui", "remember where {} lands: {e:#}", which.full_name());
-                }
-            })
-            .detach();
+        let what = format!("remember where {} lands", which.full_name());
+        self.save_quietly(None, what, move || Config::write_land(&which, land), cx);
         self.after_write(repo, false, cx);
         crate::frames::notify(cx);
     }
@@ -115,9 +109,16 @@ impl Main {
         match self.repos.iter().position(|r| r.session.repo.same(repo)) {
             Some(ix) => self.set_land(ix, land, cx),
             None => {
-                if let Err(e) = Config::write_land(repo, land) {
-                    self.fail_with("save where branches land", &e);
-                }
+                let which = repo.clone();
+                self.save(
+                    move || Config::write_land(&which, land),
+                    cx,
+                    |this, wrote, _| {
+                        if let Err(e) = wrote {
+                            this.fail_with("save where branches land", &e);
+                        }
+                    },
+                );
                 crate::frames::notify(cx);
             }
         }

@@ -35,7 +35,9 @@ export const textOf = (line: LineView) => line.runs.map((r) => r.t).join('');
 export function namesIn(line: LineView): string[] {
   const not = ['keyword', 'string', 'comment', 'number', 'operator', 'punctuation'];
   const rank = (token?: string) => (token === 'function' || token === 'type' ? 0 : token === 'property' || token === 'constant' ? 1 : 2);
-  const found = line.runs
+  // Of a line that is cut, the last name may be the start of a longer one.
+  const runs = line.cut ? line.runs.map((r, n) => (n === line.runs.length - 1 ? { ...r, t: r.t.replace(/[\p{L}\p{N}_$]+$/u, '') } : r)) : line.runs;
+  const found = runs
     .filter((r) => !not.includes(r.c ?? ''))
     .flatMap((r) => (r.t.match(/[\p{L}_$][\p{L}\p{N}_$]{2,}/gu) ?? []).map((name) => ({ name, rank: rank(r.c) })))
     .sort((a, b) => a.rank - b.rank);

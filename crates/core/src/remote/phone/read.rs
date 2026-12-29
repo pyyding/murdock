@@ -1108,33 +1108,37 @@ pub(super) fn file(s: &Session, r: &Reading, path: &str) -> Result<FileView> {
     let f = (r.diff.files.iter().find(|f| f.path == path))
         .ok_or_else(|| no(404, format!("the change has no {path}")))?;
     let lines: usize = f.hunks.iter().map(|h| h.lines.len()).sum();
+    let syntax = s
+        .review_git()
+        .ok()
+        .and_then(|git| highlight::parse_file(&git, r.head.as_deref(), f).ok())
+        .unwrap_or_default();
+    let mut room = text::Room::of(FILE_LINES);
+    let mut hunks = Vec::new();
+    for h in &f.hunks {
+        let fit = h.lines.iter().take_while(|l| room.takes(&l.text));
+        let lines: Vec<LineView> = fit.map(|l| line(l, &syntax, r, path)).collect();
+        if lines.is_empty() {
+            break;
+        }
+        hunks.push(HunkView { id: h.id.clone(), context: h.context.clone(), lines });
+    }
+    let sent: usize = hunks.iter().map(|h| h.lines.len()).sum();
     let note = match f.binary {
         true => Some("This is not a text file.".to_string()),
         false if f.held.is_some() => {
             Some("This change is too long for the phone. Read it on your computer.".into())
         }
         false if lines == 0 => Some("No lines changed.".to_string()),
-        false if lines > FILE_LINES => {
-            Some(format!("The first {FILE_LINES} of {lines} lines. The rest are on your computer."))
-        }
+        false if sent < lines => Some(first_of(sent, lines)),
         false => None,
     };
-    let syntax = s
-        .review_git()
-        .ok()
-        .and_then(|git| highlight::parse_file(&git, r.head.as_deref(), f).ok())
-        .unwrap_or_default();
-    let mut left = FILE_LINES;
-    let mut hunks = Vec::new();
-    for h in &f.hunks {
-        if left == 0 {
-            break;
-        }
-        let lines: Vec<LineView> = h.lines.iter().take(left).map(|l| line(l, &syntax, r, path)).collect();
-        left -= lines.len();
-        hunks.push(HunkView { id: h.id.clone(), context: h.context.clone(), lines });
-    }
     Ok(FileView { path: path.into(), rev: r.rev.clone(), hunks, note })
+}
+
+/// Why the rest of a file is not here.
+pub(super) fn first_of(sent: usize, lines: usize) -> String {
+    format!("The first {sent} of {lines} lines. The rest are on your computer.")
 }
 
 fn line(l: &review::Line, syntax: &highlight::FileSyntax, r: &Reading, path: &str) -> LineView {
@@ -1143,16 +1147,14 @@ fn line(l: &review::Line, syntax: &highlight::FileSyntax, r: &Reading, path: &st
         _ => (&syntax.new, l.new_no),
     };
     let colors = no.and_then(|n| side.get(n as usize - 1));
+    let side = match l.kind {
+        LineKind::Context => Side::Same,
+        LineKind::Added => Side::Added,
+        LineKind::Removed => Side::Removed,
+    };
     LineView {
-        side: match l.kind {
-            LineKind::Context => Side::Same,
-            LineKind::Added => Side::Added,
-            LineKind::Removed => Side::Removed,
-        },
-        old: l.old_no,
-        new: l.new_no,
-        runs: text::runs(&l.text, colors, &l.emphasis),
         unpushed: r.ahead.as_ref().is_some_and(|a| a.unpushed(path, l.kind, l.old_no, l.new_no)),
+        ..text::line(side, (l.old_no, l.new_no), &l.text, colors, &l.emphasis)
     }
 }
 
@@ -1205,7 +1207,9 @@ pub(super) fn build(s: &Session, r: &Reading, key: &str) -> Result<BuildView> {
     // A request a step on some hosts, and the page asks again and again while the run goes on.
     if run.done || run.steps.iter().any(|st| st.state == BuildState::Failed) {
         let tests = s.forge.ci_tests(&id, None).unwrap_or_default().into_iter();
-        out.tests = tests.map(|t| FailedTest { step: t.step, name: t.name, message: t.message }).collect();
+        out.tests = tests
+            .map(|t| FailedTest { step: t.step, name: t.name, message: t.message.map(|m| text::block(&m)) })
+            .collect();
     }
     Ok(out)
 }
@@ -1218,9 +1222,7 @@ pub(super) fn build_log(s: &Session, r: &Reading, key: &str, step: &str) -> Resu
         .ok_or_else(|| no(404, "that step is not in this build any more"))?;
     // Read after the step, so the log of one that was done is whole.
     let full = s.forge.ci_log(&id, &step.id)?;
-    let tail = forge::log_tail(&full, Some(LOG_LINES));
-    let lines: Vec<String> = tail.lines().map(str::to_string).collect();
-    let omitted = full.lines().count().saturating_sub(lines.len()) as u32;
+    let (lines, omitted) = text::log_end(&full, LOG_LINES);
     Ok(LogView { omitted, lines, done: step.done })
 }
 
