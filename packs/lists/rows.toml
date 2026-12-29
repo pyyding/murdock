@@ -36,6 +36,12 @@ sample = "/** Exclusive or. */\nCHIP Xor {\n    IN a, b;\n    OUT out;\n    PART
 [languages.pem]
 sample = "-----BEGIN CERTIFICATE-----\nMIIBszCCARygAwIBAgIUQ1\n-----END CERTIFICATE-----\n"
 
+[languages.passwd]
+sample = "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nclerk:x:1000:1000:Clerk:/home/clerk:/bin/sh\n"
+
+[languages.proverif]
+sample = "(* One secret, sent in the open. *)\ntype key.\nfree c: channel.\nfree s: bitstring [private].\nfun enc(bitstring, key): bitstring.\nreduc forall m: bitstring, k: key; dec(enc(m, k), k) = m.\nquery attacker(s).\nlet client(k: key) =\n  out(c, enc(s, k)).\nprocess\n  new k: key;\n  client(k)\n"
+
 # What code calls in these has the colour of a type, or what has a function's colour is none.
 [languages.prisma]
 indexed = true
@@ -82,13 +88,11 @@ cmake-language-server = "its makers name no way to a declaration"
 commit-lsp = "it only finds mistakes or formats"
 cs = "it fetches the tool it runs"
 docker-compose-langserver = "its makers name no way to a declaration"
-elixir-ls = "its launcher installs itself for the Elixir a project has"
 elvish = "its makers name no way to a declaration"
 ghostty-ls = "its makers name no way to a declaration"
 godot = "it talks to an editor that is open"
 golangci-lint-lsp = "it only finds mistakes or formats"
 lean = "its launcher fetches the version of Lean a project names"
-metals = "it fetches the build server and compiler parts it runs"
 mojo-lsp-server = "pixi fetches what it runs"
 nginx-language-server = "its makers name no way to a declaration"
 nu-lint = "it only finds mistakes or formats"
@@ -102,3 +106,15 @@ termux-language-server = "its makers name no way to a declaration"
 vscode-eslint-language-server = "it only finds mistakes or formats"
 vscode-json-language-server = "its makers name no way to a declaration"
 zizmor = "it only finds mistakes or formats"
+
+# What such a tool is told beside what Helix tells it, or instead.
+[told.metals]
+# It would open a web server for pages of its own.
+isHttpEnabled = false
+# It asks whether to read the build, which was answered with the yes for the repository, and knows no name before.
+metals.autoImportBuilds = "all"
+
+# How many seconds such a tool may be quiet while it still reads the project, where that is more than ten.
+[quiet]
+# It starts a build server of its own between two parts of its work, and says nothing of that: 41 seconds on a busy computer.
+metals = 90

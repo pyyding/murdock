@@ -86,7 +86,7 @@ fn a_java_import_opens_the_class_in_the_declared_version_of_its_source_jar() {
     assert_eq!(lib.label(), "gson 2.10.1", "the version build.gradle declares, not the newest");
     assert_eq!(lib.group.as_deref(), Some("com.google.code.gson"));
     assert_eq!(lib.import, "import com.google.gson.GsonBuilder;");
-    assert_eq!(lib.docs, None, "no lock file says that its name may be told");
+    assert_eq!(lib.docs.as_deref(), Some("https://javadoc.io/doc/com.google.code.gson/gson/2.10.1"));
     assert!(
         lib.file.starts_with(dir.path().join("cache")),
         "written out of the jar for an editor: {:?}",
@@ -117,7 +117,7 @@ fn a_library_that_is_not_on_the_machine_says_so_and_how_to_fetch_it() {
     assert!(got.found.is_empty());
     let miss = got.miss.unwrap();
     assert!(miss.reason.contains("com/missing/Thing.java"), "{}", miss.reason);
-    assert_eq!(miss.docs, None, "no lock file says that its name may be told");
+    assert_eq!(miss.docs.as_deref(), Some("https://central.sonatype.com/search?q=fc:com.missing.Thing"));
     assert!(miss.fetch.is_some());
     assert!(!miss.looked.is_empty(), "and where it looked");
 }

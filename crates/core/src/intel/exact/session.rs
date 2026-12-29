@@ -216,6 +216,8 @@ pub(super) struct Session {
     busy: BTreeSet<String>,
     /// When it last said that all of it was done.
     done: Option<Instant>,
+    /// When it started, where nobody measured it: it may answer before it says that it reads the project.
+    began: Option<Instant>,
     settles: Duration,
     /// What was handed over, by address, with its version.
     open: BTreeMap<String, (i64, Arc<str>)>,
@@ -296,6 +298,7 @@ impl Session {
             settings: start.settings.clone(),
             busy: BTreeSet::new(),
             done: None,
+            began: None,
             settles: start.settles,
             open: BTreeMap::new(),
             most_memory_mb: start.most_memory_mb,
@@ -329,6 +332,7 @@ impl Session {
             Ok(_) => s.tell("initialized", json!({})),
             Err(e) => return Err(Over::Ended(format!("it does not start: {}", words_of(&e)))),
         }
+        s.began = start.must_look_up.then(Instant::now);
         Ok(s)
     }
 
@@ -440,7 +444,8 @@ impl Session {
     /// Whether it is still at work, such as reading the project, or was until now: what it does not know yet it may
     /// know then.
     pub fn is_busy(&self) -> bool {
-        !self.busy.is_empty() || self.done.is_some_and(|at| at.elapsed() < self.settles)
+        let since = |at: Option<Instant>| at.is_some_and(|at| at.elapsed() < self.settles);
+        !self.busy.is_empty() || since(self.done) || since(self.began) && self.complaint().is_none()
     }
 
     /// Why it does not know the whole project, where it said so: a sentence for a person.

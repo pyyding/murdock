@@ -47,6 +47,8 @@ struct Tool {
     args: Vec<String>,
     #[serde(default)]
     settings: Option<String>,
+    #[serde(default)]
+    settles_secs: Option<u64>,
 }
 
 fn all() -> &'static File {
@@ -124,6 +126,7 @@ fn server(language: &str, name: &str, tool: &Tool) -> Server {
     server.version = "theirs".into();
     server.as_person = true;
     server.listed = true;
+    server.settles_secs = tool.settles_secs;
     never_installs(&mut server);
     server
 }

@@ -1,7 +1,7 @@
 # The languages in the app, how they are made, and the list that is fetched
 
-What a language pack is, and how one gets to a person: `code-intelligence.md`, "Language packs". 267 languages travel in the
-app: 38 whose parsers their makers publish, and 229 we build from public lists. This page says how they lie in it, how they are made, and how
+What a language pack is, and how one gets to a person: `code-intelligence.md`, "Language packs". 278 languages travel in the
+app: 38 whose parsers their makers publish, and 240 we build from public lists. This page says how they lie in it, how they are made, and how
 one could come without a new app: by a signed list.
 
 **No list is out.** The repository is not public and the key is not made. Until then the app asks for none
@@ -69,11 +69,11 @@ scripts/packs-lists.py gleam erb      # some of them
 
 ### Licences
 
-A grammar's licence is read from the file its makers checked in. MIT, Apache 2.0, ISC and BSD go in. Everything else is
-left out, and `made.toml` says which licence it was. Two kinds are worth the owner's word:
+A grammar's licence is read from the file its makers checked in. MIT, Apache 2.0, ISC and BSD go in,
+and so do those that ask for even less: CC0, Unlicense, WTFPL, 0BSD, MIT-0 and zlib. Of these the whole text has to be there: a
+file that only names one is unclear and stays out, as WebAssembly text's does. The notices say where none is asked for.
+Everything else is left out, and `made.toml` says which licence it was. One kind is worth the owner's word:
 
-- **Those that ask for even less** are not let in yet: CC0, Unlicense, WTFPL, 0BSD, MIT-0, and Apache 2.0 with LLVM's
-  exception. They would bring 17 languages, among them Clojure, fish, Twig, WebAssembly text and commit messages.
 - **MPL 2.0** (Nim, Inko, Ink), which is what Helix's queries are under already.
 
 GPL and its kin (Prolog, Hare, Vala, nginx, Jinja and others) stay out, and so does a grammar with no licence file.

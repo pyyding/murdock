@@ -1,0 +1,13 @@
+format = 1
+name = "elvish"
+version = "1"
+grammar = "elvish"
+parser_sha256 = "dbf4f9d4dd4dbb4e7dae091d818914ad2900908e2536e42940e608aa399501f9"
+extensions = ["elv"]
+indexed = true
+
+[source]
+title = "Elvish"
+git = "https://github.com/ckafi/tree-sitter-elvish"
+rev = "e50787cadd3bc54f6d9c0704493a79078bb8a4e5"
+license = "0BSD"

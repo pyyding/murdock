@@ -127,7 +127,7 @@ If none is there, the card names the one that would help. Murdock does not insta
 
 A tool that [your agent named](/docs/add-a-language#have-your-agent-teach-it) for a language of your own is asked about by itself, with what it starts.
 
-**The tool may run the project’s code as you, with your files and sign-ins, now and in later pull requests.** Many languages can only be read by running the project’s build. So say yes only for code you trust. If the repository lies inside the checkout of another one, one yes counts for both, because builds read the folders above too. The card and the button name both.
+**The tool may run the project’s code as you, with your files and sign-ins, now and in later pull requests. It may write files into the project.** Many languages can only be read by running the project’s build. So say yes only for code you trust. If the repository lies inside the checkout of another one, one yes counts for both, because builds read the folders above too. The card and the button name both.
 
 Your own setup is used, such as the Go or Rust you have installed and the sign-in in your Maven settings. If the toolchain or the version your project asks for is missing, the card names it and Murdock keeps matching names. It never installs a language or a version of one, and never changes a lock file. Without a `Cargo.lock` that fits, names from Rust libraries are not found until you build the project.
 

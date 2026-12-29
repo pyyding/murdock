@@ -191,6 +191,9 @@ while True:
         elif does == "logs an error":
             say({"method": "window/logMessage", "params": {"type": 1, "message": "no metadata"}})
             say({"id": ask, "result": None})
+        elif does == "reads and says nothing" and not been_read:
+            been_read = True
+            say({"id": ask, "result": None})
         elif does == "finds nothing":
             say({"id": ask, "result": None})
         elif does == "lies":

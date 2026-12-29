@@ -67,6 +67,11 @@ called = "clarity"
 tools = ["clarinet"]
 roots = ["Clarinet.toml"]
 
+[languages."clojure"]
+called = "clojure"
+tools = ["clojure-lsp"]
+roots = ["project.clj", "build.boot", "deps.edn", "shadow-cljs.edn"]
+
 [languages."cmake"]
 called = "cmake"
 tools = ["neocmakelsp"]
@@ -151,7 +156,7 @@ tools = ["eiffel-language-server"]
 
 [languages."elixir"]
 called = "elixir"
-tools = ["expert"]
+tools = ["elixir-ls", "expert"]
 roots = ["mix.exs", "mix.lock"]
 
 [languages."elm"]
@@ -163,6 +168,14 @@ roots = ["elm.json"]
 called = "erlang"
 tools = ["erlang-ls", "elp"]
 roots = ["rebar.config"]
+
+[languages."fennel"]
+called = "fennel"
+tools = ["fennel-ls"]
+
+[languages."fish"]
+called = "fish"
+tools = ["fish-lsp"]
 
 [languages."forth"]
 called = "forth"
@@ -252,7 +265,7 @@ tools = ["hdls"]
 
 [languages."heex"]
 called = "heex"
-tools = ["expert"]
+tools = ["elixir-ls", "expert"]
 roots = ["mix.exs", "mix.lock"]
 
 [languages."html"]
@@ -492,6 +505,11 @@ called = "rust"
 tools = ["rust-analyzer"]
 roots = ["Cargo.toml", "Cargo.lock"]
 
+[languages."scala"]
+called = "scala"
+tools = ["metals"]
+roots = ["build.sbt", "build.sc", "build.gradle", "build.gradle.kts", "pom.xml", ".scala-build"]
+
 [languages."scss"]
 called = "scss"
 tools = ["vscode-css-language-server"]
@@ -706,6 +724,9 @@ program = "clangd"
 program = "clarinet"
 args = ["lsp"]
 
+[tools."clojure-lsp"]
+program = "clojure-lsp"
+
 [tools."codeql"]
 program = "codeql"
 args = ["execute", "language-server", "--check-errors=ON_CHANGE"]
@@ -755,6 +776,10 @@ program = "ebnfer"
 [tools."eiffel-language-server"]
 program = "eiffel-language-server"
 
+[tools."elixir-ls"]
+program = "elixir-ls"
+settings = "{\"elixirLS\":{\"dialyzerEnabled\":false}}"
+
 [tools."elm-language-server"]
 program = "elm-language-server"
 
@@ -772,6 +797,13 @@ program = "erlang_ls"
 [tools."expert"]
 program = "expert"
 args = ["--stdio"]
+
+[tools."fennel-ls"]
+program = "fennel-ls"
+
+[tools."fish-lsp"]
+program = "fish-lsp"
+args = ["start"]
 
 [tools."forc"]
 program = "forc"
@@ -877,6 +909,11 @@ args = ["server"]
 [tools."mesonlsp"]
 program = "mesonlsp"
 args = ["--lsp"]
+
+[tools."metals"]
+program = "metals"
+settings = "{\"isHttpEnabled\":false,\"metals\":{\"inlayHints\":{\"typeParameters\":{\"enable\":true},\"hintsInPatternMatch\":{\"enable\":true}},\"autoImportBuilds\":\"all\"}}"
+settles_secs = 90
 
 [tools."millet"]
 program = "millet-ls"

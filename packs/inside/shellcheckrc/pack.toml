@@ -1,0 +1,13 @@
+format = 1
+name = "shellcheckrc"
+version = "1"
+grammar = "shellcheckrc"
+parser_sha256 = "ac364649b224a3b8faf2d30ef0bc4bba5c2a1000da771c42f5e8acea49bc8922"
+extensions = ["/shellcheckrc", "/.shellcheckrc"]
+indexed = false
+
+[source]
+title = "ShellCheck Config"
+git = "https://codeberg.org/kpbaks/tree-sitter-shellcheckrc"
+rev = "ad3da4e8f7fd72dcc5e93a6b89822c59a7cd10ff"
+license = "MIT-0"

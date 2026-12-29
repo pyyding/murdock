@@ -79,8 +79,9 @@ class Home:
         return done.stdout.strip()
 
     def commit(self, samples):
+        (self.code / "samples").mkdir()
         for sample in samples:
-            shutil.copy(sample, self.code)
+            shutil.copy(sample, self.code / "samples")
         self.run("git", "init", "-q", check=True)
         self.empty = self.run("git", "commit-tree", "-m", "x", self.run("git", "write-tree"))
         self.run("git", "add", "-A", check=True)
@@ -90,8 +91,7 @@ class Home:
         """By language and file, what is wrong with the colours: a line with a word in it that has none. One in ten is let
         off, for what makers leave plain on purpose."""
         wrong = {}
-        # An empty path is in all of them.
-        for lang, path, had in coloured(self.run(self.app, "highlight", f"{self.empty}..HEAD", "")):
+        for lang, path, had in coloured(self.run(self.app, "highlight", f"{self.empty}..HEAD", "samples/")):
             of = wrong.setdefault(lang, [])
             if had.count(True) < 0.9 * max(1, len(had)):
                 of.append(f"{path} is plain in {had.count(False)} of {len(had)} lines")

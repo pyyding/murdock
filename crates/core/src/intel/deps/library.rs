@@ -16,6 +16,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
 
+use super::link;
 use super::lock::{self, Archive, Asked, Found, Hash, Kind, Locked};
 use super::plain::{self, Text};
 use super::registry::{self, May, Packed, Registry, is_name};
@@ -365,14 +366,17 @@ fn fetched_by(
     }
 }
 
-/// Whether a public site may be told the name `package` by a link: where its registry may be too. `by`: the library that
-/// it was reached through.
-pub fn may_be_told(ctx: &Ctx, spec: &Spec, package: &str, by: Option<&str>) -> bool {
-    in_lock(ctx, spec, package, by).is_some_and(|lock| lock.may_be_told)
+/// Whether a public site may be told the name of a library by a link: where its registry may be too, or, with no kind of
+/// lock file to say it, as `link` has it. `by`: the library that it was reached through.
+pub fn may_be_told(ctx: &Ctx, spec: &Spec, of: &link::Library, by: Option<&str>) -> bool {
+    match &spec.file.registry {
+        Some(registry) if spec.file.locks.is_empty() => link::may_name(ctx, spec, registry, of),
+        _ => in_lock(ctx, spec, of.package, by).is_some_and(|lock| lock.may_be_told),
+    }
 }
 
 /// The names of whoever has the project: its remotes' owners, and the owners in the names of its own packages.
-fn owners(ctx: &Ctx, spec: &Spec) -> Vec<String> {
+pub(super) fn owners(ctx: &Ctx, spec: &Spec) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let mut add = |name: &str| {
         let name = name.trim_start_matches('@');

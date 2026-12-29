@@ -5,11 +5,14 @@ must answer, write nothing in the project, and start nothing of one that is a tr
 project: a compiler plugin, a compiler of the project's own, a program that maps files, and `npm`. Angular's loads nothing
 of the project, and where it did, Node's wall holds. Java's reads libraries that are only given out for the login the
 person's own Maven and Gradle have. Where a project asks for a version of its language that is not here, that is said and
-nothing is installed, and no lock file is made or renewed. Says what failed. By hand, before a release and before another version is pinned: it
+nothing is installed, and no lock file is made or renewed. Of the tools a person may have it tries those of THEIRS, which
+fetch parts of themselves: they answer, and write only in folders of their own. Says what failed. By hand, before a release and before another version is pinned: it
 needs the network and about 2 GB of memory.
 
 exact-real.py [FOLDER | NAME=VALUE]…: what the made-up person's login shell sets: folders for its PATH with `go`, `cargo`
-and `dotnet`, and what those need, such as RUSTUP_HOME. A tool whose toolchain is in none has to say so.
+and `dotnet`, or with `metals`, `java` and `sbt`, or `elixir-ls`, `elixir` and `erl`, and what those need, such as
+RUSTUP_HOME. A tool whose toolchain is in none has to say so.
+TMPDIR has to be short: what `metals` starts opens a socket in the made-up home.
 MURDOCK_PACKS_HOST=http://127.0.0.1:PORT fetches from there instead. Run it where the person's own home cannot be read."""
 
 import base64
@@ -147,6 +150,21 @@ PROJECTS = {
         "obj/Money.g.cs": "namespace Shop;\n\npublic record Money(int Cents);\n",
     },
 }
+# Tools a person has, by project, each with what it makes there.
+THEIRS = {"scala": ("metals", {".metals", ".bloop", "project", "target"}), "elixir": ("elixir-ls", {".elixir_ls"})}
+PROJECTS |= {
+    "scala": {
+        "build.sbt": 'scalaVersion := "3.3.7"\n',
+        "project/build.properties": "sbt.version=1.13.2\n",
+        "src/main/scala/shop/Money.scala": "package shop\n\ncase class Money(cents: Int):\n  def plus(other: Money): Money = Money(cents + other.cents)\n",
+        "src/main/scala/shop/Cart.scala": "package shop\n\nobject Cart:\n  def total(all: List[Money]): Money = all.reduce((a, b) => a.plus(b))\n",
+    },
+    "elixir": {
+        "mix.exs": 'defmodule Shop.MixProject do\n  use Mix.Project\n\n  def project, do: [app: :shop, version: "0.1.0"]\nend\n',
+        "lib/money.ex": "defmodule Shop.Money do\n  defstruct cents: 0\n\n  def plus(a, b), do: %__MODULE__{cents: a.cents + b.cents}\nend\n",
+        "lib/cart.ex": "defmodule Shop.Cart do\n  alias Shop.Money\n\n  def total(all), do: Enum.reduce(all, &Money.plus/2)\nend\n",
+    },
+}
 # A project that asks for what is not here, or whose lock does not fit it: its files, a name in one of them, its line, and
 # what is said. In a module of its own, where that is only seen once it is read.
 GRADLE_12 = "plugins { id 'java' }\njava { toolchain { languageVersion = JavaLanguageVersion.of(12) } }\n"
@@ -226,6 +244,10 @@ CLICKS = [
     ("csharp", "SerializeObject", "Program.cs", 5, "JsonConvert.cs:"),
     ("csharp-no-lock", "SerializeObject", "A.cs", 2, "JsonConvert.cs:"),
     ("go-kept", "Println", "a.go", 5, "src/fmt/print.go:"),
+    ("scala", "plus", "src/main/scala/shop/Cart.scala", 4, "Money.scala:4"),
+    ("scala", "Money", "src/main/scala/shop/Cart.scala", 4, "Money.scala:3"),
+    ("elixir", "plus", "lib/cart.ex", 4, "money.ex:4"),
+    ("elixir", "Money", "lib/cart.ex", 4, "money.ex:1"),
 ]
 LOGIN = ("clerk", secrets.token_hex(8))
 
@@ -398,6 +420,8 @@ def main():
         # Their login shell, which sets what it was given once `ready` is there.
         folders = [given for given in sys.argv[1:] if "=" not in given]
         exports = "".join(f"export {given.replace('=', "='", 1)}'\n" for given in sys.argv[1:] if "=" in given)
+        # Java asks the system for the person's home, whatever HOME says, and what `metals` starts would write in the real one.
+        exports += f"export JAVA_TOOL_OPTIONS=-Duser.home={home.home}\n"
         asked, ready, own = home.home / "asked", home.home / "ready", f"{fake}:/usr/bin:/bin"
         write(home.home, {"shell": f"#!/bin/sh\necho x >> {asked}\nfor last; do :; done\nPATH={own}\nif [ -e {ready} ]; then\n{exports}PATH={':'.join([*folders, own])}\nfi\nexport PATH\nexec /bin/sh -c \"$last\"\n"}, ran)
         home.env["SHELL"] = str(home.home / "shell")
@@ -447,6 +471,10 @@ def main():
                 print(f"{'left out':<9}{server['title']}: {wrong}")
                 continue
             said(f"{server['title']} {server['version']}", wrong)
+        for project, (program, _) in THEIRS.items():
+            if not any((Path(at) / program).exists() for at in folders):
+                missing.add(project)
+                print(f"{'left out':<9}{program}: it is in no folder that was given")
         moment, heaps = False, set()
 
         def look_at_gradle():
@@ -458,9 +486,11 @@ def main():
         threading.Thread(target=look_at_gradle, daemon=True).start()
 
         def click(project, name, path, line):
+            # A command knows the person's own tools by its PATH, as a terminal has it.
+            path_ = {"PATH": ":".join([*folders, home.env["PATH"]])} if project in THEIRS else {}
             return subprocess.run(
                 [home.app, "intel", "peek", name, "--from", path, "--at", str(line), "--json"],
-                cwd=home.code / project, env=home.env, capture_output=True, text=True,
+                cwd=home.code / project, env=home.env | path_, capture_output=True, text=True,
             )
 
         for project, name, path, line, right in CLICKS:
@@ -469,11 +499,13 @@ def main():
             done = click(project, name, path, line)
             found = json.loads(done.stdout or "{}").get("found", [])
             places = [(f"{d['path']}:{d['line']}", d["why"]) for d in found]
-            ok = bool(places) and all(right in place and why == "exact" for place, why in places)
-            said(f"{project}: {name}", "" if ok else f"{places or done.stderr.strip()} is not {right}")
+            # What nobody measured stands over our own answer.
+            told = places[:1] if project in THEIRS else places
+            ok = bool(places) and all(right in place and why == "exact" for place, why in told)
+            said(f"{project}: {name}", "" if ok else f"{places} is not {right}. {done.stderr.strip()}")
             moment |= any(home.home.glob("**/projects/java-*/*/tmp/jdt-apt-*"))
-            if project == "gradle":
-                said("gradle: nothing runs on", ", ".join(left_running(home.home)))
+            if project in ("gradle", "scala"):
+                said(f"{project}: nothing runs on", ", ".join(left_running(home.home)))
         for project, (_, name, path, line, right) in LACKS.items():
             if project.split("-")[0] not in missing:
                 done = click(project, name, path, line)
@@ -519,6 +551,8 @@ def main():
             # Maven's makes the folders it would build into, and leaves them empty.
             if project == "java":
                 new = [at for at in new if at.split("/")[0] != "target" or has.get(at) is not None]
+            if project in THEIRS:
+                new = [at for at in new if at.split("/")[0] not in THEIRS[project][1] or at in had]
             said(f"{project}: nothing written", ", ".join(new[:5]))
     print(f"{'some failed' if failed else 'all well'}, {took:.0f} s of fetching")
     return bool(failed)

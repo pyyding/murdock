@@ -153,7 +153,9 @@ pub(super) fn blame(
 fn of_the_tool(says: &Says) -> String {
     match says {
         Says::Asks { title, .. } => {
-            format!("{title}’s own tool can say more. It needs a yes on the computer, on this name there.")
+            format!(
+                "{title}’s own tool can say more, and may write files into the project. It needs a yes on the computer, on this name there."
+            )
         }
         Says::Fetching { title, .. } | Says::Missing { title, .. } => {
             format!("{title}’s own tool is not on the computer yet.")

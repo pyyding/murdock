@@ -19,9 +19,13 @@ STANDARD = ROOT / "release/licences"
 
 # Licences that let an MIT app carry the work as long as its text comes along.
 ALLOWED = set("""
-    0BSD Apache-2.0 BlueOak-1.0.0 BSD-2-Clause BSD-3-Clause BSL-1.0 CC0-1.0 CDLA-Permissive-2.0 ISC MIT Python-2.0
-    Unicode-3.0 Unlicense Zlib
+    0BSD Apache-2.0 BlueOak-1.0.0 BSD-2-Clause BSD-3-Clause BSL-1.0 CC0-1.0 CDLA-Permissive-2.0 ISC MIT MIT-0
+    Python-2.0 Unicode-3.0 Unlicense WTFPL Zlib
 """.split()) | {"Apache-2.0 WITH LLVM-exception"}
+
+# Of these no text has to come along. It does all the same, with a line that nobody asked for it.
+ASKS_NOTHING = {"0BSD", "CC0-1.0", "MIT-0", "Unlicense", "WTFPL"}
+GRAMMAR = "tree-sitter grammar and queries"
 
 # Ships now under a licence that asks more: what it is, why it is a question, what the notices say of it, and the
 # owner's answer ("" until there is one).
@@ -185,7 +189,7 @@ def pack_assets():
         source = said.get("git") or f"https://crates.io/crates/{said.get('crate')}"
         name, folder = manifest.parent.name, manifest.parent.relative_to(ROOT)
         files = {f"{folder}/*", f"packs/inside/{name}/*"}
-        out.append((f"tree-sitter grammar and queries: {name}", said.get("license"), source, f"{folder}/LICENSE", sorted(files)))
+        out.append((f"{GRAMMAR}: {name}", said.get("license"), source, f"{folder}/LICENSE", sorted(files)))
     return out
 
 
@@ -261,10 +265,17 @@ def notices(shipped, every, assets):
     def more(name):
         return f"\n    {ASKED[name][2]}" if name in ASKED else ""
 
-    entries += [(name, licence, url + more(name), asset_texts(a)) for a in assets for name, licence, url, *_ in [a]]
+    def free(name, licence):
+        if licence not in ASKS_NOTHING:
+            return ""
+        # The queries beside a grammar are Helix's.
+        its = name.startswith(GRAMMAR)
+        return "\n    The grammar asks for no notice, its queries are under the MPL-2.0" if its else "\n    It asks for no notice"
+
+    entries += [(name, licence, url + free(name, licence) + more(name), asset_texts(a)) for a in assets for name, licence, url, *_ in [a]]
     for p in sorted(shipped, key=lambda p: (p["name"], p["version"])):
         url = f"https://crates.io/crates/{p['name']}/{p['version']}"
-        entries.append((f"{p['name']} {p['version']}", p["license"], url + more(p["name"]), crate_texts(p, every)))
+        entries.append((f"{p['name']} {p['version']}", p["license"], url + free(p["name"], p["license"]) + more(p["name"]), crate_texts(p, every)))
     groups = {}
     for name, licence, url, its in entries:
         for text in its or [""]:

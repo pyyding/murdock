@@ -19,7 +19,7 @@ implicit = ["import java.lang.*;", "import kotlin.*", "import kotlin.collections
 files = ["{module/}/{name}.java", "{module/}/{name}.kt", "{module/}.java", "{module/}.kt"]
 docs = [
   "https://javadoc.io/doc/{group}/{package}/{version}",
-  "https://search.maven.org/search?q=fc:{module.}.{name}",
+  "https://central.sonatype.com/search?q=fc:{module.}.{name}",
 ]
 fetch = "mvn dependency:sources, or with Gradle let your editor download the sources"
 # What every file has without importing it.
@@ -35,6 +35,37 @@ builtins = [
   "emptyMap", "emptySet", "arrayOf", "require", "requireNotNull", "check", "checkNotNull", "error", "lazy", "let",
   "run", "apply", "also", "with", "takeIf", "repeat", "TODO",
 ]
+
+# No lock file says where a library is from, so this says which get no link.
+[registry]
+public = [
+  "repo1.maven.org/maven2", "repo.maven.apache.org/maven2", "maven.google.com", "dl.google.com/dl/android/maven2",
+  "plugins.gradle.org/m2", "repo.spring.io/milestone", "repo.spring.io/release", "repo.spring.io/snapshot",
+]
+known = ["kotlin", "kotlinx"]
+whose = '(?m)^\s*package\s+(?P<name>[\w.]+)'
+
+[[registry.setting]]
+file = [
+  "{up}/*.gradle", "{up}/*.gradle.kts", "{up}/gradle/*.gradle", "{up}/gradle/*.gradle.kts",
+  "{up}/buildSrc/*.gradle", "{up}/buildSrc/*.gradle.kts", "{up}/buildSrc/src/main/*/*.gradle", "{up}/buildSrc/src/main/*/*.gradle.kts",
+  "{up}/build-logic/*/*.gradle", "{up}/build-logic/*/*.gradle.kts", "{up}/build-logic/*/src/main/*/*.gradle", "{up}/build-logic/*/src/main/*/*.gradle.kts",
+]
+# maven { url = uri("https://…") }
+pattern = '\b(?:maven|ivy)\s*\{(?:[^{}]|\{[^{}]*\})*?\burl\b\s*[=(]?\s*(?:uri\s*\(\s*)?(?P<address>[^\s(){};]+)'
+
+[[registry.setting]]
+file = [
+  "{up}/*.gradle", "{up}/*.gradle.kts", "{up}/gradle/*.gradle", "{up}/gradle/*.gradle.kts",
+  "{up}/buildSrc/*.gradle", "{up}/buildSrc/*.gradle.kts", "{up}/buildSrc/src/main/*/*.gradle", "{up}/buildSrc/src/main/*/*.gradle.kts",
+  "{up}/build-logic/*/*.gradle", "{up}/build-logic/*/*.gradle.kts", "{up}/build-logic/*/src/main/*/*.gradle", "{up}/build-logic/*/src/main/*/*.gradle.kts",
+]
+# maven("https://…")   setUrl("https://…")   mavenLocal()   flatDir { … }   files("libs/x.jar")   fileTree("libs")
+pattern = '\b(?:setUrl|maven|ivy)\s*\(\s*(?:url\s*=\s*)?(?:uri\s*\(\s*)?(?P<address>[^\s(){};]+)|\b(?P<other>mavenLocal\b|flatDir\b|(?:files|fileTree)\s*\([^)]*(?:\.jar|\.aar|libs)\b)'
+
+[[registry.setting]]
+file = ["{up}/pom.xml", "{up}/.mvn/*.xml", "{up}/settings.xml"]
+pattern = '(?s)<(?:repository|pluginRepository|snapshotRepository|mirror)>.*?<url>\s*(?P<address>[^<]*?)\s*</url>|<(?P<other>systemPath)>'
 
 [standard]
 of = "Java"

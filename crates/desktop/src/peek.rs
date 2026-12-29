@@ -461,7 +461,8 @@ fn nothing(t: &Theme, name: &SharedString, f: &Found, on: &Handler<Act>) -> Div 
         press("peek-open", format!("Open in {}", crate::editor::picked().name), Act::Open, on).outlined()
     });
     let docs = f.peeked.library.as_ref().and_then(|miss| miss.docs.clone()).map(|url| {
-        button("peek-docs", "Open docs").outlined().on_click(move |_: &ClickEvent, _, cx| {
+        let tip = tells(&url);
+        button("peek-docs", "Open docs").outlined().tooltip(tip).on_click(move |_: &ClickEvent, _, cx| {
             cx.stop_propagation();
             cx.open_url(&url);
         })
@@ -493,6 +494,12 @@ fn nothing(t: &Theme, name: &SharedString, f: &Found, on: &Handler<Act>) -> Div 
     let width = if uses.is_some() || f.code.is_some() { CARD_W } else { SAYS_W };
     let all = parts([says.flex_shrink_0()].into_iter().chain(uses));
     div().w(px(width)).max_w_full().min_h_0().flex().flex_col().child(all)
+}
+
+/// Which site a link to a library's docs leads to, and what that site learns.
+fn tells(url: &str) -> SharedString {
+    let site = url.split('/').nth(2).unwrap_or(url);
+    format!("Opens {site}, which then sees the library’s name").into()
 }
 
 /// What is said of the language's own tool, or of a library's code. `alone`: nothing else was found. `show`: puts what it
@@ -771,10 +778,13 @@ fn head(t: &Theme, peek: &Peek, total: usize, searching: bool, on: &Handler<Act>
         title = title.child(div().debug_selector(|| "peek-counts".into()).child(meta(t, says)));
     }
     if let Some(url) = showing.and_then(|d| d.library.as_ref()).and_then(|l| l.docs.clone()) {
-        title = title.child(button("peek-docs", "Docs").small().on_click(move |_: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            cx.open_url(&url);
-        }));
+        let tip = tells(&url);
+        title = title.child(button("peek-docs", "Docs").small().tooltip(tip).on_click(
+            move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                cx.open_url(&url);
+            },
+        ));
     }
     if showing.is_some_and(|d| d.library.is_none()) {
         title = title.child(press("peek-show", "Open", Act::Show, on).small());

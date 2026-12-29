@@ -22,9 +22,32 @@ implicit = [
 # What a source holds is `<member>`s of the assemblies' doc files, not code.
 values = true
 xmldoc = ["lib/*/*.xml", "ref/*/*.xml"]
-# A package's own page where the package is known; Microsoft's API reference for the rest,
-# which is the framework's.
-docs = ["https://www.nuget.org/packages/{package}/{version}", "https://learn.microsoft.com/dotnet/api/{module.}.{name}"]
+# Microsoft's API reference for the framework, the package's own page where that is known, and a search for the rest.
+system_docs = ["https://learn.microsoft.com/dotnet/api/{module.}.{name}"]
+docs = ["https://www.nuget.org/packages/{package}/{version}", "https://www.nuget.org/packages?q={module.}"]
+
+# No lock file is read that says where a library is from, so this says which get no link.
+[registry]
+public = ["api.nuget.org", "www.nuget.org/api"]
+known = ["System", "Microsoft"]
+whose = '(?m)^\s*namespace\s+(?P<name>[\w.]+)'
+
+[[registry.setting]]
+file = ["{up}/nuget.config", "{up}/NuGet.config", "{up}/NuGet.Config", "{up}/.nuget/NuGet.Config"]
+# A source has an address or a folder. `globalPackagesFolder` has a bare word.
+pattern = '<add\s[^>]*?\bvalue="(?P<address>[^"]*[/\\%$][^"]*)"'
+
+[[registry.setting]]
+file = ["{up}/*.csproj", "{up}/Directory.Build.props", "{up}/Directory.Build.targets"]
+pattern = '<Restore(?:Additional\w*)?Sources\b[^>]*>\s*(?P<address>[^<]*?)\s*</'
+
+[[registry.beside]]
+file = ["*.csproj", "*.props", "*.targets"]
+pattern = '<ProjectReference\s[^>]*?\bInclude="(?:[^"]*[\\/])?(?P<package>[^"\\/]+)\.\w+proj"'
+
+[[registry.beside]]
+file = ["*.csproj", "*.props", "*.targets"]
+pattern = '<Reference\s[^>]*?\bInclude="(?P<package>[^",]+)'
 
 [[import]]
 # using Newtonsoft.Json;   using static System.Math;   using J = Newtonsoft.Json;

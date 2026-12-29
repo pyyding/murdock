@@ -147,27 +147,30 @@ def claims(file_types):
 
 
 ISC = "permission to use copy modify (and or |and )?distribute this software for any purpose with or without fee is hereby granted"
-# Words only that licence has, and how long it is with its names in it. The first four go in.
+# Words only that licence has, and how long it is with its names in it.
 LICENCES = {
     "MIT": ("permission is hereby granted free of charge to any person obtaining a copy.*the above copyright notice and this "
             "permission notice (including the next paragraph )?shall be included", 1500),
     "Apache-2.0": ("apache license version 2 0 january 2004.*terms and conditions for use reproduction and distribution", 12500),
     "ISC": (ISC + " provided that the above copyright notice", 1100),
     "BSD": ("redistribution and use in source and binary forms with or without modification are permitted provided", 2100),
-    "0BSD": (ISC + " the software", 0),
+    "0BSD": (ISC + " the software", 750),
     "MIT-0": ("permission is hereby granted free of charge to any person obtaining a copy.*restriction.*sell copies of the software "
-              "and to permit persons to whom the software is furnished to do so the software", 0),
-    "CC0-1.0": ("cc0 1 0 universal", 0),
-    "Unlicense": ("this is free and unencumbered software released into the public domain", 0),
-    "WTFPL": ("do what the fuck you want to public license", 0),
-    "Apache-2.0 WITH LLVM-exception": ("apache 2 0 with llvm exception", 0),
+              "and to permit persons to whom the software is furnished to do so the software", 1000),
+    "CC0-1.0": ("cc0 1 0 universal", 6900),
+    "Unlicense": ("this is free and unencumbered software released into the public domain", 1250),
+    "WTFPL": ("you just do what the fuck you want to", 500),
+    "Zlib": ("this software is provided as is without any express or implied warranty.*misrepresented.*altered source versions", 950),
+    "Apache-2.0 WITH LLVM-exception, which it only names": ("apache 2 0 with llvm exception", 0),
     "MPL-2.0": ("mozilla public license", 0),
     "Artistic-2.0": ("the artistic license 2 0", 0),
     "AGPL": ("gnu affero general public license", 0),
     "LGPL": ("gnu lesser general public license", 0),
     "GPL": ("gnu general public license|gplv3 license", 0),
 }
-GO_IN = ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause"]
+# Those that ask for less than MIT does, and how long each is with no name in it: a file that says only what it is called is not it.
+FREER = {"0BSD": 580, "MIT-0": 800, "CC0-1.0": 6600, "Unlicense": 1100, "WTFPL": 330, "Zlib": 700}
+GO_IN = ["MIT", "Apache-2.0", "ISC", "BSD-2-Clause", "BSD-3-Clause", *FREER]
 
 
 def licence(text):
@@ -177,6 +180,8 @@ def licence(text):
         # One names another somewhere below: it is what it says at its beginning.
         if times := len(re.findall(has.split(".*")[0], words)):
             if re.search(has, words[:1500]):
+                if name in FREER and len(words) < FREER[name]:
+                    return f"{name}, which it only names"
                 alone = len(words) < most * times and "all advertising materials" not in words
                 if name == "BSD":
                     name = "BSD-3-Clause" if "neither the name" in words else "BSD-2-Clause"
@@ -263,20 +268,22 @@ def samples(row, entry, claimed, words, tree, folder, at, more):
     def theirs():
         return files(tree, [p for p in tree.files if not re.search(r"(^|/)(src|queries|bindings|node_modules|\.[^/]*)/", p)])
 
+    def a_name():
+        return claimed[0].strip("/*") if claimed[0].startswith("/") else f"sample.{claimed[0]}" if claimed[0].islower() else claimed[0]
+
     def tests():
         paths = sorted(p for p in tree.files if re.search(r"(^|/)corpus/.*\.txt$|(^|/)tests?/[^/]*\.txt$", p))
         # Those beside the grammar, where one repository has several.
         paths = ([p for p in paths if folder and p.startswith(folder + "/")] or paths)[:5]
         tree.prefetch(paths)
-        first = claimed[0].strip("/*") if claimed[0].startswith("/") else f"sample.{claimed[0]}"
         for path in paths:
             text = tree.read(path).decode(errors="replace").replace("\r\n", "\n")
             if cases := re.findall(r"^=+[^\n]*\n(?:.*\n)+?=+[^\n]*\n((?:.*\n)*?)^---+[^\n]*\n", text, re.M):
-                yield first, "\n".join(cases[:10]).encode()
+                yield a_name(), "\n".join(cases[:10]).encode()
 
     ways = {"Linguist's": lambda: files(words, [p for p in words.files if p.startswith(f"samples/{entry}/")]), "its makers'": theirs, "its makers' tests": tests}
     if "sample" in row:
-        ways = {"ours": lambda: [(f"sample.{claimed[0]}" if claimed[0].islower() else claimed[0], row["sample"].encode())]}
+        ways = {"ours": lambda: [(a_name(), row["sample"].encode())]}
     said, all_ = None, []
     for who, read in ways.items():
         if taken := list(read()):
@@ -579,7 +586,8 @@ def tried(home, name, at):
     empty = run("git", "commit-tree", "-m", "x", run("git", "write-tree").strip()).strip()
     run("git", "add", "-Af")
     run("git", "commit", "-qm", "sample")
-    files = REAL["coloured"](run(home.app, "highlight", f"{empty}..HEAD", ""))
+    # Each sample is in a folder, so this is all of them.
+    files = REAL["coloured"](run(home.app, "highlight", f"{empty}..HEAD", "/"))
     had = [one for lang, _, lines in files if lang == pack_name(name) for one in lines]
     return len(had), sum(had)
 
@@ -645,7 +653,14 @@ TOLD = """# Written by `scripts/packs-lists.py --tools`, by nobody's hand: the l
 """
 
 
-def tools(helix, rows, left_out):
+def over(said, ours):
+    """What Helix tells a tool, with what rows.toml says instead."""
+    if not isinstance(said, dict) or not isinstance(ours, dict):
+        return ours
+    return said | {key: over(said.get(key), value) for key, value in ours.items()}
+
+
+def tools(helix, rows, left_out, told, quiet):
     """For each language of ours the tools of Helix's list, the first that is there being the one that is asked."""
     servers, languages, used = helix["language-server"], {}, {}
     # The one that has the language's own name says what the protocol calls it.
@@ -664,8 +679,8 @@ def tools(helix, rows, left_out):
         if said != to["called"]:
             to["also"] |= {e: said for e in lang.get("file-types", []) if isinstance(e, str)}
         used |= {s: servers[s] for s in its}
-    if unknown := set(left_out) - set(servers):
-        sys.exit(f"rows.toml leaves out tools that the list does not have: {', '.join(sorted(unknown))}")
+    if unknown := set(left_out) - set(servers) | (set(told) | set(quiet)) - set(used):
+        sys.exit(f"rows.toml speaks of tools that the list does not have: {', '.join(sorted(unknown))}")
     out = []
     for name, one in sorted(languages.items()):
         out += ["", f"[languages.{quoted(name)}]", *[f"{k} = {quoted(one[k])}" for k in ["called", "tools", "roots"] if one[k]]]
@@ -673,13 +688,15 @@ def tools(helix, rows, left_out):
     for name, one in sorted(used.items()):
         out += ["", f"[tools.{quoted(name)}]", f"program = {quoted(one['command'])}"]
         out += [f"args = {quoted(one['args'])}"] if one.get("args") else []
-        out += [f"settings = {quoted(json.dumps(one['config'], separators=(',', ':')))}"] if "config" in one else []
+        config = over(one.get("config"), told.get(name, one.get("config")))
+        out += [f"settings = {quoted(json.dumps(config, separators=(',', ':')))}"] if config is not None else []
+        out += [f"settles_secs = {quiet[name]}"] if name in quiet else []
     return "\n".join(out) + "\n", len(languages), len(used)
 
 
 def take_tools(by_hand, rows):
     helix = Tree(HELIX, by_hand["helix"], WORK / "git" / f"helix@{by_hand['helix'][:12]}")
-    text, languages, its = tools(tomllib.loads(helix.read("languages.toml").decode()), rows, by_hand["tools"])
+    text, languages, its = tools(tomllib.loads(helix.read("languages.toml").decode()), rows, by_hand["tools"], by_hand["told"], by_hand["quiet"])
     TOOLS.write_text(TOLD.format(rev=by_hand["helix"][:12]) + text)
     print(f"{its} tools for {languages} languages: {TOOLS.relative_to(ROOT)}")
 

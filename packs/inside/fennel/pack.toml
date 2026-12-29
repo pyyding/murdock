@@ -1,0 +1,13 @@
+format = 1
+name = "fennel"
+version = "1"
+grammar = "fennel"
+parser_sha256 = "ad40dce348f894a65ad81c867900c441c99817b5a4ade3081f5307bece148552"
+extensions = ["fnl", "fnlm"]
+indexed = true
+
+[source]
+title = "Fennel"
+git = "https://github.com/alexmozaidze/tree-sitter-fennel"
+rev = "3f0f6b24d599e92460b969aabc4f4c5a914d15a0"
+license = "CC0-1.0"

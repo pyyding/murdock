@@ -1,3 +1,4 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -41,6 +42,10 @@ class Licences(unittest.TestCase):
         crate = self.crate(licence="MPL-2.0", LICENSE=MIT)
         with mock.patch.object(li, "ASKED", {"x": ("MPL-2.0", "why", "The source: here", "")}):
             self.assertIn("crates/x/1.0.0\n    The source: here\n", li.notices([crate], [crate], []))
+
+    def test_a_licence_that_asks_for_no_notice_has_a_line_that_says_so(self):
+        crates = [self.crate("a", licence="CC0-1.0", LICENSE="CC0"), self.crate("b", LICENSE=MIT)]
+        self.assertEqual(re.findall(r"  (\w) [^\n]*\n    It asks for no notice", li.notices(crates, crates, [])), ["a"])
 
     def test_the_half_of_a_choice_not_taken_is_left_out(self):
         crate = self.crate(licence="MIT OR GPL-2.0-only", LICENSE=MIT, COPYING=GPL)

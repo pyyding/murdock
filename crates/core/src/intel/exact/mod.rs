@@ -1200,7 +1200,7 @@ impl Runs {
             init: json(&self.server.init)?,
             settings: json(&self.server.settings)?,
             most_memory_mb: self.server.most_memory_mb,
-            settles: self.all.limits.settles,
+            settles: self.server.settles_secs.map_or(self.all.limits.settles, Duration::from_secs),
             reads: self.server.reads.clone().map(|reads| (reads, folders.read.clone())),
             complains: &self.server.complains,
         };

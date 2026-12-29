@@ -42,5 +42,31 @@ class Spelled(unittest.TestCase):
             self.assertEqual("@definition." in said, "@name" in said, file)
 
 
+UNLICENSE = "This is free and unencumbered software released into the public domain. " + "Anyone is free to copy it. " * 40
+
+
+class Licence(unittest.TestCase):
+    """Law: a grammar is let in by the text of its licence, never by a name or a tag of one."""
+
+    def test_a_whole_text_is_what_it_says_and_a_name_alone_is_not(self):
+        self.assertEqual(pl.licence(UNLICENSE), "Unlicense")
+        self.assertIn("Unlicense", pl.GO_IN)
+        for named in [UNLICENSE[:72], "SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception", "Licensed under CC0-1.0", ""]:
+            self.assertNotIn(pl.licence(named), pl.GO_IN, named)
+
+    def test_one_that_is_followed_by_more_is_not_let_in(self):
+        self.assertNotIn(pl.licence(UNLICENSE + "But parts are under the GNU General Public License. " * 200), pl.GO_IN)
+
+    def test_a_copyleft_licence_stays_out(self):
+        for name in ["GNU GENERAL PUBLIC LICENSE Version 3", "Mozilla Public License Version 2.0", "Eclipse Public License - v 2.0"]:
+            self.assertNotIn(pl.licence(name + " text of it" * 500), pl.GO_IN, name)
+
+
+class Told(unittest.TestCase):
+    def test_ours_stands_over_helix_s_and_the_rest_stays(self):
+        self.assertEqual(pl.over({"a": {"b": 1, "c": 2}}, {"a": {"b": 3}, "d": 4}), {"a": {"b": 3, "c": 2}, "d": 4})
+        self.assertEqual(pl.over(None, {"a": 1}), {"a": 1})
+
+
 if __name__ == "__main__":
     unittest.main()

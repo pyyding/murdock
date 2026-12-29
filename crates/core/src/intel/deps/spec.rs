@@ -361,6 +361,15 @@ impl Spec {
         for setting in file.registry.iter().flat_map(|r| &r.settings).filter_map(|s| s.pattern.as_deref()) {
             Regex::new(setting).with_context(|| format!("{origin}: registry setting"))?;
         }
+        if let Some(registry) = &file.registry {
+            if registry.address.is_empty() && !file.locks.is_empty() {
+                bail!("{origin}: its registry has no address to fetch from");
+            }
+            let all = registry.beside.iter().map(|b| b.pattern.as_str()).chain(registry.whose.as_deref());
+            for pattern in all {
+                Regex::new(pattern).with_context(|| format!("{origin}: whose a library is"))?;
+            }
+        }
         let shortcut_only = file.shortcut_only.as_deref().map(Regex::new).transpose();
         let shortcut_only = shortcut_only.with_context(|| format!("{origin}: shortcut_only"))?;
         let statement = file.statement.as_deref().map(Regex::new).transpose();

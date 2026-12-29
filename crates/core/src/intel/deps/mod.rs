@@ -13,6 +13,7 @@
 
 pub mod archive;
 pub mod library;
+mod link;
 pub mod locate;
 pub mod lock;
 mod outside;
@@ -658,7 +659,9 @@ fn probes(spec: &Spec, module: &[String], probe: &str) -> Vec<String> {
 /// (`system_docs`) first.
 fn docs(spec: &Spec, vars: &[(&str, Option<&str>)]) -> Option<String> {
     let package = vars.iter().find(|(k, _)| *k == "package").and_then(|(_, v)| *v);
-    let system = package.is_some_and(|p| spec.is_system(p));
+    let module = vars.iter().find(|(k, _)| *k == "module.").and_then(|(_, v)| *v);
+    let known = |module| spec.file.registry.as_ref().is_some_and(|r| r.is_known(module));
+    let system = package.is_some_and(|p| spec.is_system(p)) || module.is_some_and(known);
     let templates = spec.file.system_docs.iter().filter(|_| system).chain(&spec.file.docs);
     'next: for t in templates {
         let mut s = t.clone();
@@ -1713,7 +1716,13 @@ pub fn resolve_in(ctx: &Ctx, from: &str, name: &str, on: Option<&str>, lines: us
             )?;
             // A link tells a public site the name, as a fetch does.
             let pkg = pkg.unwrap_or_default();
-            let may_be_told = |by: Option<&str>| library::may_be_told(ctx, spec, &pkg, by);
+            let of = link::Library {
+                package: &pkg,
+                group: group.as_deref(),
+                module: &l.brought.module,
+                text: &text,
+            };
+            let may_be_told = |by: Option<&str>| library::may_be_told(ctx, spec, &of, by);
             let is_public = standard.is_some() || spec.is_system(&pkg) || may_be_told(None);
             (is_public || package != Some(&pkg) && may_be_told(package)).then_some(link)
         };
@@ -2178,7 +2187,12 @@ pub fn library_of(root: &Path, from: &str, lang: Lang, file: &Path) -> Option<(L
             let version =
                 version.or_else(|| version_of(&spec, ix, Path::new(&home), &package, group.as_deref()));
             let vars = [("package", Some(package.as_str())), ("version", version.as_deref())];
-            let may_be_told = || library::may_be_told(&Ctx::new(root, from), &spec, &package, None);
+            let may_be_told = || {
+                let text = plain::source(&at).unwrap_or_default();
+                let of =
+                    link::Library { package: &package, group: group.as_deref(), module: &[], text: &text };
+                library::may_be_told(&Ctx::new(root, from), &spec, &of, None)
+            };
             let library = Library {
                 docs: docs(&spec, &vars).filter(|_| may_be_told()),
                 ecosystem: spec.file.label.clone(),

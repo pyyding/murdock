@@ -1,7 +1,7 @@
 ---
 title: Add a language Murdock does not colour yet
 nav: Add a language
-description: 267 languages are in the app. For any other, give Murdock the GitHub repository of its parser, or have your coding agent teach it from one prompt.
+description: 278 languages are in the app. For any other, give Murdock the GitHub repository of its parser, or have your coding agent teach it from one prompt.
 section: setup
 order: 5
 covers:
@@ -10,7 +10,7 @@ covers:
   - "docs/code-intelligence.md#a-language-the-person-taught"
 ---
 
-Murdock colours 267 languages from the start. They are in the app, so nothing is downloaded for them and there is nothing to set up. A language it does not know stays plain text, and you can add it yourself.
+Murdock colours 278 languages from the start. They are in the app, so nothing is downloaded for them and there is nothing to set up. A language it does not know stays plain text, and you can add it yourself.
 
 See where yours stand in Settings › Languages, or in a terminal:
 

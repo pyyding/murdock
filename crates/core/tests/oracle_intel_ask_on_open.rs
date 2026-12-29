@@ -261,5 +261,7 @@ fn the_short_words_keep_what_the_yes_gives_away() {
             assert!(says.contains(part), "{says}");
         }
         assert!(around.iter().all(|name| says.contains(name)), "{says}");
+        let all = [says, exact::asks("This.", &around, None), exact::asks_where_on("This")];
+        assert!(all.iter().all(|says| says.contains("write files into the project")), "{all:?}");
     }
 }

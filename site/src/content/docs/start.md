@@ -53,7 +53,7 @@ With Bitbucket connected, a line under the list says where the pictures you add 
 
 Is a clone somewhere Murdock did not look? Press **Look in another folder**. To add more repositories later, open Settings › Repositories.
 
-Murdock colours 267 languages from the start, with nothing for you to do or download. [Add a language](/docs/add-a-language) is for one that stays plain.
+Murdock colours 278 languages from the start, with nothing for you to do or download. [Add a language](/docs/add-a-language) is for one that stays plain.
 
 You can read and review a pull request without a clone. You need one to stack, restack and push, and to follow a name in the code. Without one, the card on a name offers **Choose its folder**, for a clone you have, and **Clone**.
 

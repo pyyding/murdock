@@ -40,9 +40,13 @@ use Way::*;
 
 const NEVER: &str = "never answers";
 
-const WAYS: [(&str, Way); 13] = [
+/// It finds nothing at first, and does not say that it still reads the project.
+const QUIET: &str = "reads and says nothing";
+
+const WAYS: [(&str, Way); 14] = [
     ("answers", Answers),
     ("reads first", Answers),
+    (QUIET, Answers),
     ("wants to be asked again", Answers),
     ("finds nothing", FindsNothing),
     ("logs an error", FindsNothing),
@@ -55,6 +59,14 @@ const WAYS: [(&str, Way); 13] = [
     (NEVER, Fails("did not answer in 1 seconds")),
     ("away", IsAway),
 ];
+
+/// One that finds nothing is asked again until this is over.
+const LIMITS: Limits = Limits {
+    idle: Duration::from_secs(300),
+    kept: 2,
+    answer: Duration::from_secs(60),
+    settles: Duration::from_secs(1),
+};
 
 const LONG: Duration = Duration::from_secs(30);
 
@@ -108,6 +120,7 @@ fn run(theirs: (&str, Way), ours: (&str, Way)) {
     // Only one that never answers is waited for in vain: any other may be slow on a busy computer.
     let slowest = |does| (does == NEVER).then_some(1);
     (server.slowest_secs, server.measured) = (slowest(theirs.0), false);
+    server.settles_secs = (theirs.0 == QUIET).then_some(30);
     let mut own = tools[1].server(2048);
     own.slowest_secs = slowest(ours.0);
     let our_starts = Arc::<AtomicUsize>::default();
@@ -119,7 +132,7 @@ fn run(theirs: (&str, Way), ours: (&str, Way)) {
         our_starts: our_starts.clone(),
         did: did.clone(),
     };
-    let keeper = Keeper::new(vec![own], shelf, tools[1].dir.path().join("cache"), Limits::default());
+    let keeper = Keeper::new(vec![own], shelf, tools[1].dir.path().join("cache"), LIMITS);
     let ask = || {
         let git = Git::open(&root).unwrap();
         let pressed = Pressed::named("one", Some("web/a/a.ts")).at(&git, 1, None);
@@ -162,7 +175,9 @@ fn run(theirs: (&str, Way), ours: (&str, Way)) {
 #[test]
 fn theirs_is_asked_first_and_what_fails_gives_way() {
     let theirs = WAYS.iter().filter(|(_, way)| *way != IsAway);
-    let all: Vec<_> = theirs.flat_map(|theirs| WAYS.iter().map(move |ours| (*theirs, *ours))).collect();
+    // Ours all say when they read.
+    let ours = || WAYS.iter().filter(|(does, _)| *does != QUIET);
+    let all: Vec<_> = theirs.flat_map(|theirs| ours().map(move |ours| (*theirs, *ours))).collect();
     let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..4 {
@@ -238,7 +253,7 @@ fn row(tools: &[FakeTool], languages: &[&[&str]]) -> Keeper {
         our_starts: Arc::default(),
         did: Arc::default(),
     };
-    Keeper::new(vec![own], shelf, ours.dir.path().join("cache"), Limits::default())
+    Keeper::new(vec![own], shelf, ours.dir.path().join("cache"), LIMITS)
 }
 
 fn question(root: &Path, path: &str) -> Question {

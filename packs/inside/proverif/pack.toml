@@ -1,0 +1,13 @@
+format = 1
+name = "proverif"
+version = "1"
+grammar = "proverif"
+parser_sha256 = "5812a7473c52b2f68d176eccefb3690135eebb7bbf456bdbd4975d937a780279"
+extensions = ["pv"]
+indexed = true
+
+[source]
+title = "Proverif"
+git = "https://codeberg.org/maribu/tree-sitter-proverif"
+rev = "7741807092c4009c1fe4c3648da60ca72b1b80f1"
+license = "0BSD"

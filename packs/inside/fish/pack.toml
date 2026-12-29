@@ -1,0 +1,13 @@
+format = 1
+name = "fish"
+version = "1"
+grammar = "fish"
+parser_sha256 = "441cb1288df9a58c6fdeca334a14ce5f2f169ed42bda21ba4f6c5aef035e0b4e"
+extensions = ["fish"]
+indexed = true
+
+[source]
+title = "Fish"
+git = "https://github.com/ram02z/tree-sitter-fish"
+rev = "f435b0bd772578c70e5d158b85267bb886316f88"
+license = "Unlicense"

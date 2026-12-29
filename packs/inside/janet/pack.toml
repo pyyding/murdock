@@ -1,0 +1,13 @@
+format = 1
+name = "janet"
+version = "1"
+grammar = "janet_simple"
+parser_sha256 = "b72f56b39ebd37f915d423b49837f1f07865044bad7d7970a7dd8aa65729f811"
+extensions = ["cgen", "janet", "jdn"]
+indexed = true
+
+[source]
+title = "Janet"
+git = "https://github.com/sogaiu/tree-sitter-janet-simple"
+rev = "3c1bdcfff374138da03a1db25c75efce623910fe"
+license = "CC0-1.0"

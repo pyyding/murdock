@@ -1,0 +1,17 @@
+format = 1
+name = "twig"
+version = "1"
+grammar = "twig"
+parser_sha256 = "c0417b9846b14b8f6e2e849841019d70f11ab9944b67464f26a29fbfcef3fe4c"
+extensions = ["twig"]
+indexed = true
+text_nodes = ["content"]
+
+[conventions]
+family = "web"
+
+[source]
+title = "Twig"
+git = "https://github.com/gbprod/tree-sitter-twig"
+rev = "0afd9a6d808944e65a7be393e31868b85345735f"
+license = "WTFPL"

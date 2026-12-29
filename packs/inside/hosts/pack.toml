@@ -1,0 +1,13 @@
+format = 1
+name = "hosts"
+version = "1"
+grammar = "hosts"
+parser_sha256 = "aa914a5a9d0b1570dbe2ae332f84197a38bc21b8f9872e89c93453c96b2e4d92"
+extensions = ["/hosts"]
+indexed = false
+
+[source]
+title = "Hosts File"
+git = "https://github.com/ath3/tree-sitter-hosts"
+rev = "301b9379ce7dfc8bdbe2c2699a6887dcb73953f9"
+license = "Unlicense"

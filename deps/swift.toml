@@ -25,6 +25,49 @@ builtins = [
   "print", "stride", "type", "zip",
 ]
 
+# No lock file is read that says where a library is from, so this says which get no link.
+[registry]
+public = ["github.com", "gitlab.com", "bitbucket.org", "codeberg.org"]
+
+[[registry.setting]]
+file = ["{up}/Package.swift"]
+pattern = '\burl:\s*"(?P<address>[^"]*)"'
+
+[[registry.setting]]
+file = ["{up}/*.xcodeproj/project.pbxproj", "{up}/.swiftpm/configuration/registries.json"]
+pattern = '(?:\brepositoryURL\s*=|"url"\s*:)\s*"(?P<address>[^"]*)"'
+
+[[registry.beside]]
+# .package(name: "Shared", path: "../shared")
+file = ["Package.swift"]
+pattern = '\.package\(\s*name:\s*"(?P<package>[^"]+)"\s*,\s*path:'
+
+[[registry.beside]]
+file = ["Package.swift"]
+pattern = '\bpath:\s*"(?:[^"]*/)?(?P<package>[^"/]+)/?"'
+
+[[registry.beside]]
+file = ["Package.swift", "project.pbxproj"]
+pattern = '\b(?:url:|repositoryURL\s*=)\s*"(?P<address>[^"]*)/(?P<package>[^"/]+?)(?:\.git)?/?"'
+
+[[registry.beside]]
+# .product(name: "SharedKit", package: "shared")
+file = ["Package.swift"]
+pattern = '\.product\(\s*name:\s*"(?P<package>[^"]+)"\s*,\s*package:\s*"(?P<of>[^"]+)"'
+
+[[registry.beside]]
+file = ["project.pbxproj"]
+pattern = '\brelativePath\s*=\s*"?(?:[^";]*/)?(?P<package>[^";/]+)"?;'
+
+[[registry.beside]]
+file = ["project.pbxproj"]
+pattern = '\bpackage\s*=\s*\w+\s*/\*\s*XC\w+\s+"(?:[^"]*/)?(?P<of>[^"/]+)"\s*\*/;\s*productName\s*=\s*"?(?P<package>[^";]+)'
+
+[[registry.beside]]
+# A framework of the same Xcode project.
+file = ["project.pbxproj"]
+pattern = '(?s)\bisa = PBXNativeTarget;.*?\bname = "?(?P<package>[^";]+)'
+
 [[import]]
 # import Alamofire   @testable import App   public import Logging   import struct Foo.Bar
 pattern = '^(?:@\w+\s+)*(?:(?:public|internal|package|private|fileprivate)\s+)?import\s+(?:(?:struct|class|enum|protocol|func|typealias|var|let)\s+)?(?P<package>\w+)(?:\.(?P<name>\w+))?$'

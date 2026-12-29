@@ -73,6 +73,9 @@ pub struct Server {
     pub most_memory_mb: u64,
     #[serde(default)]
     pub slowest_secs: Option<u64>,
+    /// How long it may be quiet between two parts of its work, where that is more than usual.
+    #[serde(default)]
+    pub settles_secs: Option<u64>,
     #[serde(default)]
     pub reads: Option<Reads>,
     /// What it says where it does not know the whole project.
@@ -257,6 +260,7 @@ impl Server {
             measured: false,
             most_memory_mb: 0,
             slowest_secs: None,
+            settles_secs: None,
             reads: None,
             complains: Vec::new(),
             parts: Vec::new(),

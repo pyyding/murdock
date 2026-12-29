@@ -83,7 +83,10 @@ click, checked, unpacked into our cache and read like any other (`intel/deps/lib
 - **Only a click fetches**, in the window and in `intel peek`, while `[ui] fetch_libraries` is on. The phone's does not. An empty card holds the
   fetching line alone while it waits, and one that has a tentative match keeps it with that line above. It fills in only where nothing was
   found and nobody touched it; else the answer is one press away.
-- **A link to a library's page** comes by the same judgement: none where it is in no lock file, or may be private.
+- **A link to a library's page** comes by the same judgement: none where it is in no lock file, or may be private. It sends nothing until
+  it is pressed, and its tooltip says which site then sees the name. Java, Kotlin, Swift and C# have no lock file that we read, so a library
+  there has a link unless the project shows it may be private (`deps/link.rs`): another registry in its settings, a folder it comes from, or
+  its own owner's name. The person's own settings (`~/.m2/settings.xml`, Gradle's init scripts, NuGet's) are not read for this.
 - **The cache** (`deps/libraries`, a folder by sha256 for each) has a limit, and what nobody read for longest goes first. Of several that want one
   library, one fetches it.
 
@@ -142,9 +145,14 @@ nothing else, with the reason "exact". The window, `murdock intel peek` and the 
 #### The tool you have goes first
 
 A tool that came with the person's toolchain fits what they build with, and for most languages there is no other here.
-`exact/listed.toml` has 138 tools for 144 languages, made from Helix's list by `scripts/packs-lists.py --tools`. The script picks none by
+`exact/listed.toml` has 143 tools for 148 languages, made from Helix's list by `scripts/packs-lists.py --tools`. The script picks none by
 hand: `packs/lists/rows.toml` says which are left out and why (no way to a declaration, or it fetches what it runs, as
-`metals`, `elixir-ls` and `ruby-lsp` do).
+`ruby-lsp` does).
+
+**Scala's `metals` and Elixir's `elixir-ls` download parts of themselves while they run**, and write in the project (`.metals`, `.bloop`,
+`project/metals.sbt`, `.elixir_ls`). So they run only where the person has them and said yes, and we fetch neither. `metals` is
+quiet for a while between two parts of its work, so it gets longer before nothing counts as its answer (`settles_secs`). For any other that nobody measured this is ten seconds, also
+from its start.
 
 - **Theirs is asked first, then ours, then our own answer.** One that does not start, ends, grows too large, is too slow, or says that something is
   wrong and finds nothing gives way: the next gets the same question, and it is not started there again before the app is, or a new yes. One
@@ -172,8 +180,9 @@ One yes covers every tool of every language in a repository, the ones added late
 opened or started, TypeScript's included. There is no rule for one tool and none for another.
 
 - **What it gives away.** The tool may run the project's code as the person, with their files and sign-ins, now and in later pull
-  requests: a build file is a program, and so is what it fetches. Nothing walls a build in. The question says so (`exact/yes.rs`,
-  `asks`, `asks_where_on`), and that it counts for every language. Whoever changes what a tool may do changes that sentence.
+  requests: a build file is a program, and so is what it fetches. Nothing walls a build in. It may also
+  download a tool and write files into the project. The question says so (`exact/yes.rs`, `asks`, `asks_where_on`), and that it counts for
+  every language. Whoever changes what a tool may do changes that sentence.
 - **An entry without its mark is no yes** (decided 2026-12-28). The mark says that the words were those of now, which name the person's own tools
   (`yes::given`). Nothing runs or is fetched by one without it, and the question comes as if nobody had answered.
 - **A tool that the person named themselves needs a yes of its own** beside this one: "Its own tool", in section 11.
@@ -187,8 +196,8 @@ opened or started, TypeScript's included. There is no rule for one tool and none
   a click then offers the yes, and no card comes.
 - **A click asks too**, where our own answer is nothing, or several that nothing tells apart: one line, whose button puts the question under
   it. That on a tool the person named themselves comes in full once for each repository while the app runs. Never a dialog.
-- **The short words** (`asks_in_short`) keep three things: it can run the project's code, later pull requests count, and only for projects one
-  trusts. The long ones stand in Settings, in `murdock packs allow` and over a tool of the person's own.
+- **The short words** (`asks_in_short`) keep four things: it can run the project's code, later pull requests count, it may download a tool and
+  write files into the project, and only for projects one trusts. The long ones stand in Settings, in `murdock packs allow` and over a tool of the person's own.
 - **One answer that is wrong gets no question.** It cannot be told from a right one. In two TypeScript projects that was 93 of 800
   clicks, and 460 of the 800 had the question.
 - **A yes is for one clone and where it comes from**, kept as `[[runs_tools_in]]` in the settings, never in the repository, so none can give it to
@@ -296,7 +305,7 @@ calls. A name is found where what a click takes for a word is the whole of it, s
   that cannot be read loads nothing and is never written back empty.
 - **A cloned repository's files are never read as a pack**, and its pins (`.murdock/packs.toml`) never make Murdock
   fetch or load one.
-- **267 languages are in the app**, their parsers packed (`packs.md`, "In the app"). One added by address always asks.
+- **278 languages are in the app**, their parsers packed (`packs.md`, "In the app"). One added by address always asks.
 - A pack that fails costs that language its colours or declarations, never the process. A parse past its budget is
   given up. One stuck inside the grammar is put away until `packs retry`.
 - `testdata/lang/golden/` holds what each grammar must give.

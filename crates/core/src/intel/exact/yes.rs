@@ -18,6 +18,7 @@ use crate::git::scan;
 
 /// What a tool may do after a yes.
 const DOES: &str = "code as you, with your files and sign-ins, now and in later pull requests";
+const WRITES: &str = "It may write files into the project.";
 
 /// What a person says yes to, under `what`: what the tool is good for, in a sentence about one. `around`: the
 /// repositories that the project lies in, by name, for which it is a yes too. `mine`: it is a row of the person's own, which
@@ -34,12 +35,12 @@ pub fn asks(what: &str, around: &[String], mine: Option<&Mine>) -> String {
     };
     match mine {
         None => format!(
-            "{what} It may run this project’s {DOES}.{too} Your yes counts for every language of the project, \
+            "{what} It may run this project’s {DOES}. {WRITES}{too} Your yes counts for every language of the project, \
              with the tools you have on this computer and those {NAME} fetches. Only say yes for code you trust."
         ),
         Some(_) => format!(
             "{what} It is from your own settings: you or your agent wrote that, and {NAME} did not check it. It may run this \
-             project’s {DOES}.{too} Your yes is for the tool as it stands below, and for the tools of the project’s other \
+             project’s {DOES}. {WRITES}{too} Your yes is for the tool as it stands below, and for the tools of the project’s other \
              languages, those you have on this computer and those {NAME} fetches. Only say yes for a tool and code you trust."
         ),
     }
@@ -57,7 +58,7 @@ pub fn asks_in_short(what: &str, around: &[String]) -> String {
         }
     };
     format!(
-        "{what} can run the project’s code on your computer, also from later pull requests. It may download a tool.{too} Only for projects you trust."
+        "{what} can run the project’s code on your computer, also from later pull requests. It may download a tool and write files into the project.{too} Only for projects you trust."
     )
 }
 
@@ -65,7 +66,7 @@ pub fn asks_in_short(what: &str, around: &[String]) -> String {
 pub fn asks_where_on(called: &str) -> String {
     format!(
         "{called} asks the language’s own tool where a name is declared. Where you turn it on, that is the tool you have \
-         on this computer, or one that {NAME} fetches, for every language in the project, and it may run that project’s {DOES}."
+         on this computer, or one that {NAME} fetches, for every language in the project, and it may run that project’s {DOES}. {WRITES}"
     )
 }
 

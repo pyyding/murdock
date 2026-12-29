@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::Ctx;
+use super::link::Beside;
 use super::locate;
 use super::lock::{self, Archive, From, Kind, Locked, squeezed};
 use super::plain::{self, Text};
@@ -27,9 +28,13 @@ pub struct Registry {
     pub public: Vec<String>,
     /// Where an archive is: `{name}`, `{base}` (after the owner), `{version}`, `{file}`, `{tag}` and `{first}` (of a
     /// Python file), `{repository}` and `{commit}`, `{go-escape}`, `{go-version}`.
+    /// Without one nothing is fetched, and the rest says which libraries a link may name (`link`).
+    #[serde(default)]
     pub address: String,
     /// The only hosts that are asked, also after a redirect.
+    #[serde(default)]
     pub hosts: Vec<String>,
+    #[serde(default)]
     pub packed: Packed,
     /// The archive in the archive that holds the code: `data.tar.gz`.
     #[serde(default)]
@@ -49,9 +54,14 @@ pub struct Registry {
     pub called: std::collections::BTreeMap<String, String>,
     #[serde(default, rename = "setting")]
     pub settings: Vec<Setting>,
+    /// How a file says whose it is, as `name`: `package com.acme.orders`. A library of that owner gets no link.
+    #[serde(default)]
+    pub whose: Option<String>,
+    #[serde(default)]
+    pub beside: Vec<Beside>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Packed {
     /// `tar.gz`, also under another ending: `.crate`.
@@ -60,6 +70,7 @@ pub enum Packed {
     Tar,
     Zip,
     /// As the ending of the file says.
+    #[default]
     ByName,
 }
 
@@ -70,7 +81,7 @@ pub struct Setting {
     /// Files, written as a source's `path`.
     #[serde(default)]
     pub file: Vec<String>,
-    /// What stands in them. `address` is a registry's, or several with a `,` or a `|` between, `scope` the owner that it
+    /// What stands in them. `address` is a registry's, or several with a `,`, a `|` or a `;` between, `scope` the owner that it
     /// is for, `private` names that are private, with `*` for any part of one, and `other` a place that is asked for
     /// some names, or that there is a sign-in for.
     #[serde(default)]
@@ -143,7 +154,7 @@ fn is_likely(a: &str, b: &str) -> bool {
 }
 
 /// Whether `owner` has the name of one of `owners` in any of its parts: `github.com/acme`, `go.acme.dev`.
-fn is_own(owner: &str, owners: &[String]) -> bool {
+pub(super) fn is_own(owner: &str, owners: &[String]) -> bool {
     let parts = owner.split(['/', '.']).filter(|part| !NOBODY_S.contains(part));
     let mut parts = parts.chain(Some(owner).filter(|owner| !owner.contains('/')));
     parts.any(|part| owners.iter().any(|own| is_likely(own, part)))
@@ -254,6 +265,18 @@ impl Registry {
     /// The host that is asked.
     pub fn host(&self) -> String {
         host(&self.address)
+    }
+
+    /// Whether the name is one of whoever runs the registry: `System.Text` where `System` is known.
+    pub(super) fn is_known(&self, name: &str) -> bool {
+        let under = |rest: &str| rest.is_empty() || rest.starts_with('.');
+        self.known.iter().any(|known| name.strip_prefix(known.as_str()).is_some_and(under))
+    }
+
+    /// Whether every setting was read, and none names another place for any library.
+    pub(super) fn names_no_other(&self, ctx: &Ctx, name: &str) -> bool {
+        let heard = self.hear(ctx, name, None);
+        heard.no.is_none() && !heard.names_another && heard.unread.is_none()
     }
 
     /// Whether it may be told the name of `locked`, which `lock` names. `owners` are the names of whoever has the project.
@@ -401,8 +424,10 @@ impl Registry {
 
     /// A setting names `value` for the names of `scope`, or for all.
     fn sends(&self, heard: &mut Heard, value: &str, scope: Option<&str>, owner: Option<&str>) {
-        let all =
-            value.split([',', '|']).map(|one| one.trim().trim_matches(['"', '\''])).filter(|a| !a.is_empty());
+        let all = value
+            .split([',', '|', ';'])
+            .map(|one| one.trim().trim_matches(['"', '\'']))
+            .filter(|a| !a.is_empty());
         let mut all = all.peekable();
         let first = all.peek().copied();
         let is_no_place = |one: &str| matches!(one, "direct" | "off" | "false");

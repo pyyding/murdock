@@ -1,0 +1,13 @@
+format = 1
+name = "passwd"
+version = "1"
+grammar = "passwd"
+parser_sha256 = "f8bf9e2851f43bb320a763e93076a25e24bb7f024f1771a9a65dc5053a926787"
+extensions = ["/passwd"]
+indexed = false
+
+[source]
+title = "Passwd"
+git = "https://github.com/ath3/tree-sitter-passwd"
+rev = "20239395eacdc2e0923a7e5683ad3605aee7b716"
+license = "Unlicense"

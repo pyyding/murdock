@@ -1,0 +1,13 @@
+format = 1
+name = "gnuplot"
+version = "1"
+grammar = "gnuplot"
+parser_sha256 = "7b5832a78c5f6c0b7c8711892f546a59bdaf40db5ffb5767bee5f55b9b52cc83"
+extensions = ["gnuplot", "plot", "plt"]
+indexed = true
+
+[source]
+title = "Gnuplot"
+git = "https://codeberg.org/maribu/tree-sitter-gnuplot"
+rev = "21a3a3929facb964b3592daeb69119294ff84cf2"
+license = "0BSD"
