@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="300" viewBox="0 0 360 216">
+  <title>Fold the second pull request into the first</title>
+  <style>
+    svg { --ink: #121412; --paper: #f3f1ec; --accent: #bf3418; --rule: #c8c6bf }
+    @media (prefers-color-scheme: dark) {
+      svg { --ink: #f3f1ec; --paper: #121412; --accent: #ff7657; --rule: #464844 }
+    }
+    text { font: 14px Arial, sans-serif; fill: var(--ink) }
+    .heading { font-size: 16px; font-weight: bold }
+    .joined { font-weight: bold; fill: var(--accent) }
+    .base { font-weight: bold; fill: var(--paper) }
+    .rail { fill: var(--paper); stroke: var(--ink); stroke-width: 2 }
+  </style>
+  <path d="M180 0V216M0 46H360" stroke="var(--rule)"/>
+  <text class="heading" x="16" y="29">Before fold</text>
+  <text class="heading" x="196" y="29">After fold</text>
+  <g class="rail">
+    <path d="M24 216V72M204 216V72"/>
+    <circle cx="24" cy="72" r="5"/>
+    <circle cx="24" cy="108" r="5"/>
+    <circle cx="24" cy="144" r="5"/>
+    <circle cx="204" cy="72" r="5"/>
+  </g>
+  <text x="38" y="77">#3 Count repeats</text>
+  <text x="38" y="113">#2 Skip repeats</text>
+  <text x="38" y="149">#1 Save IDs</text>
+  <path d="M153 99h7v54h-7" fill="none" stroke="var(--accent)" stroke-width="2"/>
+  <text x="218" y="77">#3 Count repeats</text>
+  <rect x="196" y="97" width="151" height="56" rx="5" fill="var(--paper)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text class="joined" x="207" y="120">#1 Save IDs</text>
+  <text class="joined" x="227" y="140">+ Skip repeats</text>
+  <rect x="16" y="164" width="151" height="30" rx="5" fill="var(--ink)"/>
+  <rect x="196" y="164" width="151" height="30" rx="5" fill="var(--ink)"/>
+  <text class="base" x="28" y="184">main</text>
+  <text class="base" x="208" y="184">main</text>
+</svg>

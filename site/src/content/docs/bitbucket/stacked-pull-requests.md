@@ -74,6 +74,8 @@ Split my current branch into a stack of small pull requests with murdock.
 Do not pass --yes to any command. If a command exits with code 3 it printed a plan and changed nothing: show me the plan.
 ```
 
+Would saving IDs and skipping repeats be easier to review together? [See how fold joins two pull requests](/docs/stacks#fold) before either merges.
+
 ## Restack after a change
 
 Run `murdock restack` **on the branch you changed**. It rebases all the branches above it. On a conflict it moves none of them. For the two branches in the screenshot at the top, the output looks like this.
@@ -95,23 +97,26 @@ Check out the top branch before running `murdock push`. It pushes that branch an
 
 ## Sync after the bottom pull request merges
 
-Sync asks before it declines a pull request or moves somebody else's. Undo cannot take back what it tells Bitbucket, so you can look first:
+After a squash merge, the old commits can show up again in the next review. [See how sync removes them from the stack](/docs/stacks#sync).
+
+Sync asks before it declines a pull request or changes the target of somebody else’s. Undo cannot take back what it tells Bitbucket. Preview the changes first.
 
 ```sh
 murdock sync --dry-run
 ```
 
-Here `fix-stripe-webhook-retries` was merged and two branches had to move onto the new `main`:
+Here the team squash merged `webhook-ids`. The preview shows what happens to the two branches above it.
 
 ```text
 main: 1 commit from origin
-fix-stripe-webhook-retries: merged, branch deleted
-#1 pay-412-usage-rate-limits: restacked and pushed
-#2 pay-412-retry-after: restacked and pushed
+#2 skip-retries: destination webhook-ids → main
+webhook-ids: merged, branch deleted
+#2 skip-retries: restacked and pushed
+#3 retry-metric: restacked and pushed
 dry run on a copy: nothing here, on origin or on the host was changed
 ```
 
-`murdock sync` does it. It drops the merged branch, points the next pull request at `main`, and rebases and pushes the rest. Squash merges are recognised. Uncommitted changes do not stop it, and it keeps them exactly as they were. It leaves only the checked-out branch whose files they would touch, and says so. Commit or set the change aside, then sync again to restack that branch.
+`murdock sync` does it. It points #2 at `main`, drops the merged branch here, then rebases and pushes #2 and #3. If a rebase would overwrite an uncommitted change, sync skips that branch and the ones above it. Commit the change or set it aside, then sync again.
 
 ```prompt Sync after a merge
 A pull request at the bottom of my stack was merged. Bring the rest up to date with murdock.

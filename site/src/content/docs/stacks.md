@@ -174,26 +174,88 @@ The pull requests on top go onto the branch #1 went onto, and then #1 is decline
 
 ## Sync
 
+After a merge, one sync updates the rest of the stack on your computer and on the host.
+
+To bring changes from the target branch into a single pull request, the host’s button is enough. Look for [Sync now on Bitbucket Cloud](https://support.atlassian.com/bitbucket-cloud/kb/bitbucket-cloud-pull-request-unable-to-sync-branch/), [Update branch on GitHub](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch) or [Rebase source branch on GitLab](https://docs.gitlab.com/user/project/merge_requests/conflicts/#rebase-in-the-gitlab-ui).
+
+Now suppose #1, **Save IDs**, goes into `main` as one new commit. That’s a **squash merge**. Even if you point #2 at `main`, the old commit stays on its branch. A reviewer can see **Save IDs** again in #2. The branch for #3 carries it too, but its diff against #2 still shows only **Count repeats**.
+
+Murdock remembers where each change started. It replays only **Skip repeats** on the new `main`, then **Count repeats** on top. Read the branches from the bottom up.
+
+![Before sync, branches #2 and #3 build on the old Save IDs commit. After sync, #2 builds on the squash commit in main and #3 still builds on #2.](./media/stack-sync.svg)
+
+You or your agent can run `murdock sync --dry-run` to preview the whole sync on a copy. Run the second command to apply it.
+
 ```sh
 murdock sync --dry-run
 murdock sync
 ```
 
-After a merge into `main`, sync brings in `main`, drops branches whose work has landed, points the next pull request at `main`, rebases your branches and pushes them. It asks before it declines a pull request or moves somebody else's, one question for each. If you say no, that one stays as it is and the rest is done. The dry run does all of it on a throwaway copy and prints the result.
+[GitLab can change the target of #2](https://docs.gitlab.com/user/project/merge_requests/#update-merge-requests-when-target-branch-merges) if you delete the branch for #1 as part of the merge. [GitHub rebases a linked stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs#rebasing) when its bottom pull request merges. If the host already rebased your changes, sync takes those commits into your clone.
 
-If a teammate took a commit off one of your branches on origin and you still have it, sync leaves that branch, and what sits on it, as it is. It names the commit and does the rest. The same goes for a branch somebody deleted on origin without merging it. Drop the commit from your copy too, or push that branch if you want it back on origin. That push first shows what it puts back and waits for your yes. Restack works the same way.
+<figure class="stack-steps" aria-label="Sync checks and Git operations after #1 merges">
+  <figcaption>How sync updates the stack</figcaption>
+  <ol role="list">
+    <li><div><strong>Find what merged.</strong> Run <code>git fetch</code>, advance <code>main</code> and check the pull requests on the host.</div></li>
+    <li><div><strong>Change the target of #2 to main.</strong> Drop the merged branch here if it has no new work and Git can delete it.</div>
+      <span><b>Ask</b> Closing a pull request or changing the target of a teammate’s pull request needs a yes. Sync asks about each one.</span></li>
+    <li><div><strong>Check origin.</strong> Compare your branches with the ones on the server using <code>git ls-remote</code>.</div>
+      <span><b>Skip</b> If a teammate pushed to #2 and you haven’t pulled, #2 and #3 stay put. Pull #2, then sync again.</span></li>
+    <li><div><strong>Try the rebase.</strong> Replay #2, then #3, with <code>git merge-tree</code> and <code>git commit-tree</code>.</div>
+      <span><b>Stop</b> A conflict stops the rebase. The new target of #2 still stands.</span></li>
+    <li><div><strong>Move your branches, then push.</strong> Use <code>git update-ref</code> locally, then <code>git push</code> with a <a href="#force-pushes">lease</a> for both branches together.</div>
+      <span><b>If refused</b> You keep the rebase on your computer.</span></li>
+  </ol>
+</figure>
+
+Sync does the rest and lists what it skipped. It also leaves a branch and those above it alone if a teammate deleted it on origin or removed a commit you still have. Drop the commit here if it should stay out. To put it back, push that branch. Murdock shows what would come back and asks first.
 
 If the branch below one of yours was deleted, sync leaves yours where it is and names it. `murdock track main` puts it on `main` and keeps its title and description. `murdock untrack` removes the local pull request and keeps the branch.
 
 The open app does the safe part by itself when it refreshes: it drops the merged branch and points your own next pull request at `main`. If the next one is a teammate's, it offers to move it, with **Move it**. A branch that was deleted on origin leaves **Branches** then too, unless you have one of that name.
 
-Murdock recognises squash merges from the host's record. If there's no pull request, it compares the content.
+[Undo](#undo) can’t reverse a change to a pull request on the host.
 
 ## Fold
 
-`murdock fold` joins a branch with the one under it when they turn out to be one change. Run it on the branch on top.
+Use fold when you split one change too finely. A reviewer looking at **Save IDs** has to open **Skip repeats** to see why you saved them. If you want separate reviews, you can merge the pull requests one at a time on the host, bottom first.
 
-If the branch has a pull request, that one is declined, with a comment that says where the code went. The plan says how many approvals and comments stay on it, and whether the pull request below was already approved. The branches beside it and above it move too, and the plan names each one with its commit. If any of that changes before your yes, nothing happens and you see the new plan. If a teammate pushed a commit you do not have to one of these branches, or took one off that you still have, the fold stops and names it. It does not see one that you squashed into another commit. It also stops if one of them would conflict. If the branch below is open in another worktree, the fold stops and gives you the command to run first, which changes no file there. If a teammate took a commit off the branch below and yours still has it, the plan says that the fold puts it back, and asks. Every branch goes to origin in one push, before your own branches move and before any pull request changes. If origin refuses it, nothing has changed. If you, or an agent, commit to one of the branches while the push is on its way, that branch stays as it is here, and the fold prints the command that brings it level. If that is the branch below, run the command first: until then sync leaves what sits on it alone, and Murdock does not merge it. If nothing is pushed and no pull request changes, it runs at once, and `murdock undo` with the ID it printed brings everything back.
+To review them together **before either merges**, fold #2 into #1. Both changes go into #1 for review. The count stays separate in #3. Nothing lands on `main`.
+
+![Before fold, #1 saves IDs, #2 skips repeats and #3 counts them. After fold, #1 saves IDs and skips repeats, #2 closes and #3 targets #1.](./media/stack-fold.svg)
+
+Run `murdock fold` on the upper branch of the pair, here `skip-retries` (#2).
+
+```sh
+git checkout skip-retries
+murdock fold
+```
+
+<figure class="stack-steps" aria-label="Fold checks and Git operations for two open pull requests">
+  <figcaption>How fold joins #2 to #1</figcaption>
+  <ol role="list">
+    <li><div><strong>Check the pair.</strong> Both pull requests must be yours. If #1 has merged, sync first. Check origin with <code>git ls-remote</code>.</div>
+      <span><b>Stop</b> If a teammate removed a commit you still have, fold names it. The same goes for a commit you haven’t pulled.</span></li>
+    <li><div><strong>Try the new stack.</strong> Check that #2 includes the latest #1. Use <code>git commit-tree</code> to join the changes, then try replaying #3.</div>
+      <span><b>Stop</b> If #2 needs a restack or #3 conflicts, no branch moves.</span></li>
+    <li><div><strong>Show the plan.</strong> It lists the branches that move and the pull requests that change. Comments and approvals on #2 stay there.</div>
+      <span><b>Ask</b> After your yes, fold checks again. If the plan changed, it stops for another look.</span></li>
+    <li><div><strong>Push first.</strong> Send #1 and the rebased #3 together with <code>git push --atomic</code>. A lease protects each branch.</div>
+      <span><b>If refused</b> Neither branch moves here or on origin.</span></li>
+    <li><div><strong>Move the local branches.</strong> Run <code>git update-ref</code>, switch to #1 and delete the local branch for #2.</div></li>
+    <li><div><strong>Update the pull requests.</strong> Close #2 with a note saying where its code went. Point #3 at #1.</div></li>
+  </ol>
+</figure>
+
+In this example #1 has one commit, so fold makes one new commit with both changes. If #1 has several, it keeps them and adds the commits from #2.
+
+The plan says how many approvals and comments stay on #2, and whether #1 was already approved. If a teammate took a commit off #1 and yours still has it, the plan says that the fold puts it back, and asks. If #1 is open in another worktree, fold stops and gives you the command to run there first.
+
+Check the plan for other branches that build on #1. Fold can move those too. It can miss a removed commit if you’ve squashed it into another commit.
+
+If you commit while the push runs, fold leaves that branch in place here. Run the command it prints to bring it level. Until then sync leaves what sits on #1 alone, and Murdock does not merge it.
+
+A fold with nothing to push and no pull requests to change can run without asking. Use the ID it prints to [undo](#undo) it.
 
 ## Undo
 
