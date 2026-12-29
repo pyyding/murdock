@@ -171,15 +171,27 @@ pub fn unreachable(text: &str) -> bool {
     SAID.iter().any(|s| text.contains(s))
 }
 
-/// How long it stays by itself. None: an error, or what has a button, waits to be dismissed.
-pub fn lifetime(tone: Tone, action: bool) -> Option<Duration> {
-    let secs = match tone {
-        _ if action => return None,
-        Tone::Error => return None,
-        Tone::Warning => 6,
-        Tone::Info | Tone::Success => 4,
-    };
-    Some(Duration::from_secs(secs))
+/// How long what was done can be taken back where it was said.
+pub const TAKES_BACK: Duration = Duration::from_secs(8);
+
+/// What the button of a toast is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    None,
+    /// It went right, and the button takes it back or tells more of it.
+    TakesBack,
+    /// It is a question, or the way on from what went wrong.
+    WayOn,
+}
+
+/// How long it stays by itself. None: what went wrong, or asks, waits to be dismissed.
+pub fn lifetime(tone: Tone, button: Button) -> Option<Duration> {
+    match (tone, button) {
+        (Tone::Error, _) | (_, Button::WayOn) | (Tone::Warning, Button::TakesBack) => None,
+        (Tone::Info | Tone::Success, Button::TakesBack) => Some(TAKES_BACK),
+        (Tone::Warning, Button::None) => Some(Duration::from_secs(6)),
+        (Tone::Info | Tone::Success, Button::None) => Some(Duration::from_secs(4)),
+    }
 }
 
 /// What stands before a colon and names nothing.
@@ -354,13 +366,20 @@ mod tests {
     }
 
     #[test]
-    fn an_error_and_what_has_a_button_wait_to_be_dismissed() {
-        assert!(lifetime(Tone::Warning, false) > lifetime(Tone::Info, false));
-        assert!(lifetime(Tone::Info, false).is_some());
-        for tone in [Tone::Error, Tone::Warning, Tone::Info, Tone::Success] {
-            assert_eq!(lifetime(tone, true), None);
+    fn what_went_right_goes_by_itself_and_what_went_wrong_or_asks_waits() {
+        assert!(lifetime(Tone::Warning, Button::None) > lifetime(Tone::Info, Button::None));
+        for tone in [Tone::Info, Tone::Success] {
+            assert!(lifetime(tone, Button::None).is_some());
+            assert_eq!(lifetime(tone, Button::TakesBack), Some(TAKES_BACK));
+            assert!(lifetime(tone, Button::TakesBack) > lifetime(tone, Button::None));
         }
-        assert_eq!(lifetime(Tone::Error, false), None);
+        for tone in [Tone::Error, Tone::Warning, Tone::Info, Tone::Success] {
+            assert_eq!(lifetime(tone, Button::WayOn), None);
+        }
+        for button in [Button::None, Button::TakesBack, Button::WayOn] {
+            assert_eq!(lifetime(Tone::Error, button), None);
+        }
+        assert_eq!(lifetime(Tone::Warning, Button::TakesBack), None);
     }
 
     #[test]

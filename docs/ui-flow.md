@@ -332,8 +332,9 @@ A failure is told once, where the person is looking: on the card of the write th
 page that shows it, else as a toast. History keeps all of them. A read nobody pressed never interrupts. The
 second line is the error's own words, or plainer ones for what a person cannot read (`core/notice.rs`).
 
-An error, and whatever has a button, stays until it is dismissed, or until the button can do nothing more. The rest
-goes by itself, and waits while the pointer or the keyboard is in the toasts or the window is behind. Toasts stand
+An error, a question, and a warning with a button stay until dismissed, or until the button can do nothing more. An
+Undo of what was done stays eight seconds, as long as a deleted comment waits. The rest goes by itself sooner, a merge
+later. Every clock waits while the pointer or the keyboard is in the toasts or the window is behind. Toasts stand
 over menus and beside the card of a write, or under it where there is no room: never over its buttons. A press in one
 closes nothing under it. One is seen, the newest. An error stays in the corner until somebody was in the toasts, and a later answer is seen over it for its time. "2 more" over it says how
 many wait, with a red dot where one of them is an error. The pointer or the keyboard in them shows them all. How they behave is `crates/desktop/kit/src/toast.rs`.

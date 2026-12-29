@@ -17,7 +17,7 @@ use murdock_core::{
 };
 
 use gpui::{AnimationExt, SpringAnimation, SpringConfig, point};
-use murdock_core::notice::{self, Said, Tone};
+use murdock_core::notice::{self, Button, Said, Tone};
 use murdock_kit::toast::{MORE_H, Toast};
 use std::time::Duration;
 
@@ -76,7 +76,7 @@ impl Notices {
         self.tell_for(notice::lifetime, tone, text, said, prompt, action);
     }
 
-    /// How a merge went, which no button keeps up, stays long enough to read what the checkout did.
+    /// How a merge went, where no button keeps it up, stays long enough to read what the checkout did.
     pub(super) fn tell_landed(
         &mut self,
         tone: Tone,
@@ -85,13 +85,13 @@ impl Notices {
         prompt: Option<String>,
         action: Option<ToastAct>,
     ) {
-        let stays = |tone, action| notice::lifetime(tone, action).map(|_| LANDED);
+        let stays = |tone, button| notice::lifetime(tone, button).map(|_| LANDED);
         self.tell_for(stays, tone, text, said, prompt, action);
     }
 
     fn tell_for(
         &mut self,
-        stays: impl Fn(Tone, bool) -> Option<Duration>,
+        stays: impl Fn(Tone, Button) -> Option<Duration>,
         tone: Tone,
         text: &str,
         said: Said,
@@ -102,13 +102,13 @@ impl Notices {
         let was = self.toasts.told(text, |t| (t.prompt.clone(), t.action.clone()));
         let (had, could) = was.unwrap_or_default();
         let (prompt, action) = (prompt.or(had), action.or(could));
-        let stays = stays(tone, action.is_some());
+        let stays = stays(tone, action.as_ref().map_or(Button::None, ToastAct::button));
         let told = Told { kind: Kind::News, tone, said, full: text.into(), prompt, action };
         self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
     }
 
     fn plain(&mut self, kind: Kind, tone: Tone, text: &str, said: Said) {
-        let stays = notice::lifetime(tone, false).filter(|_| kind != Kind::Stands);
+        let stays = notice::lifetime(tone, Button::None).filter(|_| kind != Kind::Stands);
         let told = Told { kind, tone, said, full: text.into(), prompt: None, action: None };
         self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
     }
@@ -148,7 +148,7 @@ impl Notices {
                 let left: Vec<&str> = d.split(" · ").filter(|d| *d != super::undo::PUSHES).collect();
                 t.said.detail = Some(left.join(" · ")).filter(|d| !d.is_empty());
             }
-            Some(notice::lifetime(t.tone, false))
+            Some(notice::lifetime(t.tone, Button::None))
         });
         let undoes = |r: &Resume| r.undoes(repo).is_some_and(|e| e.id() == gone);
         self.held.take_if(|a| a.resume.as_ref().is_some_and(undoes));
@@ -236,6 +236,27 @@ impl ToastAct {
             ToastAct::UndoWrite { repo: of, entry, .. } if *of == repo => Some(entry),
             ToastAct::Resume(r) => r.undoes(repo),
             _ => None,
+        }
+    }
+
+    fn button(&self) -> Button {
+        match self {
+            ToastAct::UndoWrite { .. }
+            | ToastAct::Undismiss { .. }
+            | ToastAct::Bases { .. }
+            | ToastAct::StackPrefs { .. }
+            | ToastAct::Unhold { .. }
+            | ToastAct::KeepDraft { .. }
+            | ToastAct::WhatsNew => Button::TakesBack,
+            // It goes as the host is asked ([`Notices::deleted`]), and never by a clock of its own.
+            ToastAct::KeepComment { .. }
+            | ToastAct::RestoreEdit { .. }
+            | ToastAct::EditAgain(_)
+            | ToastAct::CopyTyped(_)
+            | ToastAct::CopyBrief(_)
+            | ToastAct::Review { .. }
+            | ToastAct::Refresh
+            | ToastAct::Resume(_) => Button::WayOn,
         }
     }
 
@@ -706,6 +727,61 @@ mod tests {
             main.back_online();
             assert!(!up(&main.notices, "offline"));
         });
+    }
+
+    /// What went right goes with its Undo. What asks, what stopped and a deletion that waits have no clock.
+    #[gpui::test]
+    fn an_undo_goes_by_itself_and_a_question_does_not(cx: &mut gpui::TestAppContext) {
+        let (main, cx, fake, id, dir) = crate::app::ops::asked_merge_wiring::window(cx);
+        let git = murdock_core::git::Git::open(dir.path()).unwrap();
+        let who = ["-c", "user.name=T", "-c", "user.email=t@example.invalid"];
+        let first = ["commit", "-q", "--allow-empty", "-m", "first"];
+        crate::app::line_written_on::git(dir.path(), &[&who[..], &first].concat(), "");
+        crate::app::line_written_on::git(dir.path(), &["branch", "a"], "");
+        let by = murdock_core::git::journal::By::Window;
+        let rename = |git: &murdock_core::git::journal::Recording| git.rename_branch("a", "b");
+        let (_, record) = murdock_core::git::journal::recorded(&git, by, "rename a to b", rename).unwrap();
+        let entry = Box::new(record.back().unwrap());
+        let key = DetailKey::Pr { repo: 0, id };
+        let draft = Box::new(murdock_core::review::drafts::Draft {
+            id: 1,
+            on: murdock_core::review::drafts::Place::Change,
+            body: "typed".into(),
+            caret: 0,
+            failed: false,
+            stayed: false,
+            sending: None,
+            known: None,
+        });
+        let asks = Resume::Op(0, StackOp::Agree(Deed::moves(&fake.get_pr(id).unwrap(), "main")));
+        let goes = ["Renamed a to b", "Draft discarded."];
+        let stays = ["Comment deleted.", "Move it to main?", "merge stopped"];
+        main.update_in(cx, |main, window, cx| {
+            window.activate_window();
+            let from = main.session_of(&key).unwrap();
+            let undo = ToastAct::UndoWrite { repo: 0, what: goes[0].into(), entry, made: None };
+            main.notice_with(Tone::Success, goes[0], Some(undo));
+            main.notice_with(
+                Tone::Info,
+                goes[1],
+                Some(ToastAct::KeepDraft { from, key: key.clone(), draft }),
+            );
+            main.notice_with(Tone::Info, stays[0], Some(ToastAct::KeepComment { key, comment: 7 }));
+            main.notice_with(Tone::Info, stays[1], Some(ToastAct::Resume(asks)));
+            main.stopped(stays[2], Resume::Merge { repo: 0, pr: id });
+            crate::frames::notify(cx);
+        });
+        let wait = |ms: u64| {
+            for _ in 0..ms / 100 {
+                cx.executor().advance_clock(Duration::from_millis(100));
+                cx.run_until_parked();
+            }
+            let up = |text: &&str| main.read_with(cx, |m, _| m.notices.toasts.told(text, |_| ()).is_some());
+            (goes.map(|t| up(&t)), stays.map(|t| up(&t)))
+        };
+        assert_eq!(wait(7_500), ([true; 2], [true; 3]));
+        assert_eq!(wait(1_000), ([false; 2], [true; 3]));
+        assert_eq!(wait(60_000), ([false; 2], [true; 3]));
     }
 
     /// A question keeps its button in History until it is answered, whatever else runs or fails meanwhile, and

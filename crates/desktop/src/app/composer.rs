@@ -25,6 +25,7 @@ use murdock_core::{
     },
     diagram::kept,
     forge::{AsOf, Before, Comment, InlineAnchor, NewComment, PrState, ProviderKind, ReadAt, Unsure},
+    notice::{self, Tone},
     review::{Scope, assets::PictureStayed, drafts::Place, pending},
     stack::{PrField, refuse_open, set_pr_text},
     text::plural,
@@ -32,7 +33,6 @@ use murdock_core::{
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 pub(super) const STAYED: &str = "Couldn’t upload picture. Your draft is here.";
 
@@ -138,8 +138,6 @@ pub(super) enum ComposerKind {
     Rehang { id: u64, body: String, anchor: InlineAnchor, head: Option<ReadAt> },
     Summary,
 }
-
-const UNDO_FOR: Duration = Duration::from_secs(8);
 
 pub(super) struct Deleting {
     key: DetailKey,
@@ -435,7 +433,7 @@ impl Main {
             move |this, _| {
                 let Some((at, comment)) = gone.lock().unwrap().take() else { return };
                 let act = ToastAct::Unhold { from, key, at, comment: Box::new(comment) };
-                this.notice_with(murdock_core::notice::Tone::Info, "Comment discarded.", Some(act));
+                this.notice_with(Tone::Info, "Comment discarded.", Some(act));
             },
         );
     }
@@ -1395,7 +1393,7 @@ impl Main {
         if self.keep_comment(&key, comment, cx) {
             return;
         }
-        let (then, wait) = (key.clone(), cx.background_executor().timer(UNDO_FOR));
+        let (then, wait) = (key.clone(), cx.background_executor().timer(notice::TAKES_BACK));
         let asking = cx.spawn(async move |this, cx| {
             wait.await;
             this.update(cx, |this, cx| {
@@ -1407,7 +1405,7 @@ impl Main {
         });
         self.deleting.push(Deleting { key: key.clone(), comment, asking });
         let undo = ToastAct::KeepComment { key, comment };
-        self.notice_with(murdock_core::notice::Tone::Info, "Comment deleted.", Some(undo));
+        self.notice_with(Tone::Info, "Comment deleted.", Some(undo));
         crate::frames::notify(cx);
     }
 
