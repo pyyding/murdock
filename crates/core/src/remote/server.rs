@@ -263,7 +263,7 @@ impl Daemon {
             return;
         }
         let most = |path: &str, bearer: Option<&str>| match path {
-            "/v1/asset/add" if Grants::at(&self.dir).check(bearer, Scope::Act, now()).is_ok() => {
+            "/v1/artifact/add" if Grants::at(&self.dir).check(bearer, Scope::Act, now()).is_ok() => {
                 http::MAX_PICTURE
             }
             _ => http::MAX_REQUEST,

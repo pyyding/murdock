@@ -96,7 +96,7 @@ fn write(p: &Piece) -> String {
     }
 }
 
-/// A caption as it is given: plain words, as `asset add --caption` takes them, or markdown, as the
+/// A caption as it is given: plain words, as `artifact add --caption` takes them, or markdown, as the
 /// editor takes it, with the plain words it shows.
 #[derive(Debug, Clone)]
 enum Given {

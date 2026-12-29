@@ -45,7 +45,7 @@ There is no Murdock server and no Murdock account. Tokens stay in your system's 
 
 Murdock has the same pitfall every Bitbucket client has: Bitbucket has no public API for PR attachments. The usual recommendation is to use the Downloads API, and that's the default here too.
 
-It has serious downsides. Anything uploaded in Bitbucket's own UI won't show in Murdock, and your project's Downloads section will become a graveyard of assets.
+It has serious downsides. Anything uploaded in Bitbucket's own UI won't show in Murdock, and your project's Downloads section will become a graveyard of artifacts.
 
 But you can [write an adapter](docs/artifact-adapters.md) for PR artifacts, so ask your agent to plug any source into it.
 

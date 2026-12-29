@@ -102,14 +102,14 @@ To name a person in a comment, take their handle from `murdock members`. A typed
 
 ## Save a picture or a file
 
-`murdock asset add FILE --caption TEXT` keeps a screenshot, a recording or a report with the change. The app shows it there, and it stays on your computer. `murdock asset add FILE --describe` also puts the picture in the pull request's description. Recordings play in the app, without sound, if `ffmpeg` is installed. Otherwise they open in your system's player.
+`murdock artifact add FILE --caption TEXT` keeps a screenshot, a recording or a report with the change. The app shows it there, and it stays on your computer. `murdock artifact add FILE --describe` also puts the picture in the pull request's description. Recordings play in the app, without sound, if `ffmpeg` is installed. Otherwise they open in your system's player.
 
 ## Put a report on the pull request
 
-`murdock artifact add FILE` puts a Markdown or HTML file on the pull request for everyone who reviews it, such as a benchmark, a coverage report or a chart. Adding a file with the same name again replaces it. On Bitbucket and GitLab the old one is gone for good, so the command shows what it will replace and waits for your yes.
+`murdock artifact publish FILE` puts a Markdown or HTML file on the pull request for everyone who reviews it, such as a benchmark, a coverage report or a chart. Publishing a file with the same name again replaces it. On Bitbucket and GitLab the old one is gone for good, so the command shows what it will replace and waits for your yes.
 
 ```sh
-murdock artifact add bench.html --name Benchmarks
+murdock artifact publish bench.html --name Benchmarks
 murdock artifact list
 ```
 

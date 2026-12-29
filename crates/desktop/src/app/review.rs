@@ -20,7 +20,7 @@ use gpui::{
     Stateful, Task, Window, div, px,
 };
 use murdock_core::forge::{Capabilities, Comment, Moved, PrState, Verdict};
-use murdock_core::review::assets::PictureStayed;
+use murdock_core::review::kept_files::PictureStayed;
 use murdock_core::session::{Answer, LinesChanged, PartSent, Shown, pushed_since};
 use murdock_core::text::plural;
 use std::collections::HashSet;

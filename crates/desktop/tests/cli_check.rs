@@ -92,11 +92,17 @@ impl World {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_failing(args, "")
+    }
+
+    fn run_failing(&self, args: &[&str], fails: &str) -> Output {
         home::program(&self.at("work"), &self.at("home"))
             .args(args)
             .env(env_var!("FORGE"), "fake")
             .env(env_var!("FAKE_SEED"), self.at("host.json"))
             .env(env_var!("FAKE_ORIGIN"), self.at("origin.git"))
+            .env(env_var!("FAKE_KEEP"), self.at("kept.json"))
+            .env(env_var!("FAKE_FAIL"), fails)
             .output()
             .unwrap()
     }
@@ -135,4 +141,37 @@ fn a_merged_pull_request_is_checked_as_what_it_landed_as() {
     let landed = findings(&w.run(&["check", "main^1..main"]));
     assert!(landed.iter().any(|l| l.contains("1 introduced")), "{landed:?}");
     assert_eq!(findings(&w.run(&["check", "1"])), landed);
+}
+
+/// One list has what is on the pull request and what is kept here. Where the host does not answer it is what is
+/// kept here and a failure, never "no artifacts"; and a branch that is not there is no empty list.
+#[test]
+fn the_list_of_artifacts_has_both_and_says_when_it_does_not() {
+    let w = World::new(false);
+    let said = |out: &Output| String::from_utf8_lossy(&out.stdout).to_string();
+    let down = "pr_for_branch=503 down;pr_for_branch:2=503 down;pr_for_branch:3=503 down";
+    let none = w.run_failing(&["artifact", "list"], down);
+    assert!(!none.status.success() && none.stdout.is_empty(), "{none:?}");
+    assert_eq!(said(&w.run(&["artifact", "list"])), "feat: no artifacts\n");
+
+    std::fs::write(w.at("work/perf.md"), "Faster").unwrap();
+    std::fs::write(w.at("work/after.png"), b"\x89PNG").unwrap();
+    let kept = said(&w.run(&["artifact", "add", "perf.md"]));
+    assert!(kept.contains("artifact publish perf.md"), "{kept}");
+    let shown = said(&w.run(&["artifact", "add", "after.png"]));
+    assert!(shown.contains("(artifact:2)"), "{shown}");
+    let published = w.run(&["artifact", "publish", "perf.md", "--name", "Perf"]);
+    assert!(published.status.success(), "{published:?}");
+    for of in [&["artifact"][..], &["artifact", "1"], &["artifact", "list", "feat"]] {
+        let all = said(&w.run(of));
+        let has: Vec<bool> = all.lines().map(|l| l.trim_start().starts_with(char::is_numeric)).collect();
+        assert_eq!(has, [false, true, true], "{all}");
+    }
+    let one = said(&w.run(&["artifact", "show", "1", "--branch", "feat"]));
+    assert!(one.contains("perf.md") && one.ends_with("Faster\n"), "{one}");
+
+    let half = w.run_failing(&["artifact", "list"], down);
+    assert!(!half.status.success() && said(&half).lines().count() == 2, "{half:?}");
+    let typo = w.run(&["artifact", "list", "Perf"]);
+    assert!(!typo.status.success() && typo.stdout.is_empty(), "{typo:?}");
 }

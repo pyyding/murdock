@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use super::read::{FILE_LINES, Reading};
-use super::wire::{AssetAnswer, AssetKind, AssetRequest, AssetRow, Done, PictureRow, ShownView, Side};
+use super::wire::{
+    Done, KeptFileAnswer, KeptFileKind, KeptFileRequest, KeptFileRow, PictureRow, ShownView, Side,
+};
 use super::{artifact, no, text};
 use crate::artifact_files;
 use crate::diagram::kept;
@@ -12,9 +14,9 @@ use crate::diagram::picture::Ground;
 use crate::forge::{PrState, charts};
 use crate::git::journal::{self, By, Recording};
 use crate::highlight;
-use crate::review::assets;
 use crate::review::attachments::{FileKind, Store};
 use crate::review::drawn::{self, Drawn};
+use crate::review::kept_files;
 use crate::session::Session;
 
 struct Shown {
@@ -104,7 +106,7 @@ fn in_texts(s: &Session, r: &Reading) -> Vec<Shown> {
 
 fn kept(s: &Session, r: &Reading) -> Vec<Shown> {
     let Some(store) = store(s) else { return Vec::new() };
-    let mine = s.git().ok().and_then(|g| assets::list(g, &r.branch).ok()).unwrap_or_default();
+    let mine = s.git().ok().and_then(|g| kept_files::list(g, &r.branch).ok()).unwrap_or_default();
     let names = mine.into_iter().map(|a| a.file);
     let mut out: Vec<Shown> = Vec::new();
     for named in names {
@@ -130,7 +132,7 @@ pub(super) fn rows(s: &Session, r: &Reading) -> Vec<PictureRow> {
         .collect()
 }
 
-pub(super) fn add(s: &Session, r: &Reading, q: AssetRequest) -> Result<AssetAnswer> {
+pub(super) fn add(s: &Session, r: &Reading, q: KeptFileRequest) -> Result<KeptFileAnswer> {
     use base64::Engine as _;
     let pr = r.pr.as_ref();
     let open = pr.is_none_or(|p| p.state == PrState::Open);
@@ -147,13 +149,13 @@ pub(super) fn add(s: &Session, r: &Reading, q: AssetRequest) -> Result<AssetAnsw
     file_it(s, r, &q, &file)
 }
 
-fn file_it(s: &Session, r: &Reading, q: &AssetRequest, file: &Path) -> Result<AssetAnswer> {
+fn file_it(s: &Session, r: &Reading, q: &KeptFileRequest, file: &Path) -> Result<KeptFileAnswer> {
     let (git, pr) = (s.git()?, r.pr.as_ref());
     let caption = q.caption.as_deref().map(str::trim).filter(|c| !c.is_empty());
     match (q.describe, pr) {
         (false, _) => {
-            assets::add(git, &r.branch, file, caption, false)?;
-            Ok(AssetAnswer { waits: None })
+            kept_files::add(git, &r.branch, file, caption, false)?;
+            Ok(KeptFileAnswer { waits: None })
         }
         (true, None) => {
             let parent = r
@@ -161,20 +163,20 @@ fn file_it(s: &Session, r: &Reading, q: &AssetRequest, file: &Path) -> Result<As
                 .ok_or_else(|| no(409, "pick where it lands on your computer first"))?
                 .to_string();
             crate::stack::refuse_open(git, s.forge.as_ref(), &r.branch)?;
-            let (_, line) = assets::attach_local(git, &r.branch, file, caption)?;
+            let (_, line) = kept_files::attach_local(git, &r.branch, file, caption)?;
             let what = format!("add a picture to {}", r.branch);
-            let write = |git: &Recording| assets::attach_to_local(git, &r.branch, &parent, &[line]);
+            let write = |git: &Recording| kept_files::attach_to_local(git, &r.branch, &parent, &[line]);
             journal::recorded(git, By::Phone, what, write)?.0?;
-            Ok(AssetAnswer { waits: None })
+            Ok(KeptFileAnswer { waits: None })
         }
         (true, Some(pr)) => {
-            assets::add(git, &r.branch, file, caption, true)?;
-            let waits = match assets::publish(git, s.forge.as_ref(), &r.branch, pr.id) {
+            kept_files::add(git, &r.branch, file, caption, true)?;
+            let waits = match kept_files::publish(git, s.forge.as_ref(), &r.branch, pr.id) {
                 Ok(done) if done.held => Some("It goes out with the new description when you push".into()),
                 Ok(done) => done.waiting,
                 Err(e) => Some(format!("{e:#}")),
             };
-            Ok(AssetAnswer { waits })
+            Ok(KeptFileAnswer { waits })
         }
     }
 }
@@ -196,10 +198,10 @@ fn picture_name(given: &str, bytes: &[u8]) -> Option<String> {
 
 pub(super) fn remove(s: &Session, r: &Reading, key: &str) -> Result<Done> {
     let git = s.git()?;
-    let all = assets::list(git, &r.branch)?;
+    let all = kept_files::list(git, &r.branch)?;
     let mut gone = 0;
     for (n, _) in all.iter().enumerate().rev().filter(|(_, a)| key_of(&a.file) == key) {
-        assets::remove(git, &r.branch, &(n + 1).to_string())?;
+        kept_files::remove(git, &r.branch, &(n + 1).to_string())?;
         gone += 1;
     }
     match gone {
@@ -208,13 +210,13 @@ pub(super) fn remove(s: &Session, r: &Reading, key: &str) -> Result<Done> {
     }
 }
 
-pub(super) fn assets(s: &Session, r: &Reading) -> Vec<AssetRow> {
+pub(super) fn kept_files(s: &Session, r: &Reading) -> Vec<KeptFileRow> {
     let (Some(store), Ok(git)) = (store(s), s.git()) else { return Vec::new() };
-    let all = assets::list(git, &r.branch).unwrap_or_else(|e| {
-        tracing::warn!(target: "murdock::remote", "assets not read: {e:#}");
+    let all = kept_files::list(git, &r.branch).unwrap_or_else(|e| {
+        tracing::warn!(target: "murdock::remote", "artifacts not read: {e:#}");
         Vec::new()
     });
-    let mut out: Vec<AssetRow> = Vec::new();
+    let mut out: Vec<KeptFileRow> = Vec::new();
     for a in all {
         let key = key_of(&a.file);
         if out.iter().any(|x| x.key == key) {
@@ -222,7 +224,7 @@ pub(super) fn assets(s: &Session, r: &Reading) -> Vec<AssetRow> {
         }
         let Some(file) = store.path(&a.file) else { continue };
         let (kind, width, height) = measured(&file);
-        out.push(AssetRow {
+        out.push(KeptFileRow {
             key,
             title: a.caption.unwrap_or(a.name),
             kind,
@@ -289,14 +291,14 @@ pub(super) fn shown(s: &Session, r: &Reading, key: &str) -> Result<ShownView> {
     Ok(out)
 }
 
-fn measured(file: &Path) -> (AssetKind, u32, u32) {
+fn measured(file: &Path) -> (KeptFileKind, u32, u32) {
     match FileKind::of(&file.to_string_lossy()) {
         Some(FileKind::Image) => match artifact_files::picture_size(file) {
-            Some((w, h)) => (AssetKind::Picture, w, h),
-            None => (AssetKind::File, 0, 0),
+            Some((w, h)) => (KeptFileKind::Picture, w, h),
+            None => (KeptFileKind::File, 0, 0),
         },
-        Some(FileKind::Video) => (AssetKind::Recording, 0, 0),
-        _ => (AssetKind::File, 0, 0),
+        Some(FileKind::Video) => (KeptFileKind::Recording, 0, 0),
+        _ => (KeptFileKind::File, 0, 0),
     }
 }
 

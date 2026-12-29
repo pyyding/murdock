@@ -29,7 +29,7 @@ use crate::page::RAIL_W;
 use crate::repo_page::RepoPage;
 use crate::select::{self, Column, Said, Selection, Tie, Words};
 use crate::session::{
-    BranchAsset, CommitDetail, CommitRow, DraftDetail, OnOrigin, PrDetail, PushShown, WorktreeDetail,
+    BranchFile, CommitDetail, CommitRow, DraftDetail, OnOrigin, PrDetail, PushShown, WorktreeDetail,
 };
 use crate::theme::*;
 use crate::ui::{Button, Tips, Tone, avatar, button};
@@ -332,8 +332,8 @@ pub struct Change {
     pub file_list: Vec<FileEntry>,
     pub hunk_rows: HashMap<String, Range<usize>>,
     pub source: Option<Source>,
-    pub assets: Vec<BranchAsset>,
-    /// Those of `assets` that are a page or a document, shown as an artifact is.
+    pub kept_files: Vec<BranchFile>,
+    /// Those of `kept_files` that are a page or a document, shown as an artifact is.
     pub kept: Vec<ShownArtifact>,
     /// `None` until they are read: on a host with artifacts of its own, after the page shows.
     pub artifacts: Option<Vec<ShownArtifact>>,
@@ -748,10 +748,10 @@ impl ShownArtifact {
     }
 
     /// A page or a document kept with the change: its file is read when it is looked at.
-    pub fn kept(asset: &BranchAsset) -> Option<Self> {
+    pub fn kept(artifact: &BranchFile) -> Option<Self> {
         let a = murdock_core::forge::artifacts::Artifact {
-            name: asset.title.clone(),
-            kind: murdock_core::forge::artifacts::Kind::of_kept(&asset.path)?,
+            name: artifact.title.clone(),
+            kind: murdock_core::forge::artifacts::Kind::of_kept(&artifact.path)?,
             body: String::new(),
             commit: None,
             author: String::new(),
@@ -761,7 +761,7 @@ impl ShownArtifact {
             comment: None,
             mine: true,
         };
-        Some(Self::with_file(a, Some(asset.path.clone())))
+        Some(Self::with_file(a, Some(artifact.path.clone())))
     }
 
     /// Where its text is read from, when it does not hold it: its file, or its page's address.
@@ -793,7 +793,7 @@ impl Change {
         }
         d.diff.hold_back(murdock_core::review::SHOWN_LINES);
         let kinds = kinds::split(&d.diff, &d.docs.kinds);
-        let assets = std::mem::take(&mut d.docs.assets);
+        let kept_files = std::mem::take(&mut d.docs.kept_files);
         let mut rows = Rows::new(box_fits());
         rows.drafts = folded(&d.drafts, None);
         rows.drafts.iter_mut().for_each(|(_, x)| x.on = place_now(&d.comments, &x.on));
@@ -863,8 +863,8 @@ impl Change {
             hunk_rows: rows.hunk_rows,
             browse: Browse::default(),
             repo: None,
-            kept: assets.iter().filter_map(ShownArtifact::kept).collect(),
-            assets,
+            kept: kept_files.iter().filter_map(ShownArtifact::kept).collect(),
+            kept_files,
             artifacts: d.artifacts.map(shown_artifacts),
             artifacts_unread: None,
             unknown: d.unknown,
@@ -1640,7 +1640,7 @@ impl Change {
             browse: Browse::default(),
             repo: None,
             kept: Vec::new(),
-            assets: Vec::new(),
+            kept_files: Vec::new(),
             artifacts: None,
             artifacts_unread: None,
             unknown: false,
@@ -1664,10 +1664,10 @@ impl Change {
             description: l.description.clone().into(),
             commits,
             uncommitted,
-            kept: docs.assets.iter().filter_map(ShownArtifact::kept).collect(),
+            kept: docs.kept_files.iter().filter_map(ShownArtifact::kept).collect(),
             ..Self::of_diff(diff, &docs).at_rev(l.head.clone())
         };
-        (c.local, c.assets) = (Some(l), docs.assets);
+        (c.local, c.kept_files) = (Some(l), docs.kept_files);
         c
     }
 

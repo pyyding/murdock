@@ -280,7 +280,7 @@ mod tests {
         let most = body_time(MAX_PICTURE);
         let write_ts = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/mobile/src/api/write.ts");
         let write_ts = std::fs::read_to_string(write_ts).unwrap();
-        let ms = write_ts.split("'/v1/asset/add': ").nth(1).and_then(|t| t.split([',', ' ', '}']).next());
+        let ms = write_ts.split("'/v1/artifact/add': ").nth(1).and_then(|t| t.split([',', ' ', '}']).next());
         let phone_waits = Duration::from_millis(ms.unwrap().replace('_', "").parse().unwrap());
         assert!(most > Duration::from_secs(120) && most < phone_waits, "{most:?} against {phone_waits:?}");
     }

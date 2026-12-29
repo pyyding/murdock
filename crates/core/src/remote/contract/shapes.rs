@@ -10,7 +10,7 @@ fn fallback() -> Value {
         "Tone": "warn",
         "RunState": "unknown",
         "FileStatus": "modified",
-        "AssetKind": "file",
+        "KeptFileKind": "file",
     })
 }
 

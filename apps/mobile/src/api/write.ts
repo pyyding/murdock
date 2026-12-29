@@ -33,7 +33,7 @@ export function clearUnheard() {
   disk.remove(KEY);
 }
 
-const patience: Record<string, number> = { '/v1/act': 180_000, '/v1/verdict': 60_000, '/v1/asset/add': 180_000 };
+const patience: Record<string, number> = { '/v1/act': 180_000, '/v1/verdict': 60_000, '/v1/artifact/add': 180_000 };
 
 const wondering = (path: string) => (path === '/v1/act' ? 2_000 : 8_000);
 

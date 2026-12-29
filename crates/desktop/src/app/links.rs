@@ -542,7 +542,7 @@ impl Main {
                     self.reading.set_pane(Pane::Overview);
                     crate::frames::notify(cx);
                 }
-                Land::Asset(n) => {
+                Land::Kept(n) => {
                     self.reading.set_pane(Pane::Overview);
                     let at = match self.reading.detail() {
                         Some(Load::Ready(c)) => super::media::numbered(&self.attachments(c), n),
@@ -551,7 +551,7 @@ impl Main {
                     match at {
                         Some(at) => self.open_attachment(at, cx),
                         None => self.answer(format!(
-                            "this change has no asset {n}: `{CLI} asset list` numbers them from 1"
+                            "this change has no artifact {n}: `{CLI} artifact list` numbers them from 1"
                         )),
                     }
                 }
@@ -642,7 +642,7 @@ impl Main {
             && !self.attended()
         {
             // The settings are of every repository.
-            let of_one = matches!(what, "pr" | "stack" | "assets" | "artifacts");
+            let of_one = matches!(what, "pr" | "stack" | "artifacts");
             let wrote = at.as_deref().filter(|_| of_one).and_then(|at| self.repo_at(at));
             match wrote {
                 Some(repo) => self.read_written(repo, cx),

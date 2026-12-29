@@ -507,7 +507,7 @@ copy that one ("Copy the link" of a pull request on a host copies the host's add
 it to the app and refuses every link that is not of a pull request; what follows the `#` never reaches the site. `murdock open`,
 the key that opens a copied link and the palette take either form. A repository that is not on the list is offered in Settings, never added. `murdock://settings/<name>` names a section.
 `murdock://trunk/<absolute path>[?file=<path>[:<line>]]` opens the page of the repository checked out
-there, or a file of it on trunk. **A link only opens:** `#asset=N` a file, `#artifact=NAME` an artifact. None writes anything. A link shows something at once, and leaves a comment being written as its draft.
+there, or a file of it on trunk. **A link only opens:** `#artifact=N` one kept here, `#artifact=NAME` one on the pull request. None writes anything. A link shows something at once, and leaves a comment being written as its draft.
 
 ## Shortcuts
 

@@ -1,8 +1,8 @@
-//! Laws of the one route a description's media takes to a host (`assets::put_description`).
+//! Laws of the one route a description's media takes to a host (`kept_files::put_description`).
 //!
-//! a. Only the branch's own assets go up: a text that shows another branch's asset or a private
+//! a. Only the branch's own artifacts go up: a text that shows another branch's artifact or a private
 //!    review's picture by its stored address is refused by `media_refused` and `send_local`, and
-//!    nothing is sent; otherwise each distinct asset of the branch it shows is sent once.
+//!    nothing is sent; otherwise each distinct artifact of the branch it shows is sent once.
 //! b. What the description held before stays byte for byte, whatever is named after it.
 //! c. An upload that fails at file k: nothing is written, files 1 to k-1 were heard of as they
 //!    went, none is noted as in the description, and the retry sends only k onwards and writes.
@@ -11,10 +11,10 @@
 //!
 //! Source: review round 2 of inline description media (findings 1 to 6), 2026-12-17.
 //! Domain: a branch's own pictures and recordings, another branch's, a private review's, web
-//! pictures, paths in the checkout, `asset:N`; one to five files with the upload failing at each.
+//! pictures, paths in the checkout, `artifact:N`; one to five files with the upload failing at each.
 //! Held apart: the window's splice (`markdown::put_chunks`, its own tests), the host's markdown.
 //! Reference: `uploaded_ok` and the plain statements of each law below.
-//! Production path: `assets::take_in`, `media_refused`, `send_local`, `put_description`.
+//! Production path: `kept_files::take_in`, `media_refused`, `send_local`, `put_description`.
 //! Prove it rejects: `the_reference_counts_a_foreign_file_as_foreign`.
 
 mod oracle;
@@ -25,7 +25,7 @@ use std::path::PathBuf;
 use murdock_core::artifact_files::scan::scan;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::review::assets;
+use murdock_core::review::kept_files;
 use proptest::prelude::*;
 use support::*;
 
@@ -33,7 +33,7 @@ struct World {
     _tmp: tempfile::TempDir,
     work: PathBuf,
     git: murdock_core::git::journal::Recording,
-    /// The stored addresses of `main`'s assets, of another branch's, and of a private review's.
+    /// The stored addresses of `main`'s artifacts, of another branch's, and of a private review's.
     own: Vec<String>,
     other: Vec<String>,
     private: Vec<String>,
@@ -46,8 +46,8 @@ fn world() -> World {
     let file = |branch: &str, name: &str| {
         let p = held.join(name);
         std::fs::write(&p, bytes(name, &format!("{branch}{name}"))).unwrap();
-        let a = assets::add(&git, branch, &p, None, false).unwrap();
-        assets::local_href(&git, &a).unwrap()
+        let a = kept_files::add(&git, branch, &p, None, false).unwrap();
+        kept_files::local_href(&git, &a).unwrap()
     };
     let own = vec![file("main", "a.png"), file("main", "b.mp4"), file("main", "c.png")];
     let other = vec![file("other", "d.png"), file("other", "e.mp4")];
@@ -119,7 +119,7 @@ enum Added {
     Path(usize),
     Own(usize),
     Other(usize),
-    Asset(usize),
+    Kept(usize),
     Web,
     Words(u8),
 }
@@ -129,7 +129,7 @@ fn added() -> impl Strategy<Value = Added> {
         1 => (0usize..2).prop_map(Added::Path),
         1 => (0usize..3).prop_map(Added::Own),
         1 => (0usize..2).prop_map(Added::Other),
-        2 => (1usize..=3).prop_map(Added::Asset),
+        2 => (1usize..=3).prop_map(Added::Kept),
         1 => Just(Added::Web),
         2 => any::<u8>().prop_map(Added::Words),
     ]
@@ -142,7 +142,7 @@ fn added_line(w: &World, a: &Added) -> String {
         Added::Path(i) => format!("![path]({})", PATHS[*i]),
         Added::Own(i) => format!("![own]({})", w.own[*i]),
         Added::Other(i) => format!("![other]({})", w.other[*i]),
-        Added::Asset(n) => format!("![asset](asset:{n})"),
+        Added::Kept(n) => format!("![artifact](artifact:{n})"),
         Added::Web => "![web](https://example.com/w.png)".into(),
         Added::Words(n) => format!("Words {n}."),
     }
@@ -152,12 +152,12 @@ proptest! {
     #![proptest_config(proptest::test_runner::Config { cases: 64, ..oracle::config() })]
 
     #[test]
-    fn only_the_branch_s_own_assets_go_up(picked in prop::collection::vec(shown(), 1..7)) {
+    fn only_the_branch_s_own_artifacts_go_up(picked in prop::collection::vec(shown(), 1..7)) {
         let w = world();
         let text = picked.iter().map(|s| line(&w, *s)).collect::<Vec<_>>().join("\n\n");
         let f = forge();
-        let refused = assets::media_refused(&w.git, &f, "main", &text).unwrap();
-        let sent = assets::send_local(&w.git, &f, "main", &text, &mut |_| {});
+        let refused = kept_files::media_refused(&w.git, &f, "main", &text).unwrap();
+        let sent = kept_files::send_local(&w.git, &f, "main", &text, &mut |_| {});
         match uploaded_ok(&picked) {
             None => {
                 prop_assert!(refused.is_some(), "media_refused took {text}");
@@ -185,8 +185,8 @@ proptest! {
         let lines = |all: &[Added]| all.iter().map(|a| added_line(&w, a)).collect::<Vec<_>>().join("\n\n");
         let before = lines(&kept);
         let text = [before.clone(), lines(&more)].join("\n\n");
-        let takes = assets::Takes { cwd: &w.work, before: Some(&before) };
-        let out = assets::take_in(&w.git, "main", &text, &takes).unwrap();
+        let takes = kept_files::Takes { cwd: &w.work, before: Some(&before) };
+        let out = kept_files::take_in(&w.git, "main", &text, &takes).unwrap();
         prop_assert!(out.starts_with(&before), "what was there changed:\n{before}\n---\n{out}");
     }
 
@@ -209,10 +209,10 @@ proptest! {
         let text = files.iter().map(|f| format!("![{f}]({f})")).collect::<Vec<_>>().join("\n\nWords.\n\n");
         let f = forge();
         f.fail_next("upload_picture", k, "the host said no");
-        let takes = assets::Takes { cwd: &w.work, before: None };
+        let takes = kept_files::Takes { cwd: &w.work, before: None };
         let mut heard = Vec::new();
         let mut wrote = false;
-        let err = assets::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |s| heard.push(s.name.clone()), |_| {
+        let err = kept_files::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |s| heard.push(s.name.clone()), |_| {
             wrote = true;
             Ok(())
         })
@@ -222,10 +222,10 @@ proptest! {
         for name in &heard {
             prop_assert!(format!("{err:#}").contains(name.as_str()), "{name} not named: {err:#}");
         }
-        prop_assert!(assets::list(&w.git, "main").unwrap().iter().all(|a| a.pr.is_none()), "noted before written");
+        prop_assert!(kept_files::list(&w.git, "main").unwrap().iter().all(|a| a.pr.is_none()), "noted before written");
         let mut again = Vec::new();
         let mut written = String::new();
-        assets::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |s| again.push((s.name.clone(), s.new)), |t| {
+        kept_files::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |s| again.push((s.name.clone(), s.new)), |t| {
             written = t.to_string();
             Ok(())
         })
@@ -234,7 +234,7 @@ proptest! {
         prop_assert_eq!(again, want);
         prop_assert_eq!(f.calls("upload_picture"), files.len() + 1);
         prop_assert!(hrefs(&written).iter().all(|h| h.starts_with("https://")));
-        let noted = assets::list(&w.git, "main").unwrap().into_iter().filter(|a| a.pr == Some(7)).count();
+        let noted = kept_files::list(&w.git, "main").unwrap().into_iter().filter(|a| a.pr == Some(7)).count();
         prop_assert_eq!(noted, files.len(), "each file noted once written");
     }
 
@@ -245,15 +245,15 @@ proptest! {
         let mut parts: Vec<String> = (0..3).map(|n| format!("Paragraph {n}.")).collect();
         let lines: Vec<String> = [first, second]
             .iter()
-            .map(|n| assets::attach_local(&w.git, "main", &w.work.join(n), None).unwrap().1)
+            .map(|n| kept_files::attach_local(&w.git, "main", &w.work.join(n), None).unwrap().1)
             .collect();
         for (i, l) in lines.iter().enumerate() {
             parts.insert(at.min(3) + i, l.clone());
         }
         let text = parts.join("\n\n");
         let f = forge();
-        let takes = assets::Takes { cwd: &w.work, before: None };
-        let sent = assets::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |_| {}, |_| Ok(())).unwrap();
+        let takes = kept_files::Takes { cwd: &w.work, before: None };
+        let sent = kept_files::put_description(&w.git, &f, "main", 7, &takes, &text, &mut |_| {}, |_| Ok(())).unwrap();
         prop_assert_eq!(f.calls("upload_picture"), 2);
         let got = hrefs(&sent.text);
         prop_assert_eq!(got.len(), 2);

@@ -13,7 +13,7 @@ use gpui::{
     TestAppContext, TouchPhase, VisualTestContext, point, px, size,
 };
 use murdock_core::forge::artifacts::{Artifact, Kind, page::Stamp};
-use murdock_core::session::BranchAsset;
+use murdock_core::session::BranchFile;
 
 const TEXT: &str = "It was slow.\n\nIt is fast.\n\n| Plan | Limit |\n|---|---|\n| free | 60 |";
 const SHOWN: &str =
@@ -452,8 +452,8 @@ fn a_long_table_is_copied_whole_and_only_what_shows_is_drawn() {
         std::fs::write(&path, format!("team,requests\n{rows}")).unwrap();
         let mut change = page.says("Some words.");
         let (title, branch) = ("Usage".into(), "feat".into());
-        let asset = BranchAsset { path, title, branch, number: 1, used: vec![], stale: None, sent: None };
-        change.assets.push(asset);
+        let artifact = BranchFile { path, title, branch, number: 1, used: vec![], stale: None, sent: None };
+        change.kept_files.push(artifact);
         page.lands(change);
         page.keys("a");
         let room = page.at("artifact-large").expect("the table is shown");
@@ -517,10 +517,10 @@ impl Page<'_> {
         let path = self._dir.path().join(file);
         std::fs::write(&path, holds).unwrap();
         let (title, branch) = ("The report".into(), "feat".into());
-        let asset =
-            BranchAsset { path: path.clone(), title, branch, number, used: vec![], stale: None, sent: None };
-        change.kept.extend(ShownArtifact::kept(&asset));
-        change.assets.push(asset);
+        let artifact =
+            BranchFile { path: path.clone(), title, branch, number, used: vec![], stale: None, sent: None };
+        change.kept.extend(ShownArtifact::kept(&artifact));
+        change.kept_files.push(artifact);
         path
     }
 
@@ -694,7 +694,7 @@ impl Page<'_> {
                 file if file.ends_with(".png") => image::RgbaImage::new(30, 60).save(&path).unwrap(),
                 _ => std::fs::write(&path, holds).unwrap(),
             }
-            let asset = BranchAsset {
+            let artifact = BranchFile {
                 path,
                 title: title.into(),
                 branch: "feat".into(),
@@ -703,8 +703,8 @@ impl Page<'_> {
                 stale,
                 sent: sent.then(|| "https://host/x".into()),
             };
-            change.kept.extend(ShownArtifact::kept(&asset));
-            change.assets.push(asset);
+            change.kept.extend(ShownArtifact::kept(&artifact));
+            change.kept_files.push(artifact);
         }
         let theirs = |commit: &str, name: &str| Artifact {
             commit: Some(commit.into()),
@@ -904,9 +904,9 @@ impl Page<'_> {
             let path = self._dir.path().join(format!("shot-{n}.png"));
             image::RgbaImage::new(*w, *h).save(&path).unwrap();
             let (title, branch) = (format!("Shot {n}"), "feat".into());
-            let asset =
-                BranchAsset { path, title, branch, number: n + 1, used: vec![], stale: None, sent: None };
-            change.assets.push(asset);
+            let artifact =
+                BranchFile { path, title, branch, number: n + 1, used: vec![], stale: None, sent: None };
+            change.kept_files.push(artifact);
         }
         self.lands(change);
         self.keys("a");
@@ -1744,11 +1744,11 @@ fn a_table_of_a_document_fills_the_window_with_itself() {
         assert_eq!(says(), ["Region", "Starts", "eu-west", "Monday"]);
 
         let kept = page.main.read_with(page.cx, |m, _| match m.reading.detail() {
-            Some(Load::Ready(c)) => (c.kept.clone(), c.assets.clone()),
+            Some(Load::Ready(c)) => (c.kept.clone(), c.kept_files.clone()),
             _ => unreachable!(),
         });
         let mut change = page.says(TEXT);
-        (change.kept, change.assets) = kept;
+        (change.kept, change.kept_files) = kept;
         page.kept_with(change, 2, "other.md", b"| Other |\n|---|\n| one |\n");
         assert_eq!(says(), ["Region", "Starts", "eu-west", "Monday"], "one more artifact changes nothing");
 

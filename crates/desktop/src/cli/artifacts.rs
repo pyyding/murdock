@@ -1,11 +1,11 @@
-use super::Args;
 use super::workspace::git;
+use super::{Args, kept_files};
 use crate::session::connect;
 use anyhow::{Context as _, Result, bail};
 use murdock_core::{
     brand::CLI,
     forge::{
-        Forge,
+        Forge, PullRequest,
         artifacts::{self, Artifact, Kind},
     },
     stack::pr_of,
@@ -25,13 +25,27 @@ fn setup() -> Result<()> {
 }
 
 pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
-    if args.word(0) == Some("storage") {
-        return super::assets::storage_cmd(&args.rest());
-    }
-    if args.word(0) == Some("setup") {
-        return setup();
+    match args.word(0) {
+        Some("storage") => return kept_files::storage_cmd(&args.rest()),
+        Some("setup") => return setup(),
+        Some("add" | "remove" | "send") => return kept_files::kept_cmd(args),
+        Some("list") => return list(args.val("--branch"), args.word(1)),
+        _ => {}
     }
     let (sub, name, given) = asked(&args.words())?;
+    if sub == "list" {
+        return list(args.val("--branch"), args.word(0));
+    }
+    // A number is one kept here: no host takes a name of digits alone.
+    if let ("show", Some(n)) = (sub, name.and_then(|n| n.parse::<usize>().ok())) {
+        let (_, git) = git()?;
+        let branch = match (args.val("--branch"), given) {
+            (Some(b), _) => b.to_string(),
+            (None, Some(id)) => connect()?.forge.get_pr(id)?.branch_here()?.to_string(),
+            (None, None) => git.current_branch()?,
+        };
+        return kept_files::show_kept(&git, &branch, n);
+    }
     let s = connect()?;
     let forge = s.forge.as_ref();
     let pr = match given {
@@ -40,20 +54,11 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
             let (_, git) = git()?;
             let branch = git.current_branch()?;
             pr_of(&git, forge, &branch)?.with_context(|| {
-                format!("{branch} has no pull request on the host yet; artifacts live on one (`{CLI} push` makes it)")
+                format!("{branch} has no pull request on the host yet (`{CLI} push` makes it)")
             })?
         }
     };
     match sub {
-        "list" => {
-            let all = artifacts::list(forge, pr.id, None)?;
-            if all.is_empty() {
-                println!("#{}: no artifacts", pr.id);
-            }
-            for a in &all {
-                println!("{}", line(a, pr.source_commit.as_deref()));
-            }
-        }
         "show" => {
             let name = name.context("a name is missing")?;
             let a = find(forge, pr.id, name)?;
@@ -70,7 +75,7 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                 false => println!("{}", a.reading()),
             }
         }
-        "add" => {
+        "publish" => {
             let file = name.context("a name is missing")?;
             let path = std::path::Path::new(file);
             let name = args.val("--name").map_or_else(|| artifacts::name_of(path), String::from);
@@ -138,7 +143,7 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                 println!("the page itself did not go up ({why}); the comment holds its text");
             }
         }
-        "remove" => {
+        "unpublish" => {
             let name = name.context("a name is missing")?;
             let held = artifacts::removed(forge, pr.id, name)?;
             let Some(a) = held.first() else { bail!("#{} has no artifact `{name}`", pr.id) };
@@ -178,10 +183,54 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// The one list: what is on the pull request, by name, then what is kept here, by number. `of` is a pull
+/// request's number or a branch, the checked-out one where neither is given. Where the host does not answer,
+/// what is kept here is printed still, and the command fails: it never says that there are none.
+fn list(flag: Option<&str>, of: Option<&str>) -> Result<()> {
+    let id = of.and_then(|o| o.strip_prefix('#').unwrap_or(o).parse::<u64>().ok());
+    let (says, on_host, kept) = if let Some(id) = id.filter(|_| flag.is_none()) {
+        let s = connect()?;
+        let pr = s.forge.get_pr(id)?;
+        let kept = match (s.git.as_ref(), pr.branch_here()) {
+            (Some(git), Ok(branch)) => kept_files::kept_lines(git, branch)?,
+            _ => Vec::new(),
+        };
+        (format!("#{id}"), published(s.forge.as_ref(), &pr), kept)
+    } else {
+        let (_, git) = git()?;
+        let branch = match flag.or(of) {
+            Some(b) => b.to_string(),
+            None => git.current_branch()?,
+        };
+        let kept = kept_files::kept_lines(&git, &branch)?;
+        let on_host = connect().and_then(|s| match pr_of(&git, s.forge.as_ref(), &branch)? {
+            Some(pr) => published(s.forge.as_ref(), &pr),
+            None if kept.is_empty() && !git.branch_exists(&branch) => {
+                bail!("there is no branch {branch} here")
+            }
+            None => Ok(Vec::new()),
+        });
+        (branch, on_host, kept)
+    };
+    if let Ok([]) = on_host.as_deref()
+        && kept.is_empty()
+    {
+        println!("{says}: no artifacts");
+    }
+    on_host.iter().flatten().chain(&kept).for_each(|l| println!("{l}"));
+    on_host.map(drop).with_context(|| format!("{says}: only what is kept here could be listed"))
+}
+
+fn published(forge: &dyn Forge, pr: &PullRequest) -> Result<Vec<String>> {
+    let all = artifacts::list(forge, pr.id, None)?;
+    let head = pr.source_commit.as_deref();
+    Ok(all.iter().map(|a| format!("    {}  on #{}", line(a, head), pr.id)).collect())
+}
+
 /// What to do, the name or file it is about, and the pull request where one is given.
 fn asked<'a>(words: &[&'a str]) -> Result<(&'a str, Option<&'a str>, Option<u64>)> {
     let (sub, mut rest) = match words.split_first() {
-        Some((&s, rest)) if matches!(s, "list" | "show" | "add" | "remove") => (s, rest),
+        Some((&s, rest)) if matches!(s, "show" | "publish" | "unpublish") => (s, rest),
         _ => ("list", words),
     };
     let named = usize::from(sub != "list");
@@ -250,16 +299,15 @@ mod tests {
         for (words, is) in [
             ("", ("list", None, None)),
             ("7", ("list", None, Some(7))),
-            ("list #7", ("list", None, Some(7))),
             ("show Perf", ("show", Some("Perf"), None)),
             ("show Perf 7", ("show", Some("Perf"), Some(7))),
             ("show 2026", ("show", Some("2026"), None)),
-            ("remove 2026", ("remove", Some("2026"), None)),
-            ("remove 2026 7", ("remove", Some("2026"), Some(7))),
+            ("unpublish 2026", ("unpublish", Some("2026"), None)),
+            ("unpublish 2026 7", ("unpublish", Some("2026"), Some(7))),
         ] {
             assert_eq!(says(words), Some(is), "{words}");
         }
-        for wrong in ["removee Perf", "Perf", "removee Perf 7", "list Perf"] {
+        for wrong in ["removee Perf", "Perf", "removee Perf 7"] {
             assert_eq!(says(wrong), None, "{wrong}");
         }
     }

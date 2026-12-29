@@ -598,18 +598,18 @@ const ASKS: [Asks; 37] = [
         ready: |w| w.uploads(Some("~/bin/up")),
     },
     Asks {
-        command: "artifact remove",
-        typed: "artifact remove Perf 1",
+        command: "artifact unpublish",
+        typed: "artifact unpublish Perf 1",
         ready: |w| w.said.push(("a", None, artifact("Faster by a third"), None)),
     },
     Asks {
-        command: "artifact add",
-        typed: "artifact add ARTIFACT --name Perf 1",
+        command: "artifact publish",
+        typed: "artifact publish ARTIFACT --name Perf 1",
         ready: |w| w.said.push(("a", None, artifact("Faster by a third"), None)),
     },
     Asks {
-        command: "artifact add",
-        typed: "artifact add ARTIFACT --name Notes 1",
+        command: "artifact publish",
+        typed: "artifact publish ARTIFACT --name Notes 1",
         ready: |w| {
             w.github = true;
             w.shared.push(("a", "carla", "Notes", "Her notes".into()));
@@ -1169,9 +1169,9 @@ const CHANGES: [(&str, &[Between]); 38] = [
     ("setup unshare", &[TeamGone]),
     ("artifact storage set pics UPLOADS", &[Uploads]),
     ("artifact storage clear pics", &[Uploads]),
-    ("artifact remove Perf 1", &[Republished]),
-    ("artifact add ARTIFACT --name Perf 1", &[Republished, Refiled]),
-    ("artifact add ARTIFACT --name Notes 1", &[Revised, Refiled]),
+    ("artifact unpublish Perf 1", &[Republished]),
+    ("artifact publish ARTIFACT --name Perf 1", &[Republished, Refiled]),
+    ("artifact publish ARTIFACT --name Notes 1", &[Revised, Refiled]),
     ("pr 1 waiting discard", &[Titled("a"), Reworded]),
     ("pr 1 waiting send --over", &[Titled("a"), Reworded]),
 ];
@@ -1648,8 +1648,8 @@ fn every_command_that_asks_is_judged() {
     }
     let known = [
         ("artifacts.rs", 2),
-        ("assets.rs", 1),
         ("host.rs", 5),
+        ("kept_files.rs", 1),
         ("packs.rs", 3),
         ("safe.rs", 2),
         ("setup.rs", 1),

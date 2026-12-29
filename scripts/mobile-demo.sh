@@ -27,7 +27,7 @@ export MURDOCK_FAKE_KEEP="$DIR/fake-host.json" && rm -f "$MURDOCK_FAKE_KEEP"
 cd "$DIR"
 kept="$DIR/kept" && mkdir -p "$kept"
 repo="$(cd "$DIR" && find . -maxdepth 4 -type d -name billing-api | head -1)"
-asset() { [ ! -f "$kept/$2" ] || (cd "$DIR/$repo" && "$BIN" asset add "$kept/$2" --branch "$1" --caption "$3" ${4:-} >/dev/null); }
+keep() { [ ! -f "$kept/$2" ] || (cd "$DIR/$repo" && "$BIN" artifact add "$kept/$2" --branch "$1" --caption "$3" ${4:-} >/dev/null); }
 if command -v magick >/dev/null; then
   panel() {
     magick -size "$2" "xc:$3" -fill "$4" -draw "roundrectangle 60,60 520,130 16,16" -draw "roundrectangle 60,180 $5 24,24" \
@@ -39,11 +39,11 @@ if command -v magick >/dev/null; then
 fi
 command -v ffmpeg >/dev/null && ffmpeg -v error -y -f lavfi -i testsrc=size=960x600:rate=24:duration=4 -pix_fmt yuv420p "$kept/limit.mp4" || true
 printf 'endpoint,before ms,after ms\n/usage,212,38\n/usage/daily,340,41\n' >"$kept/timings.csv"
-asset pay-412-usage-rate-limits usage.png "The usage page with the limit shown"
-asset pay-412-usage-rate-limits phone.png "The same on a narrow screen"
-asset pay-412-usage-rate-limits limit.mp4 "Reaching the limit"
-asset pay-412-usage-rate-limits timings.csv "Timings"
-asset node-22-runners usage-dark.png "The runner page after the update" --describe
+keep pay-412-usage-rate-limits usage.png "The usage page with the limit shown"
+keep pay-412-usage-rate-limits phone.png "The same on a narrow screen"
+keep pay-412-usage-rate-limits limit.mp4 "Reaching the limit"
+keep pay-412-usage-rate-limits timings.csv "Timings"
+keep node-22-runners usage-dark.png "The runner page after the update" --describe
 cat >"$kept/rate-limits.md" <<'MD'
 ## Faster, and nobody is cut off
 
@@ -84,9 +84,9 @@ cat >"$kept/latency.html" <<'HTML'
 <script>document.getElementById('drawn').textContent = 'Drawn by its script.';</script>
 </body></html>
 HTML
-artifact() { (cd "$DIR/$repo" && "$BIN" artifact add "$kept/$1" 1 --name "$2" --commit "$3" >/dev/null) || true; }
-artifact rate-limits.md "Rate limits" pay-412-usage-rate-limits
-artifact latency.html "Latency by endpoint" main
+publish() { (cd "$DIR/$repo" && "$BIN" artifact publish "$kept/$1" 1 --name "$2" --commit "$3" >/dev/null) || true; }
+publish rate-limits.md "Rate limits" pay-412-usage-rate-limits
+publish latency.html "Latency by endpoint" main
 (
   cd "$DIR/$repo" && was="$(git branch --show-current)" && git checkout -q main && git checkout -qb pay-430-usage-api
   mkdir -p api && printf '{ "name": "billing-api", "dependencies": { "express": "^5.1.0" } }\n' >package.json

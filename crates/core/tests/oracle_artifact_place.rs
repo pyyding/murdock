@@ -1,20 +1,20 @@
-//! Law: a description that names pictures and recordings by path or `asset:N` keeps every byte
+//! Law: a description that names pictures and recordings by path or `artifact:N` keeps every byte
 //! but their addresses through taking in, sending up and reading again. Each one read back is at
 //! the place it was written, its address is the host's, and the same file has the same address
 //! wherever it stands. A name that is no picture or recording, no file, or a path out of the
-//! checkout and the temporary folder refuses the whole text: no asset is filed and nothing is sent.
+//! checkout and the temporary folder refuses the whole text: no artifact is filed and nothing is sent.
 //!
 //! Source: decided 2026-12-17: media can stand in the middle of a description,
 //! also where an agent writes it with pictures in the middle; review round 1 of that change
 //! (findings 1, 3, 4, 6 and 7).
 //! Domain: paragraphs with words, fenced and inline code that holds a media line, web pictures,
-//! files named plainly, with spaces in `<…>` and with a title, `asset:N` of the branch's assets,
+//! files named plainly, with spaces in `<…>` and with a title, `artifact:N` of the branch's artifacts,
 //! two files with the same bytes, and bad names: missing, a script named `.png`, a text file, an
-//! asset number past the list, `asset:x`, a link out of the allowed folders.
+//! artifact number past the list, `artifact:x`, a link out of the allowed folders.
 //! Held apart: the window's drop (its own laws, `markdown::caret_split`), the host's own markdown.
 //! Reference: `expected`, written from the law: the text cut at each address, the pieces outside
 //! the addresses compared byte for byte, the addresses compared by the bytes of their files.
-//! Production path: `assets::take_in` then `assets::send_local`, what `pr … description`
+//! Production path: `kept_files::take_in` then `kept_files::send_local`, what `pr … description`
 //! and `track --description-file` call, then `artifact_files::scan::scan` to read it back.
 //! Prove it rejects: `the_reference_refuses_a_moved_picture_and_a_lost_byte`.
 
@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use murdock_core::artifact_files::scan::scan;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::review::assets;
+use murdock_core::review::kept_files;
 use proptest::prelude::*;
 use support::*;
 
@@ -38,17 +38,17 @@ enum Piece {
     Web(u8),
     /// One of `FILES`, by index, written plainly, in `<…>`, or with a title.
     File(usize, u8),
-    /// One of the branch's assets, 1-based.
-    Asset(usize),
+    /// One of the branch's artifacts, 1-based.
+    Kept(usize),
     Bad(usize),
 }
 
 /// The files of the checkout a piece may name, and what each holds (`f0` and `f3` the same).
 const FILES: [(&str, &str); 4] =
     [("f0.png", "zero"), ("f1.mp4", "one"), ("f 2.png", "two"), ("f3.png", "zero")];
-/// The branch's assets before the text: `f1`'s bytes, then a picture of its own.
-const ASSETS: [(&str, &str); 2] = [("held.mp4", "one"), ("held.png", "held")];
-const BAD: [&str; 6] = ["gone.png", "fake.png", "notes.txt", "asset:9", "asset:x", "link.png"];
+/// The branch's artifacts before the text: `f1`'s bytes, then a picture of its own.
+const ARTIFACTS: [(&str, &str); 2] = [("held.mp4", "one"), ("held.png", "held")];
+const BAD: [&str; 6] = ["gone.png", "fake.png", "notes.txt", "artifact:9", "artifact:x", "link.png"];
 
 fn piece() -> impl Strategy<Value = Piece> {
     prop_oneof![
@@ -57,7 +57,7 @@ fn piece() -> impl Strategy<Value = Piece> {
         1 => Just(Piece::Inline),
         1 => any::<u8>().prop_map(Piece::Web),
         4 => (0..FILES.len(), 0u8..3).prop_map(|(f, s)| Piece::File(f, s)),
-        2 => (1..=ASSETS.len()).prop_map(Piece::Asset),
+        2 => (1..=ARTIFACTS.len()).prop_map(Piece::Kept),
         1 => (0..BAD.len()).prop_map(Piece::Bad),
     ]
 }
@@ -65,14 +65,14 @@ fn piece() -> impl Strategy<Value = Piece> {
 fn write(p: &Piece) -> String {
     match p {
         Piece::Words(n) => format!("Words {n} — ünï, with *marks*."),
-        Piece::Fenced => "```md\n![in code](f0.png)\n\n![still](asset:1)\n```".into(),
+        Piece::Fenced => "```md\n![in code](f0.png)\n\n![still](artifact:1)\n```".into(),
         Piece::Inline => "Say `![x](f0.png)` to show one.".into(),
         Piece::Web(n) => format!("![web](https://example.com/{n}.png)"),
         Piece::File(f, 0) => format!("![file {f}](<{}>)", FILES[*f].0),
         Piece::File(f, 1) => format!("![file {f}](<{}> \"A title\")", FILES[*f].0),
         Piece::File(f, _) if !FILES[*f].0.contains(' ') => format!("![file {f}]({})", FILES[*f].0),
         Piece::File(f, _) => format!("![file {f}](<{}>)", FILES[*f].0),
-        Piece::Asset(n) => format!("![asset {n}](asset:{n})"),
+        Piece::Kept(n) => format!("![artifact {n}](artifact:{n})"),
         Piece::Bad(b) => format!("![bad](<{}>)", BAD[*b]),
     }
 }
@@ -81,7 +81,7 @@ fn write(p: &Piece) -> String {
 fn holds(p: &Piece) -> Option<&'static str> {
     match p {
         Piece::File(f, _) => Some(FILES[*f].1),
-        Piece::Asset(n) => Some(ASSETS[n - 1].1),
+        Piece::Kept(n) => Some(ARTIFACTS[n - 1].1),
         _ => None,
     }
 }
@@ -115,7 +115,7 @@ fn expected(pieces: &[Piece], text: &str, made: &Result<String, String>) -> Resu
         return Err(format!("a byte outside an address changed:\n{text}\n---\n{out}"));
     }
     let shown: Vec<&Piece> =
-        pieces.iter().filter(|p| matches!(p, Piece::Web(_) | Piece::File(..) | Piece::Asset(_))).collect();
+        pieces.iter().filter(|p| matches!(p, Piece::Web(_) | Piece::File(..) | Piece::Kept(_))).collect();
     if shown.len() != got_hrefs.len() {
         return Err(format!("{} shown, {} read back", shown.len(), got_hrefs.len()));
     }
@@ -161,24 +161,24 @@ fn world() -> World {
     std::os::unix::fs::symlink(&outside, work.join("link.png")).unwrap();
     let held = tmp.path().join("held");
     std::fs::create_dir_all(&held).unwrap();
-    for (name, tag) in ASSETS {
+    for (name, tag) in ARTIFACTS {
         let file = held.join(name);
         std::fs::write(&file, bytes(name, tag)).unwrap();
-        assets::add(&git, "main", &file, None, false).unwrap();
+        kept_files::add(&git, "main", &file, None, false).unwrap();
     }
     World { _tmp: tmp, _away: away, work, git }
 }
 
 fn place(w: &World, forge: &FakeForge, text: &str) -> Result<String, String> {
-    let takes = assets::Takes { cwd: &w.work, before: None };
-    let taken = assets::take_in(&w.git, "main", text, &takes).map_err(|e| format!("{e:#}"))?;
-    assets::send_local(&w.git, forge, "main", &taken, &mut |_| {})
+    let takes = kept_files::Takes { cwd: &w.work, before: None };
+    let taken = kept_files::take_in(&w.git, "main", text, &takes).map_err(|e| format!("{e:#}"))?;
+    kept_files::send_local(&w.git, forge, "main", &taken, &mut |_| {})
         .map(|s| s.text)
         .map_err(|e| format!("{e:#}"))
 }
 
 fn names(git: &murdock_core::git::journal::Recording) -> Vec<String> {
-    assets::list(git, "main").unwrap().into_iter().map(|a| a.file).collect()
+    kept_files::list(git, "main").unwrap().into_iter().map(|a| a.file).collect()
 }
 
 proptest! {

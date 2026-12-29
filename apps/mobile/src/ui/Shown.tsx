@@ -4,7 +4,7 @@ import { SymbolView } from '@/ui/controls';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { sourceOf } from '@/api/picture';
-import type { AssetRow, PictureRow } from '@/api/types';
+import type { KeptFileRow, PictureRow } from '@/api/types';
 import { chartOf } from '@/lib/chart';
 import { paramsOf, type Target } from '@/lib/target';
 import { c } from './theme';
@@ -52,7 +52,7 @@ export function Chart({ text, children }: { text: string; children: ReactNode })
 
 const symbols = { picture: 'photo', recording: 'play.circle.fill', file: 'doc' } as const;
 
-export function Tile({ target, of, caption, tall, onHold }: { target: Target; of: AssetRow; caption?: boolean; tall?: boolean; onHold?: () => void }) {
+export function Tile({ target, of, caption, tall, onHold }: { target: Target; of: KeptFileRow; caption?: boolean; tall?: boolean; onHold?: () => void }) {
   const router = useRouter();
   const open = () => router.push({ pathname: '/shown', params: { ...paramsOf(target), key: of.key, title: of.title, kind: of.kind, ...(of.reads ? { reads: '1' } : {}) } });
   const named = of.title || (of.kind === 'picture' ? 'Picture' : of.kind === 'recording' ? 'Recording' : 'File');

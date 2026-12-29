@@ -291,7 +291,7 @@ fn print_steps(chain: &[entrypoints::Hop]) {
 }
 
 /// Who asks for a route, on one line for each kind and folder: `13 phone screens in apps/…/app:
-/// Assets (assets.tsx:15), Build (build.tsx:23 through useBuild)`.
+/// Artifacts (artifacts.tsx:13), Build (build.tsx:23 through useBuild)`.
 fn print_askers(askers: &[&entrypoints::Door]) {
     use murdock_core::intel::causes;
     let gone = askers.iter().any(|d| d.left_behind());

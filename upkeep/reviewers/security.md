@@ -11,7 +11,7 @@ Untrusted, because a hostile repository author, pull request author or host answ
 - A checkout's content, including `.murdock/*.toml` and every file Murdock parses or colours.
 - Branch, ref and remote names; commit messages.
 - Host answers: pull request titles and descriptions, comments, diffs, user names, URLs.
-- `murdock://` links, and the files an agent hands over (assets, artifacts).
+- `murdock://` links, and the files an agent hands over (artifacts).
 
 The user's own `~/.config/murdock/config.toml` is trusted.
 

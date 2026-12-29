@@ -1,7 +1,7 @@
 #!/bin/sh
 # Murdock's own capture surface, for showing a change to Murdock running: this checkout's build
 # on the fake host, in an instance of its own (`<instance>-demo`). File what it takes with
-# `murdock asset add`.
+# `murdock artifact add`.
 #
 #   scripts/demo.sh up              build and start it
 #   scripts/demo.sh open ARGS…      `murdock open ARGS…` into its window — how a demo moves

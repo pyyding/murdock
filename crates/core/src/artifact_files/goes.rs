@@ -228,7 +228,7 @@ impl Why {
         }
     }
 
-    /// What a description's editor says of `files` its host was not sent, which are kept as the change's assets.
+    /// What a description's editor says of `files` its host was not sent, which are kept as the change's artifacts.
     pub fn not_in_text(&self, host: ProviderKind, files: &str) -> String {
         let why = match self {
             Why::NoPlace { .. } => {
@@ -239,7 +239,7 @@ impl Why {
             }
             why => why.reason(),
         };
-        format!("{why} Nothing went into the text. {files} stays with this change's assets.")
+        format!("{why} Nothing went into the text. {files} stays with this change's artifacts.")
     }
 
     /// Where a picture was not added for it.

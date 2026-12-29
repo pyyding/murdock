@@ -17,15 +17,15 @@ and run no tests, linters, type checks or builds.
 - `murdock pr conventions`: how titles and descriptions are written here. Follow it whole.
 - `murdock diff TARGET`, then `murdock diff TARGET --patch`, and the commits with `git log`.
 - `murdock pr TARGET`: the title and description it has now.
-- `murdock asset list`: the pictures and recordings kept with the change.
+- `murdock artifact list`: the pictures and recordings kept with the change.
 - What the user asked for, in this conversation or in the commits. The description opens with it.
 
 ## 2. Write
 
 Keep every picture and recording of the current description (a line `![…](…)`, `<img …>` or
 `<video …>`) exactly as written, on its own line, beside the words about it. To show one of the
-change's assets that is not there yet, put `![alt](asset:N)` on its own line where the words about it are.
-Murdock puts it there with the asset's caption under it.
+change's artifacts that is not there yet, put `![alt](artifact:N)` on its own line where the words about it are.
+Murdock puts it there with the artifact's caption under it.
 
 ## 3. Save
 

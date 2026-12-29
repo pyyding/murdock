@@ -1,5 +1,5 @@
 //! `rename`: a branch under another name, with everything Murdock keeps under the old one — its
-//! local pull request (parent, base, title, description), the branches stacked on it, its assets
+//! local pull request (parent, base, title, description), the branches stacked on it, its artifacts
 //! and the stack's other notes of it (`docs/stacking-model.md`, decision 15).
 //!
 //! A branch only this machine has is one `git branch -m` and one write to the store, and `undo`
@@ -363,9 +363,9 @@ pub fn unfit(name: &str) -> Option<String> {
     })
 }
 
-/// The list of assets kept under `from`'s name, and where it goes under `to`.
+/// The list of artifacts kept under `from`'s name, and where it goes under `to`.
 fn files(git: &Git, from: &str, to: &str) -> Result<(PathBuf, PathBuf)> {
-    Ok((crate::review::assets::list_file(git, from)?, crate::review::assets::list_file(git, to)?))
+    Ok((crate::review::kept_files::list_file(git, from)?, crate::review::kept_files::list_file(git, to)?))
 }
 
 /// Move what Murdock keeps under `from`'s name to `to`'s.

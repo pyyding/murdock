@@ -27,7 +27,7 @@ function Photo() {
   const target = targetOf(useLocalSearchParams());
   const { leave } = useLeave();
   const ch = useRead<Change>(about('change', target)).data;
-  const { now, run, clear } = useWrite('/v1/asset/add');
+  const { now, run, clear } = useWrite('/v1/artifact/add');
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [caption, setCaption] = useState('');
   const [describe, setDescribe] = useState(false);

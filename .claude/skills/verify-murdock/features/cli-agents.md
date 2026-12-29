@@ -5,14 +5,13 @@ the rules an agent follows here, and the agent setup.
 
 ## Sub-features
 
-- `artifact`: `artifact list|show|add|remove`.
-- `asset`: `asset add|list|remove|publish`.
+- `artifact`: `artifact list|show`, kept here `add|remove|send`, on the pull request `publish|unpublish`.
 - `t3`: `t3 thread|resolve`.
 - `rules`, `setup`, `setup apply … --agent claude` (plan, then yes).
 
 ## How to get to it (user POV)
 
-- A terminal; the agent skill `/murdock-assets`; Settings › Agents.
+- A terminal; the agent skill `/murdock-artifacts`; Settings › Agents.
 
 ## Driving it with vm
 
@@ -20,8 +19,8 @@ Preconditions: baseline.
 
 | Action | Command | Observe |
 |---|---|---|
-| Artifacts | `artifact list 1`, `artifact add FILE 1` (exit 3), `--yes=CODE`, `artifact show NAME 1` | "Usage limits" by Astrid; the plan; the file as it reads |
-| Files | in web-console: `asset list`, `asset add FILE --caption T`, `asset remove NAME`, `asset publish` | 3 then 2 rows; "queued" (not on the host) |
+| Artifacts | `artifact list 1`, `artifact publish FILE 1` (exit 3), `--yes=CODE`, `artifact show NAME 1` | "Usage limits" by Astrid; the plan; the file as it reads |
+| Files kept here | in web-console: `artifact list`, `artifact add FILE --caption T`, `artifact remove FILENAME`, `artifact send` | 3 then 2 rows; "queued" (not on the host) |
 | T3 | `t3 thread`, `t3 resolve 1` | refused: no T3 Code in the world |
 | Rules, setup | in web-console: `rules`; `setup`; `setup apply push=draft --agent claude` (exit 3), `--yes=CODE` | the rules; the plan; "Written." to the world's `~/.claude/rules/murdock.md` and config |
 

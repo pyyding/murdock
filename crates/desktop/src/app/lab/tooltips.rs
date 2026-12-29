@@ -17,7 +17,7 @@ const CASES: &[(&str, Option<&str>, &[&str])] = &[
         &[],
     ),
     (
-        "Open /home/someone/code/murdock/.git/murdock/assets/0193f2a1-7c4e-7b3e-9a1d-5f2e8c6b4a10/walkthrough.mp4",
+        "Open /home/someone/code/murdock/.git/murdock/attachments/0193f2a1-7c4e-7b3e-9a1d-5f2e8c6b4a10/walkthrough.mp4",
         None,
         &[],
     ),

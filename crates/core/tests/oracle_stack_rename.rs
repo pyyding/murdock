@@ -5,7 +5,7 @@
 //! five local pull requests by hand onto their renamed parents; `docs/stacking-model.md`
 //! decision 32.
 //! Domain: one to five branches over trunk, each stacked on trunk or an earlier one, tracked or
-//! not, with a title, a description, an asset, a hidden offer and a linked worktree or none; a hop
+//! not, with a title, a description, an artifact, a hidden offer and a linked worktree or none; a hop
 //! between two of them and the parent new local pull requests open onto, or none; any one renamed
 //! to a fresh name, with a slash or not.
 //! Three tests, a third of a run each, by where the renamed branch is checked out: here, in a
@@ -38,7 +38,7 @@ use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::Git;
 use murdock_core::git::journal::{self, By, Recording, Way};
 use murdock_core::progress::{CHECKING, Progress, State};
-use murdock_core::review::assets;
+use murdock_core::review::kept_files;
 use murdock_core::stack::asked;
 use murdock_core::stack::deed::Changed;
 use murdock_core::stack::rename::{Plan, plan, run};
@@ -54,7 +54,7 @@ struct Branch {
     tracked: bool,
     titled: bool,
     described: bool,
-    asset: bool,
+    artifact: bool,
     dismissed: bool,
     worktree: bool,
 }
@@ -66,7 +66,7 @@ fn branch(i: usize) -> impl Strategy<Value = Branch> {
         tracked: f[0],
         titled: f[1],
         described: f[2],
-        asset: f[3],
+        artifact: f[3],
         dismissed: f[4],
         worktree: f[5],
     })
@@ -155,7 +155,8 @@ fn expected(before: &Read, git: &Git, from: &str, to: &str) -> Read {
     out.store.opens_onto = before.store.opens_onto.as_deref().map(swap);
     let root = git.git_common_dir().join(murdock_core::brand::ID);
     let rel = |p: PathBuf| p.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
-    let (was, is) = (rel(assets::list_file(git, from).unwrap()), rel(assets::list_file(git, to).unwrap()));
+    let (was, is) =
+        (rel(kept_files::list_file(git, from).unwrap()), rel(kept_files::list_file(git, to).unwrap()));
     out.files = before
         .files
         .iter()
@@ -181,10 +182,10 @@ fn build(work: &Path, git: &Recording, w: &World) {
         if b.described {
             set_pr_text(git, &name(i), &on, PrField::Description, &format!("Why {i}\n\nand how")).unwrap();
         }
-        if b.asset {
+        if b.artifact {
             let shot = work.parent().unwrap().join(format!("shot-{i}.png"));
             std::fs::write(&shot, format!("picture {i}")).unwrap();
-            assets::add(git, &name(i), &shot, Some("before"), false).unwrap();
+            kept_files::add(git, &name(i), &shot, Some("before"), false).unwrap();
         }
         if b.dismissed {
             dismiss_offer(git, &name(i)).unwrap();
@@ -885,7 +886,7 @@ fn the_reference_sees_a_lost_child() {
         tracked: true,
         titled: true,
         described: false,
-        asset: false,
+        artifact: false,
         dismissed: false,
         worktree: false,
     };

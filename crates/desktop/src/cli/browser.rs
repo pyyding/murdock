@@ -3,7 +3,7 @@ use murdock_core::artifact_files::browser;
 use murdock_core::brand::CLI;
 
 use super::Args;
-use super::assets::storage_cmd;
+use super::kept_files::storage_cmd;
 
 pub(super) fn browser_cmd(args: &Args) -> Result<()> {
     match args.word(0) {

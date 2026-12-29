@@ -1005,7 +1005,7 @@ impl Cached {
         self.noted(action, changes, |_| None, f)
     }
 
-    /// `write` for one that a stack operation or an asset makes: `says` is what it does and how a person takes
+    /// `write` for one that a stack operation or an artifact makes: `says` is what it does and how a person takes
     /// that back, asked before it with nothing and after it with the host's answer.
     fn noted<T>(
         &self,
@@ -2042,7 +2042,7 @@ mod tests {
         }
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let stack = std::fs::read_dir(src.join("stack")).unwrap().map(|e| e.unwrap().path());
-        let files = stack.filter(|f| f.is_file()).chain([src.join("review/assets.rs")]);
+        let files = stack.filter(|f| f.is_file()).chain([src.join("review/kept_files.rs")]);
         let code: String = files.map(|f| std::fs::read_to_string(f).unwrap()).collect();
         for (name, _) in here.iter().filter(|(_, f)| f.contains("self.write(")) {
             assert!(!code.contains(&format!("forge.{name}(")), "{name} goes through `noted`, not `write`");

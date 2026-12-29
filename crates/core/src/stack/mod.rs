@@ -2664,13 +2664,13 @@ fn submit_chain(
     for ((branch, destination), intent) in chain.iter().zip(&plans) {
         if matches!(intent, Intent::Create) {
             let (msg, _) = pr_text(git, &store, branch, Some(destination))?;
-            if let Some(why) = crate::review::assets::media_refused(git, forge, branch, &msg.body)? {
+            if let Some(why) = crate::review::kept_files::media_refused(git, forge, branch, &msg.body)? {
                 bail!("{branch}: {why}; nothing was pushed");
             }
             // A host that promises nothing is sent them before the branches, which would be left with no
             // pull request. `create_pr` finds them sent.
             if !forge.files_go().takes() {
-                crate::review::assets::send_local(git, forge, branch, &msg.body, &mut |_| {})
+                crate::review::kept_files::send_local(git, forge, branch, &msg.body, &mut |_| {})
                     .with_context(|| format!("{branch}: nothing was pushed"))?;
             }
         }
@@ -2856,7 +2856,7 @@ fn create_pr(
         &msg.body,
         crate::artifact_files::caption::Style::of(forge.kind()),
     );
-    let sent = crate::review::assets::send_local(git, forge, branch, &body, &mut |f| {
+    let sent = crate::review::kept_files::send_local(git, forge, branch, &body, &mut |f| {
         if f.new {
             tracing::info!(target: "murdock::stack", "{branch}: sent {} to the host: {}", f.name, f.url);
         }
@@ -2881,7 +2881,7 @@ fn create_pr(
     let name = |id: &str| who.iter().find(|m| m.id == id).map(|m| m.name.as_str());
     let (pr, mut unasked) = (asked.pr, asked::says(&asked.unasked, name));
     unasked.extend(crate::forge::charts::left_here(&req.description));
-    if let Err(e) = crate::review::assets::record_sent(git, branch, pr.id, &sent.files) {
+    if let Err(e) = crate::review::kept_files::record_sent(git, branch, pr.id, &sent.files) {
         tracing::warn!(target: "murdock::stack", "#{}: noting the pictures sent: {e:#}", pr.id);
     }
     if let Some(t) = store.branches.get_mut(branch)
@@ -2896,12 +2896,12 @@ fn create_pr(
         let open = [vec![format!("#{} is open", pr.id)], unasked.clone()].concat().join(". ");
         wrote.context(open)?;
     }
-    match crate::review::assets::publish(git, forge, branch, pr.id) {
+    match crate::review::kept_files::publish(git, forge, branch, pr.id) {
         Ok(p) if p.waiting.is_some() => {
-            tracing::warn!(target: "murdock::stack", "#{}: assets still queued: {}", pr.id, p.waiting.unwrap_or_default())
+            tracing::warn!(target: "murdock::stack", "#{}: artifacts still queued: {}", pr.id, p.waiting.unwrap_or_default())
         }
         Ok(_) => {}
-        Err(e) => tracing::warn!(target: "murdock::stack", "#{}: assets not published: {e:#}", pr.id),
+        Err(e) => tracing::warn!(target: "murdock::stack", "#{}: artifacts not published: {e:#}", pr.id),
     }
     Ok(Opened { pr, unasked })
 }

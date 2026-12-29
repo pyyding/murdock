@@ -100,7 +100,7 @@ pub fn text(place: &Place, answers: &Answers) -> String {
             format!(
                 "Why CI failed: `{cli} builds PR --log --tests`. Ask the person before `{cli} builds PR rerun NAME`."
             ),
-            format!("A picture of the change: `{cli} asset add FILE --caption TEXT --describe`."),
+            format!("A picture of the change: `{cli} artifact add FILE --caption TEXT --describe`."),
         ],
     );
 

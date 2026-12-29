@@ -12,7 +12,7 @@ use crate::review::pending::{Library, PendingComments, Receipt};
 use crate::review::{
     Scope,
     ahead::{Ahead, LineMap},
-    assets,
+    kept_files,
 };
 use crate::text::plural;
 use std::{collections::HashMap, rc::Rc};
@@ -383,7 +383,7 @@ impl Session {
 
     fn with_pictures_up(&self, text: &str) -> Result<String> {
         match text.contains("](file://") {
-            true => assets::send_comment_pictures(&self.review_git()?, self.forge.as_ref(), text),
+            true => kept_files::send_comment_pictures(&self.review_git()?, self.forge.as_ref(), text),
             false => Ok(text.into()),
         }
     }

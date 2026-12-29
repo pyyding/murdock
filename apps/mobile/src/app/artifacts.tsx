@@ -3,26 +3,26 @@ import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams, useRouter } from '@/ui/navigation';
 import { RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useWriteHere } from '@/api/here';
-import type { AssetRow, Change } from '@/api/types';
+import type { KeptFileRow, Change } from '@/api/types';
 import { touched, useRead } from '@/api/read';
 import { about, paramsOf, targetOf } from '@/lib/target';
 import { Scroll } from '@/ui/Scroll';
 import { Empty } from '@/ui/native';
 import { Tile } from '@/ui/Shown';
 
-export default function Assets() {
+export default function Artifacts() {
   const target = targetOf(useLocalSearchParams());
   const read = useRead<Change>(about('change', target));
   const { width } = useWindowDimensions();
   const router = useRouter();
-  const { press } = useWriteHere('/v1/asset/remove', () => touched([about('change', target)]));
+  const { press } = useWriteHere('/v1/artifact/remove', () => touched([about('change', target)]));
   if (!read.data) return <Empty of={read} what="the change" />;
-  const may = read.data.can.add_assets;
-  const ask = (a: AssetRow) => {
+  const may = read.data.can.add_files;
+  const ask = (a: KeptFileRow) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     showOptions(
       { title: a.title, message: 'A description that shows it keeps it.', options: ['Take it off this change', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
-      (n) => n === 0 && press({ repo: target.repo, pr: target.pr ? Number(target.pr) : null, branch: target.branch ?? null, asset: a.key }),
+      (n) => n === 0 && press({ repo: target.repo, pr: target.pr ? Number(target.pr) : null, branch: target.branch ?? null, file: a.key }),
     );
   };
   const across = width > 700 ? 3 : 1;
@@ -38,7 +38,7 @@ export default function Assets() {
         contentContainerStyle={styles.page}>
         {Array.from({ length: across }, (_, at) => (
           <View key={at} style={styles.column}>
-            {read.data!.assets.filter((_, n) => n % across === at).map((a) => <Tile key={a.key} caption target={target} of={a} onHold={may ? () => ask(a) : undefined} />)}
+            {read.data!.kept_files.filter((_, n) => n % across === at).map((a) => <Tile key={a.key} caption target={target} of={a} onHold={may ? () => ask(a) : undefined} />)}
           </View>
         ))}
       </Scroll>

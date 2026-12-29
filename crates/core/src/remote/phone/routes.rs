@@ -29,6 +29,6 @@ routes! {
     POST "/v1/resolve": ResolveRequest => Done;
     POST "/v1/verdict": VerdictRequest => Answered;
     POST "/v1/build/rerun": RerunRequest => Done;
-    POST "/v1/asset/add": AssetRequest => AssetAnswer;
-    POST "/v1/asset/remove": AssetGone => Done;
+    POST "/v1/artifact/add": KeptFileRequest => KeptFileAnswer;
+    POST "/v1/artifact/remove": KeptFileGone => Done;
 }

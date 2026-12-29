@@ -232,14 +232,14 @@ fn pictures_are_read_side_by_side(repo: &RepoRef, home: &Path) {
 
 /// Law e, where nobody asked about the plan before, and on GitHub, whose upload promises nothing.
 fn a_push_whose_pictures_stay_pushes_nothing(repo: &RepoRef, picture: &Path) {
-    use murdock_core::review::assets;
+    use murdock_core::review::kept_files;
     access::forget("bb");
     for host in [ProviderKind::Bitbucket, ProviderKind::GitHub] {
         let (_t, work, git) = support::repo();
         support::sh(&work, &["checkout", "-q", "-b", "feat/shot"]);
         support::commit(&work, "f.txt", "x\n", "Add f");
-        let (_, line) = assets::attach_local(&git, "feat/shot", picture, None).unwrap();
-        assets::attach_to_local(&git, "feat/shot", "main", &[line]).unwrap();
+        let (_, line) = kept_files::attach_local(&git, "feat/shot", picture, None).unwrap();
+        kept_files::attach_to_local(&git, "feat/shot", "main", &[line]).unwrap();
         let fake = Arc::new(FakeForge::new(host).through_adapter());
         let forge: Arc<dyn Forge> = match host {
             ProviderKind::GitHub => fake.clone(),

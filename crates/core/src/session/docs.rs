@@ -10,11 +10,11 @@ use crate::review::{attachments, library::Library, pending, private::Owner};
 pub struct Docs {
     pub kinds: crate::review::kinds::Rules,
     pub settings: crate::review::settings::Settings,
-    pub assets: Vec<BranchAsset>,
+    pub kept_files: Vec<BranchFile>,
 }
 
 #[derive(Debug, Clone)]
-pub struct BranchAsset {
+pub struct BranchFile {
     pub path: std::path::PathBuf,
     pub title: String,
     pub branch: String,
@@ -69,14 +69,18 @@ impl Session {
 
     /// What is kept here for a change: `branch` is its own, where it has one.
     pub fn docs_for(&self, branch: Option<&str>) -> Docs {
-        Docs { assets: self.read_assets(branch), kinds: self.kind_rules(), settings: self.review_settings() }
+        Docs {
+            kept_files: self.read_kept_files(branch),
+            kinds: self.kind_rules(),
+            settings: self.review_settings(),
+        }
     }
 
-    fn read_assets(&self, branch: Option<&str>) -> Vec<BranchAsset> {
-        use crate::review::assets;
+    fn read_kept_files(&self, branch: Option<&str>) -> Vec<BranchFile> {
+        use crate::review::kept_files;
         let (Some(git), Some(branch)) = (self.git.as_ref(), branch) else { return Vec::new() };
-        let all = assets::list(git, branch).unwrap_or_else(|e| {
-            tracing::warn!(target: "murdock::library", "assets of {branch}: {e:#}");
+        let all = kept_files::list(git, branch).unwrap_or_else(|e| {
+            tracing::warn!(target: "murdock::library", "artifacts of {branch}: {e:#}");
             Vec::new()
         });
         let mut said: std::collections::HashMap<Option<String>, Option<String>> = Default::default();
@@ -86,23 +90,16 @@ impl Session {
         all.iter()
             .enumerate()
             .filter_map(|(n, a)| {
-                let path = assets::path(git, a).ok()?;
+                let path = kept_files::path(git, a).ok()?;
                 let stale = said
                     .entry(a.head.clone())
-                    .or_insert_with(|| assets::since(git, branch, a).warning())
+                    .or_insert_with(|| kept_files::since(git, branch, a).warning())
                     .clone();
                 let title = a.caption.clone().unwrap_or_else(|| a.name.clone());
-                let used = assets::uses(git, a, description.as_deref()).iter().map(|u| u.says()).collect();
+                let used =
+                    kept_files::uses(git, a, description.as_deref()).iter().map(|u| u.says()).collect();
                 let sent = a.uploaded.clone().filter(|_| a.pr.is_some());
-                Some(BranchAsset {
-                    path,
-                    title,
-                    stale,
-                    branch: branch.to_string(),
-                    number: n + 1,
-                    used,
-                    sent,
-                })
+                Some(BranchFile { path, title, stale, branch: branch.to_string(), number: n + 1, used, sent })
             })
             .collect()
     }

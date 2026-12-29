@@ -306,13 +306,13 @@ impl Phone {
                         Ok(done)
                     }),
                     "/v1/resolve" => run(machine, r, |q| act::resolve(s, q)),
-                    "/v1/asset/add" => run(machine, r, |q: wire::AssetRequest| {
+                    "/v1/artifact/add" => run(machine, r, |q: wire::KeptFileRequest| {
                         let which = Which::named(q.pr, q.branch.clone())?;
                         pictures::add(s, &*self.held(&session, &which, None)?, q)
                     }),
-                    "/v1/asset/remove" => run(machine, r, |q: wire::AssetGone| {
+                    "/v1/artifact/remove" => run(machine, r, |q: wire::KeptFileGone| {
                         let which = Which::named(q.pr, q.branch)?;
-                        pictures::remove(s, &*self.held(&session, &which, None)?, &q.asset)
+                        pictures::remove(s, &*self.held(&session, &which, None)?, &q.file)
                     }),
                     "/v1/build/rerun" => run(machine, r, |q| act::rerun(s, q)),
                     "/v1/review/edit" => run(machine, r, |q| act::review_edit(s, q)),

@@ -7,7 +7,7 @@ import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native
 import { copyOf, sourceOf } from '@/api/picture';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRead } from '@/api/read';
-import type { AssetRow, ShownView } from '@/api/types';
+import type { KeptFileRow, ShownView } from '@/api/types';
 import { about, targetOf, type Target } from '@/lib/target';
 import { Action } from '@/ui/Action';
 import { Line, useCode } from '@/ui/Code';
@@ -19,7 +19,7 @@ import { Table } from '@/ui/Table';
 import { c } from '@/ui/theme';
 
 export default function Shown() {
-  const p = useLocalSearchParams<{ key: string; title: string; kind: AssetRow['kind']; reads?: string }>();
+  const p = useLocalSearchParams<{ key: string; title: string; kind: KeptFileRow['kind']; reads?: string }>();
   const target = targetOf(p);
   const [busy, setBusy] = useState(false);
   const share = async () => {

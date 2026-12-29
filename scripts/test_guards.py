@@ -392,7 +392,7 @@ class Settings(unittest.TestCase):
     def test_the_persons_settings_are_refused(self):
         for name in (
             ".config/murdock/config.toml", ".config/murdock/machine/remotes.json", ".claude/settings.json", ".claude/CLAUDE.md",
-            ".claude/skills/new/SKILL.md", ".claude/skills/linked/murdock-assets/SKILL.md", ".claude/agents/a.md",
+            ".claude/skills/new/SKILL.md", ".claude/skills/linked/murdock-artifacts/SKILL.md", ".claude/agents/a.md",
             ".claude/plugins/a.json", ".codex/config.toml", ".codex/AGENTS.md", ".codex/rules/default.rules",
         ):
             for path in (self.home / name, f"~/{name}", f"{self.home}/code/../{name}"):
@@ -417,7 +417,7 @@ class Settings(unittest.TestCase):
             self.sandbox / ".codex/AGENTS.md",
             REPO / ".claude/settings.json",
             REPO / ".claude/skills/verify-murdock/SKILL.md",
-            REPO / "skills/murdock-assets/SKILL.md",
+            REPO / "skills/murdock-artifacts/SKILL.md",
         ):
             with self.subTest(path=path):
                 said = self.ask(path)

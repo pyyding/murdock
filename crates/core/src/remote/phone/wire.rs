@@ -161,7 +161,7 @@ wire! {
         pub unpushed: u32,
         pub stack: Vec<StackRow>,
         pub pictures: Vec<PictureRow>,
-        pub assets: Vec<AssetRow>,
+        pub kept_files: Vec<KeptFileRow>,
         pub artifacts: Vec<ArtifactRow>,
         /// Why the host's artifacts are not here, where it did not say them.
         pub artifacts_unread: Option<String>,
@@ -223,12 +223,12 @@ wire! {
 
     #[derive(Copy)]
     #[serde(rename_all = "snake_case")]
-    pub enum AssetKind { Picture, Recording, File }
+    pub enum KeptFileKind { Picture, Recording, File }
 
-    pub struct AssetRow {
+    pub struct KeptFileRow {
         pub key: String,
         pub title: String,
-        pub kind: AssetKind,
+        pub kind: KeptFileKind,
         pub width: u32,
         pub height: u32,
         pub reads: bool,
@@ -252,7 +252,7 @@ wire! {
         pub review: bool,
         pub comment_lines: bool,
         pub browse: bool,
-        pub add_assets: bool,
+        pub add_files: bool,
     }
 
     #[derive(Copy)]
@@ -685,7 +685,7 @@ wire! {
         pub build: String,
     }
 
-    pub struct AssetRequest {
+    pub struct KeptFileRequest {
         pub key: String,
         pub repo: String,
         pub pr: Option<u64>,
@@ -696,16 +696,16 @@ wire! {
         pub describe: bool,
     }
 
-    pub struct AssetAnswer {
+    pub struct KeptFileAnswer {
         pub waits: Option<String>,
     }
 
-    pub struct AssetGone {
+    pub struct KeptFileGone {
         pub key: String,
         pub repo: String,
         pub pr: Option<u64>,
         pub branch: Option<String>,
-        pub asset: String,
+        pub file: String,
     }
 
     pub struct Done {

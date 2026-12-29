@@ -1,15 +1,22 @@
 # Artifacts
 
-An **artifact** is a named document on a pull request for the people reviewing it. It is Markdown or
-HTML, it says which commit it describes, and it shows who wrote it and when it changed. Examples: a
-before and after, a performance report, a page an agent made to show its work. An **asset**
-(`review/assets.rs`) is a file kept with the branch on this machine. An artifact is on the host.
-The change's assets area shows both, artifacts first. The code is `core/forge/artifacts.rs`.
+An **artifact** is any file that goes with a change: a picture, a recording, a page, a report, a CSV. It is in one of
+two places, and `murdock artifact` and the change's page show both in one list, those on the pull request first:
 
-**An `.html` or `.md` file kept as an asset is shown as an artifact is**: the same tile, the same page in the panel
+- **Kept here** (`review/kept_files.rs`): filed with the branch on this computer, and named by its number. `artifact add`
+  keeps one. A picture or a recording goes up with the description that shows it.
+- **On the pull request** (`forge/artifacts.rs`): a Markdown or HTML document with a name, for the people reviewing. It
+  says which commit it describes, who wrote it and when it changed. `artifact publish` puts one there.
+
+A name is never all digits, so `artifact show` and a link's `#artifact=` take either.
+
+**The lists are in `murdock/assets/BRANCH.json`** in the repository's git folder, an older name that stays: what was kept
+under it is read where it is, and nothing is moved.
+
+**An `.html` or `.md` file kept here is shown as a published one is**: the same tile, the same page in the panel
 behind the same walls, the same reading (`ShownArtifact::kept`). Its file is read when it is opened, up to 8 MB, and
 nothing is sent. What the page may have is that file alone: pictures and scripts that lay beside it were not kept with it
-and are missing, where `artifact add` puts its pictures inside. Only a file kept here is read from the disk: an
+and are missing, where `artifact publish` puts its pictures inside. Only a file kept here is read from the disk: an
 address the host gives is one of the web's or an attachment's (`page_file`).
 
 **Any other file that holds a text opens in the panel too** (`detail/artifacts/lined.rs`): a log, a JSON file, code. It
@@ -50,21 +57,21 @@ Where the page is an attachment of the pull request, which on Bitbucket has no a
 words instead: ``Page: `NAME-hash.html` (in Attachments)``. Murdock finds the file by that name. The page's text
 is in the comment only where no file could go up. No page text, chart text or link ever goes in the description.
 The page goes up as `NAME.html` the first way that takes it (`docs/artifact-adapters.md`). If none does,
-the comment holds the text alone and `artifact add` says so. A
+the comment holds the text alone and `artifact publish` says so. A
 teammate without Murdock reads the comment as it is, and the link opens the page. Murdock reads
 artifacts out of the comments it has already fetched, so they cost no extra request. A page link is
 read only when it is an `https://` or `http://` address.
 
 An artifact belongs to whoever wrote its comment. Two people can each have one of the same name, and
-both show, each with its author. `artifact add` edits only a comment of yours, and posts a new one
+both show, each with its author. `artifact publish` edits only a comment of yours, and posts a new one
 when the name is someone else's. On GitHub, where a name holds one artifact with versions, putting
-yours over a teammate's asks first. `artifact remove` deletes every comment of yours with that name and
+yours over a teammate's asks first. `artifact unpublish` deletes every comment of yours with that name and
 never another person's, and their page: this account's attachment, or the file in the repository's
 Downloads. An attachment goes first, so where the adapter cannot be reached nothing is removed.
 
-**Nothing is left behind.** After `artifact add`, and with `artifact remove`, this account's attachments are read,
+**Nothing is left behind.** After `artifact publish`, and with `artifact unpublish`, this account's attachments are read,
 and those made of an artifact of this name that no comment of this account's names are taken off: a page whose
-comment never came, or one a failed replace left. `artifact remove` and a replace name them in their plan.
+comment never came, or one a failed replace left. `artifact unpublish` and a replace name them in their plan.
 `murdock artifact storage attachments PR` lists what is attached, and whose it is. One the host names no uploader of is
 never taken off.
 
@@ -74,11 +81,11 @@ letter or digit, at most 231 characters, and not all digits.
 ## Putting one up
 
 ```sh
-murdock artifact add report.html                 # named `report`, at the pull request's head
-murdock artifact add perf.md --name "Perf report"
-murdock artifact list                            # each with its commit; older ones possibly out of date
+murdock artifact publish report.html             # named `report`, at the pull request's head
+murdock artifact publish perf.md --name "Perf report"
+murdock artifact list                            # each with its commit, then what is kept here
 murdock artifact show "Perf report"              # as it reads; a page as its text
-murdock artifact remove "Perf report"            # asks first: GitHub drops every version
+murdock artifact unpublish "Perf report"         # asks first: GitHub drops every version
 murdock artifact setup                           # how pages open in the app on this system
 ```
 
@@ -87,7 +94,7 @@ murdock artifact setup                           # how pages open in the app on 
 - **Pictures beside a Markdown file** go up first, where any picture of the connection goes (`docs/artifact-adapters.md`).
   If one does not, nothing is sent: make it a page instead, which carries its pictures inside.
 - Publishing a name again replaces it. On GitHub that adds a version. Elsewhere it edits the same
-  comment, which keeps no earlier version, so `artifact add` prints its plan and waits for a yes
+  comment, which keeps no earlier version, so `artifact publish` prints its plan and waits for a yes
   (exit 3, then `--yes=CODE`). The plan names the file and what it says, so a yes covers those words
   and not a file written again since. `--commit` takes any revision and sends its full SHA.
 - The comment is checked to read back as the artifact before it is sent.
@@ -328,6 +335,6 @@ check runs it. On Android the web view lets a page go on when the app is slow to
 
 - GitHub's upload for a Markdown artifact's pictures has not run against GitHub yet (`docs/hosts.md`).
 - Version history is read as the newest version only. `GET …/artifacts/{name}` has the rest.
-- The phone shows an `.html` file kept as an asset only as **Open in another app**; an `.md` one it reads.
+- The phone shows an `.html` file kept here only as **Open in another app**; an `.md` one it reads.
 - The phone runs no scripts of a page, has no way to add or remove an artifact, and shows a page's text on Android.
 - The page inside the panel on macOS has not run on a Mac yet, and no check runs `hostile.html` there.

@@ -184,11 +184,11 @@ pub(super) fn kept(local: bool, says: Div, t: &Theme) -> Div {
 }
 
 fn branch_shown(
-    assets: &[murdock_core::session::BranchAsset],
+    artifacts: &[murdock_core::session::BranchFile],
     kept: &[crate::change::ShownArtifact],
     description: &str,
 ) -> Vec<Shown> {
-    assets
+    artifacts
         .iter()
         .rev()
         .map(|a| {
@@ -215,7 +215,7 @@ pub(super) fn numbered(shown: &[Shown], n: usize) -> Option<usize> {
     shown.iter().position(|s| s.remove.as_ref().is_some_and(|(_, at)| *at == n))
 }
 
-/// Whether a picture of the description is this asset's file.
+/// Whether a picture of the description is this artifact's file.
 pub(super) fn is_shown_by(a: &Shown, b: &crate::markdown::Block) -> bool {
     let crate::markdown::Block::Picture { url, fallback, caption, .. } = b else { return false };
     let says = [url.as_str(), &fallback.text, caption.as_deref().unwrap_or_default()];
@@ -268,7 +268,7 @@ impl Main {
                 url: None,
             })
             .collect();
-        out.extend(branch_shown(&c.assets, &c.kept, &c.description));
+        out.extend(branch_shown(&c.kept_files, &c.kept, &c.description));
         out
     }
 
@@ -335,16 +335,16 @@ impl Main {
                         "Remove it from the change's artifacts; a description that shows it keeps the file",
                     )
                     .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.remove_asset(&branch, n, cx)),
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.remove_kept_file(&branch, n, cx)),
                     )
             }))
     }
 
-    fn remove_asset(&mut self, branch: &str, n: usize, cx: &mut Context<Self>) {
+    fn remove_kept_file(&mut self, branch: &str, n: usize, cx: &mut Context<Self>) {
         let Some(git) = self.detail_session().and_then(|s| s.git().ok().cloned()) else { return };
-        match murdock_core::review::assets::remove(&git, branch, &n.to_string()) {
+        match murdock_core::review::kept_files::remove(&git, branch, &n.to_string()) {
             Ok(a) => {
-                tracing::info!(target: "murdock::ui", "asset {} of {branch} removed", a.name);
+                tracing::info!(target: "murdock::ui", "artifact {} of {branch} removed", a.name);
                 self.answer(format!("removed {} from the artifacts", a.name));
                 self.reload_detail(cx);
             }
@@ -745,14 +745,14 @@ impl Main {
             .child(div().flex_1())
             .child(actions)
             .child(
-                button("asset-close", "")
+                button("artifact-close", "")
                     .icon(Icon::Close)
                     .small()
                     .tooltip("Close (esc)")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.media.leave_full(cx))),
             );
         let card = large_card(t)
-            .id("asset-modal")
+            .id("artifact-modal")
             .flex()
             .flex_col()
             .gap_3()
@@ -871,8 +871,8 @@ pub(super) fn play_mark(size: f32, t: &Theme) -> Div {
 mod tests {
     use super::*;
 
-    fn asset(name: &str, number: usize) -> murdock_core::session::BranchAsset {
-        murdock_core::session::BranchAsset {
+    fn artifact(name: &str, number: usize) -> murdock_core::session::BranchFile {
+        murdock_core::session::BranchFile {
             path: PathBuf::from(format!("/a/{name}.png")),
             title: name.into(),
             branch: "feat".into(),
@@ -885,7 +885,7 @@ mod tests {
 
     #[test]
     fn a_sent_file_is_on_the_pull_request_while_its_text_shows_it() {
-        let mut sent = asset("after", 1);
+        let mut sent = artifact("after", 1);
         sent.sent = Some("https://host/7f3a".into());
         let at = |text: &str| branch_shown(&[sent.clone()], &[], text).remove(0);
         assert!(!at("![It works](https://host/7f3a)").local);
@@ -893,8 +893,8 @@ mod tests {
     }
 
     #[test]
-    fn an_asset_link_counts_as_asset_list_does() {
-        let shown = branch_shown(&[asset("before", 1), asset("after", 2)], &[], "");
+    fn an_artifact_link_counts_as_artifact_list_does() {
+        let shown = branch_shown(&[artifact("before", 1), artifact("after", 2)], &[], "");
         assert_eq!(shown[0].title, "after", "the newest is first");
         let at = |n| numbered(&shown, n).map(|i| shown[i].title.clone());
         assert_eq!(at(1).as_deref(), Some("before"));

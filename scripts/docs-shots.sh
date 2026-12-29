@@ -83,7 +83,7 @@ desktop() {
   fi
   if want recording; then
     up 1280 800
-    open_ "murdock://diff$API#asset=1"
+    open_ "murdock://diff$API#artifact=1"
     press "Fill the window"
     headless x mousemove "$(px 640)" "$(px 300)" click 1; sleep 5
     headless x key space; sleep 1
@@ -107,7 +107,7 @@ desktop() {
   fi
   if want pictures; then
     up 1280 800
-    open_ "murdock://diff$API#asset=3"
+    open_ "murdock://diff$API#artifact=3"
     away
     shot pictures 0 0 1280 584
   fi

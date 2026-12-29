@@ -41,7 +41,7 @@ waits: string | null, auto_merge: boolean, cancel_auto_merge: OpButton | null, t
 /**
  * Where it starts instead, when nothing starts here.
  */
-below: BelowRow | null, more: Array<OpButton>, undo: OpButton | null, says: string | null, tone: Tone, unpushed: number, stack: Array<StackRow>, pictures: Array<PictureRow>, assets: Array<AssetRow>, artifacts: Array<ArtifactRow>,
+below: BelowRow | null, more: Array<OpButton>, undo: OpButton | null, says: string | null, tone: Tone, unpushed: number, stack: Array<StackRow>, pictures: Array<PictureRow>, kept_files: Array<KeptFileRow>, artifacts: Array<ArtifactRow>,
 /**
  * Why the host's artifacts are not here, where it did not say them.
  */
@@ -89,13 +89,13 @@ export type PictureRow = { href: string, key: string, width: number, height: num
  */
 dark: string | null, };
 
-export type AssetKind = "picture" | "recording" | "file";
+export type KeptFileKind = "picture" | "recording" | "file";
 
-export type AssetRow = { key: string, title: string, kind: AssetKind, width: number, height: number, reads: boolean, };
+export type KeptFileRow = { key: string, title: string, kind: KeptFileKind, width: number, height: number, reads: boolean, };
 
 export type KindRow = { kind: string, files: number, added: number, removed: number, };
 
-export type Can = { comment: boolean, approve: boolean, request_changes: boolean, edit: boolean, move_tasks: boolean, ask_again: boolean, mark_viewed: boolean, review: boolean, comment_lines: boolean, browse: boolean, add_assets: boolean, };
+export type Can = { comment: boolean, approve: boolean, request_changes: boolean, edit: boolean, move_tasks: boolean, ask_again: boolean, mark_viewed: boolean, review: boolean, comment_lines: boolean, browse: boolean, add_files: boolean, };
 
 export type FileStatus = "added" | "deleted" | "modified" | "renamed";
 
@@ -234,11 +234,11 @@ verdict_unsure: boolean, };
 
 export type RerunRequest = { key: string, repo: string, pr: number, build: string, };
 
-export type AssetRequest = { key: string, repo: string, pr: number | null, branch: string | null, name: string, data: string, caption: string | null, describe: boolean, };
+export type KeptFileRequest = { key: string, repo: string, pr: number | null, branch: string | null, name: string, data: string, caption: string | null, describe: boolean, };
 
-export type AssetAnswer = { waits: string | null, };
+export type KeptFileAnswer = { waits: string | null, };
 
-export type AssetGone = { key: string, repo: string, pr: number | null, branch: string | null, asset: string, };
+export type KeptFileGone = { key: string, repo: string, pr: number | null, branch: string | null, file: string, };
 
 export type Done = { said: string, };
 
@@ -255,6 +255,6 @@ export type Writes = {
 "/v1/resolve": { sends: ResolveRequest, hears: Done, },
 "/v1/verdict": { sends: VerdictRequest, hears: Answered, },
 "/v1/build/rerun": { sends: RerunRequest, hears: Done, },
-"/v1/asset/add": { sends: AssetRequest, hears: AssetAnswer, },
-"/v1/asset/remove": { sends: AssetGone, hears: Done, },
+"/v1/artifact/add": { sends: KeptFileRequest, hears: KeptFileAnswer, },
+"/v1/artifact/remove": { sends: KeptFileGone, hears: Done, },
 };

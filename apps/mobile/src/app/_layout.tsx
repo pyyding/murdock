@@ -80,7 +80,7 @@ export default function Root() {
             <Stack.Screen name="file" options={({ route }) => ({ title: '', ...((route.params as { held?: string } | undefined)?.held ? { presentation: 'modal' } : {}) })} />
             <Stack.Screen name="build" options={{ title: '' }} />
             <Stack.Screen name="log" options={{ title: '' }} />
-            <Stack.Screen name="assets" options={{ title: 'Assets' }} />
+            <Stack.Screen name="artifacts" options={{ title: 'Artifacts' }} />
             <Stack.Screen name="artifact" options={{ title: '' }} />
             <Stack.Screen name="shown" options={{ title: '' }} />
             <Stack.Screen name="branches" options={{ title: 'Other branches', headerTransparent: !android }} />

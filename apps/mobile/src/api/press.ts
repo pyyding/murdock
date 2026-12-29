@@ -5,7 +5,7 @@ export type Press<B> = { key: string; body: B };
 const SAME = 30 * 60_000;
 export const stillUnheard = (at: number, now: number) => now - at < SAME;
 
-const adds = (path: string) => path === '/v1/comment' || path === '/v1/review/add' || path === '/v1/asset/add';
+const adds = (path: string) => path === '/v1/comment' || path === '/v1/review/add' || path === '/v1/artifact/add';
 
 export function settles(answered: { path: string; body: any }, old: { path: string; body: any }): boolean {
   if (adds(answered.path) || adds(old.path) || answered.body.repo !== old.body.repo) return false;

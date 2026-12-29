@@ -4,13 +4,13 @@ use murdock_core::git::journal::{self, Recording};
 use murdock_core::stack::hop::Step;
 
 mod artifacts;
-mod assets;
 mod browser;
 mod change;
 mod doctor;
 mod feedback;
 mod help;
 mod host;
+mod kept_files;
 mod link;
 mod packs;
 mod repositories;
@@ -31,7 +31,6 @@ mod workspace;
 pub(crate) use change::{ChangeAt, change_of};
 pub(crate) use typed::Args;
 
-use assets::asset_cmd;
 use browser::browser_cmd;
 use change::{browse_cmd, check_cmd, diff, highlight_cmd};
 use doctor::doctor_cmd;
@@ -63,7 +62,7 @@ impl Writes {
             Writes::Always(what) => Some(what),
             Writes::Artifact => match names[1..] {
                 ["storage", "set" | "clear" | "downloads"] => Some("config"),
-                ["add" | "remove"] => Some("artifacts"),
+                ["add" | "remove" | "send" | "publish" | "unpublish"] => Some("artifacts"),
                 _ => None,
             },
         }
@@ -121,7 +120,6 @@ static COMMANDS: &[Command] = &[
     moves("push", submit, STACK),
     cmd("pr", pr_cmd, Writes::Always("pr")),
     cmd("browser", browser_cmd, Writes::Never),
-    cmd("asset", asset_cmd, Writes::Always("assets")),
     cmd("artifact", artifacts::artifact_cmd, Writes::Artifact),
     moves("decline", decline, STACK),
     cmd("status", status, Writes::Never),

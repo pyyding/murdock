@@ -366,7 +366,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .notes(&[
                 "The parent is trunk when none is given. Run on a tracked branch, it moves it onto another parent.",
                 "`pr conventions` says how titles and descriptions are written here.",
-                "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.",
+                "A line `![alt](FILE)` or `![alt](artifact:N)` in a description puts that picture or recording there: it is kept as an artifact and goes up through the connection's artifact storage, now or at push, and only its link changes. `artifact:N` with no caption of its own shows the artifact's `--caption` under it.",
                 "Run in a T3 Code thread (`T3CODE_THREAD_ID`), it notes that the thread made the branch, for its link on the pull request.",
             ])
             .eg(&[("track main --title \"Cache rows\" --description-file pr.md", "a local pull request onto main")]),
@@ -428,7 +428,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 ),
             ])
             .notes(&[
-                "The checked-out branch when only NEW is given. Its parent, base, title, description and assets move to NEW, and the branches on it stay stacked on it.",
+                "The checked-out branch when only NEW is given. Its parent, base, title, description and artifacts move to NEW, and the branches on it stay stacked on it.",
                 "A branch only this machine has is renamed at once, and `undo ID` puts the old name back.",
                 "A branch origin has asks first: NEW goes up, the pull requests onto the old name are pointed at NEW, and the old name is deleted on origin. The host goes first and the rename here last; one that stopped part way is finished by running it again.",
                 "No host lets a pull request change its source branch, so a branch with an open one is refused unless --replace-pr is given: it is closed with a note and opened again from NEW, and the refusal says how many approvals and comments stay behind on it.",
@@ -574,7 +574,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .subs(&[s(&["edit"], Shown, "Write the description")
                         .forms(&["--file FILE|- [--now]", "TEXT|- [--now]"])
                         .flags(&[val(&["--file"], "FILE|-", "take it from a file, or - for stdin"), NOW])
-                        .notes(&[WAITS, "An empty text is refused, so this does not clear a description.", "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."])]),
+                        .notes(&[WAITS, "An empty text is refused, so this does not clear a description.", "A line `![alt](FILE)` or `![alt](artifact:N)` in a description puts that picture or recording there: it is kept as an artifact and goes up through the connection's artifact storage, now or at push, and only its link changes. `artifact:N` with no caption of its own shows the artifact's `--caption` under it."])]),
                 s(&["waiting"], Reads, "The new title or description that waits here, beside what reviewers see")
                     .after()
                     .forms(&["[--json]"])
@@ -671,10 +671,20 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Agents,
-        s(&["asset", "assets"], Reads, "Files kept with a change: pictures, recordings, anything")
-            .forms(&["[--branch BRANCH]"])
+        s(&["artifact", "artifacts"], Reads, "Files with a change: pictures, recordings, pages, reports, anything")
+            .forms(&["[PR] [--branch BRANCH]"])
             .flags(&[val(&["--branch"], "BRANCH", "another branch's")])
+            .notes(&[
+                "One kept here has a number and stays on this computer until it is sent. One on the pull request has a name, and every reviewer sees it.",
+                "GitHub keeps the published ones itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Taking one off always asks. A page is read as its text here, never run.",
+            ])
             .subs(&[
+                s(&["list"], Reads, "What is on the pull request, by name, then what is kept here, by number")
+                    .forms(&["[PR|BRANCH|--branch BRANCH]"])
+                    .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
+                s(&["show"], Reads, "One as it reads; a page as its text")
+                    .forms(&["NAME [PR]", "N [PR|--branch BRANCH]"])
+                    .flags(&[val(&["--branch"], "BRANCH", "another branch's, by its number there")]),
                 s(&["add"], Here, "Keep a file with the change")
                     .forms(&["FILE [--caption TEXT] [--describe] [--branch BRANCH]"])
                     .flags(&[
@@ -683,31 +693,16 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                         val(&["--branch"], "BRANCH", "another branch's change"),
                     ])
                     .notes(&[
-                        "`--describe` puts it at the description's end; to put it in the middle, write `![alt](asset:N)` there instead.",
-                        "Its `--caption` is what shows under the picture in the description, in the form the host draws (Bitbucket's own caption; on GitHub and GitLab an emphasised line joined under it); the alt shows on no page. `asset:N` written with no caption of its own takes it.",
+                        "`--describe` puts it at the description's end; to put it in the middle, write `![alt](artifact:N)` there instead.",
+                        "Its `--caption` is what shows under the picture in the description, in the form the host draws (Bitbucket's own caption; on GitHub and GitLab an emphasised line joined under it); the alt shows on no page. `artifact:N` written with no caption of its own takes it.",
                     ]),
-                s(&["list"], Reads, "The change's files and where each is used")
+                s(&["remove"], Here, "Take one kept here off the list; its file stays in the store")
+                    .forms(&["N|FILENAME [--branch BRANCH]"])
+                    .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
+                s(&["send"], Shown, "Send pictures waiting for the description")
                     .forms(&["[BRANCH|--branch BRANCH]"])
                     .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
-                s(&["remove"], Here, "Take one off the list; its file stays in the store")
-                    .forms(&["N|NAME [--branch BRANCH]"])
-                    .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
-                s(&["publish"], Shown, "Send pictures waiting for the description")
-                    .forms(&["[BRANCH|--branch BRANCH]"])
-                    .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
-            ]),
-    ),
-    (
-        Group::Agents,
-        s(&["artifact", "artifacts"], Reads, "Documents on the pull request for its reviewers: Markdown or HTML")
-            .forms(&["[PR]"])
-            .notes(&[
-                "GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.",
-            ])
-            .subs(&[
-                s(&["list"], Reads, "The pull request's artifacts and the commit each describes").forms(&["[PR]"]),
-                s(&["show"], Reads, "One artifact as it reads; a page as its text").forms(&["NAME [PR]"]),
-                s(&["add"], Asks, "Put a .md or .html file up as an artifact, or a new version of one")
+                s(&["publish"], Asks, "Put a .md or .html file on the pull request by name, or a new version of one")
                     .forms(&["FILE [--name NAME] [--commit REV] [PR] [--dry-run] [--yes]"])
                     .flags(&[
                         val(&["--name"], "NAME", "what it is called; the file's name without its ending by default"),
@@ -715,9 +710,9 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                         DRY,
                         YES,
                     ]),
+                s(&["unpublish"], Asks, "Take one off the pull request").forms(&["NAME [PR] [--dry-run] [--yes]"]).flags(&[DRY, YES]),
                 s(&["setup"], Reads, "How HTML ones open in the app on this system, and the command that would open them inside it")
                     .forms(&[""]),
-                s(&["remove"], Asks, "Take one off the pull request").forms(&["NAME [PR] [--dry-run] [--yes]"]).flags(&[DRY, YES]),
                 s(&["storage"], Reads, "Where a connection's pictures and artifacts go").forms(&["[status]"]).subs(&[
                     s(&["setup"], Reads, "The steps for your agent to set one up, change it or take it away")
                         .forms(&["[CONNECTION]"])

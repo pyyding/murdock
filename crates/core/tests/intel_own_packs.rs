@@ -125,17 +125,17 @@ fn a_hook_with_another_name_is_an_alarm_for_every_call_it_hid() {
 
 #[test]
 fn a_path_moved_into_a_constant_is_an_alarm_that_names_the_call() {
-    let (_, after) = tidied(|path, text| match path.ends_with("app/assets.tsx") {
+    let (_, after) = tidied(|path, text| match path.ends_with("app/artifacts.tsx") {
         true => text.replacen(
-            "const { press } = useWriteHere('/v1/asset/remove',",
-            "const removePath = '/v1/asset/remove';\n  const { press } = useWriteHere(removePath,",
+            "const { press } = useWriteHere('/v1/artifact/remove',",
+            "const removePath = '/v1/artifact/remove';\n  const { press } = useWriteHere(removePath,",
             1,
         ),
         false => text,
     });
     let lost: Vec<(&str, &str)> =
         after.lost.iter().map(|l| (l.item.label.as_str(), l.item.path.as_str())).collect();
-    assert_eq!(lost, [("call route /v1/asset/remove", "apps/mobile/src/app/assets.tsx")]);
+    assert_eq!(lost, [("call route /v1/artifact/remove", "apps/mobile/src/app/artifacts.tsx")]);
 }
 
 /// The window's pages, links and clocks are told by name: one renamed is renamed in the pack.

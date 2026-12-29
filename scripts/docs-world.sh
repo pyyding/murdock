@@ -70,8 +70,8 @@ picture() {
 }
 picture "$DIR/before.png" "Click to filter" Atlas Borealis Cobalt Delta Ember Fjord
 picture "$DIR/after.png" bo Borealis Cobalt
-"$BIN" asset add "$DIR/before.png" --caption "Before: finding a workspace needs the mouse" --describe >/dev/null
-"$BIN" asset add "$DIR/after.png" --caption "After: typing filters the list" --describe >/dev/null
+"$BIN" artifact add "$DIR/before.png" --caption "Before: finding a workspace needs the mouse" --describe >/dev/null
+"$BIN" artifact add "$DIR/after.png" --caption "After: typing filters the list" --describe >/dev/null
 "$BIN" repos add "$CODE/web-console" >/dev/null
 
 mkdir -p "$CODE/ledger" && cd "$CODE/ledger" && git init -q
@@ -93,12 +93,12 @@ P="$DIR/panel"
 "$REPO/scripts/docs-world/panel.py" "$P" $LOOK
 # This made-up host takes files, so each goes up once and the text then names the address it got.
 export MURDOCK_FAKE_PICTURES=itself
-"$BIN" artifact add "$REPO/scripts/docs-world/usage-limits.html" --name "Usage limits" >/dev/null
+"$BIN" artifact publish "$REPO/scripts/docs-world/usage-limits.html" --name "Usage limits" >/dev/null
 # The newest stands first.
-"$BIN" asset add "$P/limit.mp4" --caption "Fjord reaches its limit" >/dev/null
-"$BIN" asset add "$P/after.png" --caption "After: only Fjord has to wait" >/dev/null
-"$BIN" asset add "$P/before.png" --caption "Before: one workspace slows the rest" >/dev/null
-printf '![](asset:%s)\n\n' 1 2 3 > "$P/files.md"
+"$BIN" artifact add "$P/limit.mp4" --caption "Fjord reaches its limit" >/dev/null
+"$BIN" artifact add "$P/after.png" --caption "After: only Fjord has to wait" >/dev/null
+"$BIN" artifact add "$P/before.png" --caption "Before: one workspace slows the rest" >/dev/null
+printf '![](artifact:%s)\n\n' 1 2 3 > "$P/files.md"
 "$BIN" pr 1 description edit --file "$P/files.md" >/dev/null
 cp "$REPO/scripts/docs-world/rate-limits.md" "$P/description.md"
 for file in before.png after.png limit.mp4; do

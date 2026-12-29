@@ -26,7 +26,7 @@ use murdock_core::git::Git;
 use murdock_core::review::drafts::{Draft, Drafts, Place};
 use murdock_core::review::pending::PendingComments;
 use murdock_core::review::private::Owner;
-use murdock_core::review::{Scope, assets};
+use murdock_core::review::{Scope, kept_files};
 use murdock_core::session::Session;
 use proptest::prelude::*;
 
@@ -148,7 +148,7 @@ proptest! {
             if t.write {
                 let (kept, body) = if t.picture {
                     std::fs::write(shot.path(), format!("picture {i}")).unwrap();
-                    let at = assets::stage_picture(&s.own_pictures().unwrap(), shot.path()).unwrap();
+                    let at = kept_files::stage_picture(&s.own_pictures().unwrap(), shot.path()).unwrap();
                     (format!("new ![picture {i}"), format!("new ![]({at})"))
                 } else {
                     (format!("new {i}"), format!("new {i}"))

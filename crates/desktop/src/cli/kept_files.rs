@@ -5,27 +5,32 @@ use anyhow::Context as _;
 use anyhow::{Result, bail};
 use murdock_core::{
     brand::CLI,
+    forge::artifacts::{self, Kind},
     git::Git,
+    review::{
+        attachments::FileKind,
+        kept_files::{self, KeptFile},
+    },
     stack::{Store, pr_of},
 };
 
-pub(super) fn asset_cmd(args: &Args) -> Result<()> {
-    use murdock_core::review::assets;
+/// What is done to the files kept here: `artifact add|remove|send`.
+pub(super) fn kept_cmd(args: &Args) -> Result<()> {
     let (_, git) = git()?;
     let sub = args.word(0);
-    let named = args.word(1).filter(|_| matches!(sub, Some("list" | "publish")));
+    let named = args.word(1).filter(|_| sub == Some("send"));
     let branch = match args.val("--branch").or(named) {
         Some(b) => b.to_string(),
         None => git.current_branch()?,
     };
-    let publish = |git: &Git| -> Result<()> {
+    let send = |git: &Git| -> Result<()> {
         let s = connect()?;
         match pr_of(git, s.forge.as_ref(), &branch)? {
             None => println!(
                 "queued: {branch} is not on the host yet; `{CLI} push` sends it with the pull request"
             ),
             Some(pr) => {
-                let done = assets::publish(git, s.forge.as_ref(), &branch, pr.id)?;
+                let done = kept_files::publish(git, s.forge.as_ref(), &branch, pr.id)?;
                 for href in &done.sent {
                     println!("#{}: in the description: {href}", pr.id);
                 }
@@ -46,73 +51,101 @@ pub(super) fn asset_cmd(args: &Args) -> Result<()> {
             let forge = if describe { Some(connect()?.forge) } else { None };
             if let Some(forge) = forge.filter(|f| !matches!(pr_of(&git, f.as_ref(), &branch), Ok(Some(_)))) {
                 murdock_core::stack::refuse_open(&git, forge.as_ref(), &branch)?;
-                let (a, line) =
-                    assets::attach_local(&git, &branch, std::path::Path::new(file), args.val("--caption"))?;
+                let (a, line) = kept_files::attach_local(
+                    &git,
+                    &branch,
+                    std::path::Path::new(file),
+                    args.val("--caption"),
+                )?;
                 let parent = Store::load(&git)?.branches.get(&branch).map(|t| t.parent.clone());
                 let parent = match parent {
                     Some(p) => p,
                     None => git.trunk()?,
                 };
                 let line = [line];
-                safe::recorded(|rec| assets::attach_to_local(safe::kept(rec)?, &branch, &parent, &line))?;
+                safe::recorded(|rec| kept_files::attach_to_local(safe::kept(rec)?, &branch, &parent, &line))?;
                 println!("{branch}: added {} as {}", a.name, a.file);
                 println!("in the local PR's description; `{CLI} push` sends it up with the pull request");
                 return Ok(());
             }
-            let a = assets::add(&git, &branch, std::path::Path::new(file), args.val("--caption"), describe)?;
+            let a =
+                kept_files::add(&git, &branch, std::path::Path::new(file), args.val("--caption"), describe)?;
             println!("{branch}: added {} as {}", a.name, a.file);
             if describe {
-                publish(&git)?;
-            } else if assets::description_media(std::path::Path::new(&a.file)).is_ok() {
-                let n =
-                    assets::list(&git, &branch)?.iter().rposition(|x| x.file == a.file).map_or(0, |i| i + 1);
+                send(&git)?;
+            } else if kept_files::description_media(std::path::Path::new(file)).is_ok() {
+                let n = kept_files::list(&git, &branch)?
+                    .iter()
+                    .rposition(|x| x.file == a.file)
+                    .map_or(0, |i| i + 1);
                 println!(
-                    "to show it in the description where it belongs, put `![{}](asset:{n})` on a line of its own there",
+                    "to show it in the description where it belongs, put `![{}](artifact:{n})` on a line of its own there",
                     a.caption.as_deref().unwrap_or(&a.name)
+                );
+            } else if Kind::of_kept(std::path::Path::new(file)).is_some()
+                && git.current_branch().is_ok_and(|here| here == branch)
+            {
+                println!(
+                    "it is on this computer; `{CLI} artifact publish {}` puts it on the pull request",
+                    murdock_core::text::shell_arg(file)
                 );
             }
         }
         Some("remove") => {
             let which = args.need(1)?;
-            let gone = assets::remove(&git, &branch, which)?;
+            let gone = kept_files::remove(&git, &branch, which)?;
             println!("{branch}: removed {} ({}); its file stays in the store", gone.name, gone.file);
         }
-        Some("list") | None => {
-            let all = assets::list(&git, &branch)?;
-            if all.is_empty() {
-                println!("{branch}: no assets");
-            }
-            let description =
-                Store::load(&git).ok().and_then(|st| st.branches.get(&branch)?.description.clone());
-            for (n, a) in all.iter().enumerate() {
-                let kind = murdock_core::review::attachments::FileKind::of(&a.file)
-                    .unwrap_or(murdock_core::review::attachments::FileKind::File)
-                    .label();
-                let used: Vec<String> =
-                    assets::uses(&git, a, description.as_deref()).iter().map(|u| u.says()).collect();
-                let state = match (&a.uploaded, used.is_empty()) {
-                    (Some(h), _) if a.pr.is_none() => format!("uploaded, not in a description yet {h}"),
-                    (_, true) => "not used".into(),
-                    (_, false) => used.join(", "),
-                };
-                println!(
-                    "{:>2}  {}  {kind}  {}  {}  {}{}",
-                    n + 1,
-                    a.added,
-                    a.name,
-                    assets::path(&git, a)
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|_| "(missing)".into()),
-                    match assets::since(&git, &branch, a).warning() {
-                        Some(w) => format!("{state}  ({w})"),
-                        None => state,
-                    },
-                    a.caption.as_deref().map(|c| format!("  — {c}")).unwrap_or_default()
-                );
-            }
-        }
-        Some("publish") => publish(&git)?,
-        _ => bail!("nothing was run: `{CLI} asset --help`"),
+        Some("send") => send(&git)?,
+        _ => bail!("nothing was run: `{CLI} artifact --help`"),
+    }
+    Ok(())
+}
+
+/// A line for each file kept here with `branch`, by the number that names it.
+pub(super) fn kept_lines(git: &Git, branch: &str) -> Result<Vec<String>> {
+    let description = Store::load(git).ok().and_then(|st| st.branches.get(branch)?.description.clone());
+    let all = kept_files::list(git, branch)?;
+    Ok(all
+        .iter()
+        .enumerate()
+        .map(|(n, a)| kept_line(git, branch, n + 1, a, description.as_deref()))
+        .collect())
+}
+
+fn kept_line(git: &Git, branch: &str, n: usize, a: &KeptFile, description: Option<&str>) -> String {
+    let kind = FileKind::of(&a.file).unwrap_or(FileKind::File).label();
+    let used: Vec<String> = kept_files::uses(git, a, description).iter().map(|u| u.says()).collect();
+    let state = match (&a.uploaded, used.is_empty()) {
+        (Some(h), _) if a.pr.is_none() => format!("uploaded, not in a description yet {h}"),
+        (_, true) => "not used".into(),
+        (_, false) => used.join(", "),
+    };
+    format!(
+        "{n:>2}  {}  {kind}  {}  {}  {}{}",
+        a.added,
+        a.name,
+        kept_files::path(git, a).map(|p| p.display().to_string()).unwrap_or_else(|_| "(missing)".into()),
+        match kept_files::since(git, branch, a).warning() {
+            Some(w) => format!("{state}  ({w})"),
+            None => state,
+        },
+        a.caption.as_deref().map(|c| format!("  — {c}")).unwrap_or_default()
+    )
+}
+
+/// The one of number `n`: its line, and what it says where it is a page or a document.
+pub(super) fn show_kept(git: &Git, branch: &str, n: usize) -> Result<()> {
+    let all = kept_files::list(git, branch)?;
+    let lines = kept_lines(git, branch)?;
+    let (a, line) = n.checked_sub(1).and_then(|i| Some((all.get(i)?, lines.get(i)?))).with_context(|| {
+        format!("{branch} has no artifact {n}: `{CLI} artifact list` numbers them from 1")
+    })?;
+    println!("{line}");
+    let file = kept_files::path(git, a)?;
+    if let Some(kind) = Kind::of_kept(&file) {
+        let text = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+        println!("\n{}", if kind == Kind::Html { artifacts::reading(&text) } else { text });
     }
     Ok(())
 }

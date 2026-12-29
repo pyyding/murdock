@@ -928,8 +928,8 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             let git = s.git.as_ref().context("attach needs a checkout of the repository")?;
             let branch = pr.branch_here()?;
             let caption = alt.first().copied();
-            murdock_core::review::assets::add(git, branch, std::path::Path::new(file), caption, true)?;
-            let done = murdock_core::review::assets::publish(git, forge, branch, id)?;
+            murdock_core::review::kept_files::add(git, branch, std::path::Path::new(file), caption, true)?;
+            let done = murdock_core::review::kept_files::publish(git, forge, branch, id)?;
             for href in &done.sent {
                 println!("#{id}: attached {href}");
             }
@@ -975,7 +975,7 @@ fn pr_conventions(s: &crate::session::Session) -> String {
     )
 }
 
-/// A description of a local PR, its pictures and recordings named by file or `asset:N`: filed now, sent up when `push` makes the pull request.
+/// A description of a local PR, its pictures and recordings named by file or `artifact:N`: filed now, sent up when `push` makes the pull request.
 pub(super) fn media_in(
     git: &murdock_core::git::Git,
     branch: &str,
@@ -983,8 +983,8 @@ pub(super) fn media_in(
     text: &str,
 ) -> Result<String> {
     let cwd = std::env::current_dir()?;
-    let takes = murdock_core::review::assets::Takes { cwd: &cwd, before };
-    murdock_core::review::assets::take_in(git, branch, text, &takes)
+    let takes = murdock_core::review::kept_files::Takes { cwd: &cwd, before };
+    murdock_core::review::kept_files::take_in(git, branch, text, &takes)
 }
 
 /// What `title edit` or `description edit` is given.

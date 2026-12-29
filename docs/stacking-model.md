@@ -130,7 +130,7 @@ The base is never worked out from history.
     [BRANCH] NEW` (`stack/rename.rs`) is one `git branch -m`, so the ref, its reflog, its config
     and every checkout's HEAD move together, then one write to the store: the record (parent, base,
     title, description, reviewers) under the new name, every child's parent the new name, and the dismissed
-    tip, the hop and `opens_onto` where they name it. The branch's assets move with it. A name that
+    tip, the hop and `opens_onto` where they name it. The branch's artifacts move with it. A name that
     already has files from an earlier branch is refused.
     - **Here, undoable.** A branch only this machine has is renamed at once. `undo` reads which
       branches were renamed from git's own record of it, the reflog line `git branch -m` writes

@@ -896,7 +896,7 @@ pub(super) fn change(s: &Session, r: &Reading, can_act: bool) -> Change {
             review: open && s.common_dir().is_some(),
             comment_lines: open,
             browse: s.git().is_ok(),
-            add_assets: can_act && r.commit.is_none() && s.git().is_ok(),
+            add_files: can_act && r.commit.is_none() && s.git().is_ok(),
         },
         builds: r
             .builds
@@ -963,7 +963,7 @@ pub(super) fn change(s: &Session, r: &Reading, can_act: bool) -> Change {
         unpushed: r.commits.iter().filter(|c| c.unpushed).count() as u32,
         stack: stack_around(&infos.iter().filter(|i| is_shown(i)).cloned().collect::<Vec<_>>(), &r.branch),
         pictures: pictures::rows(s, r),
-        assets: pictures::assets(s, r),
+        kept_files: pictures::kept_files(s, r),
         artifacts: artifact::rows(r),
         artifacts_unread: r.artifacts.as_ref().err().cloned(),
     }

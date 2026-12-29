@@ -8,7 +8,7 @@ use crate::forge::Forge;
 use crate::git::Git;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Asset {
+pub struct KeptFile {
     pub file: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -23,13 +23,14 @@ pub struct Asset {
     pub head: Option<String>,
 }
 
-impl Asset {
+impl KeptFile {
     pub fn queued(&self) -> bool {
         self.describe && self.pr.is_none()
     }
 }
 
-fn assets_dir(git: &Git) -> Result<PathBuf> {
+/// The folder has an older name, and stays: the lists that are in it are read where they are.
+fn lists_dir(git: &Git) -> Result<PathBuf> {
     Ok(crate::brand::repo_dir(git.git_common_dir()).join("assets"))
 }
 
@@ -39,10 +40,10 @@ fn as_file_name(branch: &str) -> String {
 
 /// Where `branch`'s list is kept, which a rename of the branch carries (`stack::rename`).
 pub fn list_file(git: &Git, branch: &str) -> Result<PathBuf> {
-    Ok(assets_dir(git)?.join(format!("{}.json", as_file_name(branch))))
+    Ok(lists_dir(git)?.join(format!("{}.json", as_file_name(branch))))
 }
 
-pub fn list(git: &Git, branch: &str) -> Result<Vec<Asset>> {
+pub fn list(git: &Git, branch: &str) -> Result<Vec<KeptFile>> {
     let path = list_file(git, branch)?;
     match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).with_context(|| format!("reading {}", path.display())),
@@ -51,11 +52,11 @@ pub fn list(git: &Git, branch: &str) -> Result<Vec<Asset>> {
     }
 }
 
-fn save(git: &Git, branch: &str, assets: &[Asset]) -> Result<()> {
-    crate::disk::write_whole(&list_file(git, branch)?, &serde_json::to_vec_pretty(assets)?)
+fn save(git: &Git, branch: &str, artifacts: &[KeptFile]) -> Result<()> {
+    crate::disk::write_whole(&list_file(git, branch)?, &serde_json::to_vec_pretty(artifacts)?)
 }
 
-fn edit<T>(git: &Git, branch: &str, edit: impl FnOnce(&mut Vec<Asset>) -> Result<T>) -> Result<T> {
+fn edit<T>(git: &Git, branch: &str, edit: impl FnOnce(&mut Vec<KeptFile>) -> Result<T>) -> Result<T> {
     let path = list_file(git, branch)?;
     let _lock = crate::disk::lock_beside(&path)?;
     let mut all = list(git, branch)?;
@@ -64,25 +65,31 @@ fn edit<T>(git: &Git, branch: &str, edit: impl FnOnce(&mut Vec<Asset>) -> Result
     Ok(out)
 }
 
-fn queued<'a>(all: &'a mut [Asset], asset: &Asset, uploaded: Option<&str>) -> Option<&'a mut Asset> {
+fn queued<'a>(
+    all: &'a mut [KeptFile],
+    artifact: &KeptFile,
+    uploaded: Option<&str>,
+) -> Option<&'a mut KeptFile> {
     all.iter_mut().find(|a| {
-        (&a.file, &a.added, &a.name) == (&asset.file, &asset.added, &asset.name)
+        (&a.file, &a.added, &a.name) == (&artifact.file, &artifact.added, &artifact.name)
             && a.queued()
             && a.uploaded.as_deref() == uploaded
     })
 }
 
-pub fn path(git: &Git, asset: &Asset) -> Result<PathBuf> {
-    Store::new(git.git_common_dir()).path(&asset.file).context("the asset's file is gone from the store")
+pub fn path(git: &Git, artifact: &KeptFile) -> Result<PathBuf> {
+    Store::new(git.git_common_dir())
+        .path(&artifact.file)
+        .context("the artifact's file is gone from the store")
 }
 
-pub fn add(git: &Git, branch: &str, src: &Path, caption: Option<&str>, describe: bool) -> Result<Asset> {
+pub fn add(git: &Git, branch: &str, src: &Path, caption: Option<&str>, describe: bool) -> Result<KeptFile> {
     if describe {
         only_pictures(src)?;
     }
     let store = Store::new(git.git_common_dir());
     let from_store = src.starts_with(store.dir());
-    let asset = Asset {
+    let artifact = KeptFile {
         file: store.ingest(src)?,
         name: src.file_name().and_then(|n| n.to_str()).unwrap_or("picture").to_string(),
         caption: caption.map(str::to_owned).filter(|c| !c.is_empty()),
@@ -93,19 +100,19 @@ pub fn add(git: &Git, branch: &str, src: &Path, caption: Option<&str>, describe:
         head: git.rev_parse(branch).ok(),
     };
     edit(git, branch, |all| {
-        if from_store && let Some(kept) = all.iter_mut().find(|a| a.file == asset.file) {
+        if from_store && let Some(kept) = all.iter_mut().find(|a| a.file == artifact.file) {
             if describe {
                 kept.describe = true;
                 kept.uploaded = None;
                 kept.pr = None;
             }
             if kept.caption.is_none() {
-                kept.caption = asset.caption;
+                kept.caption = artifact.caption;
             }
             return Ok(kept.clone());
         }
-        all.push(asset.clone());
-        Ok(asset)
+        all.push(artifact.clone());
+        Ok(artifact)
     })
 }
 
@@ -128,8 +135,8 @@ impl Since {
     }
 }
 
-pub fn since(git: &Git, branch: &str, asset: &Asset) -> Since {
-    let Some(head) = asset.head.as_deref() else { return Since::Unknown };
+pub fn since(git: &Git, branch: &str, artifact: &KeptFile) -> Since {
+    let Some(head) = artifact.head.as_deref() else { return Since::Unknown };
     if !git.is_ancestor(head, branch) {
         return Since::Rewritten;
     }
@@ -151,18 +158,18 @@ pub struct Published {
 pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Published> {
     let mut all = list(git, branch)?;
     let mut out = Published::default();
-    let wait: Vec<Asset> = all.iter().filter(|a| a.queued()).cloned().collect();
+    let wait: Vec<KeptFile> = all.iter().filter(|a| a.queued()).cloned().collect();
     if wait.is_empty() {
         return Ok(out);
     }
     // One whose stored file is gone holds up no other.
     let mut told = Vec::new();
     let lines = || {
-        for asset in &wait {
-            match local_line(git, asset) {
-                Ok(line) => told.push((asset, line)),
-                Err(e) => match &asset.uploaded {
-                    Some(href) => told.push((asset, sent_line(git, forge, asset, href))),
+        for artifact in &wait {
+            match local_line(git, artifact) {
+                Ok(line) => told.push((artifact, line)),
+                Err(e) => match &artifact.uploaded {
+                    Some(href) => told.push((artifact, sent_line(git, forge, artifact, href))),
                     None => out.waiting = Some(format!("{e:#}")),
                 },
             }
@@ -172,8 +179,8 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
     if super::words::add_lines(git, forge, pr, lines)? {
         // Sent and noted as the description's own once that goes.
         edit(git, branch, |now| {
-            for (asset, _) in &told {
-                if let Some(a) = queued(now, asset, asset.uploaded.as_deref()) {
+            for (artifact, _) in &told {
+                if let Some(a) = queued(now, artifact, artifact.uploaded.as_deref()) {
                     a.describe = false;
                 }
             }
@@ -182,15 +189,17 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
         out.held = !told.is_empty();
         return Ok(out);
     }
-    for asset in &mut all {
-        if !asset.queued() || asset.uploaded.is_some() {
+    for artifact in &mut all {
+        if !artifact.queued() || artifact.uploaded.is_some() {
             continue;
         }
-        match sent_once(git, &asset.file, || upload_named(forge, &path(git, asset)?, &asset.name, "asset")) {
+        match sent_once(git, &artifact.file, || {
+            upload_named(forge, &path(git, artifact)?, &artifact.name, "artifact")
+        }) {
             Ok((href, _)) => {
-                asset.uploaded = Some(href.clone());
+                artifact.uploaded = Some(href.clone());
                 edit(git, branch, |now| {
-                    if let Some(a) = queued(now, asset, None) {
+                    if let Some(a) = queued(now, artifact, None) {
                         a.uploaded = Some(href);
                     }
                     Ok(())
@@ -233,29 +242,34 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
     Ok(out)
 }
 
-pub fn local_href(git: &Git, asset: &Asset) -> Result<String> {
-    Ok(format!("file://{}", path(git, asset)?.display()))
+pub fn local_href(git: &Git, artifact: &KeptFile) -> Result<String> {
+    Ok(format!("file://{}", path(git, artifact)?.display()))
 }
 
-pub fn attach_local(git: &Git, branch: &str, src: &Path, caption: Option<&str>) -> Result<(Asset, String)> {
+pub fn attach_local(
+    git: &Git,
+    branch: &str,
+    src: &Path,
+    caption: Option<&str>,
+) -> Result<(KeptFile, String)> {
     description_media(src)?;
-    let asset = add(git, branch, src, caption, false)?;
-    let line = local_line(git, &asset)?;
-    Ok((asset, line))
+    let artifact = add(git, branch, src, caption, false)?;
+    let line = local_line(git, &artifact)?;
+    Ok((artifact, line))
 }
 
 /// What shows it in a description, from where it was sent to.
-fn sent_line(git: &Git, forge: &dyn Forge, asset: &Asset, href: &str) -> String {
+fn sent_line(git: &Git, forge: &dyn Forge, artifact: &KeptFile, href: &str) -> String {
     // The kind is the name's; a stored file gone only loses the picture's width.
-    let file = path(git, asset).unwrap_or_else(|_| PathBuf::from(&asset.name));
-    let caption = asset.caption.as_deref().unwrap_or("");
+    let file = path(git, artifact).unwrap_or_else(|_| PathBuf::from(&artifact.name));
+    let caption = artifact.caption.as_deref().unwrap_or("");
     crate::artifact_files::description_line(forge.kind(), &file, href, caption, caption)
 }
 
 /// What shows it in a description that is still here.
-fn local_line(git: &Git, asset: &Asset) -> Result<String> {
-    let (href, file) = (local_href(git, asset)?, path(git, asset)?);
-    let caption = asset.caption.as_deref().unwrap_or("");
+fn local_line(git: &Git, artifact: &KeptFile) -> Result<String> {
+    let (href, file) = (local_href(git, artifact)?, path(git, artifact)?);
+    let caption = artifact.caption.as_deref().unwrap_or("");
     let kind = crate::forge::ProviderKind::Local;
     Ok(crate::artifact_files::description_line(kind, &file, &href, caption, caption))
 }
@@ -315,12 +329,12 @@ pub struct Takes<'a> {
 /// One address a description gives, found new and to be taken in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Named {
-    Asset(usize),
+    Kept(usize),
     File(String),
     Stored(String),
 }
 
-/// The addresses of `text` to take in, by the range of each: an asset number, a file, or a
+/// The addresses of `text` to take in, by the range of each: an artifact number, a file, or a
 /// `file://` address. A web address, a page anchor, GitLab's `/uploads/…` and any address
 /// `before` already holds are left alone.
 pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, String, Named)> {
@@ -333,8 +347,8 @@ pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, S
         if kept.contains(target) {
             continue;
         }
-        let named = if let Some(n) = target.strip_prefix("asset:") {
-            Named::Asset(n.parse().unwrap_or(0))
+        let named = if let Some(n) = target.strip_prefix("artifact:") {
+            Named::Kept(n.parse().unwrap_or(0))
         } else if let Some(path) = target.strip_prefix("file://") {
             Named::Stored(path.to_string())
         } else if target.contains("://")
@@ -352,7 +366,7 @@ pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, S
     out
 }
 
-/// Files every picture and recording `text` names by path or `asset:N` as an asset of `branch`
+/// Files every picture and recording `text` names by path or `artifact:N` as an artifact of `branch`
 /// and points its address at the stored file, where it stands; every other byte stays. All are
 /// found and checked before any is filed: a name that is no picture or recording, a path outside
 /// the checkout and the temporary folder, a temporary file another user owns, or a private
@@ -368,16 +382,16 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
     let checkout = git.root().canonicalize().ok();
     let temp = std::env::temp_dir().canonicalize().ok();
     enum Found {
-        Have(Asset),
+        Have(KeptFile),
         File(PathBuf),
     }
     let mut found = Vec::new();
     for (_, _, name) in &names {
         found.push(match name {
-            Named::Asset(n) => {
+            Named::Kept(n) => {
                 let a = n.checked_sub(1).and_then(|i| snapshot.get(i)).with_context(|| {
                     format!(
-                        "the description names asset:{}, and {branch} has assets 1 to {} (`asset list`)",
+                        "the description names artifact:{}, and {branch} has artifacts 1 to {} (`artifact list`)",
                         if *n == 0 { "?".to_string() } else { n.to_string() },
                         snapshot.len()
                     )
@@ -388,7 +402,7 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
             Named::Stored(p) => {
                 anyhow::ensure!(
                     store.holds_top(Path::new(p)),
-                    "the description names file://{p}, which is no branch's asset in the store; \
+                    "the description names file://{p}, which is no branch's artifact in the store; \
                      name the file by its path instead"
                 );
                 Found::File(PathBuf::from(p))
@@ -417,7 +431,7 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
     let mut known = snapshot;
     let mut hrefs = Vec::new();
     for ((_, alt, _), f) in names.iter().zip(found) {
-        let asset = match f {
+        let artifact = match f {
             Found::Have(a) => a,
             Found::File(p) => {
                 let stored = store.ingest(&p)?;
@@ -432,13 +446,13 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
                 }
             }
         };
-        let caption = asset.caption.clone().filter(|_| matches!(names[hrefs.len()].2, Named::Asset(_)));
-        hrefs.push((local_href(git, &asset)?, caption));
+        let caption = artifact.caption.clone().filter(|_| matches!(names[hrefs.len()].2, Named::Kept(_)));
+        hrefs.push((local_href(git, &artifact)?, caption));
     }
     let mut out = text.to_string();
     for ((range, _, _), (href, caption)) in names.iter().zip(hrefs).rev() {
         crate::artifact_files::scan::put_href(&mut out, range.clone(), &href);
-        // `asset:N` written with no caption takes the asset's own, in a local PR's form; it moves
+        // `artifact:N` written with no caption takes the artifact's own, in a local PR's form; it moves
         // to the host's on the way up.
         let Some(caption) = caption else { continue };
         let shown = crate::artifact_files::scan::scan(&out).into_iter().find(|s| s.href.start == range.start);
@@ -462,7 +476,7 @@ fn own_file(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.uid() == me)
 }
 
-/// Each stored file `text` shows that is an asset of `branch`, with the range of its address.
+/// Each stored file `text` shows that is an artifact of `branch`, with the range of its address.
 pub fn local_media(git: &Git, branch: &str, text: &str) -> Result<Vec<(std::ops::Range<usize>, PathBuf)>> {
     let mine: std::collections::HashSet<String> = list(git, branch)?.into_iter().map(|a| a.file).collect();
     Ok(Store::new(git.git_common_dir())
@@ -472,7 +486,7 @@ pub fn local_media(git: &Git, branch: &str, text: &str) -> Result<Vec<(std::ops:
         .collect())
 }
 
-/// The first address of `text` that leads into the store and is no asset of `branch`: another
+/// The first address of `text` that leads into the store and is no artifact of `branch`: another
 /// branch's file, or a private review's picture. Such a text is not sent.
 pub fn foreign_media(git: &Git, branch: &str, text: &str) -> Result<Option<PathBuf>> {
     let store = Store::new(git.git_common_dir());
@@ -531,10 +545,10 @@ impl std::fmt::Display for SentPart {
 
 impl std::error::Error for SentPart {}
 
-/// `text` with every asset of `branch` it shows sent up through the connection's artifact storage and its
+/// `text` with every artifact of `branch` it shows sent up through the connection's artifact storage and its
 /// address swapped for the host's, each where it stands; `on_sent` hears of each as it goes, as an
 /// upload cannot be taken back. A file sent before is not sent again. An address into the store
-/// that is no asset of `branch` refuses the text before anything is sent; a file that fails stops
+/// that is no artifact of `branch` refuses the text before anything is sent; a file that fails stops
 /// the rest, the text is not returned, and the error says what went up before it.
 pub fn send_local(
     git: &Git,
@@ -545,7 +559,7 @@ pub fn send_local(
 ) -> Result<Sent> {
     if let Some(p) = foreign_media(git, branch, text)? {
         anyhow::bail!(
-            "the description shows {}, which is no asset of {branch}; nothing was sent",
+            "the description shows {}, which is no artifact of {branch}; nothing was sent",
             p.display()
         );
     }
@@ -604,7 +618,7 @@ pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result
     Ok(out)
 }
 
-/// Notes on `branch`'s assets that what `sent` holds is in the description of `pr`, so it is
+/// Notes on `branch`'s artifacts that what `sent` holds is in the description of `pr`, so it is
 /// neither sent again nor called unused.
 pub fn record_sent(git: &Git, branch: &str, pr: u64, sent: &[SentFile]) -> Result<()> {
     if sent.is_empty() {
@@ -622,10 +636,10 @@ pub fn record_sent(git: &Git, branch: &str, pr: u64, sent: &[SentFile]) -> Resul
 }
 
 /// Why a description cannot go to this host, before anything is sent: it shows a stored file that
-/// is no asset of `branch`, or files the host takes none of from here.
+/// is no artifact of `branch`, or files the host takes none of from here.
 pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> Result<Option<String>> {
     if let Some(p) = foreign_media(git, branch, text)? {
-        return Ok(Some(format!("the description shows {}, which is no asset of {branch}", p.display())));
+        return Ok(Some(format!("the description shows {}, which is no artifact of {branch}", p.display())));
     }
     let shown = local_media(git, branch, text)?;
     if !shown.is_empty() {
@@ -721,12 +735,12 @@ pub fn stage_picture(store: &Store, src: &Path) -> Result<String> {
 }
 
 fn list_all_names(git: &Git, stored: &str) -> Option<String> {
-    let dir = assets_dir(git).ok()?;
+    let dir = lists_dir(git).ok()?;
     for path in std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()) {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let read = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Vec<Asset>>(&b).ok());
+        let read = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<Vec<KeptFile>>(&b).ok());
         let Some(all) = read else { continue };
         if let Some(a) = all.iter().find(|a| a.file == stored) {
             return Some(a.name.clone());
@@ -746,12 +760,12 @@ fn only_pictures(src: &Path) -> Result<()> {
     }
 }
 
-pub fn remove(git: &Git, branch: &str, which: &str) -> Result<Asset> {
+pub fn remove(git: &Git, branch: &str, which: &str) -> Result<KeptFile> {
     edit(git, branch, |all| {
         let at = match which.parse::<usize>() {
             Ok(n) if (1..=all.len()).contains(&n) => n - 1,
             Ok(n) => anyhow::bail!(
-                "{branch} has {} asset{}; there is no {n}",
+                "{branch} has {} artifact{}; there is no {n}",
                 all.len(),
                 crate::text::plural(all.len())
             ),
@@ -760,8 +774,10 @@ pub fn remove(git: &Git, branch: &str, which: &str) -> Result<Asset> {
                     (0..all.len()).filter(|&i| all[i].file == which || all[i].name == which).collect();
                 match hits.as_slice() {
                     [i] => *i,
-                    [] => anyhow::bail!("{branch} has no asset `{which}`"),
-                    _ => anyhow::bail!("`{which}` names {} assets of {branch}; give its number", hits.len()),
+                    [] => anyhow::bail!("{branch} has no artifact `{which}`"),
+                    _ => {
+                        anyhow::bail!("`{which}` names {} artifacts of {branch}; give its number", hits.len())
+                    }
                 }
             }
         };
@@ -786,14 +802,14 @@ impl Use {
     }
 }
 
-pub fn uses(git: &Git, asset: &Asset, description: Option<&str>) -> Vec<Use> {
+pub fn uses(git: &Git, artifact: &KeptFile, description: Option<&str>) -> Vec<Use> {
     let mut out = vec![];
-    match asset.pr {
+    match artifact.pr {
         Some(n) => out.push(Use::Description(n)),
-        None if asset.describe => out.push(Use::Queued),
+        None if artifact.describe => out.push(Use::Queued),
         None => {}
     }
-    if let (Some(text), Ok(href)) = (description, local_href(git, asset))
+    if let (Some(text), Ok(href)) = (description, local_href(git, artifact))
         && text.contains(&href)
     {
         out.push(Use::LocalDescription);
@@ -807,7 +823,7 @@ mod tests {
 
     #[test]
     fn only_new_names_are_taken_in() {
-        let text = "Intro ![a](shot.png) and ![b](https://x.io/b.png).\n\n![run](<out/a run.mp4> \"Run\")\n\n![c](asset:2)\n\n`![d](code.png)`\n\n```\n![e](fenced.png)\n```\n\n![f](notes.txt)\n![g](file:///s/h.png)\n![h](/uploads/abc/x.png)\n![i](docs/kept.png)";
+        let text = "Intro ![a](shot.png) and ![b](https://x.io/b.png).\n\n![run](<out/a run.mp4> \"Run\")\n\n![c](artifact:2)\n\n`![d](code.png)`\n\n```\n![e](fenced.png)\n```\n\n![f](notes.txt)\n![g](file:///s/h.png)\n![h](/uploads/abc/x.png)\n![i](docs/kept.png)";
         let before = "Old.\n\n![i](docs/kept.png)";
         let names: Vec<(&str, Named)> =
             named(text, Some(before)).into_iter().map(|(r, _, n)| (&text[r], n)).collect();
@@ -816,7 +832,7 @@ mod tests {
             [
                 ("shot.png", Named::File("shot.png".into())),
                 ("out/a run.mp4", Named::File("out/a run.mp4".into())),
-                ("asset:2", Named::Asset(2)),
+                ("artifact:2", Named::Kept(2)),
                 ("notes.txt", Named::File("notes.txt".into())),
                 ("file:///s/h.png", Named::Stored("/s/h.png".into())),
             ]

@@ -88,6 +88,7 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
   const many = ch.kinds.length > 1;
   const kinds = shownKinds(ch.kinds, useKinds(key));
   const { busy, press } = useEditHere(target);
+  const artifacts = ch.artifacts.length + ch.kept_files.length;
   const some = kinds.length < ch.kinds.length;
   const sum = (of: { added: number; removed: number }[]) => {
     const [added, removed] = [of.reduce((n, k) => n + k.added, 0), of.reduce((n, k) => n + k.removed, 0)];
@@ -146,8 +147,8 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
         </Section>
       ) : null}
 
-      {ch.artifacts.length || ch.artifacts_unread ? (
-        <Section title={ch.artifacts.length ? `Artifacts · ${ch.artifacts.length}` : 'Artifacts'}>
+      {artifacts || ch.artifacts_unread ? (
+        <Section title={artifacts ? `Artifacts · ${artifacts}` : 'Artifacts'}>
           {ch.artifacts_unread ? <T as="subheadline" color={c.text2}>{`They could not be read: ${ch.artifacts_unread}`}</T> : null}
           {ch.artifacts.map((a) => (
             <Row key={a.key} onPress={() => to('/artifact', { key: a.key, name: a.name })} end={<T as="footnote" color={c.text2}>{a.kind}</T>}>
@@ -159,6 +160,15 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
               </Stacked>
             </Row>
           ))}
+          {ch.kept_files.length ? (
+            <Row onPress={() => to('/artifacts')} end={<T as="footnote" color={c.text2}>{ch.kept_files.length}</T>}>
+              <Image systemName="photo.on.rectangle" size={17} color={c.text2} />
+              <Stacked>
+                <T>Kept on your computer</T>
+                <T as="footnote" color={c.text2} lines={2}>{ch.kept_files.map((a) => a.title).join(', ')}</T>
+              </Stacked>
+            </Row>
+          ) : null}
         </Section>
       ) : null}
 
@@ -218,23 +228,12 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
 
       <Elsewhere ch={ch} />
 
-      {ch.assets.length || ch.can.browse ? (
+      {ch.can.browse ? (
         <Section>
-          {ch.assets.length ? (
-            <Row onPress={() => to('/assets')}>
-              <Image systemName="photo.on.rectangle" size={17} color={c.text2} />
-              <Stacked>
-                <T>Assets</T>
-                <T as="footnote" color={c.text2} lines={2}>{ch.assets.map((a) => a.title).join(', ')}</T>
-              </Stacked>
-            </Row>
-          ) : null}
-          {ch.can.browse ? (
-            <Row onPress={() => to('/tree')}>
-              <Image systemName="folder" size={17} color={c.text2} />
-              <T>All files</T>
-            </Row>
-          ) : null}
+          <Row onPress={() => to('/tree')}>
+            <Image systemName="folder" size={17} color={c.text2} />
+            <T>All files</T>
+          </Row>
         </Section>
       ) : null}
 
@@ -540,7 +539,7 @@ function Answer({ ch, read, target, head }: { ch: ChangeT; read: ReturnType<type
           ) : null}
           {links(ch.url, ch.branch).map((i) => <Stack.Toolbar.MenuAction key={i.says} icon={i.symbol as any} onPress={i.go}>{i.says}</Stack.Toolbar.MenuAction>)}
           {ch.commit ? <Stack.Toolbar.MenuAction icon="doc.on.doc" onPress={() => Clipboard.setStringAsync(ch.commit!)}>Copy commit hash</Stack.Toolbar.MenuAction> : null}
-          {ch.can.add_assets ? <Stack.Toolbar.MenuAction icon="photo.badge.plus" onPress={() => router.push({ pathname: '/photo', params: paramsOf(target) })}>Add a photo</Stack.Toolbar.MenuAction> : null}
+          {ch.can.add_files ? <Stack.Toolbar.MenuAction icon="photo.badge.plus" onPress={() => router.push({ pathname: '/photo', params: paramsOf(target) })}>Add a photo</Stack.Toolbar.MenuAction> : null}
           {ch.undo ? (
             <Stack.Toolbar.MenuAction icon={symbolOf(ch.undo.op)} onPress={() => plan(ch.undo!.op)}>
               {ch.undo.label}

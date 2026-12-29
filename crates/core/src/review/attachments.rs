@@ -88,7 +88,7 @@ impl Store {
             .collect()
     }
 
-    /// The files of the store's top level `text` shows, the branches' own assets, with the range
+    /// The files of the store's top level `text` shows, the branches' own artifacts, with the range
     /// of each address; a private review's folder is not among them.
     pub fn shown_top(&self, text: &str) -> Vec<(std::ops::Range<usize>, PathBuf)> {
         self.shown(text).into_iter().filter(|(_, p)| self.holds_top(p)).collect()
@@ -104,7 +104,7 @@ impl Store {
             .collect()
     }
 
-    /// `holds_real`, at the top level: a branch's asset, never a private review's picture.
+    /// `holds_real`, at the top level: a branch's artifact, never a private review's picture.
     pub fn holds_top(&self, path: &Path) -> bool {
         let dir = self.dir.canonicalize();
         self.holds_real(path)

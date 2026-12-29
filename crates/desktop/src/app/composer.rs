@@ -28,8 +28,8 @@ use murdock_core::{
     notice::{self, Tone},
     review::{
         Scope,
-        assets::PictureStayed,
         drafts::Place,
+        kept_files::PictureStayed,
         pending,
         words::{self, Edit, Unsent, WrittenSince},
     },
@@ -988,7 +988,7 @@ impl Main {
         land: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        use murdock_core::review::assets;
+        use murdock_core::review::kept_files;
         let editing = self.editing.pr_edit.as_ref().is_some_and(|e| e.field == PrField::Description);
         let chunk = land.filter(|_| !editing).and_then(|n| self.reading.description_chunk(n));
         if land.is_some() && !editing && chunk.is_none() {
@@ -1008,7 +1008,7 @@ impl Main {
             return;
         }
         let pictures: Vec<std::path::PathBuf> =
-            paths.into_iter().filter(|p| assets::description_media(p).is_ok()).collect();
+            paths.into_iter().filter(|p| kept_files::description_media(p).is_ok()).collect();
         if pictures.is_empty() {
             self.answer(
                 "only pictures (png, jpg, gif, webp) and recordings (mp4, webm, mov) go in a description"
@@ -1018,7 +1018,7 @@ impl Main {
             return;
         }
         let host = c.pr.as_ref().map(|p| p.id);
-        // A host that takes no upload from here: the file is kept as the change's asset, to go
+        // A host that takes no upload from here: the file is kept as the change's artifact, to go
         // up once it can, and the editor says so rather than putting in a line that shows nothing.
         let nowhere = || Goes::Nowhere(Why::NoPlace { tries: false });
         let goes = host.map(|_| c.source.as_ref().map_or_else(nowhere, |s| s.files_go.clone()));
@@ -1049,7 +1049,7 @@ impl Main {
         };
         let sent = pictures.clone();
         let note_key = key.clone();
-        // A drop only files the dropped files as the branch's assets and puts their stored lines
+        // A drop only files the dropped files as the branch's artifacts and puts their stored lines
         // in; they go up with the text, through the one way a description is written.
         self.run_op(
             spec,
@@ -1058,8 +1058,8 @@ impl Main {
                 let mut lines = Vec::new();
                 for p in &pictures {
                     match refused {
-                        true => assets::add(git, &branch, p, None, false).map(|_| ())?,
-                        false => lines.push(assets::attach_local(git, &branch, p, None)?.1),
+                        true => kept_files::add(git, &branch, p, None, false).map(|_| ())?,
+                        false => lines.push(kept_files::attach_local(git, &branch, p, None)?.1),
                     }
                 }
                 if refused || editing {
@@ -2158,22 +2158,22 @@ fn write_text(
     }
 }
 
-/// To a local PR, with its media filed as the branch's assets, to go up when it is pushed.
+/// To a local PR, with its media filed as the branch's artifacts, to go up when it is pushed.
 fn write_local(
     session: &Session,
     (branch, parent): (String, String),
     (field, text): (PrField, &str),
     before: &str,
 ) -> anyhow::Result<String> {
-    use murdock_core::review::assets;
+    use murdock_core::review::kept_files;
     let git = session.git()?;
     let what = if field == PrField::Title { "title" } else { "describe" };
     undo::recorded(git, format!("{what} {branch}"), |git| {
         refuse_open(git, session.forge.as_ref(), &branch)?;
-        let takes = assets::Takes { cwd: git.root(), before: Some(before) };
+        let takes = kept_files::Takes { cwd: git.root(), before: Some(before) };
         let text = match field {
             PrField::Title => text.to_string(),
-            PrField::Description => assets::take_in(git, &branch, text, &takes)?,
+            PrField::Description => kept_files::take_in(git, &branch, text, &takes)?,
         };
         set_pr_text(git, &branch, &parent, field, &text)
     })

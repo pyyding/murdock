@@ -43,7 +43,7 @@ qrcode = { version = "0.15.0", default-features = false }
 [target.'cfg(target_os = "macos")'.dependencies]
 # Only to answer AppKit's `mouseDownCanMoveWindow` on gpui's view (`main.rs`).
 objc2 = "0.6"
-# An HTML artifact runs in the asset modal (`app/artifact_page/inline/`): the system's WKWebView,
+# An HTML artifact runs in the artifact modal (`app/artifact_page/inline/`): the system's WKWebView,
 # set up here rather than through wry so every wall is ours, inside gpui's own `NativeView`. On
 # Linux a page runs in crates/page instead.
 objc2-web-kit = { version = "0.3.2", default-features = false, features = [

@@ -54,7 +54,7 @@ Window, in order of preference:
 
 1. **Links** (`docs/ui-flow.md`, "A link opens a change"): `vm open PATH[:LINE]` opens the change
    of the branch checked out at PATH and prints its `murdock://diff/…` link; append `#overview`,
-   `#asset=N` or `#artifact=NAME` to that link and `vm open` it.
+   `#artifact=N` or `#artifact=NAME` to that link and `vm open` it.
    `vm open murdock://settings/NAME` opens a Settings section. A link never writes anything.
 2. **Keys** (`crates/desktop/src/keys.rs`, the sheet on `?`): `vm key ctrl+shift+o`, `vm key
    question`, `vm key bracketright`, `vm key n`, `vm key ctrl+f`, `vm key ctrl+r`, `vm key Escape`.

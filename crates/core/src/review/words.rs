@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use super::Scope;
-use super::assets::{self, SentFile, Takes};
+use super::kept_files::{self, SentFile, Takes};
 use super::library::Document;
 use super::private::Private;
 use crate::forge::{Forge, PrState, PullRequest, charts};
@@ -74,7 +74,7 @@ impl Private for Words {
             self.branch = older.branch;
         }
     }
-    /// Its pictures are the branch's assets and stay in their store.
+    /// Its pictures are the branch's artifacts and stay in their store.
     fn texts(&mut self) -> Vec<&mut String> {
         Vec::new()
     }
@@ -405,7 +405,7 @@ pub fn write(
         PrField::Title => edit.text.trim().to_string(),
         PrField::Description => {
             let takes = Takes { cwd: edit.cwd, before: Some(stands) };
-            assets::take_in(git, &pr.source_branch, edit.text.trim(), &takes)?
+            kept_files::take_in(git, &pr.source_branch, edit.text.trim(), &takes)?
         }
     };
     let was = match waits {
@@ -455,11 +455,19 @@ fn put(
     };
     let takes = Takes { cwd: git.root(), before: Some(pr.written()) };
     let mut out = None;
-    let sent =
-        assets::put_description(git, forge, &pr.source_branch, pr.id, &takes, description, on_sent, |t| {
+    let sent = kept_files::put_description(
+        git,
+        forge,
+        &pr.source_branch,
+        pr.id,
+        &takes,
+        description,
+        on_sent,
+        |t| {
             out = Some(forge.update_pr_text(pr.id, title, Some(t))?);
             Ok(())
-        })?;
+        },
+    )?;
     Ok((out.context("the description was not written")?, sent.files))
 }
 

@@ -170,7 +170,7 @@ pub enum Land {
     #[default]
     Page,
     Overview,
-    Asset(usize),
+    Kept(usize),
     /// A teammate's or one's own artifact on the pull request, by name.
     Artifact(String),
 }
@@ -180,8 +180,8 @@ impl Land {
         let value = |k: &str| fragment.strip_prefix(k).filter(|v| !v.is_empty()).map(str::to_string);
         if fragment == "overview" {
             Land::Overview
-        } else if let Some(n) = value("asset=").and_then(|n| n.parse::<usize>().ok()) {
-            Land::Asset(n)
+        } else if let Some(n) = value("artifact=").and_then(|n| n.parse::<usize>().ok()) {
+            Land::Kept(n)
         } else if let Some(name) = value("artifact=") {
             Land::Artifact(decode(&name))
         } else {
@@ -387,9 +387,9 @@ mod tests {
             Link::Diff { land, .. } => land,
             _ => unreachable!(),
         };
-        assert_eq!(at("asset=2"), Land::Asset(2));
+        assert_eq!(at("artifact=2"), Land::Kept(2));
         assert_eq!(at("artifact=load%20test"), Land::Artifact("load test".into()));
-        assert_eq!(at("asset=0"), Land::Asset(0), "the window says there is no asset 0");
+        assert_eq!(at("artifact=0"), Land::Kept(0), "the window says there is no artifact 0");
         assert_eq!(parse("murdock://settings/agents").unwrap(), Link::Settings { section: "agents".into() });
     }
 

@@ -114,7 +114,7 @@ pub(super) mod tests {
     use super::*;
     use crate::markdown::blocks;
 
-    fn asset(name: &str, local: bool) -> Shown {
+    fn artifact(name: &str, local: bool) -> Shown {
         Shown {
             kind: Kind::Picture,
             path: format!("/store/{name}").into(),
@@ -143,7 +143,7 @@ pub(super) mod tests {
         };
         assert_eq!(on_host(true, vec![]), [("sent".into(), true), ("kept".into(), false)]);
         assert_eq!(on_host(false, vec![]), [("sent".into(), false), ("kept".into(), false)]);
-        let own = vec![asset("up.png", false), asset("used, not pushed.png", true)];
+        let own = vec![artifact("up.png", false), artifact("used, not pushed.png", true)];
         assert_eq!(
             on_host(true, own)[2..],
             [("up.png".into(), true), ("used, not pushed.png".into(), false)],
@@ -154,7 +154,7 @@ pub(super) mod tests {
     #[test]
     fn the_text_comes_first_in_its_own_order_and_a_diagram_stays_in_it() {
         let text = "## Before\n\n![](https://h/a.png)\n\n```mermaid\ngraph TD; a-->b\n```\n\n![](https://h/b.mp4)\n\n![after](https://h/c.png)";
-        let all = of(text, true, vec![asset("more.png", true)]);
+        let all = of(text, true, vec![artifact("more.png", true)]);
         assert_eq!(names(&all), ["Picture", "Recording", "after", "more.png"]);
         assert_eq!(all.iter().map(|p| p.block).collect::<Vec<_>>(), [Some(1), Some(3), Some(4), None]);
     }
@@ -162,10 +162,10 @@ pub(super) mod tests {
     #[test]
     fn every_piece_is_there_once_and_is_told_from_the_others() {
         let text = "![a](https://h/a.png)\n\nand a.png again, also b.png\n\n![film](https://h/a.mp4)\n\n![a](https://h/a.png)";
-        let own = vec![asset("a.png", true), asset("b.png", true)];
+        let own = vec![artifact("a.png", true), artifact("b.png", true)];
         let all = of(text, true, own);
         assert_eq!(names(&all), ["a", "film", "a", "b.png"], "a file the text only names is still shown");
-        let mut sent = asset("c.png", false);
+        let mut sent = artifact("c.png", false);
         sent.url = Some("https://h/a.png".into());
         assert_eq!(names(&of(text, true, vec![sent])), ["a", "film", "a"], "the host gave it another name");
         let ids: std::collections::HashSet<_> = all.iter().map(|p| p.id.clone()).collect();

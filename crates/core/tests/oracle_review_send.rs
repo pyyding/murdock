@@ -24,7 +24,7 @@ use std::sync::Arc;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{CreatePr, Forge as _, InlineAnchor, NewComment, ProviderKind, Verdict};
 use murdock_core::git::Git;
-use murdock_core::review::{Scope, assets};
+use murdock_core::review::{Scope, kept_files};
 use murdock_core::session::{Answer, PartSent, Session, Shown};
 use proptest::prelude::*;
 
@@ -186,7 +186,7 @@ proptest! {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let shot = tempfile::Builder::new().suffix(".png").tempfile().unwrap();
         std::fs::write(shot.path(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_le_bytes()).unwrap();
-        let picture = assets::stage_picture(&Session::over(git.clone(), forge.clone()).unwrap().own_pictures().unwrap(), shot.path()).unwrap();
+        let picture = kept_files::stage_picture(&Session::over(git.clone(), forge.clone()).unwrap().own_pictures().unwrap(), shot.path()).unwrap();
         let put = |s: &str| s.replace("PICTURE", &picture);
         let put_in = |c: &NewComment| NewComment { body: put(&c.body), ..c.clone() };
         let from = forge.writes().len();
@@ -285,7 +285,7 @@ fn held_back_meanwhile(slow: &'static str, same: bool) {
     std::fs::write(shot.path(), "one more picture").unwrap();
     let seen = format!(
         "![]({})",
-        assets::stage_picture(
+        kept_files::stage_picture(
             &Session::over(git.clone(), forge.clone()).unwrap().own_pictures().unwrap(),
             shot.path()
         )

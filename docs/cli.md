@@ -334,7 +334,7 @@ The parent is trunk when none is given. Run on a tracked branch, it moves it ont
 
 `pr conventions` says how titles and descriptions are written here.
 
-A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it.
+A line `![alt](FILE)` or `![alt](artifact:N)` in a description puts that picture or recording there: it is kept as an artifact and goes up through the connection's artifact storage, now or at push, and only its link changes. `artifact:N` with no caption of its own shows the artifact's `--caption` under it.
 
 Run in a T3 Code thread (`T3CODE_THREAD_ID`), it notes that the thread made the branch, for its link on the pull request.
 
@@ -423,7 +423,7 @@ murdock rename [BRANCH] NEW [--replace-pr] [--yes]
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 - `--replace-pr` — close the branch's open pull request and open it again from NEW; without it such a branch is refused
 
-The checked-out branch when only NEW is given. Its parent, base, title, description and assets move to NEW, and the branches on it stay stacked on it.
+The checked-out branch when only NEW is given. Its parent, base, title, description and artifacts move to NEW, and the branches on it stay stacked on it.
 
 A branch only this machine has is renamed at once, and `undo ID` puts the old name back.
 
@@ -715,46 +715,35 @@ murdock members [QUERY] [--json]
 
 | Command | | Safety |
 |---|---|---|
-| [`asset`](#murdock-asset) | Files kept with a change: pictures, recordings, anything | reads |
-| [`artifact`](#murdock-artifact) | Documents on the pull request for its reviewers: Markdown or HTML | reads |
+| [`artifact`](#murdock-artifact) | Files with a change: pictures, recordings, pages, reports, anything | reads |
 | [`t3`](#murdock-t3) | T3 Code threads about a change | reads |
 | [`rules`](#murdock-rules) | How an agent works in this repository, as the person set it up | reads |
 | [`setup`](#murdock-setup) | Set up your agents for the repositories you pick | reads |
 
-### murdock asset
+### murdock artifact
 
-Files kept with a change: pictures, recordings, anything.
+Files with a change: pictures, recordings, pages, reports, anything.
 
 ```
-murdock asset [--branch BRANCH]
+murdock artifact [PR] [--branch BRANCH]
 ```
 
 - `--branch BRANCH` — another branch's
 
-| | | Safety |
-|---|---|---|
-| `murdock asset add FILE [--caption TEXT] [--describe] [--branch BRANCH]` | Keep a file with the change | local |
-| `murdock asset list [BRANCH\|--branch BRANCH]` | The change's files and where each is used | reads |
-| `murdock asset remove N\|NAME [--branch BRANCH]` | Take one off the list; its file stays in the store | local |
-| `murdock asset publish [BRANCH\|--branch BRANCH]` | Send pictures waiting for the description | on the host |
+One kept here has a number and stays on this computer until it is sent. One on the pull request has a name, and every reviewer sees it.
 
-### murdock artifact
-
-Documents on the pull request for its reviewers: Markdown or HTML.
-
-```
-murdock artifact [PR]
-```
-
-GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.
+GitHub keeps the published ones itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Taking one off always asks. A page is read as its text here, never run.
 
 | | | Safety |
 |---|---|---|
-| `murdock artifact list [PR]` | The pull request's artifacts and the commit each describes | reads |
-| `murdock artifact show NAME [PR]` | One artifact as it reads; a page as its text | reads |
-| `murdock artifact add FILE [--name NAME] [--commit REV] [PR] [--dry-run] [--yes]` | Put a .md or .html file up as an artifact, or a new version of one | asks first |
+| `murdock artifact list [PR\|BRANCH\|--branch BRANCH]` | What is on the pull request, by name, then what is kept here, by number | reads |
+| `murdock artifact show NAME [PR]`<br>`murdock artifact show N [PR\|--branch BRANCH]` | One as it reads; a page as its text | reads |
+| `murdock artifact add FILE [--caption TEXT] [--describe] [--branch BRANCH]` | Keep a file with the change | local |
+| `murdock artifact remove N\|FILENAME [--branch BRANCH]` | Take one kept here off the list; its file stays in the store | local |
+| `murdock artifact send [BRANCH\|--branch BRANCH]` | Send pictures waiting for the description | on the host |
+| `murdock artifact publish FILE [--name NAME] [--commit REV] [PR] [--dry-run] [--yes]` | Put a .md or .html file on the pull request by name, or a new version of one | asks first |
+| `murdock artifact unpublish NAME [PR] [--dry-run] [--yes]` | Take one off the pull request | asks first |
 | `murdock artifact setup` | How HTML ones open in the app on this system, and the command that would open them inside it | reads |
-| `murdock artifact remove NAME [PR] [--dry-run] [--yes]` | Take one off the pull request | asks first |
 | `murdock artifact storage [status]` | Where a connection's pictures and artifacts go | reads |
 | `murdock artifact storage setup [CONNECTION]` | The steps for your agent to set one up, change it or take it away | reads |
 | `murdock artifact storage set CONNECTION PROGRAM [--yes]` | Have a connection upload with a program | asks first |

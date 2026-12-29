@@ -85,5 +85,5 @@ It sends nothing anywhere.
 - Read them with `murdock diff`, `pr`, `comments` and `builds`, never through the host's MCP or web page.
 - To mention a person in a comment, use the handle from `murdock members`. A typed name notifies nobody.
 - After editing config or state by hand, run `murdock refresh` so the open app reads it again.
-- Screenshots or assets the user asks for: `murdock asset add FILE --caption TEXT` as you take each one
-  (`skills/murdock-assets`). It needs no local PR.
+- Screenshots or other artifacts the user asks for: `murdock artifact add FILE --caption TEXT` as you take each one
+  (`skills/murdock-artifacts`). It needs no local PR.

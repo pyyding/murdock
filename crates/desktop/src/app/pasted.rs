@@ -13,7 +13,7 @@ use crate::{
 use gpui::prelude::*;
 use gpui::{ClickEvent, ClipboardEntry, Context, Div, Entity, PathPromptOptions, StyleRefinement, div, px};
 use murdock_core::artifact_files::goes::{self, Goes};
-use murdock_core::review::{assets, attachments::Store};
+use murdock_core::review::{attachments::Store, kept_files};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -140,7 +140,7 @@ impl Main {
         }
     }
 
-    /// `el` takes pictures dragged in from another window or from this one's assets, and looks like `over` while
+    /// `el` takes pictures dragged in from another window or from this one's artifacts, and looks like `over` while
     /// they are held above it.
     pub(super) fn takes_dropped<E: InteractiveElement>(
         el: E,
@@ -211,7 +211,7 @@ impl Main {
         let field = field.clone();
         let staged = cx.background_executor().off(move || {
             let store = session.own_pictures()?;
-            paths.iter().map(|p| assets::stage_picture(&store, p)).collect::<anyhow::Result<Vec<_>>>()
+            paths.iter().map(|p| kept_files::stage_picture(&store, p)).collect::<anyhow::Result<Vec<_>>>()
         });
         cx.spawn(async move |this, cx| {
             let staged = staged.await;

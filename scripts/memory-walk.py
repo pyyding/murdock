@@ -149,7 +149,7 @@ def make_assets(home, env, binary):
     prs = json.loads((home / "seed.json").read_text())["prs"]
     for n in range(1, 7):
         for name in (f"shot-{2 * n - 2}.png", f"shot-{2 * n - 1}.png", *(("walk.mp4", "build.log", "report.html") if n == 1 else ())):
-            subprocess.run([binary, "asset", "add", f"{home}/kept/{name}", "--branch", prs[n - 1]["branch"], "--caption", f"The {name}"], cwd=home / "code/ledger", check=True, env=env, capture_output=True)
+            subprocess.run([binary, "artifact", "add", f"{home}/kept/{name}", "--branch", prs[n - 1]["branch"], "--caption", f"The {name}"], cwd=home / "code/ledger", check=True, env=env, capture_output=True)
 
 
 def make_world(binary, texts):
@@ -195,7 +195,7 @@ def make_texts(home, env, binary):
             f = home / f"{kind.replace(' ', '-')}-{k}.{ {'tables': 'csv', 'documents': 'md'}.get(kind, 'log')}"
             text = "".join(line[kind](i, k) for i in range(100 if kind == "small logs" else 200000))[:(8 << 20) - 100]
             f.write_text(text[:text.rindex("\n") + 1])
-            subprocess.run([binary, "asset", "add", str(f), "--branch", prs[n - 1]["branch"], "--caption", f"{kind} {k}"], cwd=home / "code/ledger", check=True, env=env, capture_output=True)
+            subprocess.run([binary, "artifact", "add", str(f), "--branch", prs[n - 1]["branch"], "--caption", f"{kind} {k}"], cwd=home / "code/ledger", check=True, env=env, capture_output=True)
             f.unlink()
 
 

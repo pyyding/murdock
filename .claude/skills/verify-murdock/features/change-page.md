@@ -1,7 +1,7 @@
 # Reading a change
 
 A change's page: title, state, branches, description, the files of the change with their hunks,
-threads inline, the stack card, tasks, actions and assets on the right.
+threads inline, the stack card, tasks, actions and artifacts on the right.
 A file opens in a tabbed editor with a Changes/Files tree.
 
 ## Sub-features

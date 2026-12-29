@@ -1,10 +1,10 @@
 pub mod again;
 pub mod ahead;
-pub mod assets;
 pub mod attachments;
 pub mod drafts;
 pub mod drawn;
 pub mod edit;
+pub mod kept_files;
 pub mod kinds;
 pub mod library;
 pub mod order;

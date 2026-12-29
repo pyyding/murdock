@@ -428,7 +428,7 @@ pub fn publish(
                 return Err(e);
             }
             return Err(e.context(format!(
-                "the page stays in {file}; `{} artifact add` again to settle it",
+                "the page stays in {file}; `{} artifact publish` again to settle it",
                 crate::brand::CLI
             )));
         }

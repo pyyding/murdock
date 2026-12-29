@@ -352,13 +352,13 @@ fn what_was_not_read_is_not_written_over() {
 /// A picture for the description waits in it, and goes up with it, once.
 #[test]
 fn a_picture_waits_in_the_description() {
-    use murdock_core::review::assets;
+    use murdock_core::review::kept_files;
     let w = World::up();
     commit(&w.work, "new.txt", "new\n", "b: new");
     let png = w.work.join("after.png");
     std::fs::write(&png, bytes("after.png", "1")).unwrap();
-    assets::add(&w.git, "feat-b", &png, Some("After"), true).unwrap();
-    let done = assets::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
+    kept_files::add(&w.git, "feat-b", &png, Some("After"), true).unwrap();
+    let done = kept_files::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
     assert!(done.held && done.sent.is_empty());
     assert_eq!((w.forge.calls("upload_picture"), w.forge.calls("update_pr_text")), (0, 0));
     std::fs::remove_file(&png).unwrap();
@@ -366,7 +366,7 @@ fn a_picture_waits_in_the_description() {
     resubmit(&w.git, &w.forge, "feat-b", false, &asks_nobody(&w.git)).unwrap();
     let text = w.forge.pr("feat-b").written().to_string();
     assert!(text.contains("https://bitbucket.org/") && !text.contains("file://"), "{text}");
-    assets::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
+    kept_files::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
     assert_eq!((w.forge.calls("upload_picture"), w.forge.calls("update_pr_text")), (1, 1));
 }
 
@@ -408,7 +408,7 @@ fn a_fold_and_a_rename_take_it_along() {
 /// It got to the host another way: what is written next was written on that, and nobody else wrote.
 #[test]
 fn what_reached_the_host_by_hand_waits_no_more() {
-    use murdock_core::review::assets;
+    use murdock_core::review::kept_files;
     let w = World::up();
     commit(&w.work, "new.txt", "new\n", "b: new");
     w.write(Description, "Mine", false).unwrap();
@@ -419,8 +419,8 @@ fn what_reached_the_host_by_hand_waits_no_more() {
     w.forge.update_pr_text(w.id, None, Some("Mine again")).unwrap();
     let png = w.work.join("after.png");
     std::fs::write(&png, bytes("after.png", "1")).unwrap();
-    assets::add(&w.git, "feat-b", &png, Some("After"), true).unwrap();
-    assert!(assets::publish(&w.git, &w.forge, "feat-b", w.id).unwrap().held);
+    kept_files::add(&w.git, "feat-b", &png, Some("After"), true).unwrap();
+    assert!(kept_files::publish(&w.git, &w.forge, "feat-b", w.id).unwrap().held);
     let u = words::unsent(&w.git, &w.forge, &w.forge.pr("feat-b")).unwrap().unwrap();
     assert!(!u.changed() && u.description.unwrap().text.starts_with("Mine again\n\n!["));
 }
@@ -442,17 +442,17 @@ fn nothing_goes_to_one_that_is_closed() {
 /// One whose stored file is gone holds up no other.
 #[test]
 fn a_picture_that_is_gone_stops_no_other() {
-    use murdock_core::review::assets;
+    use murdock_core::review::kept_files;
     let w = World::up();
     commit(&w.work, "new.txt", "new\n", "b: new");
     let add = |name: &str| {
         let png = w.work.join(name);
         std::fs::write(&png, bytes(name, name)).unwrap();
-        assets::add(&w.git, "feat-b", &png, None, true).unwrap()
+        kept_files::add(&w.git, "feat-b", &png, None, true).unwrap()
     };
     let (gone, _) = (add("gone.png"), add("here.png"));
-    std::fs::remove_file(assets::path(&w.git, &gone).unwrap()).unwrap();
-    let done = assets::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
+    std::fs::remove_file(kept_files::path(&w.git, &gone).unwrap()).unwrap();
+    let done = kept_files::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
     assert!(done.held && done.waiting.is_some(), "{done:?}");
     let u = words::unsent(&w.git, &w.forge, &w.forge.pr("feat-b")).unwrap().unwrap();
     assert_eq!(u.description.unwrap().text.matches("![").count(), 1);

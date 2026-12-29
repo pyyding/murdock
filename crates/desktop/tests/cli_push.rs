@@ -103,6 +103,15 @@ fn words(out: &Output) -> String {
 }
 
 #[test]
+fn artifacts_kept_here_are_listed_with_no_host() {
+    let w = World::new();
+    std::fs::write(w.at("work/run.csv"), "a,b").unwrap();
+    assert!(w.run(&["artifact", "add", "run.csv"]).status.success());
+    let out = w.run(&["artifact"]);
+    assert!(out.status.success() && words(&out).contains("run.csv"), "{out:?}");
+}
+
+#[test]
 fn a_push_of_everything_with_no_host_says_what_goes_and_asks() {
     let w = World::new();
     let before = w.on_origin();

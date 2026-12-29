@@ -2075,7 +2075,7 @@ proptest! {
                 Named::ElsewhereOnly => {
                     let src = out.join("other.png");
                     std::fs::write(&src, png(100 + n)).unwrap();
-                    murdock_core::review::assets::add(&git, "high", &src, None, false).unwrap();
+                    murdock_core::review::kept_files::add(&git, "high", &src, None, false).unwrap();
                     continue;
                 }
                 Named::Outside => {
@@ -2112,7 +2112,7 @@ proptest! {
             prop_assert_eq!(sent, png(*n));
         }
         // What another branch keeps is not this one's, whatever it is asked by.
-        for a in w.get("change?branch=high")["assets"].as_array().unwrap() {
+        for a in w.get("change?branch=high")["kept_files"].as_array().unwrap() {
             let key = a["key"].as_str().unwrap();
             let r = w.ask("GET", format!("/v1/picture?repo={}&pr=1&key={key}", w.repo), vec![]);
             prop_assert_eq!(r.status, 404);
@@ -2388,26 +2388,29 @@ fn a_picture_from_the_phone_is_kept_whole_or_refused() {
     use base64::Engine as _;
     let w = World::new(false);
     let code = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
-    let listed = |which: &str| w.get(which)["assets"].as_array().unwrap().clone();
+    let listed = |which: &str| w.get(which)["kept_files"].as_array().unwrap().clone();
     let names = ["a.png", "../../etc/passwd", "", "....", "IMG 1.HEIC", "x\0y/z.svg", "é.jpg"];
     for (n, name) in names.iter().enumerate() {
         let n = n as u8 + 40;
         let body = json!({ "pr": 1, "branch": null, "name": name, "data": code(&png(n)), "caption": format!("c{n}"), "describe": false });
-        let r = w.post("asset/add", body.clone());
+        let r = w.post("artifact/add", body.clone());
         assert_eq!(r.status, 200, "{name:?}: {}", r.body);
         let row = listed("change?pr=1").into_iter().find(|a| a["title"] == json!(format!("c{n}"))).unwrap();
         let key = row["key"].as_str().unwrap();
         let sent = w.ask("GET", format!("/v1/picture?repo={}&pr=1&key={key}", w.repo), vec![]);
         assert_eq!(std::fs::read(sent.file.unwrap().path).unwrap(), png(n), "{name:?}");
         // What one change keeps, another neither lists nor lets go.
-        assert_ne!(w.post("asset/remove", json!({ "pr": null, "branch": "high", "asset": key })).status, 200);
+        assert_ne!(
+            w.post("artifact/remove", json!({ "pr": null, "branch": "high", "file": key })).status,
+            200
+        );
         let before = listed("change?pr=1").len();
-        assert_eq!(w.post("asset/remove", json!({ "pr": 1, "branch": null, "asset": key })).status, 200);
+        assert_eq!(w.post("artifact/remove", json!({ "pr": 1, "branch": null, "file": key })).status, 200);
         assert_eq!(listed("change?pr=1").len(), before - 1);
     }
     let before = listed("change?pr=1");
     for bad in [code(b"#!/bin/sh"), code(&png(1)[..12]), code(b""), "not base64!".into()] {
-        let r = w.post("asset/add", json!({ "pr": 1, "branch": null, "name": "a.png", "data": bad, "caption": null, "describe": false }));
+        let r = w.post("artifact/add", json!({ "pr": 1, "branch": null, "name": "a.png", "data": bad, "caption": null, "describe": false }));
         assert_ne!(r.status, 200, "{}", r.body);
     }
     assert_eq!(listed("change?pr=1"), before);
@@ -2415,7 +2418,7 @@ fn a_picture_from_the_phone_is_kept_whole_or_refused() {
     // In the description, once: an unheard press is sent again under the same key.
     let body = serde_json::to_vec(&json!({ "key": "same", "repo": w.repo, "pr": 1, "branch": null, "name": "a.png", "data": code(&png(60)), "caption": "Once", "describe": true })).unwrap();
     for _ in 0..3 {
-        let r = w.ask("POST", "/v1/asset/add".into(), body.clone());
+        let r = w.ask("POST", "/v1/artifact/add".into(), body.clone());
         assert_eq!(r.status, 200, "{}", r.body);
     }
     // Its caption is both the picture's words and, as the host shows it, its caption: one picture.
@@ -2733,7 +2736,7 @@ fn phone_names_never_become_git_options() {
     let asks = contract["asks"].as_object().unwrap();
     let routes: Vec<&String> =
         asks.iter().filter(|(r, a)| takes(r, a.as_str().unwrap())).map(|(r, _)| r).collect();
-    assert!(["/v1/plan", "/v1/act", "/v1/asset/add"].iter().all(|r| routes.iter().any(|x| x == r)));
+    assert!(["/v1/plan", "/v1/act", "/v1/artifact/add"].iter().all(|r| routes.iter().any(|x| x == r)));
     trace::watch_thread();
     for branch in ["--upload-pack=x", "-x", "-"] {
         let mut bad = Vec::new();
@@ -3513,7 +3516,7 @@ fn sends(route: &str) -> Vec<fn(&World) -> Value> {
             vec![]
         }
         // A picture in a description goes up by the adapter, which `forge_artifacts` and `artifact_attach` hold.
-        "/v1/asset/add" | "/v1/asset/remove" => vec![],
+        "/v1/artifact/add" | "/v1/artifact/remove" => vec![],
         "/v1/comment" => vec![|_| json!({ "pr": 1, "body": "Why?" })],
         "/v1/resolve" => vec![|w| json!({ "pr": 1, "thread": my_comment(w), "resolved": true })],
         "/v1/review/send" => vec![|_| json!({ "pr": 1, "comments": 1, "body": "All in all" })],
