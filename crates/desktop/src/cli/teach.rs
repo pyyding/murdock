@@ -8,22 +8,13 @@ use murdock_core::intel::taught::{self, About, EXAMPLE, Surveyed, Tried};
 use murdock_core::intel::tree;
 use murdock_core::text::plural;
 
-use super::packs::flag;
+use super::Args;
 use super::stack::print_json;
 
-fn is_json(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--json")
-}
-
-fn named(args: &[String]) -> Result<&str> {
-    let name = args.get(1).filter(|a| !a.starts_with("--"));
-    Ok(name.with_context(|| format!("name the language: `{CLI} packs {} tally`", args[0]))?)
-}
-
-pub(super) fn teach(args: &[String], project: Option<&Path>) -> Result<()> {
+pub(super) fn teach(args: &Args, project: Option<&Path>) -> Result<()> {
     let languages = taught::folder().context("no config directory to keep a language in")?;
-    let about = taught::about(named(args)?, &languages, project)?;
-    if is_json(args) {
+    let about = taught::about(args.need(1)?, &languages, project)?;
+    if args.on("--json") {
         #[derive(serde::Serialize)]
         struct All<'a> {
             #[serde(flatten)]
@@ -145,11 +136,11 @@ one that has a ' in it goes in '''…'''.
     )
 }
 
-pub(super) fn attempt(args: &[String], packs: &Path) -> Result<()> {
-    let name = named(args)?;
+pub(super) fn attempt(args: &Args, packs: &Path) -> Result<()> {
+    let name = args.need(1)?;
     let languages = taught::folder().context("no config directory to keep a language in")?;
     let dir = languages.join(name);
-    if let Some(file) = flag(args, "--tree") {
+    if let Some(file) = args.val("--tree") {
         let at = [dir.join(file), dir.join(taught::SAMPLE).join(file), file.into()]
             .into_iter()
             .find(|at| at.is_file());
@@ -157,13 +148,13 @@ pub(super) fn attempt(args: &[String], packs: &Path) -> Result<()> {
         print!("{}", tree::render(taught::parser_of(&dir)?, &text, tree::Options::default())?);
         return Ok(());
     }
-    if let Some(project) = flag(args, "--in") {
-        let is_whole = args.iter().any(|a| a == "--all");
+    if let Some(project) = args.val("--in") {
+        let is_whole = args.on("--all");
         let found = taught::survey(&dir, Path::new(project), is_whole)?;
-        return if is_json(args) { print_json(&found) } else { surveyed(name, &found, is_whole) };
+        return if args.on("--json") { print_json(&found) } else { surveyed(name, &found, is_whole) };
     }
     let tried = taught::take_up(name, &languages, packs)?;
-    if is_json(args) {
+    if args.on("--json") {
         print_json(&tried)?;
     } else {
         say(&tried, &dir);

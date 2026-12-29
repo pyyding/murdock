@@ -654,7 +654,7 @@ fills `~/.config/<ID>/frameworks/`.
 
 ### Checking a repository's own doors
 
-`murdock reach label REV` lists the doors found for a commit, and takes a verdict on each. The verdicts are kept in
+`murdock reach label REV` lists the doors found for a commit, and `reach label mark` takes a verdict on each. The verdicts are kept in
 this clone's `.git/<ID>/reach/` until the person shares them in `.<ID>/reach/`. `murdock reach check` fails on three
 things, each under a heading of its own:
 
@@ -668,8 +668,8 @@ things, each under a heading of its own:
 - `MISSING`: a door is labelled real, is not listed, and was not in the baseline either. `--save` writes nothing while
   something is missing or lost.
 
-A gap to live with is a label with `gap = true` and a reason, and every check prints it: `reach label REV --gap LABEL
-PATH WHY` for a door of one commit, and without `REV` (`labels/gaps.toml`) for what the packs do not see at all.
+A gap to live with is a label with `gap = true` and a reason, and every check prints it: `reach label gap LABEL
+PATH WHY --rev REV` for a door of one commit, and without `--rev` (`labels/gaps.toml`) for what the packs do not see at all.
 A pack kept only in this clone (`.git/<ID>/frameworks/`) has no earlier self, so an edit of its queries is not compared,
 and the check says so.
 Not seen: a path put together from pieces that are nowhere whole and whose end has no slash, a word without a slash that

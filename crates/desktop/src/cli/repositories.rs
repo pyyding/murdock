@@ -14,38 +14,21 @@ use murdock_core::session::repositories::{self as here, Listed, Need, Place};
 use murdock_core::text::{plural, shell_arg, shell_name};
 use serde_json::{Value, json};
 
+use super::Args;
 use super::safe::{Misuse, typed};
 use super::stack::print_json;
 
-pub(super) fn repos_cmd(args: &[String]) -> Result<()> {
-    let json = args.iter().any(|a| a == "--json");
-    let (mut rest, id) = words(args);
-    rest.retain(|a| *a != "--json");
-    match rest.as_slice() {
+pub(super) fn repos_cmd(args: &Args) -> Result<()> {
+    let json = args.on("--json");
+    let id = args.val("--connection");
+    match args.words()[..] {
         [] | ["list"] => list(json),
-        ["list", ..] => bail!(Misuse(format!("usage: {CLI} repos list [--json]"))),
-        ["search", words @ ..] => search(&words.join(" "), json),
-        ["add", all @ ..] if !all.is_empty() => add(all, id),
+        ["search", ref words @ ..] => search(&words.join(" "), json),
+        ["add", ref all @ ..] => add(all, id),
         ["hide" | "remove", name] => take_off(name),
-        ["show", name] => put_back(name),
-        ["add"] => bail!(Misuse(format!("usage: {CLI} repos add NAME|PATH…"))),
-        [verb @ ("hide" | "remove" | "show"), ..] => {
-            bail!(Misuse(format!("usage: {CLI} repos {verb} NAME|PATH")))
-        }
+        ["unhide", name] => put_back(name),
         [dir, ..] => under(dir, json),
     }
-}
-
-fn words(args: &[String]) -> (Vec<&str>, Option<&str>) {
-    let mut all = args.iter().map(String::as_str);
-    let (mut plain, mut id) = (Vec::new(), None);
-    while let Some(w) = all.next() {
-        match w {
-            "--connection" => id = all.next(),
-            _ => plain.push(w),
-        }
-    }
-    (plain, id)
 }
 
 fn list(json: bool) -> Result<()> {
@@ -71,7 +54,7 @@ fn list(json: bool) -> Result<()> {
     for l in &all {
         if l.place == Place::Hidden && !hidden {
             hidden = true;
-            println!("\nhidden (`{CLI} repos show NAME` puts one back)");
+            println!("\nhidden (`{CLI} repos unhide NAME` puts one back)");
         }
         let mut facts: Vec<String> = l.path.iter().map(|p| place_of(p, &l.checkouts)).collect();
         if l.place == Place::Found {
@@ -449,13 +432,10 @@ fn back(l: &Listed) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn clone_cmd(args: &[String]) -> Result<()> {
-    let (plain, id) = words(args);
-    let (said, into) = match plain.as_slice() {
-        [name] => (*name, None),
-        [name, dir] => (*name, Some(std::path::absolute(config::expand_home(Path::new(dir)))?)),
-        _ => bail!(Misuse(format!("usage: {CLI} clone NAME [DIR]"))),
-    };
+pub(super) fn clone_cmd(args: &Args) -> Result<()> {
+    let (said, id) = (args.need(0)?, args.val("--connection"));
+    let into =
+        args.word(1).map(|dir| std::path::absolute(config::expand_home(Path::new(dir)))).transpose()?;
     let cfg = Config::load()?;
     let id = connection(&cfg, id)?;
     let asked = Asked::parse(said).map_err(|e| Misuse(e.to_string()))?;
@@ -522,30 +502,10 @@ fn named(conn: &Connection) -> String {
     }
 }
 
-pub(super) fn auth_add(args: &[String]) -> Result<()> {
-    let mut host = None;
-    let (mut name, mut dir, mut email, mut workspaces, mut file) = (None, None, None, Vec::new(), None);
-    let mut it = args.iter().map(String::as_str);
-    while let Some(a) = it.next() {
-        let slot = match a {
-            "--name" => &mut name,
-            "--dir" => &mut dir,
-            "--email" => &mut email,
-            "--token-file" => &mut file,
-            "--workspace" => {
-                workspaces.extend(it.next().map(str::to_string));
-                continue;
-            }
-            _ if host.is_none() => {
-                host = Some(a);
-                continue;
-            }
-            _ => bail!(Misuse("one word too many. A token goes in a file: --token-file FILE".to_string())),
-        };
-        *slot = it.next();
-    }
-    let kind =
-        host.and_then(|h| ProviderKind::ALL.into_iter().find(|k| k.to_string().eq_ignore_ascii_case(h)));
+pub(super) fn auth_add(args: &Args) -> Result<()> {
+    let [name, dir, email, file] = ["--name", "--dir", "--email", "--token-file"].map(|f| args.val(f));
+    let workspaces: Vec<String> = args.vals("--workspace").map(String::from).collect();
+    let kind = ProviderKind::ALL.into_iter().find(|k| args.word(0) == Some(&*k.to_string()));
     let kind = kind.ok_or_else(|| {
         Misuse(format!(
             "usage: {CLI} auth add github|bitbucket|gitlab\n`{CLI} auth add --help` says the rest"

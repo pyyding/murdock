@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use murdock_core::brand::CLI;
-use murdock_core::cli;
 use murdock_core::git::Git;
 use murdock_core::intel::click::{self, Click, Fetching, Patience, Pressed};
 use murdock_core::intel::deps::{self, library};
@@ -20,18 +19,17 @@ use murdock_core::intel::{entrypoints, framework, rows};
 use murdock_core::review::Scope;
 use murdock_core::text::{plural, visible};
 
-use crate::cli::wants;
+use crate::cli::Args;
 use crate::session::connect;
 
-pub fn run(args: &[String]) -> Result<()> {
-    let sub = args.first().map(String::as_str);
-    let rest = args.get(1..).unwrap_or_default();
-    match sub {
+pub fn run(args: &Args) -> Result<()> {
+    let rest = &args.rest();
+    match args.word(0) {
         Some("impact") => impact_cmd(rest),
         Some("entrypoints") => entrypoints_cmd(rest),
         Some("tree") => tree_cmd(rest),
         Some("doors") => {
-            let path = rest.first().context(concat!("usage: ", cli!(), " intel doors <PATH>"))?;
+            let path = rest.need(0)?;
             let git = here()?;
             for line in entrypoints::doors_in_file(git.root(), path, &framework::load(git.root()))? {
                 println!("{line}");
@@ -43,19 +41,12 @@ pub fn run(args: &[String]) -> Result<()> {
         Some("deps") => deps_cmd(rest),
         Some("symbols") => symbols_cmd(rest),
         Some("index") => index_cmd(rest),
-        _ => bail!(
-            "usage: {CLI} intel impact <target> [--json] | entrypoints <target> [--all] [--json] | doors <PATH> | tree <PATH> [--lines A-B] [--all] | uses <NAME>... [--calls] [--json] | peek <NAME> [--from PATH] [--here] [--json] | deps [PATH] [--json] | symbols <PATH> | index [--rebuild]"
-        ),
+        _ => bail!("nothing was run: `{CLI} intel --help`"),
     }
 }
 
 pub(crate) fn hunk_in_file(id: &str) -> String {
     id.rsplit_once(":h").map_or_else(|| id.to_string(), |(_, n)| format!("h{n}"))
-}
-
-fn flag(args: &[String], flag: &str) -> Option<String> {
-    let at = args.iter().position(|a| a == flag)?;
-    args.get(at + 1).filter(|v| !v.starts_with("--")).cloned()
 }
 
 pub(crate) fn here() -> Result<Git> {
@@ -89,16 +80,12 @@ pub(crate) fn change_of(target: &str) -> Result<(Git, murdock_core::review::Diff
     }
 }
 
-fn impact_cmd(args: &[String]) -> Result<()> {
-    let target = args.first().filter(|a| !a.starts_with("--")).context(concat!(
-        "usage: ",
-        cli!(),
-        " intel impact <PR | uncommitted | staged | rev | base..head> [--json]"
-    ))?;
+fn impact_cmd(args: &Args) -> Result<()> {
+    let target = args.need(0)?;
     let (git, diff, rev) = change_of(target)?;
-    let index = index_of(&git, wants(args, "--rebuild"))?;
+    let index = index_of(&git, args.on("--rebuild"))?;
     let found = impact::impact(&git, &diff, rev.as_deref(), &index);
-    if wants(args, "--json") {
+    if args.on("--json") {
         println!("{}", serde_json::to_string_pretty(&found)?);
         return Ok(());
     }
@@ -106,18 +93,14 @@ fn impact_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn entrypoints_cmd(args: &[String]) -> Result<()> {
-    let target = args.first().filter(|a| !a.starts_with("--")).context(concat!(
-        "usage: ",
-        cli!(),
-        " intel entrypoints <PR | uncommitted | staged | rev | base..head> [--all] [--json]"
-    ))?;
+fn entrypoints_cmd(args: &Args) -> Result<()> {
+    let target = args.need(0)?;
     let (git, diff, rev) = change_of(target)?;
-    let index = index_of(&git, wants(args, "--rebuild"))?;
+    let index = index_of(&git, args.on("--rebuild"))?;
     let found = impact::impact(&git, &diff, rev.as_deref(), &index);
     let frameworks = framework::load(git.root());
     let doors = entrypoints::entrypoints(&index, &git, rev.as_deref(), &diff, &found.touched, &frameworks);
-    if wants(args, "--json") {
+    if args.on("--json") {
         println!("{}", serde_json::to_string_pretty(&doors)?);
         return Ok(());
     }
@@ -198,7 +181,7 @@ fn entrypoints_cmd(args: &[String]) -> Result<()> {
         );
     }
     print_causes(&doors.doors);
-    print_rows(&doors.doors, target, wants(args, "--all"));
+    print_rows(&doors.doors, target, args.on("--all"));
     if doors.doors.is_empty() && !quiet {
         println!(
             "\nno front door reached. Not proof of none: `{CLI} frameworks` shows which packs apply, `{CLI} intel doors PATH` what they find in a handler's file, and `{CLI} intel impact` what the change touches"
@@ -388,10 +371,10 @@ fn print_causes(all: &[entrypoints::Door]) {
     }
 }
 
-fn frameworks_test(args: &[String]) -> Result<()> {
+fn frameworks_test(args: &Args) -> Result<()> {
     let git = here()?;
-    let name = args.first().filter(|a| !a.starts_with("--"));
-    let bless = wants(args, "--bless");
+    let name = args.word(0);
+    let bless = args.on("--bless");
     let (mut passed, mut failed, mut blessed, mut skipped) = (0, 0, 0, 0);
     for f in framework::every(git.root()) {
         if name.is_some_and(|n| *n != f.manifest.name) {
@@ -452,29 +435,26 @@ fn frameworks_test(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn tree_cmd(args: &[String]) -> Result<()> {
-    let path = args.first().filter(|a| !a.starts_with("--")).context(concat!(
-        "usage: ",
-        cli!(),
-        " intel tree <PATH> [--lines A-B] [--all]"
-    ))?;
+fn tree_cmd(args: &Args) -> Result<()> {
+    let path = args.need(0)?;
     let git = here()?;
     let lang = Lang::of_path_in(git.root(), path).with_context(|| format!("no grammar reads {path}"))?;
-    let text = std::fs::read_to_string(git.root().join(path)).with_context(|| path.clone())?;
-    let lines = flag(args, "--lines")
+    let text = std::fs::read_to_string(git.root().join(path)).with_context(|| path.to_string())?;
+    let lines = args
+        .val("--lines")
         .map(|v| {
-            let (a, b) = v.split_once('-').unwrap_or((&v, &v));
+            let (a, b) = v.split_once('-').unwrap_or((v, v));
             Ok::<_, anyhow::Error>((a.trim().parse::<u32>()?, b.trim().parse::<u32>()?))
         })
         .transpose()
         .context("--lines A-B: two line numbers")?;
-    let options = murdock_core::intel::tree::Options { lines, anonymous: wants(args, "--all") };
+    let options = murdock_core::intel::tree::Options { lines, anonymous: args.on("--all") };
     print!("{}", murdock_core::intel::tree::render(lang, &text, options)?);
     Ok(())
 }
 
-pub fn frameworks(args: &[String]) -> Result<()> {
-    match args.first().map(String::as_str) {
+pub fn frameworks(args: &Args) -> Result<()> {
+    match args.word(0) {
         Some("keygen") => {
             let (seed, public) = framework::keygen();
             println!("private seed (keep it off this machine once copied): {seed}");
@@ -482,15 +462,15 @@ pub fn frameworks(args: &[String]) -> Result<()> {
             Ok(())
         }
         Some("sign") => {
-            let dir = args.get(1).context(concat!("usage: ", cli!(), " frameworks sign DIR --key FILE"))?;
-            let key = flag(args, "--key").context("--key FILE: the 32-byte hex seed")?;
-            let seed = std::fs::read_to_string(&key).with_context(|| key.clone())?;
+            let dir = args.need(1)?;
+            let key = args.val("--key").context("--key FILE: the 32-byte hex seed")?;
+            let seed = std::fs::read_to_string(key).with_context(|| key.to_string())?;
             for line in framework::sign(std::path::Path::new(dir), &seed)? {
                 println!("signed {line}");
             }
             Ok(())
         }
-        Some("test") => frameworks_test(&args[1..]),
+        Some("test") => frameworks_test(&args.rest()),
         None | Some("list") => {
             let git = here()?;
             let found = framework::load(git.root());
@@ -682,19 +662,19 @@ fn print_lead(l: &Lead, whole: bool) {
     }
 }
 
-fn uses_cmd(args: &[String]) -> Result<()> {
-    let names: Vec<String> = args.iter().take_while(|a| !a.starts_with("--")).cloned().collect();
+fn uses_cmd(args: &Args) -> Result<()> {
+    let names: Vec<String> = args.words().into_iter().map(String::from).collect();
     if names.is_empty() {
         bail!("usage: {CLI} intel uses <NAME>... [--calls] [--json]");
     }
     let git = here()?;
-    let index = index_of(&git, wants(args, "--rebuild"))?;
+    let index = index_of(&git, args.on("--rebuild"))?;
     let root = git.root().to_path_buf();
     let found = index.mentions_of(&root, &names, &Default::default());
-    let only_calls = wants(args, "--calls");
+    let only_calls = args.on("--calls");
     let keep = |m: &Mention| !only_calls || matches!(m.shape, Shape::Call | Shape::Comparison);
 
-    if wants(args, "--json") {
+    if args.on("--json") {
         let out: BTreeMap<&String, Vec<&Mention>> = names
             .iter()
             .map(|n| {
@@ -744,33 +724,33 @@ fn uses_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn peek_cmd(args: &[String]) -> Result<()> {
-    let name = args.first().filter(|a| !a.starts_with("--")).context(concat!(
-        "usage: ",
-        cli!(),
-        " intel peek <NAME> [--from PATH] [--at LINE[:COLUMN]] [--rev REV] [--on RECEIVER] [--here] [--fetch] [--lines N] [--json]"
-    ))?;
-    let (is_here, is_pressed) = (wants(args, "--here"), wants(args, "--fetch"));
+fn peek_cmd(args: &Args) -> Result<()> {
+    let name = args.need(0)?;
+    let (is_here, is_pressed) = (args.on("--here"), args.on("--fetch"));
     ensure!(!(is_here && is_pressed), "--here asks nobody but that file, so it goes without --fetch");
     let is_on = library::may_fetch();
     ensure!(
         !is_pressed || is_on,
         "fetching a library’s code is switched off, in Settings or by `[ui] fetch_libraries`"
     );
-    let from = flag(args, "--from");
-    let on = flag(args, "--on");
-    let lines = match flag(args, "--lines") {
+    let from = args.val("--from");
+    let on = args.val("--on");
+    let lines = match args.val("--lines") {
         Some(n) => n.parse().context("--lines takes a number")?,
         None => peek::LINES,
     };
     let git = here()?;
-    let mut pressed =
-        Pressed { on, rev: flag(args, "--rev"), lines, ..Pressed::named(name, from.as_deref()) };
-    if let Some(at) = flag(args, "--at") {
-        let path = from.as_deref().context("--at needs --from PATH: the file it is a line of")?;
+    let mut pressed = Pressed {
+        on: on.map(String::from),
+        rev: args.val("--rev").map(String::from),
+        lines,
+        ..Pressed::named(name, from)
+    };
+    if let Some(at) = args.val("--at") {
+        let path = from.context("--at needs --from PATH: the file it is a line of")?;
         let (line, column) = match at.split_once(':') {
             Some((line, column)) => (line, Some(column.parse().context("--at takes LINE or LINE:COLUMN")?)),
-            None => (at.as_str(), None),
+            None => (at, None),
         };
         let line = line.parse().context("--at takes LINE or LINE:COLUMN")?;
         pressed = pressed.at(&git, line, column);
@@ -781,14 +761,14 @@ fn peek_cmd(args: &[String]) -> Result<()> {
         let path = from.context("--here needs --from PATH: it is one file's declarations")?;
         // The places of a word are not only of this file.
         let first = click.first().map(|first| first.peeked).filter(|first| first.places.is_none());
-        let near = || peek::near(&git, &path, name, pressed.on.as_deref(), pressed.spot.as_ref(), lines);
+        let near = || peek::near(&git, path, name, pressed.on.as_deref(), pressed.spot.as_ref(), lines);
         first.unwrap_or_else(near)
     } else {
         // Without a place no tool is asked, and what the file says is only the start.
         let first = pressed.spot.as_ref().and_then(|_| click.first()).filter(|first| first.certain);
         match first {
             Some(first) => first.peeked,
-            None => click.whole(&index_of(&git, wants(args, "--rebuild"))?),
+            None => click.whole(&index_of(&git, args.on("--rebuild"))?),
         }
     };
     let found = match &found.tool {
@@ -826,7 +806,7 @@ fn peek_cmd(args: &[String]) -> Result<()> {
         found = click::with_library(&git, &pressed, found, true, &by);
     }
     exact::stop();
-    if wants(args, "--json") {
+    if args.on("--json") {
         /// The answer, and how it was found.
         #[derive(serde::Serialize)]
         struct Said<'a> {
@@ -957,11 +937,11 @@ fn in_the_project(lead: &shortcuts::Lead) -> Option<&str> {
     }
 }
 
-fn deps_cmd(args: &[String]) -> Result<()> {
+fn deps_cmd(args: &Args) -> Result<()> {
     let git = here()?;
-    let path = args.first().filter(|a| !a.starts_with("--")).cloned();
+    let path = args.word(0).map(String::from);
     let (specs, problems) = deps::report(git.root(), path.as_deref());
-    if wants(args, "--json") {
+    if args.on("--json") {
         let imports: Vec<_> = path
             .as_deref()
             .map(|p| deps::imports_of(git.root(), p))
@@ -1026,8 +1006,8 @@ fn deps_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn symbols_cmd(args: &[String]) -> Result<()> {
-    let path = args.first().context(concat!("usage: ", cli!(), " intel symbols <PATH>"))?;
+fn symbols_cmd(args: &Args) -> Result<()> {
+    let path = args.need(0)?;
     let root = here()?.root().to_path_buf();
     let full = if std::path::Path::new(path).is_absolute() { path.into() } else { root.join(path) };
     let lang = Lang::of_path_in(&root, path).with_context(|| format!("no grammar reads {path}"))?;
@@ -1063,9 +1043,9 @@ fn symbols_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn index_cmd(args: &[String]) -> Result<()> {
+fn index_cmd(args: &Args) -> Result<()> {
     let git = here()?;
-    let index = index_of(&git, wants(args, "--rebuild"))?;
+    let index = index_of(&git, args.on("--rebuild"))?;
     let stats = index.stats;
     println!(
         "{} files in {}ms  ({} parsed, {} reused, {} too big, {} skipped)",

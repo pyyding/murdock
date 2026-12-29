@@ -12,7 +12,7 @@ use murdock_core::remote::machine::Machine;
 use murdock_core::remote::server::{self, Daemon, Owned, Owner};
 use murdock_core::usage::Runs;
 
-use crate::cli::flag;
+use crate::cli::Args;
 use crate::session::Session;
 
 fn dir() -> Result<PathBuf> {
@@ -149,12 +149,12 @@ fn qr(text: &str) -> Option<String> {
     Some(out)
 }
 
-pub fn serve(args: &[String]) -> Result<()> {
-    let port: u16 = flag(args, "--port").map(|p| p.parse()).transpose()?.unwrap_or(server::DEFAULT_PORT);
-    let ip = if args.iter().any(|a| a == "--tailscale") {
+pub fn serve(args: &Args) -> Result<()> {
+    let port: u16 = args.val("--port").map(|p| p.parse()).transpose()?.unwrap_or(server::DEFAULT_PORT);
+    let ip = if args.on("--tailscale") {
         server::tailscale_ip()?
     } else {
-        flag(args, "--bind").map(|a| a.parse()).transpose()?.unwrap_or([127, 0, 0, 1].into())
+        args.val("--bind").map(|a| a.parse()).transpose()?.unwrap_or([127, 0, 0, 1].into())
     };
     let dir = dir()?;
     let me = Machine::load_or_create(&dir, None)?;
@@ -170,23 +170,24 @@ pub fn serve(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub fn machines(args: &[String]) -> Result<()> {
+pub fn machines(args: &Args) -> Result<()> {
     let dir = dir()?;
-    match args.first().map(String::as_str).unwrap_or("whoami") {
+    match args.word(0).unwrap_or("whoami") {
         "whoami" => {
             let m = Machine::load_or_create(&dir, None)?;
             println!("{}  {}", m.name, m.id);
         }
         "rename" => {
-            let m = Machine::rename(&dir, &args[1..].join(" "))?;
+            let m = Machine::rename(&dir, args.need(1)?)?;
             println!("this machine is now {}", m.name);
         }
         "pair" => {
-            let scope = if args.iter().any(|a| a == "--act") { Scope::Act } else { Scope::Read };
-            let ttl: u64 = flag(args, "--ttl").map(|t| t.parse()).transpose()?.unwrap_or(10);
+            let scope = if args.on("--act") { Scope::Act } else { Scope::Read };
+            let ttl: u64 = args.val("--ttl").map(|t| t.parse()).transpose()?.unwrap_or(10);
             let code = Grants::at(&dir).issue_code(scope, ttl * 60, now())?;
             println!("one-time code ({scope:?}, {ttl} min): {code}");
-            let at = flag(args, "--url")
+            let at = args
+                .val("--url")
                 .map(str::to_string)
                 .or_else(|| std::fs::read_to_string(dir.join(SERVING)).ok())
                 .map(|u| u.trim().trim_end_matches('/').to_string());
@@ -217,7 +218,7 @@ pub fn machines(args: &[String]) -> Result<()> {
             }
         }
         "revoke" => {
-            let who = args.get(1).context("revoke <ID or name>")?;
+            let who = args.need(1)?;
             let g = Grants::at(&dir).revoke(who, now())?;
             println!("revoked {} ({}); its next request is refused", g.id, g.client_name);
         }
@@ -228,10 +229,10 @@ pub fn machines(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub fn remote(args: &[String]) -> Result<()> {
+pub fn remote(args: &Args) -> Result<()> {
     let dir = dir()?;
     let remotes = Remotes::at(&dir);
-    match args.first().map(String::as_str).unwrap_or("list") {
+    match args.word(0).unwrap_or("list") {
         "list" => {
             let all = remotes.list()?;
             if all.is_empty() {
@@ -246,19 +247,19 @@ pub fn remote(args: &[String]) -> Result<()> {
             }
         }
         "add" => {
-            let (Some(url), Some(code)) = (args.get(1), args.get(2)) else { bail!("remote add URL CODE") };
+            let (url, code) = (args.need(1)?, args.need(2)?);
             let me = Machine::load_or_create(&dir, None)?;
             let r = client::pair(url, code, &me)?;
             println!("paired with {} ({:?})", r.name, r.scope);
             remotes.put(r)?;
         }
         "forget" => {
-            let r = remotes.forget(args.get(1).context("remote forget NAME")?)?;
+            let r = remotes.forget(args.need(1)?)?;
             println!("forgot {}; `{CLI} machines revoke` on it ends its grant", r.name);
         }
         who => {
             let r = remotes.get(who)?;
-            match args.get(1).map(String::as_str).unwrap_or("prs") {
+            match args.word(1).unwrap_or("prs") {
                 "prs" => match client::repos(&r) {
                     Err(e) => bail!("{} — {e}", r.name),
                     Ok(repos) => {
@@ -291,15 +292,15 @@ pub fn remote(args: &[String]) -> Result<()> {
                     }
                 },
                 "push" => {
-                    let branch = args.get(2).context("remote NAME push BRANCH [--repo ID]")?;
-                    let repo = match flag(args, "--repo") {
+                    let branch = args.need(2)?;
+                    let repo = match args.val("--repo") {
                         Some(id) => id.to_string(),
                         None => {
                             let repos = client::repos(&r)?;
                             let holding: Vec<_> = repos
                                 .repos
                                 .iter()
-                                .filter(|p| p.in_flight.iter().any(|row| &row.branch == branch))
+                                .filter(|p| p.in_flight.iter().any(|row| row.branch == *branch))
                                 .map(|p| p.id.clone())
                                 .collect();
                             match &holding[..] {

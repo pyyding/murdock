@@ -1,16 +1,14 @@
 use anyhow::{Context as _, Result, bail};
-use murdock_core::brand::CLI;
 use murdock_core::forge::PrState;
 use murdock_core::t3::{Resolve, Threads, Waited, send_wait};
 
+use super::Args;
 use crate::session::connect;
 
-pub(super) fn t3_cmd(args: &[String]) -> Result<()> {
-    let usage = format!("usage: {CLI} t3 thread [BRANCH] | resolve TARGET");
-    match args.first().map(String::as_str) {
-        Some("thread") => thread(args.get(1).map(String::as_str)),
-        Some("resolve") => resolve(args.get(1).map(String::as_str).context(usage)?),
-        _ => bail!(usage),
+pub(super) fn t3_cmd(args: &Args) -> Result<()> {
+    match args.word(0) {
+        Some("resolve") => resolve(args.need(1)?),
+        _ => thread(args.word(1)),
     }
 }
 

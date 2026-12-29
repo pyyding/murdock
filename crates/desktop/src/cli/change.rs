@@ -1,4 +1,5 @@
 use super::stack::said;
+use crate::cli::Args;
 use crate::{
     highlight::{self, FileSyntax},
     session::connect,
@@ -6,7 +7,7 @@ use crate::{
 use anyhow::Context as _;
 use anyhow::{Result, bail};
 use murdock_core::{
-    check, cli,
+    check,
     git::{
         Git,
         grep::{Grep, Stop},
@@ -14,16 +15,11 @@ use murdock_core::{
     review::{Diff, FileDiff, FileStatus, LineKind, Scope, kinds},
 };
 
-pub(super) fn diff(args: &[String]) -> Result<()> {
-    let usage = concat!(
-        "usage: ",
-        cli!(),
-        " diff <PR | uncommitted | staged | unstaged | rev | base..head | base...head> [--kind KIND] [--patch]"
-    );
-    let target = args.first().filter(|a| !a.starts_with("--")).context(usage)?;
-    let kind = match args.iter().position(|a| a == "--kind").map(|at| args.get(at + 1)) {
+pub(super) fn diff(args: &Args) -> Result<()> {
+    let target = args.need(0)?;
+    let kind = match args.val("--kind") {
         None => None,
-        Some(k) => Some(k.and_then(|k| kinds::Kind::parse(k)).with_context(|| {
+        Some(k) => Some(kinds::Kind::parse(k).with_context(|| {
             let all: Vec<_> = kinds::Kind::ALL.iter().map(|k| k.key()).collect();
             format!("--kind takes one of {}", all.join(", "))
         })?),
@@ -74,16 +70,12 @@ pub(super) fn diff(args: &[String]) -> Result<()> {
     if let Some(head) = read_on {
         println!("head {head}");
     }
-    print_diff(&d, args.iter().any(|a| a == "--patch"));
+    print_diff(&d, args.on("--patch"));
     Ok(())
 }
 
-pub(super) fn check_cmd(args: &[String]) -> Result<()> {
-    let target = args.first().filter(|a| !a.starts_with("--")).context(concat!(
-        "usage: ",
-        cli!(),
-        " check <TARGET> [--json] [--only NAME]"
-    ))?;
+pub(super) fn check_cmd(args: &Args) -> Result<()> {
+    let target = args.need(0)?;
     let cfg = murdock_core::config::Config::load()?;
     if cfg.checks.is_empty() {
         bail!(
@@ -94,7 +86,7 @@ pub(super) fn check_cmd(args: &[String]) -> Result<()> {
              `format` is `lines` (path:line:col: message, the default), `biome` or `semgrep`."
         );
     }
-    let only = args.iter().position(|a| a == "--only").and_then(|at| args.get(at + 1));
+    let only = args.val("--only");
     if let Some(name) = only.filter(|name| !cfg.checks.contains_key(*name)) {
         let all: Vec<&str> = cfg.checks.keys().map(String::as_str).collect();
         bail!(super::safe::Misuse(format!("no analyser is called `{name}`: there is {}", all.join(", "))));
@@ -120,7 +112,7 @@ pub(super) fn check_cmd(args: &[String]) -> Result<()> {
         }
         reports.push(check::run(&git, name, checker, &diff, &base, head.as_deref())?);
     }
-    if wants(args, "--json") {
+    if args.on("--json") {
         println!("{}", serde_json::to_string_pretty(&reports)?);
         return Ok(());
     }
@@ -168,10 +160,6 @@ fn print_check(r: &check::Report) {
     }
 }
 
-pub(crate) fn wants(args: &[String], flag: &str) -> bool {
-    args.iter().any(|a| a == flag)
-}
-
 pub struct ChangeAt {
     pub diff: Diff,
     pub rev: Option<String>,
@@ -202,22 +190,10 @@ pub fn change_of(s: &crate::session::Session, target: &str) -> Result<ChangeAt> 
 pub(super) const TRUNK: &str = "trunk";
 const LINES_FOUND: usize = 200;
 
-pub(super) fn browse_cmd(args: &[String]) -> Result<()> {
-    let search = super::packs::flag(args, "--search");
-    let named = args.iter().position(|a| a == "--search");
-    let args: Vec<&String> = args
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| named.is_none_or(|n| *i != n && *i != n + 1))
-        .map(|(_, a)| a)
-        .collect();
-    let target = args.first().context(concat!(
-        "usage: ",
-        cli!(),
-        " browse <trunk | PR | uncommitted | staged | unstaged | rev | base..head> [PATH[:LINE]] [--search TEXT]"
-    ))?;
+pub(super) fn browse_cmd(args: &Args) -> Result<()> {
+    let (search, target) = (args.val("--search"), args.need(0)?);
     let s = connect()?;
-    let trunk = (target.as_str() == TRUNK).then(|| s.trunk_at()).transpose()?;
+    let trunk = (target == TRUNK).then(|| s.trunk_at()).transpose()?;
     let (diff, rev) = match &trunk {
         Some(at) => (Diff { scope: Scope::Commit(at.sha.clone()), files: Vec::new() }, Some(at.sha.clone())),
         None => {
@@ -226,15 +202,12 @@ pub(super) fn browse_cmd(args: &[String]) -> Result<()> {
         }
     };
     if let Some(text) = search {
-        if args.len() > 1 {
-            bail!("--search looks in every file: leave the PATH out");
-        }
         let Some(rev) = rev else {
             bail!("--search looks in a commit: name {TRUNK}, a pull request or a revision, not {target}")
         };
         return search_at(s.git()?, text, &rev);
     }
-    if let (Some(at), None) = (&trunk, args.get(1)) {
+    if let (Some(at), None) = (&trunk, args.word(1)) {
         let read = s.read_trunk(at.clone())?;
         let place = if at.on_origin { "on origin" } else { "on this computer: origin has no such branch" };
         println!("{} {place}", at.branch);
@@ -248,7 +221,7 @@ pub(super) fn browse_cmd(args: &[String]) -> Result<()> {
     let git = s.git()?;
     let changed: std::collections::HashMap<&str, &FileDiff> =
         diff.files.iter().map(|f| (f.path.as_str(), f)).collect();
-    let Some(wanted) = args.get(1) else {
+    let Some(wanted) = args.word(1) else {
         let files = git.list_files(rev.as_deref())?;
         println!(
             "{} files at {}  ({} in the change)",
@@ -274,7 +247,7 @@ pub(super) fn browse_cmd(args: &[String]) -> Result<()> {
     };
     let (path, from) = match wanted.rsplit_once(':') {
         Some((p, n)) if n.parse::<usize>().is_ok() => (p, n.parse::<usize>().ok()),
-        _ => (wanted.as_str(), None),
+        _ => (wanted, None),
     };
     let text = git.show_file(rev.as_deref(), path)?;
     let touched: std::collections::HashSet<u32> = changed
@@ -317,20 +290,16 @@ fn search_at(git: &Git, text: &str, rev: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn highlight_cmd(args: &[String]) -> Result<()> {
-    let target = args.first().context(concat!(
-        "usage: ",
-        cli!(),
-        " highlight <PR | uncommitted | staged | unstaged | rev | base..head> [PATH]"
-    ))?;
+pub(super) fn highlight_cmd(args: &Args) -> Result<()> {
+    let target = args.need(0)?;
     let s = connect()?;
     let ChangeAt { diff, rev } = change_of(&s, target)?;
     let git = s.git()?;
     println!("scope {}  {} files", diff.scope, diff.files.len());
-    let wanted = args.get(1);
+    let wanted = args.word(1);
     for (ix, planned) in highlight::plan(Some(git.root()), &diff.files) {
         let Some(file) = diff.files.get(ix) else { continue };
-        if wanted.is_some_and(|w| !file.path.contains(w.as_str())) {
+        if wanted.is_some_and(|w| !file.path.contains(w)) {
             continue;
         }
         let lang = match planned {

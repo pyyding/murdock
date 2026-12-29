@@ -296,7 +296,7 @@ impl World {
 
     /// Bob's #98 from his fork: #1 but for `fields`.
     fn add_theirs(&self, fields: &[(&str, &str)]) {
-        let (code, said) = self.hosted(&["pr", "1", "title", "Mine"]);
+        let (code, said) = self.hosted(&["pr", "1", "title", "edit", "Mine"]);
         assert_eq!(code, Some(0), "{said}");
         let keep = self.at("keep.json");
         let mut all: serde_json::Value = serde_json::from_slice(&std::fs::read(&keep).unwrap()).unwrap();
@@ -368,7 +368,7 @@ fn a_host_that_does_not_answer_is_read_around_and_said_on_stderr() {
             assert_eq!(&out, before, "{args:?}, {how}");
             assert!(err.starts_with("read ") && err.contains(why), "{args:?}, {how}: {err}");
         }
-        for args in [&["comments", "2"][..], &["pr", "1", "description", "Other"], &["builds", "1"]] {
+        for args in [&["comments", "2"][..], &["pr", "1", "description", "edit", "Other"], &["builds", "1"]] {
             let (code, _, err) = run(args, how);
             assert_ne!(code, Some(0), "{args:?}, {how}: {err}");
         }
@@ -602,8 +602,8 @@ fn a_number_is_that_pull_request_and_not_the_one_of_the_branch_here() {
         assert_eq!((host(), w.on_origin()), (was, origin.clone()), "{args:?}: {said}");
     }
     let done: [&[&str]; 9] = [
-        &["pr", "98", "title", "New"],
-        &["pr", "98", "description", "New words"],
+        &["pr", "98", "title", "edit", "New"],
+        &["pr", "98", "description", "edit", "New words"],
         &["pr", "98", "comment", "add", "Well"],
         &["pr", "98", "approve", &head],
         &["pr", "98", "unapprove"],
@@ -675,7 +675,7 @@ fn a_title_edited_after_the_plan_asks_again() {
     assert_eq!(code, Some(3), "{said}");
     assert!(said.contains("as \"a (pull request #1)\""), "{said}");
     let yes = format!("--yes={}", &said.rsplit("--yes=").next().unwrap()[..8]);
-    let (code, edited) = w.hosted(&["pr", "1", "title", "Other words"]);
+    let (code, edited) = w.hosted(&["pr", "1", "title", "edit", "Other words"]);
     assert_eq!(code, Some(0), "{edited}");
     let (code, said) = w.hosted(&["merge", "a", &yes]);
     assert_eq!(code, Some(3), "it merged with words nobody agreed to: {said}");
@@ -699,8 +699,8 @@ fn the_words_of_an_open_pull_request_reach_the_host_or_are_refused() {
     let store = || w.git(&w.at("work"), &["rev-parse", murdock_core::brand::DATA_REF]);
     let was = store();
     let refused: [&[&str]; 4] = [
-        &["pr", "a", "title", "New"],
-        &["pr", "a", "description", "--file", file],
+        &["pr", "a", "title", "edit", "New"],
+        &["pr", "a", "description", "edit", "--file", file],
         &["track", "main", "--title", "New"],
         &["track", "main", "--description-file", file],
     ];
@@ -712,8 +712,8 @@ fn the_words_of_an_open_pull_request_reach_the_host_or_are_refused() {
         );
         assert_eq!(store(), was, "{args:?} wrote something: {said}");
     }
-    assert_eq!(w.hosted(&["pr", "1", "title", "New"]).0, Some(0));
-    assert_eq!(w.hosted(&["pr", "1", "description", "--file", file]).0, Some(0));
+    assert_eq!(w.hosted(&["pr", "1", "title", "edit", "New"]).0, Some(0));
+    assert_eq!(w.hosted(&["pr", "1", "description", "edit", "--file", file]).0, Some(0));
     for by in ["a", "1"] {
         let (_, said) = w.hosted(&["pr", by]);
         assert!(said.contains("#1 New") && said.contains("New body") && !said.contains("local PR"), "{said}");
@@ -724,9 +724,30 @@ fn the_words_of_an_open_pull_request_reach_the_host_or_are_refused() {
 
     w.git(&w.at("work"), &["checkout", "-q", "-b", "d", "main"]);
     w.commit("work", "d", "d 1");
-    let (code, said) = w.hosted(&["pr", "d", "title", "Mine"]);
+    let (code, said) = w.hosted(&["pr", "d", "title", "edit", "Mine"]);
     assert!(code == Some(0) && said.contains("d: title set"), "{said}");
     assert!(w.hosted(&["pr", "d"]).1.contains("Mine (local PR)"));
+}
+
+/// `pr PR description --json` once wrote `--json` over the description on the host.
+#[test]
+fn what_is_added_to_a_read_of_a_pull_request_writes_nothing() {
+    let w = World::stacked(false);
+    for part in ["title", "description"] {
+        let read = || w.hosted(&["pr", "1", part]);
+        assert_eq!(w.hosted(&["pr", "1", part, "edit", "As it was"]).0, Some(0));
+        let (code, json) = w.hosted(&["pr", "1", part, "--json"]);
+        assert!(code == Some(0) && json.contains("As it was"), "{json}");
+        for more in ["-n", "--dry-run", "--yes", "--made-up", "extra", "edit", ""] {
+            for args in [&["pr", "1", part, more][..], &["pr", "1", part, "edit", "New", more]] {
+                let (code, said) = w.hosted(args);
+                assert_eq!(code, Some(2), "{args:?}: {said}");
+            }
+        }
+        assert_eq!(read().1.trim(), "As it was");
+        let (code, said) = w.hosted(&["pr", "1", part, "edit", "--", "--json"]);
+        assert_eq!((code, read().1.trim()), (Some(0), "--json"), "{said}");
+    }
 }
 
 /// `d` ← `e` on `main`, neither ever pushed.

@@ -12,25 +12,24 @@ use murdock_core::intel::reach_labels::{self, Labels, Score, Verdict};
 use murdock_core::intel::{Index, framework, impact};
 use murdock_core::text::{plural, shell_arg};
 
+use crate::cli::Args;
 use crate::intel::{change_of, here, index_of};
 
-pub fn run(args: &[String]) -> Result<()> {
-    let rest = args.get(1..).unwrap_or_default();
-    match args.first().map(String::as_str) {
+pub fn run(args: &Args) -> Result<()> {
+    let rest = &args.rest();
+    match args.word(0) {
         Some("label") => label(rest),
         Some("why") => why(rest),
         Some("check") => check(rest),
         Some("teach") => teach(rest),
         Some("map") => map::run(rest),
-        _ => bail!(
-            "usage: {CLI} reach label <rev> [N[,N…] real|wrong [WHY…] | --missed LABEL PATH [WHY…] | --gap LABEL PATH WHY | --rename LABEL PATH NEW_LABEL NEW_PATH | --drop LABEL PATH] | label --gap LABEL PATH WHY | why <rev> <N> | check [--since REV] [--save] | teach [FOLDER] | map [--to FOLDER]"
-        ),
+        _ => bail!("nothing was run: `{CLI} reach --help`"),
     }
 }
 
 const SKILL: &str = include_str!("../../../skills/murdock-framework/SKILL.md");
 
-fn teach(args: &[String]) -> Result<()> {
+fn teach(args: &Args) -> Result<()> {
     let git = here()?;
     let root = git.root();
     let setup = murdock_core::intel::reach_setup::check(root);
@@ -55,7 +54,7 @@ fn teach(args: &[String]) -> Result<()> {
         let scope = if a.scopes.is_empty() { String::new() } else { format!(" in {}", a.scopes.join(", ")) };
         println!("  {}{scope}  ·  {}  ·  {}", m.name, a.because, a.framework.source.label());
     }
-    if let Some(folder) = args.first() {
+    if let Some(folder) = args.word(0) {
         let folder = folder.trim_end_matches('/');
         let read: Vec<&str> = found
             .applied
@@ -133,37 +132,28 @@ fn strength(d: &Door) -> &'static str {
     if d.intended { "intended" } else { "reached" }
 }
 
-/// `--rename LABEL PATH NEW_LABEL NEW_PATH`: a verdict under the name a pack now gives the door.
-/// `--drop LABEL PATH`: a verdict taken away. Only this clone's: the team's file is the team's.
-fn relabel(commit: &str, rest: &[String]) -> Result<()> {
+/// The commit that `rev` names, or what stands for every commit where none is.
+fn of(rev: Option<&str>) -> Result<(String, String)> {
+    rev.map_or_else(|| Ok((reach_labels::ALWAYS.to_string(), String::new())), full_commit)
+}
+
+/// `rename` keeps a verdict under the name a pack now gives the door, `drop` takes one away. Only this clone's: the
+/// team's file is the team's.
+fn relabel(commit: &str, (label, path): (&str, &str), new: Option<(&str, &str)>) -> Result<()> {
     let root = here()?.root().to_path_buf();
     let mut labels = reach_labels::load(&root, commit)?;
-    let (label, path) = match (rest.get(1), rest.get(2)) {
-        (Some(l), Some(p)) => (l.as_str(), p.as_str()),
-        _ => {
-            bail!("usage: {CLI} reach label <rev> --rename LABEL PATH NEW_LABEL NEW_PATH | --drop LABEL PATH")
-        }
-    };
     if reach_labels::is_teams(&root, commit, label, path)? {
         bail!("{label} ({path}): the team's verdict, in the repository's labels: change it there");
     }
-    let done = if rest[0] == "--drop" {
-        labels.drop(label, path)
-    } else {
-        let (Some(new_label), Some(new_path)) = (rest.get(3), rest.get(4)) else {
-            bail!("usage: {CLI} reach label <rev> --rename LABEL PATH NEW_LABEL NEW_PATH");
-        };
-        labels.rename(label, path, new_label, new_path)
+    let (done, said) = match new {
+        None => (labels.drop(label, path), "dropped"),
+        Some((new_label, new_path)) => (labels.rename(label, path, new_label, new_path), "renamed"),
     };
     if !done {
         bail!("{label} ({path}) has no verdict for {}", short(commit));
     }
     let file = reach_labels::save(&root, &labels)?;
-    println!(
-        "{label} ({path}): {}  ({})",
-        if rest[0] == "--drop" { "dropped" } else { "renamed" },
-        file.display()
-    );
+    println!("{label} ({path}): {said}  ({})", file.display());
     Ok(())
 }
 
@@ -172,17 +162,14 @@ fn line_of(d: &Door) -> u32 {
     d.chain.first().map_or(d.line, |h| h.line)
 }
 
-/// `--gap LABEL PATH WHY`: real, not found, and known. Of one commit, or of none: the packs do not see it at all.
-fn gap(commit: &str, subject: &str, rest: &[String]) -> Result<()> {
-    let (Some(label), Some(path), true) = (rest.get(1), rest.get(2), rest.len() > 3) else {
-        bail!("usage: {CLI} reach label [<rev>] --gap LABEL PATH WHY");
-    };
+/// Real, not found, and known. Of one commit, or of none: the packs do not see it at all.
+fn gap((commit, subject): (String, String), (label, path): (&str, &str), why: &str) -> Result<()> {
     let git = here()?;
-    let mut labels = reach_labels::load(git.root(), commit)?;
+    let mut labels = reach_labels::load(git.root(), &commit)?;
     if labels.subject.is_empty() {
-        labels.subject = subject.to_string();
+        labels.subject = subject;
     }
-    labels.set_gap(label, path, &rest[3..].join(" "));
+    labels.set_gap(label, path, why);
     let file = reach_labels::save(git.root(), &labels)?;
     println!("{label}: a known gap, said in every check  ({})", file.display());
     Ok(())
@@ -192,48 +179,37 @@ fn short(commit: &str) -> &str {
     if commit == reach_labels::ALWAYS { "every commit" } else { &commit[..12] }
 }
 
-fn label(args: &[String]) -> Result<()> {
-    match args.first().map(String::as_str) {
-        Some("--gap") => return gap(reach_labels::ALWAYS, "", args),
-        Some("--drop") => return relabel(reach_labels::ALWAYS, args),
-        _ => {}
-    }
-    let rev = args.first().context(concat!("usage: ", murdock_core::cli!(), " reach label <rev> …"))?;
+fn label(args: &Args) -> Result<()> {
+    let words = args.words();
+    let (rev, said) = match words[..] {
+        ["gap", label, path, why] => return gap(of(args.val("--rev"))?, (label, path), why),
+        ["drop", label, path] => return relabel(&of(args.val("--rev"))?.0, (label, path), None),
+        ["rename", rev, label, path, new_label, new_path] => {
+            return relabel(&full_commit(rev)?.0, (label, path), Some((new_label, new_path)));
+        }
+        ["mark" | "missed", rev, ref said @ ..] => (rev, said),
+        _ => (args.need(0)?, &[][..]),
+    };
     let (commit, subject) = full_commit(rev)?;
-    if matches!(args.get(1).map(String::as_str), Some("--rename" | "--drop")) {
-        return relabel(&commit, &args[1..]);
-    }
-    if args.get(1).is_some_and(|a| a == "--gap") {
-        return gap(&commit, &subject, &args[1..]);
-    }
     let (git, doors) = walk(&commit)?;
     let mut labels = reach_labels::load(git.root(), &commit)?;
     if labels.subject.is_empty() {
         labels.subject = subject;
     }
-    let rest = &args[1..];
-    if rest.first().map(String::as_str) == Some("--missed") {
-        let (Some(label), Some(path)) = (rest.get(1), rest.get(2)) else {
-            bail!("usage: {CLI} reach label <rev> --missed LABEL PATH [WHY…]");
-        };
-        labels.set(label, path, true, &format!("missed: {}", rest[3..].join(" ")));
+    if let (Some(&"missed"), [label, path, why @ ..]) = (words.first(), said) {
+        labels.set(label, path, true, &format!("missed: {}", why.first().unwrap_or(&"")));
         let file = reach_labels::save(git.root(), &labels)?;
         println!("{label}: real, and the walk does not list it  ({})", file.display());
         return Ok(());
     }
-    if let (Some(which), Some(verdict)) = (rest.first(), rest.get(1)) {
-        let real = match verdict.as_str() {
-            "real" | "yes" => true,
-            "wrong" | "no" => false,
-            other => bail!("`{other}`: a verdict is real or wrong"),
-        };
-        let why = rest[2..].join(" ");
+    if let [which, verdict, why @ ..] = said {
+        let (real, why) = (*verdict == "real", why.first().unwrap_or(&""));
         for n in which.split(',') {
             let n: usize = n.trim().parse().with_context(|| format!("`{n}` is not a door number"))?;
             let d = doors
                 .get(n.wrapping_sub(1))
                 .with_context(|| format!("no door {n}: {} are listed", doors.len()))?;
-            labels.set(&d.label, &d.path, real, &why);
+            labels.set(&d.label, &d.path, real, why);
             println!("[{n}] {}: {}", d.label, if real { "real" } else { "wrong" });
         }
         let file = reach_labels::save(git.root(), &labels)?;
@@ -247,7 +223,7 @@ fn label(args: &[String]) -> Result<()> {
     );
     if doors.is_empty() {
         println!(
-            "\nthe walk lists no door for this change: write down the ones it should with --missed, and `{CLI} frameworks` shows which packs apply"
+            "\nthe walk lists no door for this change: write down the ones it should with `{CLI} reach label missed`, and `{CLI} frameworks` shows which packs apply"
         );
     }
     for (i, d) in doors.iter().enumerate() {
@@ -277,9 +253,9 @@ fn label(args: &[String]) -> Result<()> {
         }
     }
     println!(
-        "\n{CLI} reach label {} N[,N…] real|wrong [WHY]   — a reviewer of this change should (not) open it\n\
-         {CLI} reach label {} --missed LABEL PATH [WHY]  — a door it should list and does not\n\
-         {CLI} reach why {} N                           — the chain a door stands on, line by line",
+        "\n{CLI} reach label mark {} N[,N…] real|wrong [WHY]  — a reviewer of this change should (not) open it\n\
+         {CLI} reach label missed {} LABEL PATH [WHY]      — a door it should list and does not\n\
+         {CLI} reach why {} N                              — the chain a door stands on, line by line",
         &commit[..12],
         &commit[..12],
         &commit[..12]
@@ -295,10 +271,8 @@ fn mark(e: Evidence) -> &'static str {
     }
 }
 
-fn why(args: &[String]) -> Result<()> {
-    let (Some(rev), Some(n)) = (args.first(), args.get(1)) else {
-        bail!("usage: {CLI} reach why <rev> <N>");
-    };
+fn why(args: &Args) -> Result<()> {
+    let (rev, n) = (args.need(0)?, args.need(1)?);
     let (commit, _) = full_commit(rev)?;
     let (git, doors) = walk(&commit)?;
     let n: usize = n.parse().with_context(|| format!("`{n}` is not a door number"))?;
@@ -376,7 +350,11 @@ fn sight(git: &Git, since: Option<&str>, always: &Labels) -> Result<(Vec<String>
     }
     for v in always.doors.iter().filter(|v| v.gap) {
         let again = seen.seen.contains(&(v.label.clone(), v.path.clone()));
-        let done = if again { "  (seen now: drop it with `label --drop`)" } else { "" };
+        let done = if again {
+            format!("  (seen now: drop it with `{CLI} reach label drop`)")
+        } else {
+            String::new()
+        };
         println!("  known gap: {}  ({})  {}{done}", v.label, v.path, v.why);
     }
     let (mut lost, mut first) = (Vec::new(), None);
@@ -398,26 +376,16 @@ fn sight(git: &Git, since: Option<&str>, always: &Labels) -> Result<(Vec<String>
             }
         };
         lost.push(format!("{label}  ({path})\n      {why}"));
-        let accept = format!("{CLI} reach label --gap {} {} WHY", shell_arg(label), shell_arg(path));
+        let accept = format!("{CLI} reach label gap {} {} WHY", shell_arg(label), shell_arg(path));
         first.get_or_insert(accept);
     }
     println!();
     Ok((lost, first))
 }
 
-fn check(args: &[String]) -> Result<()> {
+fn check(args: &Args) -> Result<()> {
     let git = here()?;
-    let (mut save, mut since) = (false, None);
-    let mut rest = args.iter();
-    while let Some(arg) = rest.next() {
-        match arg.as_str() {
-            "--save" => save = true,
-            "--since" => {
-                since = Some(rest.next().context("--since REV: the commit to compare with")?.as_str())
-            }
-            other => bail!("`{other}`: usage: {CLI} reach check [--since REV] [--save]"),
-        }
-    }
+    let (save, since) = (args.on("--save"), args.val("--since"));
     let always = reach_labels::load(git.root(), reach_labels::ALWAYS)?;
     let (lost, accept) = sight(&git, since, &always)?;
     let all = reach_labels::load_all(git.root())?;
@@ -464,7 +432,7 @@ fn check(args: &[String]) -> Result<()> {
     }
     if all.is_empty() {
         println!(
-            "no labels in {}, so no walk is checked: `{CLI} reach label <rev>` writes the first",
+            "no labels in {}, so no walk is checked: `{CLI} reach label mark` writes the first",
             reach_labels::dir(git.root()).display()
         );
     } else {
@@ -487,7 +455,7 @@ fn check(args: &[String]) -> Result<()> {
     say("REGRESSION", &format!("against {}", base_path.display()), &regressed);
     say("MISSING", "labelled real, and the walk does not list them", &unmet);
     if !unmet.is_empty() {
-        println!("  to live with one: `{CLI} reach label <rev> --gap LABEL PATH WHY`");
+        println!("  to live with one: `{CLI} reach label gap LABEL PATH WHY --rev REV`");
     }
     // Saving is how a regression is accepted. What the labels or the code ask for is not.
     let failed = lost.len() + unmet.len() + if save { 0 } else { regressed.len() };

@@ -75,8 +75,8 @@ fn a_pack_is_accepted_when_nothing_is_missing_or_lost_or_when_the_team_says_so()
     assert!(well && said.contains("listener         1") && said.contains("no walk is checked"), "{said}");
 
     // A door the pack was never taught fails the first acceptance, though no baseline knows it.
-    assert!(run(&["label", "HEAD", "1", "real"]).0);
-    assert!(run(&["label", "HEAD", "--missed", "listener other", "db.js", "a second bus"]).0);
+    assert!(run(&["label", "mark", "HEAD", "1", "real"]).0);
+    assert!(run(&["label", "missed", "HEAD", "listener other", "db.js", "a second bus"]).0);
     for args in [&["check"][..], &["check", "--save"]] {
         let (well, said) = run(args);
         assert!(!well && said.contains("MISSING") && said.contains("listener other"), "{said}");
@@ -85,8 +85,8 @@ fn a_pack_is_accepted_when_nothing_is_missing_or_lost_or_when_the_team_says_so()
     assert!(!own.join("baseline.json").exists());
 
     // Known, it is said and passes.
-    assert!(!run(&["label", "HEAD", "--gap", "listener other", "db.js"]).0, "a gap says why");
-    assert!(run(&["label", "HEAD", "--gap", "listener other", "db.js", "nobody", "uses", "it"]).0);
+    assert!(!run(&["label", "gap", "listener other", "db.js", "--rev", "HEAD"]).0, "a gap says why");
+    assert!(run(&["label", "gap", "listener other", "db.js", "nobody uses it", "--rev", "HEAD"]).0);
     let (well, said) = run(&["check", "--save"]);
     assert!(well && said.contains("KNOWN GAP") && said.contains("nobody uses it"), "{said}");
     assert!(said.contains(saved), "{said}");
@@ -107,12 +107,12 @@ fn a_pack_is_accepted_when_nothing_is_missing_or_lost_or_when_the_team_says_so()
         !well && said.contains("LOST") && said.contains("REGRESSION") && !said.contains("MISSING"),
         "{said}"
     );
-    assert!(said.contains("reach label --gap 'listener getSize' db.js WHY"), "{said}");
+    assert!(said.contains("reach label gap 'listener getSize' db.js WHY"), "{said}");
     // Saving accepts no loss.
     let (well, said) = run(&["check", "--save"]);
     assert!(!well && said.contains("no baseline written"), "{said}");
     // The one line it gives does, and the gap is said from then on.
-    assert!(run(&["label", "--gap", "listener getSize", "db.js", "read", "by", "hand"]).0);
+    assert!(run(&["label", "gap", "listener getSize", "db.js", "read by hand"]).0);
     let (well, said) = run(&["check"]);
     assert!(well && said.contains("read by hand") && !said.contains("REGRESSION"), "{said}");
     // Also when the loss is older than what the check looks back at, and once the door is seen again.
@@ -124,6 +124,6 @@ fn a_pack_is_accepted_when_nothing_is_missing_or_lost_or_when_the_team_says_so()
     git(&work, &home, &["reset", "-q", "--hard", "HEAD^"]);
     assert!(run(&["check"]).1.contains("seen now: drop it"));
     std::fs::write(work.join("db.js"), hidden.replace("socket.on(S", "bus.on(S")).unwrap();
-    assert!(run(&["label", "--drop", "listener getSize", "db.js"]).0);
+    assert!(run(&["label", "drop", "listener getSize", "db.js"]).0);
     assert!(!run(&["check"]).0);
 }

@@ -1,3 +1,4 @@
+use super::Args;
 use anyhow::{Context as _, Result, bail};
 use murdock_core::brand::CLI;
 use murdock_core::git::Git;
@@ -12,8 +13,8 @@ const MISUSED: i32 = 2;
 const WAITS: i32 = 3;
 
 /// Refuses a yes that names no plan, for a command an agent runs on what a person said yes to.
-pub(super) fn a_code_with_yes(args: &[String]) -> Result<()> {
-    match args.iter().any(|a| a == "--yes" || a == "-y") {
+pub(super) fn a_code_with_yes(args: &Args) -> Result<()> {
+    match args.on("--yes") {
         true => Err(Misuse(
             "show the person the plan first, and give its code: --yes=CODE\nnothing was changed".into(),
         )
@@ -167,8 +168,8 @@ pub(super) struct Yeses {
 }
 
 impl Yeses {
-    pub fn given(args: &[String]) -> Self {
-        let (codes, all) = (GIVEN.take(), args.iter().any(|a| a == "--yes"));
+    pub fn given(args: &Args) -> Self {
+        let (codes, all) = (GIVEN.take(), args.on("--yes"));
         let asks = codes.is_empty() && !all && somebody_is_there();
         Self { codes, all, asks }
     }
@@ -215,13 +216,11 @@ impl Plan {
     }
 
     /// For what a bare `--yes` does not cover, as whoever typed it was not shown it.
-    pub fn ask_by_code(self, args: &[String], question: &str) -> Result<bool> {
-        let args: Vec<String> = args.iter().filter(|a| *a != "--yes").cloned().collect();
-        self.ask(&args, question)
+    pub fn ask_by_code(self, args: &Args, question: &str) -> Result<bool> {
+        self.ask(&args.without("--yes"), question)
     }
 
-    pub fn ask(self, args: &[String], question: &str) -> Result<bool> {
-        let has = |f: &str| args.iter().any(|a| a == f);
+    pub fn ask(self, args: &Args, question: &str) -> Result<bool> {
         let (given, now) = (GIVEN.take(), self.code(question));
         if let Some(unsaid) = UNSAID.take() {
             if given.contains(&now) {
@@ -230,7 +229,7 @@ impl Plan {
             print!("this is not the same any more:\n{unsaid}");
             return Err(Asked { question: question.into(), code: now }.into());
         }
-        if has("--dry-run") {
+        if args.on("--dry-run") {
             println!("dry run: nothing was changed");
             return Ok(false);
         }
@@ -240,7 +239,7 @@ impl Plan {
                 false => Err(NeedsYes::Another { given: given.join(", "), now: self.again(&now) }.into()),
             };
         }
-        if has("--yes") {
+        if args.on("--yes") {
             return Ok(true);
         }
         if !somebody_is_there() {
@@ -387,25 +386,21 @@ pub(super) fn describe_push(p: &Pushed) -> String {
     }
 }
 
-pub(super) fn undo_cmd(args: &[String]) -> Result<()> {
+pub(super) fn undo_cmd(args: &Args) -> Result<()> {
     let git = Git::open(&std::env::current_dir()?).context("run this inside a checkout")?;
-    if args.iter().any(|a| a == "--list") {
-        return list(&Journal::of(&git)?, git.root(), args.iter().any(|a| a == "--json"));
+    if args.on("--list") {
+        return list(&Journal::of(&git)?, git.root(), args.on("--json"));
     }
     // The yes is to the one that was shown, whatever is the newest by then.
     let shown = RefCell::new(None);
     asking(|| undo_one(&git, args, &shown))
 }
 
-fn undo_one(git: &Git, args: &[String], shown: &RefCell<Option<String>>) -> Result<()> {
+fn undo_one(git: &Git, args: &Args, shown: &RefCell<Option<String>>) -> Result<()> {
     let _lock = journal::lock(git.git_common_dir(), &as_typed())?;
     let journal = Journal::of(git)?;
     let here = git.root().to_path_buf();
-    let mut named = args.iter().filter(|a| !a.starts_with('-'));
-    let asked = named.next().cloned().or_else(|| shown.borrow().clone());
-    if let Some(another) = named.next() {
-        bail!(Misuse(format!("one at a time: `{CLI} undo {another}` is another")));
-    }
+    let asked = args.word(0).map(String::from).or_else(|| shown.borrow().clone());
     let entry = match &asked {
         Some(id) => journal
             .named(id)?
@@ -423,7 +418,7 @@ fn undo_one(git: &Git, args: &[String], shown: &RefCell<Option<String>>) -> Resu
         },
     };
     let id = entry.id();
-    if asked.is_none() && (must_ask() || args.iter().any(|a| a == "--yes")) {
+    if asked.is_none() && (must_ask() || args.on("--yes")) {
         bail!(Misuse(format!(
             "say which: `{CLI} undo {id} --yes` is {}, {}. Nothing was changed",
             entry.what, entry.by
@@ -569,7 +564,7 @@ mod tests {
             plan.say(line);
             plan
         };
-        let ask = |line: &str| plan(line).ask(&[], "Go?");
+        let ask = |line: &str| plan(line).ask(&Args::default(), "Go?");
         let code = plan("a").code("Go?");
         given(vec![code.clone()], || {
             assert!(must_ask());

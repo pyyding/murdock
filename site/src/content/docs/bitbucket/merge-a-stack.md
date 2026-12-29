@@ -51,7 +51,7 @@ When a run stops, Murdock tries to push open branches again without its `[skip c
 ```prompt Can this stack merge?
 Check whether murdock can merge my stack. Change nothing.
 
-1. Run `murdock merge setup`. Show me the requirements and the status of each. Do not pass --on.
+1. Run `murdock merge setup`. Show me the requirements and the status of each. Do not run `murdock merge setup edit`.
 2. Run `murdock merge --dry-run`. Show the plan bottom first, including where it would stop and why. If it says stack merges are not set up, stop here and tell me.
 3. For the pull request it stops at, run `murdock pr NUMBER checks` and tell me in one line what is missing.
 

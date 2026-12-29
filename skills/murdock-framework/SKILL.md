@@ -48,10 +48,10 @@ murdock reach check [--save]             # what the packs see and lost from sigh
    and fix the query if any line is wrong before blessing again.
 6. **Label real changes.** Pick three to five merged commits that touch handlers, of the kinds
    this repository has (a route edit, a shared service, a DTO). For each, `murdock reach label
-   <sha>` lists the doors with their chains; give each a verdict — `reach label <sha> 2,3 real
-   WHY` or `… wrong WHY` — by asking: would a reviewer of this change want to open this door?
+   <sha>` lists the doors with their chains; give each a verdict — `reach label mark <sha> 2,3 real
+   "WHY"` or `… wrong "WHY"` — by asking: would a reviewer of this change want to open this door?
    Judge the door, not the chain: a right door on a weak chain is real. Write down a door the
-   walk should list and does not with `--missed LABEL PATH WHY`. Where the code does not let you
+   walk should list and does not with `reach label missed <sha> LABEL PATH "WHY"`. Where the code does not let you
    decide, leave the door without a verdict rather than guess. When the user knows the code
    better, show them the list and let them say; their verdicts are the ones to keep.
 7. **Check, and keep the baseline.** `murdock reach check` first counts what the packs see, "35 routes,
@@ -62,11 +62,11 @@ murdock reach check [--save]             # what the packs see and lost from sigh
    numbers are right, `murdock reach check --save` keeps them as the baseline: from then on
    `reach check` fails on a real door lost or weakened, or a wrong one back, so the next edit of
    the pack — yours or anyone's — is checked against what the people who know the code said.
-   It fails, and saves nothing, while a door you wrote down with `--missed` is still not listed
+   It fails, and saves nothing, while a door you wrote down with `reach label missed` is still not listed
    (`MISSING`), or while the packs stopped seeing a door or a call the code still has (`LOST`: a hook
    renamed, a path moved into a constant). Teach the pack first. A gap that has to stay is said openly
-   and with its reason, `murdock reach label <sha> --gap LABEL PATH WHY` for a door of one commit, and
-   without the `<sha>` for what the packs do not see at all: every check then prints it. `LOST` compares
+   and with its reason, `murdock reach label gap LABEL PATH "WHY" --rev <sha>` for a door of one commit, and
+   without `--rev` for what the packs do not see at all: every check then prints it. `LOST` compares
    the code, and committed packs, with an earlier commit. A pack still in `.git/` is read as it is now on both
    sides, so after an edit of its queries compare `intel doors` and the counts yourself.
 8. **Hand it over.** Tell the user what the pack recognises, the recall and precision on the

@@ -107,7 +107,6 @@ pub(super) struct Spec {
     pub notes: &'static [&'static str],
     pub examples: &'static [(&'static str, &'static str)],
     pub subs: &'static [Spec],
-    pub words: bool,
     pub after: bool,
     /// It runs and has its own `--help`, and no list, page or suggestion names it.
     pub hidden: bool,
@@ -124,7 +123,6 @@ impl Spec {
             notes: &[],
             examples: &[],
             subs: &[],
-            words: false,
             after: false,
             hidden: false,
         }
@@ -147,10 +145,6 @@ impl Spec {
     }
     const fn subs(mut self, s: &'static [Spec]) -> Self {
         self.subs = s;
-        self
-    }
-    const fn words(mut self) -> Self {
-        self.words = true;
         self
     }
     const fn after(mut self) -> Self {
@@ -179,7 +173,7 @@ impl Spec {
                 let a = args.get(i)?;
                 here.subs.iter().find(|s| s.after == after && s.names.contains(&a.as_str())).map(|s| (i, s))
             };
-            let asks = args.iter().any(|a| a == "--help" || a == "-h");
+            let asks = wants_help(args);
             let Some((i, sub)) =
                 named(0, false).or_else(|| named(1, true)).or_else(|| named(0, true).filter(|_| asks))
             else {
@@ -236,7 +230,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Read,
         s(&["comments"], Reads, "A pull request's comments under the line each is on")
-            .forms(&["PR [--json]", "PR COMMENT"])
+            .forms(&["PR [COMMENT] [--json]"])
             .flags(&[JSON])
             .notes(&["With COMMENT, the thread it is in as Markdown with the code it is about, as Copy gives it."]),
     ),
@@ -287,7 +281,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Read,
         s(&["link"], Reads, "The link that opens a pull request in the app, also a local one")
-            .forms(&["[PR|BRANCH …] [--web] [--markdown] [--json]"])
+            .forms(&["[PR|BRANCH]… [--web] [--markdown] [--json]"])
             .flags(&[
                 on(&["--web"], "print it as a web address that opens the app, for a chat, where often only those can be clicked"),
                 on(&["--markdown"], "print each as a Markdown link with its title"),
@@ -341,7 +335,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         Group::Stack,
         s(&["create"], Undo, "Start a branch on top of this one, already stacked on it")
             .forms(&["NAME [-m MESSAGE]"])
-            .flags(&[val(&["--message", "-m"], "TEXT", "commit what is staged as its first commit")])
+            .flags(&[val(&["--message", "-m"], "MESSAGE", "commit what is staged as its first commit")])
             .notes(&["Uncommitted work comes along."])
             .eg(&[("create cache-ttl -m \"Expire cached rows\"", "a branch with the staged work on it")]),
     ),
@@ -365,7 +359,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .forms(&["[PARENT] [--title TEXT] [--description-file FILE|-]"])
             .flags(&[
                 val(&["--title"], "TEXT", "its title; the commits' otherwise"),
-                val(&["--description-file"], "FILE", "its description, from a file or - for stdin"),
+                val(&["--description-file"], "FILE|-", "its description, from a file or - for stdin"),
             ])
             .notes(&[
                 "The parent is trunk when none is given. Run on a tracked branch, it moves it onto another parent.",
@@ -405,7 +399,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         Group::Stack,
         s(&["fold"], Asks, "Fold this branch into the one under it: they are one change")
             .forms(&["[-m MESSAGE] [--yes]"])
-            .flags(&[val(&["--message", "-m"], "TEXT", "the folded commit's message"), DRY, YES])
+            .flags(&[val(&["--message", "-m"], "MESSAGE", "the folded commit's message"), DRY, YES])
             .notes(&[
                 "Its pull request is declined with a note where the code went; what sits on it and beside it moves too, and is pushed where it has a pull request. Where nothing is pushed, closed or put back it does not ask: `undo ID` brings all of it back.",
             ]),
@@ -468,7 +462,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Publish,
         s(&["push"], Lease, "Push this branch and the stack under it, and open the pull request of each that has none")
-            .forms(&["[ONTO] [--draft] [--dry-run] [--yes]", "--all [--yes]", "--over BRANCH [--rewrite BRANCH] [--yes]"])
+            .forms(&["[ONTO] [--draft] [--dry-run] [--yes]", "--all [--draft] [--dry-run] [--yes]", "--over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]"])
             .flags(&[
                 on(&["--all"], "every local pull request, parents first"),
                 on(&["--draft"], "open them as drafts"),
@@ -512,16 +506,24 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 YES,
             ])
             .notes(&["Stops at the first that cannot merge and says why. A merge cannot be undone."])
-            .subs(&[s(&["setup"], Here, "What stack merges need here, and turning them on")
-                .forms(&["[--on|--off] [--one-commit|--every-commit] [--checked ID]…"])
-                .flags(&[
-                    on(&["--on"], "turn stack merges on"),
-                    on(&["--off"], "turn them off"),
-                    on(&["--one-commit"], "each pull request lands as one commit"),
-                    on(&["--every-commit"], "each lands commit by commit"),
-                    val(&["--checked"], "ID", "a person looked at this setting and it is right"),
-                ])
-                .notes(&["An agent shows the user the output and asks before passing any of these."])]),
+            .subs(&[s(&["setup"], Reads, "What stack merges need here").subs(&[s(
+                &["edit"],
+                Here,
+                "Turn stack merges on or off, and say how they land",
+            )
+            .forms(&[
+                "--on|--off [--one-commit|--every-commit] [--checked ID]…",
+                "--one-commit|--every-commit [--checked ID]…",
+                "--checked ID…",
+            ])
+            .flags(&[
+                on(&["--on"], "turn stack merges on"),
+                on(&["--off"], "turn them off"),
+                on(&["--one-commit"], "each pull request lands as one commit"),
+                on(&["--every-commit"], "each lands commit by commit"),
+                val(&["--checked"], "ID", "a person looked at this setting and it is right"),
+            ])
+            .notes(&["An agent shows the user the output and asks before passing any of these."])])]),
     ),
     (
         Group::Publish,
@@ -555,7 +557,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .notes(&["A branch name is its local pull request; its title, description and reviewers are the only things there to write. Once that is open, write it by its number."])
             .eg(&[
                 ("pr 12 approve", "approve pull request 12"),
-                ("pr 12 comment add \"Why 30 s?\" --at src/cache.rs:14 3f9c2ab41d07", "a comment on a line, as read on that commit"),
+                ("pr 12 comment add \"Why 30 s?\" --at src/cache.rs:14 --commit 3f9c2ab41d07", "a comment on a line, as read on that commit"),
             ])
             .subs(&[
                 s(&["new"], Undo, "Give this branch a destination, as a local pull request")
@@ -563,12 +565,19 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .flags(&[val(&["--onto"], "BRANCH", "where it goes; where it was cut from otherwise")]),
                 s(&["conventions"], Reads, "How titles and descriptions are written here"),
                 s(&["show"], Reads, "Title, description, branches and state").after().forms(&["[--json]"]).flags(&[JSON]),
-                s(&["title"], Shown, "Print the title, or write it").after().words().forms(&["[TEXT]"]),
-                s(&["description"], Shown, "Print the description, or write it")
+                s(&["title"], Reads, "Its title")
                     .after()
-                    .words()
-                    .forms(&["[TEXT | --file FILE | -]"])
-                    .notes(&["A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."]),
+                    .forms(&["[--json]"])
+                    .flags(&[JSON])
+                    .subs(&[s(&["edit"], Shown, "Write the title").forms(&["TEXT|-"])]),
+                s(&["description"], Reads, "Its description")
+                    .after()
+                    .forms(&["[--json]"])
+                    .flags(&[JSON])
+                    .subs(&[s(&["edit"], Shown, "Write the description")
+                        .forms(&["--file FILE|-", "TEXT|-"])
+                        .flags(&[val(&["--file"], "FILE|-", "take it from a file, or - for stdin")])
+                        .notes(&["An empty text is refused, so this does not clear a description.", "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."])]),
                 s(&["approve"], Asks, "Approve it, optionally requiring the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),
                 s(&["unapprove"], Shown, "Take your approval back").after(),
                 s(&["request-changes"], Asks, "Ask for changes on the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),
@@ -584,23 +593,30 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .forms(&["HEAD --into BRANCH [--yes]", "cancel [--yes]"])
                     .flags(&[val(&["--into"], "BRANCH", "the branch you read it into; it stops where that is another now"), YES])
                     .notes(&["`checks` prints the commit and the branch to give. New commits cancel auto-merge. The source branch stays."]),
-                s(&["checks"], Reads, "What the host requires before it merges this, and what is missing").after(),
+                s(&["checks"], Reads, "What the host requires before it merges this, and what is missing").after().forms(&["[--json]"]).flags(&[JSON]),
                 s(&["commits"], Reads, "Its commits, the oldest first")
                     .after()
                     .forms(&["[--json]"])
                     .flags(&[JSON])
                     .notes(&["`diff SHA` reads one of them."]),
-                s(&["reviewers"], Shown, "Who reviews it, and changing that").after().forms(&[
-                    "",
-                    "add NAME",
-                    "remove NAME",
-                    "rerequest NAME",
-                ]).notes(&["On a branch, whom it asks once it is pushed: the repository's default reviewers until you add or remove one."]),
+                s(&["reviewers"], Reads, "Who reviews it, and what each said")
+                    .after()
+                    .forms(&["[--json]"])
+                    .flags(&[JSON])
+                    .notes(&["On a branch, whom it asks once it is pushed: the repository's default reviewers until you add or remove one."])
+                    .subs(&[
+                        s(&["add"], Shown, "Ask one").forms(&["NAME"]),
+                        s(&["remove"], Shown, "Take one off").forms(&["NAME"]),
+                        s(&["rerequest"], Shown, "Ask one again").forms(&["NAME"]),
+                    ]),
                 s(&["comment"], Shown, "Add, edit, resolve or delete a comment")
                     .after()
-                    .words()
-                    .forms(&["add TEXT [--at PATH:LINE HEAD]", "ID edit TEXT", "ID resolve|reopen", "ID delete [--yes]"])
-                    .flags(&[val(&["--at"], "PATH:LINE HEAD", "the line of the new file it is about, and the commit you read it on (`diff` prints it)"), YES])
+                    .forms(&["add TEXT|-", "add TEXT|- --at PATH:LINE --commit HEAD", "ID edit TEXT|-", "ID resolve|reopen", "ID delete [--yes]"])
+                    .flags(&[
+                        val(&["--at"], "PATH:LINE", "the line of the new file it is about; needs --commit"),
+                        val(&["--commit"], "HEAD", "the commit you read that line on (`diff` prints it)"),
+                        YES,
+                    ])
                     .notes(&["Deleting shows the comment and waits for a yes.", "A comment on a line is refused when the pull request has commits after HEAD."]),
                 s(&["attach"], Shown, "Put a picture in the description").after().forms(&["FILE [ALT]"]),
             ]),
@@ -608,13 +624,13 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Pr,
         s(&["threads"], Shown, "Answer a conversation on a pull request")
-            .forms(&["reply PR COMMENT TEXT"])
-            .subs(&[s(&["reply"], Shown, "Reply under a comment's thread").words().forms(&["PR COMMENT TEXT"])]),
+            .forms(&["COMMAND …"])
+            .subs(&[s(&["reply"], Shown, "Reply under a comment's thread").forms(&["PR COMMENT TEXT|-"])]),
     ),
     (
         Group::Pr,
         s(&["builds"], Reads, "A pull request's CI runs, and why one failed")
-            .forms(&["PR [RUN] [--step NAME] [--log [--full|--lines N]] [--tests] [--json]", "PR rerun NAME"])
+            .forms(&["PR [RUN] [--step NAME] [--log] [--full|--lines N] [--tests] [--json]"])
             .flags(&[
                 val(&["--step"], "NAME", "one step of the run"),
                 on(&["--log"], "the failed steps' last 80 lines"),
@@ -623,28 +639,33 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 on(&["--tests"], "the tests that failed"),
                 JSON,
             ])
-            .notes(&["`rerun` starts the run again on the host."])
-            .eg(&[("builds 12 --log --tests", "why pull request 12 is red")]),
+            .eg(&[("builds 12 --log --tests", "why pull request 12 is red")])
+            .subs(&[s(&["rerun"], Shown, "Start a run again on the host").after().forms(&["NAME"])]),
     ),
     (
         Group::Pr,
-        s(&["issues"], Reads, "The tracker's tasks a pull request names, and moving them")
-            .words()
-            .forms(&["PR", "KEY… [--to STATUS]"])
-            .flags(&[val(&["--to"], "STATUS", "move the tasks there, on the tracker")]),
+        s(&["issues"], Reads, "The tracker's tasks a pull request names, or those you name")
+            .forms(&["PR", "KEY…"])
+            .subs(&[s(&["move"], Shown, "Move tasks to another status, on the tracker")
+                .forms(&["KEY… --to STATUS"])
+                .flags(&[val(&["--to"], "STATUS", "where to")])]),
     ),
     (
         Group::Pr,
         s(&["members"], Reads, "Who can review, with the handle that mentions each")
             .forms(&["[QUERY] [--json]"])
             .flags(&[JSON])
-            .subs(&[s(&["default"], Here, "Whom a new pull request asks, and a list here where the host has none")
-                .forms(&["", "add NAME", "remove NAME"])]),
+            .subs(&[s(&["default"], Reads, "Whom a new pull request asks")
+                .notes(&["Where the host has no such list, the one you make here."])
+                .subs(&[
+                    s(&["add"], Here, "Put one on the list here").forms(&["NAME"]),
+                    s(&["remove"], Here, "Take one off it").forms(&["NAME"]),
+                ])]),
     ),
     (
         Group::Agents,
         s(&["asset", "assets"], Reads, "Files kept with a change: pictures, recordings, anything")
-            .forms(&["[list] [BRANCH]"])
+            .forms(&["[--branch BRANCH]"])
             .flags(&[val(&["--branch"], "BRANCH", "another branch's")])
             .subs(&[
                 s(&["add"], Here, "Keep a file with the change")
@@ -659,20 +680,20 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                         "Its `--caption` is what shows under the picture in the description, in the form the host draws (Bitbucket's own caption; on GitHub and GitLab an emphasised line joined under it); the alt shows on no page. `asset:N` written with no caption of its own takes it.",
                     ]),
                 s(&["list"], Reads, "The change's files and where each is used")
-                    .forms(&["[BRANCH]"])
+                    .forms(&["[BRANCH|--branch BRANCH]"])
                     .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
                 s(&["remove"], Here, "Take one off the list; its file stays in the store")
                     .forms(&["N|NAME [--branch BRANCH]"])
                     .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
                 s(&["publish"], Shown, "Send pictures waiting for the description")
-                    .forms(&["[BRANCH]"])
+                    .forms(&["[BRANCH|--branch BRANCH]"])
                     .flags(&[val(&["--branch"], "BRANCH", "another branch's")]),
             ]),
     ),
     (
         Group::Agents,
-        s(&["artifact", "artifacts"], Shown, "Documents on the pull request for its reviewers: Markdown or HTML")
-            .forms(&["[list] [PR]"])
+        s(&["artifact", "artifacts"], Reads, "Documents on the pull request for its reviewers: Markdown or HTML")
+            .forms(&["[PR]"])
             .notes(&[
                 "GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.",
             ])
@@ -716,7 +737,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Agents,
-        s(&["t3"], Reads, "T3 Code threads about a change").forms(&["thread [BRANCH]"]).subs(&[
+        s(&["t3"], Reads, "T3 Code threads about a change").forms(&["COMMAND …"]).subs(&[
             s(&["thread"], Reads, "The thread that worked on a branch").forms(&["[BRANCH]"]),
             s(&["resolve"], Lease, "Have that thread resolve a conflict").forms(&["TARGET"]),
         ]),
@@ -763,18 +784,21 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Reach,
         s(&["reach"], Reads, "Label and check what Reach finds").forms(&["COMMAND …"]).subs(&[
-            s(&["label"], Here, "Say which of a commit's doors a reviewer should open")
-                .words()
-                .forms(&[
-                    "REV",
-                    "REV N[,N…] real|wrong [WHY…]",
-                    "REV --missed LABEL PATH [WHY…]",
-                    "[REV] --gap LABEL PATH WHY…",
-                    "REV --rename LABEL PATH NEW_LABEL NEW_PATH",
-                    "[REV] --drop LABEL PATH",
-                ]),
+            s(&["label"], Reads, "A commit's doors, and what was said of each").forms(&["REV"]).subs(&[
+                s(&["mark"], Here, "Say whether a reviewer should open them")
+                    .forms(&["REV N[,N…] real|wrong [WHY]"]),
+                s(&["missed"], Here, "Write down one it should list and does not").forms(&["REV LABEL PATH [WHY]"]),
+                s(&["gap"], Here, "Write down one that is not found and may stay so")
+                    .forms(&["LABEL PATH WHY [--rev REV]"])
+                    .flags(&[val(&["--rev"], "REV", "of that commit alone, not of every one")]),
+                s(&["rename"], Here, "Keep a verdict under the name a door has now")
+                    .forms(&["REV LABEL PATH NEW_LABEL NEW_PATH"]),
+                s(&["drop"], Here, "Take a verdict away")
+                    .forms(&["LABEL PATH [--rev REV]"])
+                    .flags(&[val(&["--rev"], "REV", "of that commit, not of every one")]),
+            ]),
             s(&["why"], Reads, "One door's chain, line by line").forms(&["REV N"]),
-            s(&["check"], Reads, "What the packs see and stopped seeing, and recall and precision over the repository's labels")
+            s(&["check"], Here, "What the packs see and stopped seeing, and recall and precision over the repository's labels")
                 .forms(&["[--since REV] [--save]"])
                 .flags(&[
                     val(&["--since"], "REV", "compare what the packs see with this commit, not with where the branch left trunk"),
@@ -790,7 +814,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         Group::Reach,
         s(&["frameworks"], Reads, "Which framework packs apply here, and why").forms(&["[list]"]).subs(&[
             s(&["list"], Reads, "Every pack and whether it applies"),
-            s(&["test"], Reads, "Run the packs' own samples")
+            s(&["test"], Here, "Run the packs' own samples")
                 .forms(&["[NAME] [--bless]"])
                 .flags(&[on(&["--bless"], "write what they find as what is expected")]),
             s(&["sign"], Here, "For the catalog's maintainer: sign packs")
@@ -878,7 +902,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                         val(&["--dir"], "DIR", "where its clones are, and where `clone` puts new ones"),
                         val(&["--email"], "ADDRESS", "the account's email, which Bitbucket asks for"),
                         val(&["--workspace"], "NAME", "a workspace or group the token cannot list by itself"),
-                        val(&["--token-file"], "FILE", "read the token from a file, or - for stdin"),
+                        val(&["--token-file"], "FILE|-", "read the token from a file, or - for stdin"),
                     ])
                     .notes(&[
                         "At a terminal it says which token to make and asks for it, unseen. The host checks it before anything is saved, and it goes to the system's secret store.",
@@ -901,7 +925,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Setup,
         s(&["repos"], Reads, "The repositories you added, and what each still needs")
-            .forms(&["[list] [--json]", "DIR [--json]"])
+            .forms(&["[--json]", "DIR [--json]"])
             .flags(&[JSON])
             .notes(&[
                 "A clone in an account's folder that is not added yet is listed too. With DIR: every clone and worktree under it.",
@@ -915,15 +939,15 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .subs(&[
                 s(&["list"], Reads, "Every repository here").forms(&["[--json]"]).flags(&[JSON]),
                 s(&["search"], Reads, "Find one on your hosts by its name")
-                    .forms(&["[WORDS] [--json]"])
+                    .forms(&["[WORD…] [--json]"])
                     .flags(&[JSON])
-                    .notes(&["Without WORDS it lists the ones you worked in lately, then those last changed."]),
+                    .notes(&["Without a WORD it lists the ones you worked in lately, then those last changed."]),
                 s(&["add"], Here, "Add clones that are there, or repositories of a host to read without one")
                     .forms(&["PATH|NAME… [--connection CONNECTION]"])
                     .flags(&[CONNECTION])
                     .notes(&["One that is unclear stops them all: nothing is added."]),
                 s(&["hide", "remove"], Here, "Take one off the list; its folder stays").forms(&["NAME|PATH"]),
-                s(&["show"], Here, "Put it back").forms(&["NAME|PATH"]),
+                s(&["unhide"], Here, "Put it back").forms(&["NAME|PATH"]),
             ]),
     ),
     (
@@ -974,7 +998,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         Group::Setup,
         s(&["machines"], Reads, "This machine, and which may reach it").forms(&["[whoami]"]).subs(&[
             s(&["whoami"], Reads, "This machine's name and id"),
-            s(&["rename"], Here, "Name it").words().forms(&["NAME"]),
+            s(&["rename"], Here, "Name it").forms(&["NAME"]),
             s(&["list"], Reads, "The machines paired with it"),
             s(&["pair"], Here, "Print a one-time code for a phone or another machine")
                 .forms(&["[--act] [--ttl MIN] [--url URL]"])
@@ -989,7 +1013,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Setup,
         s(&["remote"], Reads, "Machines this one is paired with, and working on them")
-            .forms(&["[list]", "NAME prs", "NAME push BRANCH"])
+            .forms(&["[NAME]"])
             .subs(&[
                 s(&["list"], Reads, "Every paired machine, and whether it answers"),
                 s(&["add"], Here, "Pair with one").forms(&["URL CODE"]),
@@ -1011,8 +1035,8 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Setup,
         s(&["refresh"], Here, "Have the open window read something again")
-            .forms(&["[WHAT]"])
-            .notes(&["WHAT is what changed: config, stack, pr, packs. Everything when left out."]),
+            .forms(&["[config|stack|pr|packs]"])
+            .notes(&["The word is what changed. Everything when left out."]),
     ),
     (Group::Setup, s(&["lab"], Here, "The app's components on sample data").forms(&["[SCENE]"])),
     (
@@ -1040,7 +1064,6 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Setup,
         s(&["feedback"], Here, "Open a new issue on GitHub about a problem or an idea, filled in")
-            .words()
             .forms(&["[TEXT|-] [--idea] [--json]", "--crash [--json]"])
             .flags(&[
                 on(&["--idea"], "an idea, and not a problem"),
@@ -1145,100 +1168,13 @@ fn distance(a: &str, b: &str) -> usize {
     rows[a.len()][b.len()]
 }
 
-pub(super) fn wants_help(spec: &Spec, args: &[String]) -> bool {
-    let help = |a: &String| a == "--help" || a == "-h";
-    if spec.words {
-        return args.last().is_some_and(help);
-    }
-    let mut it = args.iter().take_while(|a| *a != "--");
-    while let Some(a) = it.next() {
-        if help(a) {
-            return true;
-        }
-        if matches!(spec.flag(a).map(|f| f.takes), Some(Takes::Value(_))) {
-            it.next();
-        }
-    }
-    false
+/// Asked anywhere but after `--`.
+pub(super) fn wants_help(args: &[String]) -> bool {
+    before_dashes(args).iter().any(|a| a == "--help" || a == "-h")
 }
 
-pub(super) fn checked(path: &[&'static Spec], args: &[String]) -> Result<Vec<String>, String> {
-    let spec = path[path.len() - 1];
-    let called = called(path);
-    let apart = |yes: &str, next: Option<&String>| match next.filter(|n| super::safe::is_code(n)) {
-        Some(code) => {
-            Err(format!("write the code of a plan as --yes={code}, not {yes} {code}\nnothing was run"))
-        }
-        None => Ok(()),
-    };
-    if spec.words {
-        if takes_code(spec) {
-            for (i, a) in args.iter().enumerate().filter(|(_, a)| YES.names.contains(&a.as_str())) {
-                apart(a, args.get(i + 1))?;
-            }
-        }
-        return Ok(args.to_vec());
-    }
-    let mut out = Vec::new();
-    let mut it = args.iter().peekable();
-    while let Some(a) = it.next() {
-        if !a.starts_with('-') || a == "-" {
-            out.push(a.clone());
-            continue;
-        }
-        let (name, given) = match a.split_once('=') {
-            Some((n, v)) if n.starts_with("--") || n == "-y" => (n, Some(v)),
-            _ => (a.as_str(), None),
-        };
-        let Some(flag) = spec.flag(name) else {
-            let known = spec.flags.iter().flat_map(|f| f.names.iter().copied());
-            let meant = nearest(name, known).map(|n| format!("; did you mean {n}?")).unwrap_or_default();
-            return Err(format!(
-                "{called} has no flag {name}{meant}\nnothing was run. `{called} --help` lists its flags"
-            ));
-        };
-        out.push(flag.names[0].to_string());
-        match (flag.takes, given) {
-            (Takes::Nothing, None) => {}
-            (Takes::Code, None) => apart(a, it.peek().copied())?,
-            (Takes::Code, Some(code)) if super::safe::is_code(code) => {
-                out.pop();
-                out.push(format!("--yes={code}"));
-            }
-            (Takes::Code, Some(code)) => {
-                return Err(format!(
-                    "{code} is not the code of a plan\nnothing was run. {called} prints one"
-                ));
-            }
-            (Takes::Nothing, Some(_)) => return Err(format!("{name} takes no value")),
-            (_, Some(v)) => out.push(v.to_string()),
-            (Takes::Value(v), None) => match it.next() {
-                Some(next) => out.push(next.clone()),
-                None => return Err(format!("{name} needs {v}\n`{called} --help` says more")),
-            },
-        }
-    }
-    Ok(out)
-}
-
-fn takes_code(spec: &Spec) -> bool {
-    spec.flag("--yes").is_some_and(|f| f.takes == Takes::Code)
-}
-
-pub(super) fn codes_of(spec: &Spec, mut args: Vec<String>) -> (Vec<String>, Vec<String>) {
-    let mut codes = Vec::new();
-    if takes_code(spec) {
-        let given =
-            |a: &str| YES.names.iter().find_map(|n| a.strip_prefix(n)?.strip_prefix('=')).map(String::from);
-        args.retain(|a| match given(a).filter(|c| super::safe::is_code(c)) {
-            Some(c) => {
-                codes.push(c);
-                false
-            }
-            None => true,
-        });
-    }
-    (args, codes)
+pub(super) fn before_dashes(args: &[String]) -> &[String] {
+    &args[..args.iter().position(|a| a == "--").unwrap_or(args.len())]
 }
 
 pub(super) fn called(path: &[&'static Spec]) -> String {

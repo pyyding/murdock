@@ -37,7 +37,7 @@ Now it filters as you type.
 ```
 
 ```sh
-murdock pr BRANCH description --file pr.md     # or: track main --title … --description-file pr.md
+murdock pr BRANCH description edit --file pr.md   # or: track main --title … --description-file pr.md
 ```
 
 - A path is read from where you run the command and must lie in the checkout or the temporary

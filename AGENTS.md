@@ -61,8 +61,7 @@ It sends nothing anywhere.
 - "Make this one PR": `murdock fold` on the top branch, no new branch.
 - Undo by the ID your command ended with: `murdock undo ID`. The newest may be somebody else's.
 - A push that "needs a person's yes" rewrites trunk or a base. Ask before you add `--rewrite BRANCH`.
-- `murdock merge setup` prints what stack merges need. Show it and ask before you pass `--on`,
-  `--one-commit`, `--every-commit` or `--checked ID`.
+- `murdock merge setup` prints what stack merges need. Show it and ask before any `murdock merge setup edit`.
 
 ## Writing code
 

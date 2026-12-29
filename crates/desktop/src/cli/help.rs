@@ -3,13 +3,14 @@ use anyhow::{Result, bail};
 use murdock_core::brand::{CLI, NAME};
 use std::fmt::Write as _;
 
-pub(super) fn help_cmd(args: &[String]) -> Result<()> {
-    match args.first().map(String::as_str) {
+pub(super) fn help_cmd(args: &super::Args) -> Result<()> {
+    let words: Vec<String> = args.words().into_iter().map(String::from).collect();
+    match words.split_first() {
+        _ if args.on("--json") => println!("{}", serde_json::to_string_pretty(&json())?),
+        _ if args.on("--markdown") => print!("{}", markdown()),
         None => print!("{}", overview()),
-        Some("--json") => println!("{}", serde_json::to_string_pretty(&json())?),
-        Some("--markdown") => print!("{}", markdown()),
-        Some(name) => match find(name) {
-            Some(spec) => print!("{}", page(&spec.path(&args[1..]))),
+        Some((name, inside)) => match find(name) {
+            Some(spec) => print!("{}", page(&spec.path(inside))),
             None => bail!(super::safe::Misuse(unknown(name))),
         },
     }
@@ -42,7 +43,8 @@ pub(super) fn overview() -> String {
     let _ = write!(
         out,
         "\nSafety\n  \
-         A flag a command does not know stops it before it runs.\n  \
+         A flag a command does not know, or a word too many, stops it before it runs.\n  \
+         A command that reads never writes. A text goes in quotes, and one that starts with - after `--`.\n  \
          What cannot be taken back prints its plan and waits for a yes (--yes=CODE); --dry-run only prints it.\n  \
          Every force push is leased, says what it replaced, and ends with the `{CLI} undo ID` that puts it back.\n  \
          Exit codes: 0 done, 1 failed, 2 called wrongly, 3 waiting for a yes.\n"
@@ -162,8 +164,14 @@ pub(super) fn markdown() -> String {
          With no command, `{CLI}` opens the app. Every command and subcommand takes `--help`;\n\
          `{CLI} help --json` is this page for an agent.\n\n\
          ## Safety\n\n\
-         A flag a command does not know stops it before it runs, so a mistyped `--dry-run` is never the\n\
-         real thing. Beyond that, each command is one of these:\n\n\
+         What a command does not know stops it before it runs, with exit code 2: a flag, a word too many, one that\n\
+         is missing or empty. So a mistyped `--dry-run` is never the real thing.\n\n\
+         - **A command that reads never writes**, whatever is added to it. What writes is named by a word of its own:\n  \
+           `pr 12 title` prints the title, `pr 12 title edit \"New title\"` writes it.\n\
+         - **What starts with `-` is a flag**, never a text or a name. One that is meant goes after `--`, or after `=` as\n  \
+           the value of a flag: `pr 12 title edit -- \"--json works\"`, `track --title=\"--json works\"`.\n\
+         - **A text is one argument**: put several words in quotes. Where a usage line has `-`, it reads standard input.\n\n\
+         Beyond that, each command is one of these:\n\n\
          | Tag | What it means |\n|---|---|\n"
     );
     use super::spec::Safety::*;
@@ -259,8 +267,8 @@ fn rows(out: &mut String, path: &[&'static Spec]) {
     }
 }
 
-pub(super) fn completions_cmd(args: &[String]) -> Result<()> {
-    let script = match args.first().map(String::as_str) {
+pub(super) fn completions_cmd(args: &super::Args) -> Result<()> {
+    let script = match args.word(0) {
         Some("fish") => format!(
             "complete -c {CLI} -f -a '({CLI} complete (commandline -opc)[2..] -- (commandline -ct) 2>/dev/null)'\n"
         ),

@@ -1,3 +1,4 @@
+use super::Args;
 use super::safe::{self, Misuse, Plan};
 use crate::settings::exact_click;
 use anyhow::{Context, Result, bail, ensure};
@@ -14,44 +15,13 @@ use murdock_core::intel::taught;
 use murdock_core::text::plural;
 use std::path::Path;
 
-const USAGE: &str = concat!(
-    "usage: ",
-    cli!(),
-    " packs [list] | status [--json] | fetch [--json] | add NAME|URL [--rev TAG] [--ext a,b] [--name N] [--wasm NAME] [--expect SHA256] [--yes] | \
-     install DIR [--yes] | remove NAME[@VERSION] | use NAME VERSION|--default | \
-     pin NAME VERSION|--none | update [NAME] [--yes] | retry NAME | sign DIR --number N --key FILE | allow | forget | \
-     teach NAME [--json] | try NAME [--in DIR] [--tree FILE] [--json]"
-);
-
-pub(crate) fn flag<'a>(args: &'a [String], f: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
-
-/// The words that are no flag, nor the value of one in `valued`.
-pub(super) fn plain<'a>(args: &'a [String], valued: &[&str]) -> Vec<&'a str> {
-    let mut words = args.iter().map(String::as_str);
-    let mut out = Vec::new();
-    while let Some(word) = words.next() {
-        if valued.contains(&word) {
-            words.next();
-        } else if !word.starts_with("--") {
-            out.push(word);
-        }
-    }
-    out
-}
-
-fn yes(args: &[String]) -> bool {
-    args.iter().any(|a| a == "--yes")
-}
-
 fn project() -> Option<std::path::PathBuf> {
     let here = std::env::current_dir().ok()?;
     murdock_core::git::Git::open(&here).ok().map(|g| g.root().to_path_buf())
 }
 
-pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
-    match args.first().map(String::as_str) {
+pub(super) fn packs_cmd(args: &Args, dir: &Path) -> Result<()> {
+    match args.word(0) {
         None | Some("list") => list(dir),
         Some("status") => {
             let wanted = Wanted::of(&Config::load()?);
@@ -70,15 +40,16 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             Ok(())
         }
         Some("add") => {
-            let what = args.get(1).filter(|a| !a.starts_with("--")).context(USAGE)?;
+            let what = args.need(1)?;
             let ask = Ask {
-                what: what.clone(),
-                rev: flag(args, "--rev").map(str::to_string),
-                extensions: flag(args, "--ext")
+                what: what.to_string(),
+                rev: args.val("--rev").map(str::to_string),
+                extensions: args
+                    .val("--ext")
                     .map(|e| e.split(',').map(|x| x.trim().trim_start_matches('.').to_string()).collect())
                     .unwrap_or_default(),
-                name: flag(args, "--name").map(str::to_string),
-                wasm: flag(args, "--wasm").map(str::to_string),
+                name: args.val("--name").map(str::to_string),
+                wasm: args.val("--wasm").map(str::to_string),
             };
             murdock_core::trace::Flow::run("packs-add", what, || {
                 if let Some(version) = source::from_app(&ask, dir)? {
@@ -92,7 +63,7 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             })
         }
         Some("install") => {
-            let from = args.get(1).context(USAGE)?;
+            let from = args.need(1)?;
             let from = Path::new(from);
             murdock_core::trace::Flow::run("packs-install", from.display(), || {
                 let found = pack::read_dir(from, Origin::Installed(from.to_path_buf()))?;
@@ -104,7 +75,7 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             })
         }
         Some("remove") => {
-            let spec = args.get(1).context(USAGE)?;
+            let spec = args.need(1)?;
             let name = spec.strip_suffix("@taught").unwrap_or(spec);
             let languages = taught::folder().filter(|all| taught::is_taught(name, all, dir));
             if let Some(languages) = languages {
@@ -143,13 +114,13 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             Ok(())
         }
         Some("use") => {
-            let name = args.get(1).context(USAGE)?;
-            let version = args.get(2).context(USAGE)?;
-            if version == "--default" {
+            let name = args.need(1)?;
+            if args.on("--default") {
                 pack::set_use(name, None, dir)?;
                 println!("{name}: the newest installed version (or the bundled one) reads it");
                 return Ok(());
             }
+            let version = args.need(2)?;
             if Lang::version(name, version).is_none() {
                 bail!(
                     "{name} {version} is not on this machine; `{} packs add {name} --rev TAG` first",
@@ -161,10 +132,9 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             Ok(())
         }
         Some("pin") => {
-            let name = args.get(1).context(USAGE)?;
-            let version = args.get(2).context(USAGE)?;
+            let name = args.need(1)?;
             let root = project().context("run this inside a checkout: a pin is the project's")?;
-            let version = (version != "--none").then_some(version.as_str());
+            let version = args.word(2);
             lang::set_pin(&root, name, version)?;
             match version {
                 Some(v) => {
@@ -182,7 +152,7 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
         }
         Some("update") => update(args, dir),
         Some("retry") => {
-            let name = args.get(1).context(USAGE)?;
+            let name = args.need(1)?;
             match pack::retry(name, dir)? {
                 0 => println!("{name} was not put away as hung"),
                 n => println!("{name}: {n} hung version{} will be read again", plural(n)),
@@ -190,9 +160,10 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
             Ok(())
         }
         Some("sign") => {
-            let dir = args.get(1).filter(|a| !a.starts_with("--")).context(USAGE)?;
-            let number = flag(args, "--number").context(USAGE)?.parse().context("--number is a number")?;
-            let key = flag(args, "--key").context(USAGE)?;
+            let dir = args.need(1)?;
+            let number =
+                args.val("--number").context("--number N")?.parse().context("--number is a number")?;
+            let key = args.val("--key").context("--key FILE")?;
             let seed = std::fs::read_to_string(key).with_context(|| key.to_string())?;
             let latest = Latest::write(Path::new(dir), number, &seed)?;
             println!("{dir}/latest.toml names list {} ({})", latest.number, &latest.sha256[..12]);
@@ -201,16 +172,13 @@ pub(super) fn packs_cmd(args: &[String], dir: &Path) -> Result<()> {
         Some("teach") => super::teach::teach(args, project().as_deref()),
         Some("try") => super::teach::attempt(args, dir),
         Some("allow") => allow(args),
-        Some("forget") => forget(args),
-        Some(other) => bail!("unknown `packs {other}`; {USAGE}"),
+        Some("forget") => forget(),
+        Some(_) => bail!("nothing was run: `{} packs --help`", cli!()),
     }
 }
 
 /// The checkout here, and the repository it is of: a yes is for one.
-fn here(args: &[String]) -> Result<(std::path::PathBuf, exact::Repository)> {
-    if let Some(more) = args.get(1).filter(|a| !a.starts_with('-')) {
-        bail!(Misuse(format!("a yes is for all tools of a repository, so `{more}` is not needed")));
-    }
+fn here() -> Result<(std::path::PathBuf, exact::Repository)> {
     let root = project().context("run this inside a checkout: a yes is for one repository")?;
     let repository = exact::repository_of(&root).context("this is no repository")?;
     Ok((root, repository))
@@ -218,8 +186,8 @@ fn here(args: &[String]) -> Result<(std::path::PathBuf, exact::Repository)> {
 
 /// A person's yes to the languages' own tools in this repository. Only the code of what was printed is one: whoever
 /// types a bare `--yes` was not told what may run.
-fn allow(args: &[String]) -> Result<()> {
-    let (root, repository) = here(args)?;
+fn allow(args: &Args) -> Result<()> {
+    let (root, repository) = here()?;
     let name = repository.name();
     let mine = exact::mine_in(&root);
     if exact::may(&root) && mine.iter().all(|(_, may)| *may) {
@@ -281,8 +249,8 @@ fn bring(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn forget(args: &[String]) -> Result<()> {
-    let (_, repository) = here(args)?;
+fn forget() -> Result<()> {
+    let (_, repository) = here()?;
     let name = repository.name();
     exact::take_back(&repository)?;
     println!("{} is off in {name}, and the window does not ask about it there", exact_click());
@@ -324,8 +292,8 @@ pub(super) fn after_adding(repos: &[RepoRef]) {
     }
 }
 
-fn say(ready: &Ready, args: &[String]) -> Result<()> {
-    if args.iter().any(|a| a == "--json") {
+fn say(ready: &Ready, args: &Args) -> Result<()> {
+    if args.on("--json") {
         return super::stack::print_json(ready);
     }
     let of = |files: usize, repositories: &[String]| {
@@ -459,17 +427,17 @@ fn show(said: &mut Plan, fetched: &Fetched, pinned: bool) {
     }
 }
 
-fn trust(mut said: Plan, fetched: &Fetched, args: &[String], dir: &Path) -> Result<()> {
+fn trust(mut said: Plan, fetched: &Fetched, args: &Args, dir: &Path) -> Result<()> {
     let found = &fetched.pack;
     found.validate().with_context(|| format!("{} does not load", found.manifest.name))?;
-    if let Some(want) = flag(args, "--expect")
+    if let Some(want) = args.val("--expect")
         && want != found.digest
     {
         bail!("the pack hashes to {} now, not the {want} expected; nothing was installed", found.digest);
     }
-    if !yes(args) {
+    if !args.on("--yes") {
         said.say("\nThe parser is WebAssembly and runs sandboxed; it can still mis-parse.");
-        if flag(args, "--expect").is_none() {
+        if args.val("--expect").is_none() {
             said.say(format!("--expect {} trusts exactly these bytes", found.digest));
         }
     }
@@ -574,8 +542,8 @@ fn list(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-fn update(args: &[String], dir: &Path) -> Result<()> {
-    let only = args.get(1).filter(|a| !a.starts_with("--")).map(String::as_str);
+fn update(args: &Args, dir: &Path) -> Result<()> {
+    let only = args.word(1);
     let installed: Vec<(String, String, Option<String>)> = Lang::all()
         .into_iter()
         .map(|l| l.pack())

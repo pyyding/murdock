@@ -1,3 +1,4 @@
+use crate::cli::Args;
 use crate::session::connect;
 use anyhow::Context as _;
 use anyhow::{Result, bail};
@@ -6,8 +7,8 @@ use murdock_core::stack::Store;
 use murdock_core::usage::Runs;
 use std::path::Path;
 
-pub(super) fn open_cmd(args: &[String]) -> Result<()> {
-    let first = args.first().map(String::as_str).unwrap_or(".");
+pub(super) fn open_cmd(args: &Args) -> Result<()> {
+    let first = args.word(0).unwrap_or(".");
     let url = if let Some(link) = murdock_core::link::pasted(first) {
         link.into_owned()
     } else if first.starts_with(murdock_core::brand::WEB_LINK.trim_end_matches('#')) {
@@ -15,7 +16,7 @@ pub(super) fn open_cmd(args: &[String]) -> Result<()> {
     } else if first == super::change::TRUNK {
         let here = absolute(".")?;
         let git = murdock_core::git::Git::open(&here)?;
-        let file = args.get(1).map(|path| in_checkout(git.root(), &here, path)).transpose()?.flatten();
+        let file = args.word(1).map(|path| in_checkout(git.root(), &here, path)).transpose()?.flatten();
         murdock_core::link::trunk_url(git.root(), file.as_deref())
     } else if let Some(link) = named(args).then(|| super::link::link_of(first)).flatten() {
         link?
@@ -24,7 +25,7 @@ pub(super) fn open_cmd(args: &[String]) -> Result<()> {
             Some((path, Ok(line))) => (path, Some(line)),
             _ => (first, None),
         };
-        murdock_core::link::diff_url(&absolute(path)?, args.get(1).map(String::as_str), line)
+        murdock_core::link::diff_url(&absolute(path)?, args.word(1), line)
     };
     #[cfg(target_os = "macos")]
     if !crate::send_url(&url) {
@@ -45,8 +46,8 @@ pub(super) fn open_cmd(args: &[String]) -> Result<()> {
 }
 
 /// Whether `open` was given one word that is no path here.
-fn named(args: &[String]) -> bool {
-    matches!(args, [word] if absolute(word).is_ok_and(|path| !path.exists()))
+fn named(args: &Args) -> bool {
+    matches!(args.words()[..], [word] if absolute(word).is_ok_and(|path| !path.exists()))
 }
 
 #[cfg(target_os = "linux")]
@@ -133,17 +134,11 @@ pub(super) fn git() -> Result<(crate::session::Session, murdock_core::git::Git)>
     Ok((s, git))
 }
 
-pub(super) fn history(args: &[String]) -> Result<()> {
+pub(super) fn history(args: &Args) -> Result<()> {
     let (_, git) = git()?;
-    let limit = args
-        .iter()
-        .find(|a| !a.starts_with("--"))
-        .map(|n| n.parse())
-        .transpose()
-        .context("history takes a number")?
-        .unwrap_or(30);
+    let limit = args.word(0).map(str::parse).transpose()?.unwrap_or(30);
     let log = Store::history(&git, limit)?;
-    if args.iter().any(|a| a == "--json") {
+    if args.on("--json") {
         let rows: Vec<_> =
             log.iter().map(|(at, what)| serde_json::json!({ "at": at, "what": what })).collect();
         return super::stack::print_json(&rows);
@@ -157,13 +152,13 @@ pub(super) fn history(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn usage_cmd(args: &[String]) -> Result<()> {
-    if args.iter().any(|a| a == "--machines") {
-        return crate::remote_cli::usage_machines(args.iter().any(|a| a == "--json"));
+pub(super) fn usage_cmd(args: &Args) -> Result<()> {
+    if args.on("--machines") {
+        return crate::remote_cli::usage_machines(args.on("--json"));
     }
     let (_, git) = git()?;
     let stats = murdock_core::usage::Stats::gather([git.git_common_dir()]);
-    if args.iter().any(|a| a == "--json") {
+    if args.on("--json") {
         println!("{}", serde_json::to_string_pretty(&stats)?);
         return Ok(());
     }
@@ -178,15 +173,15 @@ pub(super) fn usage_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn auth_cmd(args: &[String]) -> Result<()> {
+pub(super) fn auth_cmd(args: &Args) -> Result<()> {
     use murdock_core::config::Config;
     use murdock_core::forge::access::{self, Missing, Status};
     use murdock_core::forge::registry;
-    if args.first().map(String::as_str) == Some("add") {
-        return super::repositories::auth_add(&args[1..]);
+    if args.word(0) == Some("add") {
+        return super::repositories::auth_add(&args.rest());
     }
-    if args.first().map(String::as_str) == Some("forget") {
-        let id = args.get(1).context("usage: auth forget CONNECTION")?;
+    if args.word(0) == Some("forget") {
+        let id = args.need(1)?;
         let had = access::forget(id);
         println!(
             "{id}: {}",
@@ -194,8 +189,8 @@ pub(super) fn auth_cmd(args: &[String]) -> Result<()> {
         );
         return Ok(());
     }
-    let json = args.iter().any(|a| a == "--json");
-    let only = args.iter().find(|a| !a.starts_with("--"));
+    let json = args.on("--json");
+    let only = args.word(0);
     let cfg = Config::load()?;
     let here = std::env::current_dir()
         .ok()
@@ -205,7 +200,7 @@ pub(super) fn auth_cmd(args: &[String]) -> Result<()> {
     let mut out = Vec::new();
     let connections = cfg.connections();
     if !connections.is_empty() {
-        super::repositories::connection(&cfg, only.map(String::as_str))?;
+        super::repositories::connection(&cfg, only)?;
     }
     for conn in connections.iter().filter(|c| only.is_none_or(|o| *o == c.id())) {
         let (id, kind) = (conn.id(), conn.provider);
@@ -285,12 +280,9 @@ pub(super) fn auth_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn secrets_cmd(args: &[String]) -> Result<()> {
+pub(super) fn secrets_cmd(_: &Args) -> Result<()> {
     use murdock_core::config::{self, Config};
     use murdock_core::secrets;
-    if let Some(other) = args.first().map(String::as_str).filter(|a| *a != "status") {
-        bail!("unknown `secrets {other}`; try `secrets [status]`");
-    }
     let path = config::default_path().with_context(murdock_core::brand::no_home)?;
     let raw = match std::fs::read_to_string(&path) {
         Ok(text) => Config::parse(&text).with_context(|| format!("parsing {}", path.display()))?,

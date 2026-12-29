@@ -25,7 +25,7 @@ One prompt makes your agent give each finished change a local pull request, and 
 | What is it called on the host? | `murdock repos search WORDS --json` |
 | Where do I get a clone? | `murdock clone WORKSPACE/REPO` |
 
-If a short name could mean several repositories, Murdock lists them and does nothing. Connecting an account takes a token, so do that part yourself: run `murdock auth add HOST` in a terminal and paste it there.
+If a short name could mean several repositories, Murdock lists them and does nothing. Connecting an account takes a token, so do that part yourself: run `murdock auth add github` (or `bitbucket`, `gitlab`) in a terminal and paste it there.
 
 ## Read a change
 
@@ -67,7 +67,7 @@ Every command is in one of these groups. `murdock COMMAND --help` says which, un
 | Writes here | only this computer |
 | Undoable | branches move here; `murdock undo ID` puts them back, with the ID the command ended with |
 | Leased push | may force-push, only where origin is as it was when you asked. It ends with an undo ID, or with what it told the host that no undo takes back |
-| Leased, no undo | the same on another computer, where undo from here does not reach: `murdock remote NAME push` |
+| Leased, no undo | the same on another computer, where undo from here does not reach: `murdock remote NAME push BRANCH` |
 | On the host | others see it at once: a comment, an approval |
 | Asks first | asks at a terminal. In a script it prints the plan and exits 3 until you supply its `--yes=CODE` |
 
@@ -80,7 +80,7 @@ Murdock cannot tell who's typing. It tells an agent to ask you before using thes
 - `--yes=CODE`, after a plan. A bare `--yes` accepts whatever the plan is now; `murdock setup`, `murdock artifact storage set` and `murdock artifact storage clear` refuse it, and so does a push that puts back what somebody took off on origin. The code is for one plan: if something has changed since, Murdock prints the new plan and does nothing. A merge cannot be undone.
 - `--rewrite BRANCH`, which allows a force push to `main` or to a branch others build on.
 - `--over BRANCH`, which replaces what a teammate pushed.
-- `murdock merge setup --on`, which turns on stack merges for a repository.
+- `murdock merge setup edit --on`, which turns on stack merges for a repository.
 
 `murdock undo` by itself shows the newest change, which may be yours. An agent undoes by the ID its own command printed, and `--yes` without an ID is refused.
 

@@ -1,5 +1,5 @@
 use super::{
-    change::wants,
+    Args,
     host::pr_number,
     safe::{self, confirm_rewrite, kept},
     workspace::{git, live},
@@ -27,36 +27,16 @@ use murdock_core::{
     },
 };
 
-pub(super) fn track_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    let mut parent = None;
-    let mut title = None;
-    let mut description = None;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--title" => title = Some(it.next().context("--title needs the text")?.trim().to_string()),
-            "--description-file" => {
-                let from = it.next().context("--description-file needs a FILE, or - for stdin")?;
-                let text = if from == "-" {
-                    std::io::read_to_string(std::io::stdin()).context("reading stdin")?
-                } else {
-                    std::fs::read_to_string(from).with_context(|| format!("reading {from}"))?
-                };
-                description = Some(text.trim().to_string());
-            }
-            p if parent.is_none() => parent = Some(p.to_string()),
-            extra => bail!("track: one parent only, not also `{extra}`"),
-        }
-    }
+pub(super) fn track_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let title = args.val("--title").map(|t| t.trim().to_string());
+    let description = args.val("--description-file").map(super::typed::text_in).transpose()?;
     let (s, git) = moving(rec)?;
     let branch = git.current_branch()?;
-    let parent = match parent {
-        Some(p) => p,
+    let parent = match args.word(0) {
+        Some(p) => p.to_string(),
         None => git.trunk()?,
     };
     use murdock_core::stack::{PrField, open_as, set_pr_text};
-    let title = title.filter(|t| !t.is_empty());
-    let description = description.filter(|d| !d.is_empty());
     let writes = [title.as_ref().map(|_| PrField::Title), description.as_ref().map(|_| PrField::Description)];
     let writes: Vec<PrField> = writes.into_iter().flatten().collect();
     if !writes.is_empty() {
@@ -120,21 +100,21 @@ pub(super) fn write_text_hint(branch: &str, titled: bool) {
     if titled {
         println!(
             "the description is still the commits': write it the way `{CLI} pr conventions` says, \
-             then `{CLI} pr {branch} description --file FILE` (next time, pass `--description-file FILE` \
+             then `{CLI} pr {branch} description edit --file FILE` (next time, pass `--description-file FILE` \
              to `{CLI} track`)"
         );
         return;
     }
     println!(
         "title and description are still the commits': write them the way `{CLI} pr conventions` \
-         says, then `{CLI} pr {branch} title TEXT` and `{CLI} pr {branch} description --file FILE` \
+         says, then `{CLI} pr {branch} title edit TEXT` and `{CLI} pr {branch} description edit --file FILE` \
          (next time, pass them to `{CLI} track --title TEXT --description-file FILE`)"
     );
 }
 
-pub(super) fn untrack_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
+pub(super) fn untrack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let (_, git) = moving(rec)?;
-    let branch = match args.first() {
+    let branch = match args.word(0) {
         Some(b) => b.to_string(),
         None => git.current_branch()?,
     };
@@ -143,12 +123,12 @@ pub(super) fn untrack_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()
     Ok(())
 }
 
-pub(super) fn stack_cmd(args: &[String]) -> Result<()> {
+pub(super) fn stack_cmd(args: &Args) -> Result<()> {
     let (s, git) = git()?;
     let branch = git.branch_here()?;
     let store = Store::load(&git)?;
     let entries = stack_of(&git, &store, &branch)?;
-    if wants(args, "--json") {
+    if args.on("--json") {
         let rows: Vec<_> = entries
             .iter()
             .map(|e| {
@@ -185,10 +165,10 @@ pub(super) fn stack_cmd(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn restack_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
+pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let (s, git) = moving(rec)?;
-    let explain = args.iter().any(|a| a == "--explain");
-    let branch = match args.iter().find(|a| !a.starts_with("--")) {
+    let explain = args.on("--explain");
+    let branch = match args.word(0) {
         Some(b) => b.to_string(),
         None => git.branch_here()?,
     };
@@ -297,23 +277,18 @@ pub(super) fn print_json(value: &impl serde::Serialize) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn create_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    const USAGE: &str = concat!("usage: ", cli!(), " create NAME [-m MESSAGE]");
-    let (name, message) = match args {
-        [name] if !name.starts_with('-') => (name, None),
-        [name, m, text] | [m, text, name] if m == "--message" => (name, Some(text.as_str())),
-        _ => bail!("{USAGE}"),
-    };
+pub(super) fn create_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let (name, message) = (args.need(0)?, args.val("--message"));
     let git = kept(rec)?;
     let parent = hop::create(git, name, message)?;
     println!("{name} stacked on {parent}, checked out");
     Ok(())
 }
 
-pub(super) fn step_cmd(step: hop::Step, rec: Option<&Recording>, args: &[String]) -> Result<()> {
+pub(super) fn step_cmd(step: hop::Step, rec: Option<&Recording>, args: &Args) -> Result<()> {
     let git = kept(rec)?;
     let from = git.current_branch()?;
-    let to = hop::toward(&Store::load(git)?, &from, step, args.first().map(String::as_str))?;
+    let to = hop::toward(&Store::load(git)?, &from, step, args.word(0))?;
     if to == from {
         println!("already on {to}");
         return Ok(());
@@ -323,10 +298,10 @@ pub(super) fn step_cmd(step: hop::Step, rec: Option<&Recording>, args: &[String]
     Ok(())
 }
 
-pub(super) fn pull_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
+pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let git = kept(rec)?;
-    let branch = match args.first() {
-        Some(b) => b.clone(),
+    let branch = match args.word(0) {
+        Some(b) => b.to_string(),
         None => git.current_branch()?,
     };
     if branch == git.trunk()? {
@@ -338,19 +313,15 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn delete_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    let branch = args.iter().find(|a| !a.starts_with('-')).context(concat!(
-        "usage: ",
-        cli!(),
-        " delete BRANCH [--yes]"
-    ))?;
+pub(super) fn delete_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let branch = args.need(0)?;
     let (s, git) = moving(rec)?;
     if !git.branch_exists(branch) {
         bail!("no local branch {branch}");
     }
     let mut said = safe::Plan::new();
     let plan = plan::delete(git, s.forge.as_ref(), branch)?;
-    say_plan(&mut said, &plan, git, std::slice::from_ref(branch))?;
+    say_plan(&mut said, &plan, git, &[branch.to_string()])?;
     if said.ask(args, &format!("Delete {branch}?"))? {
         println!("{}", delete_branch(git, s.forge.as_ref(), branch)?);
     }
@@ -361,16 +332,13 @@ pub(super) fn delete_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()>
 /// name. One only this machine has is renamed at once, and `undo` takes it back; one origin has
 /// asks first, since the host keeps what it is told, and one with an open pull request also needs
 /// `--replace-pr` (`stack::rename`).
-pub(super) fn rename_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    const USAGE: &str = concat!("usage: ", cli!(), " rename [BRANCH] NEW [--replace-pr] [--yes]");
-    let names: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();
+pub(super) fn rename_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let git = kept(rec)?;
-    let (from, to) = match names.as_slice() {
+    let (from, to) = match args.words().as_slice() {
         [to] => (git.current_branch().context("nothing is checked out; name the branch")?, to.to_string()),
-        [from, to] => (from.to_string(), to.to_string()),
-        _ => bail!("{USAGE}"),
+        words => (words[0].to_string(), words[1].to_string()),
     };
-    let replace = wants(args, "--replace-pr");
+    let replace = args.on("--replace-pr");
     let session = if git.has_origin()? { Some(connect()) } else { None };
     let forge = session.as_ref().and_then(|s| s.as_ref().ok()).map(|s| s.forge.as_ref());
     let plan = rename::plan(git, forge, &from, &to).map_err(|e| match &session {
@@ -378,7 +346,7 @@ pub(super) fn rename_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()>
         _ => e,
     })?;
     let refused = plan.replaces().filter(|_| !replace);
-    if plan.reaches_host() || refused.is_some() || safe::must_ask() || wants(args, "--dry-run") {
+    if plan.reaches_host() || refused.is_some() || safe::must_ask() || args.on("--dry-run") {
         let mut said = safe::Plan::new();
         for step in plan.steps() {
             said.say(format!("- {step}"));
@@ -414,19 +382,8 @@ fn moving(rec: Option<&Recording>) -> Result<(Session, &Recording)> {
     Ok((connect()?, kept(rec)?))
 }
 
-pub(super) fn fold_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    const USAGE: &str = concat!("usage: ", cli!(), " fold [--yes] [-m MESSAGE]");
-    let mut message: Option<String> = None;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--yes" | "--dry-run" => {}
-            "-m" | "--message" => {
-                message = Some(it.next().ok_or_else(|| anyhow::anyhow!("{USAGE}"))?.clone())
-            }
-            _ => bail!("{USAGE}"),
-        }
-    }
+pub(super) fn fold_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let message = args.val("--message");
     let (s, git) = moving(rec)?;
     let branch = git.current_branch()?;
     let plan = fold::plan(git, s.forge.as_ref(), &branch).map_err(fold::tried)?;
@@ -436,7 +393,7 @@ pub(super) fn fold_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
         said.say(format!("  - {c}"));
     }
     if matches!(plan.shape, fold::Shape::Squash { .. }) {
-        said.say(format!("message: {}", message.clone().unwrap_or_else(|| plan.message_text())));
+        said.say(format!("message: {}", message.map_or_else(|| plan.message_text(), String::from)));
     }
     plan.costs().into_iter().chain(plan.says_where()).for_each(|c| said.say(c));
     plan.children.iter().for_each(|c| said.say(format!("{c} then sits on {}", plan.parent)));
@@ -445,11 +402,11 @@ pub(super) fn fold_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     }
     said.say(format!("{branch} is at {}", twelve(&plan.tip)));
     // With nothing sent anywhere, undo brings all of it back.
-    let free = !plan.asks() && !safe::must_ask() && !wants(args, "--dry-run");
+    let free = !plan.asks() && !safe::must_ask() && !args.on("--dry-run");
     if !free && !said.ask(args, &format!("Fold {branch} into {}?", plan.parent))? {
         return Ok(());
     }
-    let report = fold::run(git, s.forge.as_ref(), &plan, message.as_deref())?;
+    let report = fold::run(git, s.forge.as_ref(), &plan, message)?;
     for line in report.lines() {
         println!("{line}");
     }
@@ -459,19 +416,10 @@ pub(super) fn fold_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn land_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    const USAGE: &str = concat!("usage: ", cli!(), " land [BRANCH] [--yes]");
-    let mut branch = None;
-    for a in args {
-        match a.as_str() {
-            "--yes" | "--dry-run" => {}
-            other if other.starts_with('-') => bail!("{USAGE}"),
-            other => branch = Some(other.to_string()),
-        }
-    }
+pub(super) fn land_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let (s, git) = moving(rec)?;
-    let branch = match branch {
-        Some(b) => b,
+    let branch = match args.word(0) {
+        Some(b) => b.to_string(),
         None => git.current_branch()?,
     };
     let plan = murdock_core::stack::plan::land(git, s.forge.as_ref(), &branch)?;
@@ -498,10 +446,7 @@ pub(super) fn land_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn clean_up_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    if args.iter().any(|a| !a.starts_with('-')) {
-        bail!(concat!("usage: ", cli!(), " clean-up [--yes]"));
-    }
+pub(super) fn clean_up_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let (s, git) = moving(rec)?;
     let store = Store::load(git)?;
     let infos = branch_states(git, s.forge.as_ref(), &store, &live(git))?;
@@ -552,44 +497,29 @@ fn not_the_one(infos: &[BranchInfo], pr: &PullRequest) -> String {
     format!("#{id} is from {b}{whose}, and {here}; nothing was merged. Merge #{id} on its page")
 }
 
-pub(super) fn merge_cmd(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    let mut args = args.to_vec();
+pub(super) fn merge_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let mut args = args.clone();
     while !merge_as_shown(rec, &args)? {
         // The yes was to the plan before.
-        args.retain(|a| *a != "--yes");
+        args = args.without("--yes");
     }
     Ok(())
 }
 
 /// False where the plan is another by the time it is agreed to: nothing ran, and the one there is now is to be asked.
-fn merge_as_shown(rec: Option<&Recording>, args: &[String]) -> Result<bool> {
-    const USAGE: &str = concat!(
-        "usage: ",
-        cli!(),
-        " merge [TARGET] [--yes] [--dry-run] [--one-commit|--every-commit] [--ask-again] | merge setup …"
-    );
-    if args.first().map(String::as_str) == Some("setup") {
-        return merge_setup(&args[1..]).map(|()| true);
+fn merge_as_shown(rec: Option<&Recording>, args: &Args) -> Result<bool> {
+    if args.word(0) == Some("setup") {
+        return merge_setup(args).map(|()| true);
     }
-    let mut target = None;
-    let mut commits = None;
-    let again = wants(args, "--ask-again");
-    for a in args {
-        match a.as_str() {
-            "--yes" | "--dry-run" | "--ask-again" => {}
-            "--one-commit" => commits = Some(Commits::One),
-            "--every-commit" => commits = Some(Commits::Every),
-            other if other.starts_with('-') => bail!("{USAGE}"),
-            other => target = Some(other.to_string()),
-        }
-    }
+    let again = args.on("--ask-again");
+    let commits = commits_asked(args);
     let (s, git) = moving(rec)?;
     let prefs = Config::load().ok().and_then(|c| c.picked(&s.repo).and_then(|p| p.stack_merge.clone()));
-    let asked = target.as_deref().and_then(|t| t.parse::<u64>().ok());
+    let asked = args.word(0).and_then(|t| t.parse::<u64>().ok());
     let asked = asked.map(|id| s.forge.get_pr(id)).transpose()?;
     let target = match &asked {
         Some(pr) => pr.source_branch.clone(),
-        None => target.map_or_else(|| git.current_branch(), Ok)?,
+        None => args.word(0).map_or_else(|| git.current_branch(), |t| Ok(t.to_string()))?,
     };
     let infos = branch_states(git, s.forge.as_ref(), &Store::load(git)?, &live(git))?;
     if let Some(pr) = asked.filter(|pr| !merge::stands_for(&infos, pr)) {
@@ -598,13 +528,14 @@ fn merge_as_shown(rec: Option<&Recording>, args: &[String]) -> Result<bool> {
     let on = prefs.as_ref().is_some_and(|p| p.on);
     if merge::chain(&infos, &target).len() > 1 && !on {
         bail!(
-            "{target} sits on other pull requests, and stack merges are not set up for {}. Run `{} merge setup` to see what the repository needs and turn them on — an agent shows the user that output and asks before turning it on",
+            "{target} sits on other pull requests, and stack merges are not set up for {}. Run `{} merge setup` to see what the repository needs, and `{} merge setup edit --on` to turn them on — an agent shows the user what the first prints and asks before the second",
             s.repo.full_name(),
+            cli!(),
             cli!()
         );
     }
     if commits == Some(Commits::One) && !on {
-        bail!("stack merges are not set up here; turn them on with `{} merge setup` first", cli!());
+        bail!("stack merges are not set up here; turn them on with `{} merge setup edit --on` first", cli!());
     }
     let commits = if on {
         commits.or(prefs.as_ref().map(|p| p.commits)).unwrap_or(Commits::Every)
@@ -737,33 +668,27 @@ fn merge_as_shown(rec: Option<&Recording>, args: &[String]) -> Result<bool> {
 
 use murdock_core::text::plural;
 
-fn merge_setup(args: &[String]) -> Result<()> {
+fn commits_asked(args: &Args) -> Option<Commits> {
+    match (args.on("--one-commit"), args.on("--every-commit")) {
+        (true, _) => Some(Commits::One),
+        (_, true) => Some(Commits::Every),
+        _ => None,
+    }
+}
+
+fn merge_setup(args: &Args) -> Result<()> {
     use murdock_core::stack::setup;
-    const USAGE: &str = concat!(
-        "usage: ",
-        cli!(),
-        " merge setup [--on|--off] [--one-commit|--every-commit] [--checked squash|fast_forward|rebase_fast_forward|merge_checks]…"
-    );
     let (s, git) = git()?;
     let cfg = Config::load()?;
     let mut prefs = cfg.picked(&s.repo).and_then(|p| p.stack_merge.clone()).unwrap_or_default();
-    let mut write = false;
-    let mut commits = None;
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--on" => (prefs.on, write) = (true, true),
-            "--off" => (prefs.on, write) = (false, true),
-            "--one-commit" => (commits, write) = (Some(Commits::One), true),
-            "--every-commit" => (commits, write) = (Some(Commits::Every), true),
-            "--checked" => {
-                let id = it.next().context(USAGE)?;
-                if !prefs.checked.contains(id) {
-                    prefs.checked.push(id.clone());
-                }
-                write = true;
-            }
-            _ => bail!("{USAGE}"),
+    let write = args.word(1) == Some("edit");
+    let commits = commits_asked(args);
+    if args.on("--on") || args.on("--off") {
+        prefs.on = args.on("--on");
+    }
+    for id in args.vals("--checked") {
+        if !prefs.checked.iter().any(|had| had == id) {
+            prefs.checked.push(id.to_string());
         }
     }
     s.forge.warm();
@@ -790,7 +715,7 @@ fn merge_setup(args: &[String]) -> Result<()> {
         if !n.known.ok()
             && let Some((_, url)) = n.link(&links)
         {
-            println!("    check: {url}   then: {} merge setup --checked {}", cli!(), n.id);
+            println!("    check: {url}   then: {} merge setup edit --checked {}", cli!(), n.id);
         }
     }
     let lands = match prefs.commits {
@@ -813,15 +738,15 @@ fn merge_setup(args: &[String]) -> Result<()> {
         super::tell_app("config", Some(git.root()));
         println!("saved");
     } else if !prefs.on {
-        println!("turn on with `{} merge setup --on` (an agent asks the user first)", cli!());
+        println!("turn on with `{} merge setup edit --on` (an agent asks the user first)", cli!());
     }
     Ok(())
 }
 
 /// Each pass is written down on its own, and nobody waits for the repository while a person is asked.
-pub(super) fn sync_cmd(args: &[String]) -> Result<()> {
+pub(super) fn sync_cmd(args: &Args) -> Result<()> {
     let mut yes = safe::Yeses::given(args);
-    if wants(args, "--dry-run") {
+    if args.on("--dry-run") {
         return safe::moving(true, rehearse_sync);
     }
     let pass = |agreed: &[Deed]| {
@@ -889,19 +814,10 @@ fn rehearse_sync(rec: Option<&Recording>) -> Result<()> {
     Ok(())
 }
 
-fn push_over_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Result<()> {
+fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     use murdock_core::stack::{RewritesShared, push_over_seen};
-    let (mut branch, mut rewrite) = (None, Vec::new());
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--over" => branch = it.next().cloned(),
-            "--rewrite" => rewrite.extend(it.next().cloned()),
-            "--yes" | "--dry-run" => {}
-            other => bail!("usage: {CLI} push --over BRANCH [--rewrite BRANCH] [--yes]; not {other} with it"),
-        }
-    }
-    let branch = branch.context(concat!("usage: ", cli!(), " push --over BRANCH [--rewrite BRANCH]"))?;
+    let branch = args.val("--over").context("--over names no branch")?.to_string();
+    let mut rewrite: Vec<String> = args.vals("--rewrite").map(String::from).collect();
     let git = kept(rec)?;
     if !git.branch_exists(&branch) {
         bail!("no local branch {branch}");
@@ -928,7 +844,7 @@ fn push_over_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Resul
     let question = format!("Replace them with your {branch}?");
     let agreed = match back.is_empty() {
         false => said.ask_by_code(args, &question)?,
-        true if shown || asks || safe::must_ask() || wants(args, "--dry-run") => said.ask(args, &question)?,
+        true if shown || asks || safe::must_ask() || args.on("--dry-run") => said.ask(args, &question)?,
         true => true,
     };
     if !agreed {
@@ -952,8 +868,8 @@ fn push_over_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Resul
     Ok(())
 }
 
-pub(super) fn submit(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    let run = if wants(args, "--over") { push_over_cmd } else { push_cmd };
+pub(super) fn submit(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let run = if args.on("--over") { push_over_cmd } else { push_cmd };
     match run(rec, args, false) {
         // What it puts back was not shown, or somebody took that off since.
         Err(e) if e.is::<PutsBack>() => run(rec, args, true),
@@ -961,19 +877,16 @@ pub(super) fn submit(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     }
 }
 
-fn push_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Result<()> {
-    if wants(args, "--rewrite") {
-        bail!("--rewrite goes with --over: `{CLI} push --over BRANCH --rewrite BRANCH`");
-    }
+fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let (s, git) = moving(rec)?;
     let forge = s.forge.as_ref();
-    let draft = args.iter().any(|a| a == "--draft");
-    let (yes, dry) = (wants(args, "--yes"), wants(args, "--dry-run"));
-    let all = args.iter().any(|a| a == "--all");
+    let draft = args.on("--draft");
+    let (yes, dry) = (args.on("--yes"), args.on("--dry-run"));
+    let all = args.on("--all");
     let store = Store::load(git)?;
     let here = git.current_branch();
     let placed = here.as_ref().ok().and_then(|b| store.get(b));
-    let onto = args.iter().find(|a| !a.starts_with('-')).map(String::as_str);
+    let onto = args.word(0);
     // Its own parent typed is the same push.
     let onto = onto.filter(|onto| placed.is_none_or(|t| t.parent != *onto));
     let whole = match &here {
@@ -1055,7 +968,7 @@ fn push_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Result<()>
         }
         if !opening.is_empty() {
             said.say(format!(
-                "to change the text: `{CLI} pr BRANCH title TEXT`, `{CLI} pr BRANCH description --file FILE`"
+                "to change the text: `{CLI} pr BRANCH title edit TEXT`, `{CLI} pr BRANCH description edit --file FILE`"
             ));
         }
         let question = match (opening.len(), all) {
@@ -1111,11 +1024,11 @@ fn push_cmd(rec: Option<&Recording>, args: &[String], shown: bool) -> Result<()>
     Ok(())
 }
 
-pub(super) fn local_cmd(args: &[String]) -> Result<()> {
+pub(super) fn local_cmd(args: &Args) -> Result<()> {
     let (s, git) = git()?;
     let store = Store::load(&git)?;
     let local = said(git_alone(s.forge.as_ref(), |f| local_prs(&git, f, &store))?);
-    if wants(args, "--json") {
+    if args.on("--json") {
         let rows: Vec<_> = local
             .iter()
             .map(|l| {
@@ -1151,15 +1064,14 @@ pub(super) fn local_cmd(args: &[String]) -> Result<()> {
 
 /// `decline PR [--alone] [--yes]`: the pull request is shown first, since Bitbucket never opens one again, with where
 /// what stands on it goes.
-pub(super) fn decline(rec: Option<&Recording>, args: &[String]) -> Result<()> {
-    const USAGE: &str = "decline PR [--alone] [--yes]";
-    let id = pr_number(args.iter().find(|a| !a.starts_with('-')).map(String::as_str), USAGE)?;
+pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
+    let id = pr_number(args.need(0)?)?;
     let s = connect()?;
     let forge = s.forge.as_ref();
     let bases = s.bases.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let plan = decline::plan(rec.map(|git| &**git), forge, id, &bases)?;
     let pr = forge.get_pr(id)?;
-    let moves = !wants(args, "--alone");
+    let moves = !args.on("--alone");
     let mut said = safe::Plan::new();
     said.say(format!("#{id} {}", pr.title));
     let at = pr.source_commit.as_deref().map(|c| format!(" at {}", twelve(c))).unwrap_or_default();
@@ -1185,8 +1097,8 @@ pub(super) fn decline(rec: Option<&Recording>, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn status(args: &[String]) -> Result<()> {
-    let json = wants(args, "--json");
+pub(super) fn status(args: &Args) -> Result<()> {
+    let json = args.on("--json");
     let (s, git) = git()?;
     let current = git.branch_here()?;
     if !json {
@@ -1227,12 +1139,12 @@ pub(super) fn status(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn branches(args: &[String]) -> Result<()> {
+pub(super) fn branches(args: &Args) -> Result<()> {
     let (s, git) = git()?;
     let store = Store::load(&git)?;
     let mut all = said(git_alone(s.forge.as_ref(), |f| branch_states(&git, f, &store, &live(&git)))?);
     all.extend(trunk_ahead(&s.branch_status()?.0));
-    if wants(args, "--json") {
+    if args.on("--json") {
         return print_json(&all.iter().map(|i| state_json(&s, i)).collect::<Vec<_>>());
     }
     say_unfinished(&git);

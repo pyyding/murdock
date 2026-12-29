@@ -32,8 +32,8 @@ Murdock puts it there with the asset's caption under it.
 Write the description to a temporary file outside the repository, then:
 
 ```sh
-murdock pr TARGET title "The new title"
-murdock pr TARGET description --file FILE
+murdock pr TARGET title edit "The new title"
+murdock pr TARGET description edit --file FILE
 ```
 
 A branch that is not tracked yet has no pull request to write:

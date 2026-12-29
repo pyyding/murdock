@@ -4,7 +4,7 @@ use murdock_core::link::{self, Which};
 use murdock_core::session::{Named, Session, pull_request_number};
 use murdock_core::stack::{Store, local_pr};
 
-use super::change::wants;
+use super::Args;
 use super::stack::{print_json, said};
 use crate::session::connect;
 
@@ -73,21 +73,21 @@ pub(super) fn link_of(word: &str) -> Option<Result<String>> {
     }
 }
 
-pub(super) fn link_cmd(args: &[String]) -> Result<()> {
+pub(super) fn link_cmd(args: &Args) -> Result<()> {
     let s = connect()?;
-    let mut words: Vec<String> = args.iter().filter(|a| !a.starts_with("--")).cloned().collect();
+    let mut words: Vec<String> = args.words().into_iter().map(String::from).collect();
     if words.is_empty() {
         words.push(s.git()?.branch_here()?);
     }
     let mut all = words.iter().map(|word| linked(&s, word)).collect::<Result<Vec<_>>>()?;
-    if wants(args, "--web") {
+    if args.on("--web") {
         all.iter_mut().for_each(|one| one.link = link::web(&one.link));
     }
-    if wants(args, "--json") {
+    if args.on("--json") {
         return print_json(&all);
     }
     for one in &all {
-        println!("{}", if wants(args, "--markdown") { one.markdown() } else { one.link.clone() });
+        println!("{}", if args.on("--markdown") { one.markdown() } else { one.link.clone() });
     }
     Ok(())
 }

@@ -88,7 +88,7 @@ pub fn text(place: &Place, answers: &Answers) -> String {
          with\n  the --yes=CODE it printed."
             .into(),
         format!(
-            "Ask the person before `--rewrite`, `--over` or `{cli} merge setup --on`."
+            "Ask the person before `--rewrite`, `--over` or `{cli} merge setup edit --on`."
         ),
         format!(
             "“Make this one pull request” is `{cli} fold`, on the branch on top: it goes into the one under it. \

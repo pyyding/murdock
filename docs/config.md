@@ -175,7 +175,7 @@ The language tools of the person's own (`[tool]` in `languages/NAME/language.tom
 ## `[[tells_names]]`
 
 Whose libraries' names a person let a public registry be told, where nothing in the project says that they are public
-(`code-intelligence.md`, "A library that is not here"). The button on the card and `murdock intel peek --fetch` write them, and
+(`code-intelligence.md`, "A library that is not here"). The button on the card and `murdock intel peek NAME --fetch` write them, and
 Settings › Repositories takes them back. Never read from a repository.
 
 - `clone` and `origin`: as in `[[runs_tools_in]]`.

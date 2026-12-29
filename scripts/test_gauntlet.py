@@ -41,7 +41,7 @@ class Gauntlet(unittest.TestCase):
 
         with mock.patch.object(gauntlet.subprocess, "run", run), contextlib.redirect_stdout(io.StringIO()):
             gauntlet.apply(self.a)
-        self.assertEqual(ran[-1], ["murdock", "reach", "label", "abc", "3", "real", "it", "is"])
+        self.assertEqual(ran[-1], ["murdock", "reach", "label", "mark", "abc", "--", "3", "real", "it is"])
 
     def test_the_team_s_verdicts_count_under_this_clone_s(self):
         def git(*args):

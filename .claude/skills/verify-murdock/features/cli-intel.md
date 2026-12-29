@@ -8,7 +8,7 @@ labelling and checking what Reach finds; the framework packs and language packs.
 
 - `entrypoints`: `intel entrypoints TARGET`.
 - `impact`, `uses NAME`, `peek NAME --from PATH`, `symbols PATH`, `doors PATH`, `tree PATH`.
-- `reach`: `reach label REV`, `reach label REV N real|wrong WHY`, `reach why REV N`, `reach check`, `reach teach`.
+- `reach`: `reach label REV`, `reach label mark REV N real|wrong WHY`, `reach why REV N`, `reach check`, `reach teach`.
 - `packs`: `frameworks`, `packs`.
 
 ## How to get to it (user POV)
@@ -33,7 +33,7 @@ and `src/total.js`, committed, then a branch that changes `total`. Make it once 
 | Tree | `--in express-probe -- intel tree src/app.js` | the syntax tree |
 | ESM | `--in express-probe -- intel entrypoints esm..esm-change` | also reached: GET /invoices/:id/total src/app.js:4 |
 | CommonJS | `--in express-probe -- intel entrypoints main..change` | the same door |
-| Label | `reach label esm-change`, `reach label esm-change 1 real "…"`, `reach why esm-change 1`, `reach check` | [1] the door; written; the chain; recall 1/1 |
+| Label | `reach label esm-change`, `reach label mark esm-change 1 real "…"`, `reach why esm-change 1`, `reach check` | [1] the door; written; the chain; recall 1/1 |
 | Teach, packs | `reach teach`, `frameworks`, `packs` | where to write a pack; each pack idle or applied |
 
 ## Gotchas

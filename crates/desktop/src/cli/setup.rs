@@ -10,6 +10,7 @@ use murdock_core::setup::mine::Mine;
 use murdock_core::setup::plan::{self, Ask, Planned, Refused};
 use murdock_core::setup::{WAYS, edits, questions, share, undo};
 
+use super::Args;
 use super::safe::{self, Misuse, Plan};
 
 fn checkout(dir: Option<&str>) -> Result<Git> {
@@ -20,7 +21,7 @@ fn checkout(dir: Option<&str>) -> Result<Git> {
     Git::open(&at).context("run this inside a clone of the repository, or name its folder")
 }
 
-pub(super) fn rules_cmd(_: &[String]) -> Result<()> {
+pub(super) fn rules_cmd(_: &Args) -> Result<()> {
     let Ok(git) = checkout(None) else {
         println!("No git repository here, so {NAME} has no rules for it. Work as you would without it.");
         return Ok(());
@@ -34,33 +35,24 @@ pub(super) fn rules_cmd(_: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn setup_cmd(args: &[String]) -> Result<()> {
-    let (what, rest) = match args.split_first() {
-        Some((a, rest)) if ["apply", "clear", "share", "unshare"].contains(&a.as_str()) => (a.as_str(), rest),
-        _ => ("", args),
-    };
+pub(super) fn setup_cmd(args: &Args) -> Result<()> {
+    let what = args.word(0).unwrap_or_default();
     let mine = Mine::read()?;
     if what.is_empty() {
-        if let Some(other) = rest.first() {
-            return Err(Misuse(format!("there is no `setup {other}`: `{} setup --help`", mine.cli)).into());
-        }
         print!("{}", guide(&mine));
         return Ok(());
     }
-    safe::a_code_with_yes(rest)?;
+    safe::a_code_with_yes(args)?;
     let refused = |e: anyhow::Error| match e.downcast::<Refused>() {
         Ok(r) => Misuse(format!("{r}\nnothing was changed")).into(),
         Err(e) => e,
     };
     match what {
         "apply" => {
-            let planned = plan::apply(&mine, &asked(rest)?).map_err(refused)?;
-            carry_out(&mine, None, planned, rest, What::Apply)
+            let planned = plan::apply(&mine, &asked(args)?).map_err(refused)?;
+            carry_out(&mine, None, planned, args, What::Apply)
         }
         "clear" => {
-            if let Some(other) = rest.iter().find(|a| !a.starts_with("--yes=")) {
-                return Err(Misuse(format!("`setup clear` takes no {other}\nnothing was changed")).into());
-            }
             let mut planned = undo::clear(&mine)?;
             let mut shared: Vec<String> = mine
                 .repos()
@@ -84,18 +76,17 @@ pub(super) fn setup_cmd(args: &[String]) -> Result<()> {
                     mine.cli
                 ));
             }
-            carry_out(&mine, None, planned, rest, What::Clear)
+            carry_out(&mine, None, planned, args, What::Clear)
         }
         _ => {
-            let dir = rest.iter().find(|a| !a.starts_with("--yes=")).map(String::as_str);
-            let git = checkout(dir)?;
+            let git = checkout(args.word(1))?;
             let here = Here::read(&git)?;
             let planned = match what {
                 "share" => share::share(&here),
                 _ => share::unshare(&here),
             }
             .map_err(refused)?;
-            carry_out(&here.mine, Some(git.root()), planned, rest, What::Share)
+            carry_out(&here.mine, Some(git.root()), planned, args, What::Share)
         }
     }
 }
@@ -111,13 +102,10 @@ fn carry_out(
     mine: &Mine,
     root: Option<&std::path::Path>,
     planned: Planned,
-    args: &[String],
+    args: &Args,
     what: What,
 ) -> Result<()> {
     if planned.writes.is_empty() {
-        if args.iter().any(|a| a.starts_with("--yes=")) {
-            anyhow::bail!("there is nothing left to do for that plan; nothing was changed");
-        }
         planned.says.iter().for_each(|l| println!("{}", l.trim_end()));
         match what {
             What::Clear => println!("Nothing to clear: {NAME} is not set up for you."),
@@ -146,20 +134,16 @@ fn carry_out(
     Ok(())
 }
 
-fn asked(args: &[String]) -> Result<Ask> {
-    let mut ask = Ask::default();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--agent" => ask.agents.push(it.next().context("--agent NAME")?.clone()),
-            "--pointer" => ask.pointer = Some(PathBuf::from(it.next().context("--pointer FILE")?)),
-            a if a.starts_with("--yes=") => {}
-            a => match a.split_once('=') {
-                Some((k, v)) if !v.trim().is_empty() => {
-                    ask.answers.push((k.to_string(), v.trim().to_string()))
-                }
-                _ => return Err(Misuse(format!("`{a}` is no answer: KEY=VALUE\nnothing was changed")).into()),
-            },
+fn asked(args: &Args) -> Result<Ask> {
+    let mut ask = Ask {
+        agents: args.vals("--agent").map(String::from).collect(),
+        pointer: args.val("--pointer").map(PathBuf::from),
+        ..Ask::default()
+    };
+    for a in &args.words()[1..] {
+        match a.split_once('=') {
+            Some((k, v)) if !v.trim().is_empty() => ask.answers.push((k.to_string(), v.trim().to_string())),
+            _ => return Err(Misuse(format!("`{a}` is no answer: KEY=VALUE\nnothing was changed")).into()),
         }
     }
     Ok(ask)

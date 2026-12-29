@@ -2,16 +2,14 @@ use anyhow::{Context as _, Result, bail};
 use murdock_core::artifact_files::browser;
 use murdock_core::brand::CLI;
 
+use super::Args;
 use super::assets::storage_cmd;
 
-pub(super) fn browser_cmd(args: &[String]) -> Result<()> {
-    match args.first().map(String::as_str) {
+pub(super) fn browser_cmd(args: &Args) -> Result<()> {
+    match args.word(0) {
         Some("install") => {
             let exe = murdock_core::brand::program().context("finding this binary")?;
-            let from = args
-                .get(1)
-                .map(std::path::PathBuf::from)
-                .with_context(|| format!("usage: {CLI} browser install DIR, a checkout of the extension"))?;
+            let from = std::path::PathBuf::from(args.need(1)?);
             let done = browser::install(&exe, &from)?;
             if done.hosts.is_empty() {
                 bail!("no Chromium-family browser found to install the host into");
@@ -72,7 +70,7 @@ pub(super) fn browser_cmd(args: &[String]) -> Result<()> {
             println!("the extension is reading its files again");
         }
         Some("fetch") => return storage_cmd(args),
-        _ => bail!("usage: {CLI} browser install DIR | link | status | reload | fetch URL"),
+        _ => bail!("nothing was run: `{CLI} browser --help`"),
     }
     Ok(())
 }

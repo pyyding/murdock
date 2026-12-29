@@ -1,22 +1,15 @@
-use super::packs::{flag, plain};
+use super::Args;
 use super::workspace::git;
 use crate::session::connect;
 use anyhow::{Context as _, Result, bail};
 use murdock_core::{
     brand::CLI,
-    cli,
     forge::{
         Forge,
         artifacts::{self, Artifact, Kind},
     },
     stack::pr_of,
 };
-
-const USAGE: &str = concat!(
-    "usage: ",
-    cli!(),
-    " artifact [list] [PR] | show NAME [PR] | add FILE [--name NAME] [--commit SHA] [PR] | remove NAME [PR] | setup | storage"
-);
 
 /// How HTML artifacts open here, as Settings › Artifacts says it.
 fn setup() -> Result<()> {
@@ -31,16 +24,14 @@ fn setup() -> Result<()> {
     Ok(())
 }
 
-pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
-    if args.first().is_some_and(|a| a == "storage") {
-        return super::assets::storage_cmd(&args[1..]);
+pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
+    if args.word(0) == Some("storage") {
+        return super::assets::storage_cmd(&args.rest());
     }
-    let flag = |name: &str| flag(args, name).map(str::to_string);
-    let positional = plain(args, &["--name", "--commit"]);
-    if positional == ["setup"] {
+    if args.word(0) == Some("setup") {
         return setup();
     }
-    let (sub, name, given) = asked(&positional)?;
+    let (sub, name, given) = asked(&args.words())?;
     let s = connect()?;
     let forge = s.forge.as_ref();
     let pr = match given {
@@ -64,7 +55,7 @@ pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
             }
         }
         "show" => {
-            let name = name.with_context(|| USAGE.to_string())?;
+            let name = name.context("a name is missing")?;
             let a = find(forge, pr.id, name)?;
             println!("{}\n", line(&a, pr.source_commit.as_deref()));
             if let Some(page) = &a.page {
@@ -80,11 +71,11 @@ pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
             }
         }
         "add" => {
-            let file = name.with_context(|| USAGE.to_string())?;
+            let file = name.context("a name is missing")?;
             let path = std::path::Path::new(file);
-            let name = flag("--name").unwrap_or_else(|| artifacts::name_of(path));
-            let commit = match flag("--commit") {
-                Some(c) => Some(s.git()?.rev_parse(&c)?),
+            let name = args.val("--name").map_or_else(|| artifacts::name_of(path), String::from);
+            let commit = match args.val("--commit") {
+                Some(c) => Some(s.git()?.rev_parse(c)?),
                 None => pr.source_commit.clone(),
             };
             if let Some(was) = artifacts::replaced(forge, pr.id, &name)? {
@@ -148,7 +139,7 @@ pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
             }
         }
         "remove" => {
-            let name = name.with_context(|| USAGE.to_string())?;
+            let name = name.context("a name is missing")?;
             let held = artifacts::removed(forge, pr.id, name)?;
             let Some(a) = held.first() else { bail!("#{} has no artifact `{name}`", pr.id) };
             let mut plan = super::safe::Plan::new();
@@ -182,7 +173,7 @@ pub(super) fn artifact_cmd(args: &[String]) -> Result<()> {
             artifacts::remove(forge, pr.id, name)?;
             println!("#{}: removed artifact `{name}`", pr.id);
         }
-        _ => bail!("{USAGE}"),
+        _ => bail!("nothing was run: `{CLI} artifact --help`"),
     }
     Ok(())
 }
@@ -201,7 +192,7 @@ fn asked<'a>(words: &[&'a str]) -> Result<(&'a str, Option<&'a str>, Option<u64>
         rest = &rest[..rest.len() - 1];
     }
     if rest.len() > named {
-        bail!("{USAGE}");
+        bail!(super::safe::Misuse("the last word is a pull request's number\nnothing was run".into()));
     }
     Ok((sub, rest.first().copied(), given))
 }

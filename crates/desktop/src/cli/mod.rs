@@ -23,11 +23,12 @@ mod tags;
 mod teach;
 #[cfg(test)]
 mod tests;
+mod typed;
 mod update;
 mod workspace;
 
-pub(crate) use change::{ChangeAt, change_of, wants};
-pub(crate) use packs::flag;
+pub(crate) use change::{ChangeAt, change_of};
+pub(crate) use typed::Args;
 
 use assets::asset_cmd;
 use browser::browser_cmd;
@@ -44,43 +45,26 @@ use stack::{
 use t3::t3_cmd;
 use workspace::{auth_cmd, history, open_cmd, secrets_cmd, usage_cmd};
 
+/// What a command changes that an open window shows. Where only a command inside it writes, that one's `Safety` says so.
+#[derive(Clone, Copy)]
 enum Writes {
     Never,
     Always(&'static str),
-    /// By what follows the pull request: a form of it that only prints writes nothing.
-    Pr,
-    Unless(&'static str),
-    /// `artifact`, whose `storage` writes the settings.
     Artifact,
-    On(&'static str, &'static [&'static str]),
 }
 
 impl Writes {
-    fn of(&self, args: &[String]) -> Option<&'static str> {
-        let sub = args.first().map(String::as_str);
-        match *self {
+    fn of(self, path: &[&'static spec::Spec]) -> Option<&'static str> {
+        let names: Vec<&str> = path.iter().map(|s| s.name()).collect();
+        match self {
+            _ if path[path.len() - 1].safety == spec::Safety::Reads => None,
             Writes::Never => None,
             Writes::Always(what) => Some(what),
-            Writes::Pr => {
-                let prints = match args.get(1..).unwrap_or_default() {
-                    [] => sub != Some("new"),
-                    [one] => matches!(
-                        one.as_str(),
-                        "show" | "--json" | "checks" | "commits" | "title" | "description" | "reviewers"
-                    ),
-                    [reads, ..] => matches!(reads.as_str(), "show" | "commits"),
-                };
-                (!prints).then_some("pr")
-            }
-            Writes::Unless(what) => {
-                (!matches!(sub, None | Some("list" | "show" | "--json" | "--print"))).then_some(what)
-            }
-            Writes::Artifact => match (sub, args.get(1).map(String::as_str)) {
-                (Some("storage"), Some("set" | "clear" | "downloads")) => Some("config"),
-                (Some("add" | "remove"), _) => Some("artifacts"),
+            Writes::Artifact => match names[1..] {
+                ["storage", "set" | "clear" | "downloads"] => Some("config"),
+                ["add" | "remove"] => Some("artifacts"),
                 _ => None,
             },
-            Writes::On(what, subs) => sub.filter(|s| subs.contains(s)).map(|_| what),
         }
     }
 }
@@ -92,22 +76,18 @@ struct Command {
 }
 
 enum Run {
-    Plain(fn(&[String]) -> Result<()>),
+    Plain(fn(&Args) -> Result<()>),
     /// Given the checkout it runs in, where it runs in one, as what is written down (`journal::recorded`).
-    Moves(fn(Option<&Recording>, &[String]) -> Result<()>),
+    Moves(fn(Option<&Recording>, &Args) -> Result<()>),
 }
 
-fn first(args: &[String]) -> Option<&str> {
-    args.first().map(String::as_str)
-}
-
-const fn cmd(name: &'static str, run: fn(&[String]) -> Result<()>, writes: Writes) -> Command {
+const fn cmd(name: &'static str, run: fn(&Args) -> Result<()>, writes: Writes) -> Command {
     Command { name, run: Run::Plain(run), writes }
 }
 
 const fn moves(
     name: &'static str,
-    run: fn(Option<&Recording>, &[String]) -> Result<()>,
+    run: fn(Option<&Recording>, &Args) -> Result<()>,
     writes: Writes,
 ) -> Command {
     Command { name, run: Run::Moves(run), writes }
@@ -129,22 +109,18 @@ static COMMANDS: &[Command] = &[
     cmd("intel", crate::intel::run, Writes::Never),
     cmd("frameworks", crate::intel::frameworks, Writes::Never),
     cmd("reach", crate::reach::run, Writes::Never),
-    cmd(
-        "packs",
-        packs,
-        Writes::On("packs", &["add", "fetch", "install", "remove", "use", "pin", "update", "retry", "try"]),
-    ),
+    cmd("packs", packs, Writes::Always("packs")),
     cmd("check", check_cmd, Writes::Never),
     cmd("comments", comments, Writes::Never),
-    cmd("threads", threads_cmd, Writes::On("pr", &["reply"])),
+    cmd("threads", threads_cmd, Writes::Always("pr")),
     cmd("t3", t3_cmd, Writes::Never),
     cmd("builds", builds, Writes::Never),
     cmd("issues", issues, Writes::Never),
-    cmd("members", members, Writes::On("config", &["default"])),
+    cmd("members", members, Writes::Always("config")),
     moves("push", submit, STACK),
-    cmd("pr", pr_cmd, Writes::Pr),
+    cmd("pr", pr_cmd, Writes::Always("pr")),
     cmd("browser", browser_cmd, Writes::Never),
-    cmd("asset", asset_cmd, Writes::Unless("assets")),
+    cmd("asset", asset_cmd, Writes::Always("assets")),
     cmd("artifact", artifacts::artifact_cmd, Writes::Artifact),
     moves("decline", decline, STACK),
     cmd("status", status, Writes::Never),
@@ -173,15 +149,15 @@ static COMMANDS: &[Command] = &[
     moves("clean-up", clean_up_cmd, STACK),
     cmd("history", history, Writes::Never),
     cmd("usage", usage_cmd, Writes::Never),
-    cmd("theme", theme_cmd, Writes::On("theme", &["set", "clear"])),
-    cmd("auth", auth_cmd, Writes::On("config", &["add", "forget"])),
+    cmd("theme", theme_cmd, Writes::Always("theme")),
+    cmd("auth", auth_cmd, Writes::Always("config")),
     cmd("secrets", secrets_cmd, Writes::Never),
-    cmd("repos", repos_cmd, Writes::On("config", &["add", "hide", "remove", "show"])),
+    cmd("repos", repos_cmd, Writes::Always("config")),
     cmd("clone", clone_cmd, Writes::Always("config")),
     cmd("open", open_cmd, Writes::Never),
     cmd("link", link::link_cmd, Writes::Never),
     cmd("rules", setup::rules_cmd, Writes::Never),
-    cmd("setup", setup::setup_cmd, Writes::On("config", &["apply", "clear", "share", "unshare"])),
+    cmd("setup", setup::setup_cmd, Writes::Always("config")),
     cmd("serve", crate::remote_cli::serve, Writes::Never),
     cmd("machines", crate::remote_cli::machines, Writes::Never),
     cmd("remote", crate::remote_cli::remote, Writes::Never),
@@ -193,12 +169,11 @@ pub fn run(name: &str, args: &[String]) -> Result<()> {
     }
     let Some(spec) = spec::find(name) else { bail!(safe::Misuse(help::unknown(name))) };
     let path = spec.path(args);
-    if spec.name() != "help" && spec::wants_help(path[path.len() - 1], args) {
+    if spec::wants_help(args) {
         print!("{}", help::page(&path));
         return Ok(());
     }
-    let args = spec::checked(&path, args).map_err(safe::Misuse)?;
-    let (args, codes) = spec::codes_of(path[path.len() - 1], args);
+    let (args, codes) = typed::checked(&path, args).map_err(safe::Misuse)?;
     let args = &args;
     let command = COMMANDS.iter().find(|c| c.name == spec.name()).context("a command with nothing to run")?;
     let _ = journal::SAYS.set(|said| eprintln!("{said}"));
@@ -211,7 +186,7 @@ pub fn run(name: &str, args: &[String]) -> Result<()> {
     });
     if out.is_ok()
         && !looks(command.name, args)
-        && let Some(what) = command.writes.of(args)
+        && let Some(what) = command.writes.of(&path)
     {
         tell_app(what, std::env::current_dir().ok().as_deref());
     }
@@ -219,18 +194,17 @@ pub fn run(name: &str, args: &[String]) -> Result<()> {
 }
 
 /// Whether a command that moves branches only looks, as it was typed.
-fn looks(name: &str, args: &[String]) -> bool {
-    args.iter().any(|a| a == "--dry-run" || a == "--explain")
-        || (name == "merge" && first(args) == Some("setup"))
+fn looks(name: &str, args: &Args) -> bool {
+    args.on("--dry-run") || args.on("--explain") || (name == "merge" && args.word(0) == Some("setup"))
 }
 
-fn lab(_: &[String]) -> Result<()> {
+fn lab(_: &Args) -> Result<()> {
     crate::run_lab();
     Ok(())
 }
 
-fn refresh(args: &[String]) -> Result<()> {
-    let what = first(args).unwrap_or("all");
+fn refresh(args: &Args) -> Result<()> {
+    let what = args.word(0).unwrap_or("all");
     #[cfg(unix)]
     if crate::send_url(&murdock_core::link::sync_url(what)) {
         println!("{NAME} reads {what} again");
@@ -240,7 +214,7 @@ fn refresh(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn theme_cmd(args: &[String]) -> Result<()> {
+fn theme_cmd(args: &Args) -> Result<()> {
     use crate::theme::{self, user};
     use murdock_core::config::Config;
     let dir = user::dir().context("no config directory for theme files")?;
@@ -250,7 +224,7 @@ fn theme_cmd(args: &[String]) -> Result<()> {
         user::reload();
         theme::all().any(|t| t.id == id)
     };
-    match first(args) {
+    match args.word(0) {
         None | Some("show" | "list") => {
             match there(&current) {
                 true => println!("theme  {current}"),
@@ -279,7 +253,7 @@ fn theme_cmd(args: &[String]) -> Result<()> {
             Ok(())
         }
         Some("set") => {
-            let id = args.get(1).context("usage: theme set ID")?;
+            let id = args.need(1)?;
             if !there(id) {
                 bail!("no theme `{id}`: `{CLI} theme` lists them");
             }
@@ -293,9 +267,9 @@ fn theme_cmd(args: &[String]) -> Result<()> {
             Ok(())
         }
         Some("new") => {
-            let id = args.get(1).context("usage: theme new ID [--dark|--light]")?;
+            let id = args.need(1)?;
             user::may_be_named(id)?;
-            let dark = !args.iter().any(|a| a == "--light");
+            let dark = !args.on("--light");
             std::fs::create_dir_all(&dir)?;
             let path = dir.join(format!("{id}.json"));
             if path.exists() {
@@ -324,7 +298,7 @@ fn theme_cmd(args: &[String]) -> Result<()> {
             Ok(())
         }
         Some("check") => {
-            let id = args.get(1).cloned().unwrap_or(current);
+            let id = args.word(1).map_or(current, String::from);
             user::reload();
             let named = theme::all().find(|t| t.id == id).with_context(|| format!("no theme {id}"))?;
             let short = theme::contrast::check(named.palette);
@@ -351,19 +325,19 @@ fn theme_cmd(args: &[String]) -> Result<()> {
 /// `--check` is what a build is held to before it is shipped and before the updater swaps it in:
 /// it starts, and it may run the machine code its grammars are compiled to, which a macOS
 /// signature without the right entitlements forbids.
-fn version(args: &[String]) -> Result<()> {
-    if args.iter().any(|a| a == "--about") {
+fn version(args: &Args) -> Result<()> {
+    if args.on("--about") {
         println!("{}", murdock_core::about::text(&crate::BUILD.facts()));
         return Ok(());
     }
-    if args.iter().any(|a| a == "--licences") {
+    if args.on("--licences") {
         let file = murdock_core::update::notices()
             .context("a release carries its licences, and this is your own build")?;
         print!("{}", std::fs::read_to_string(&file).with_context(|| file.display().to_string())?);
         return Ok(());
     }
     println!("{CLI} {}", crate::version());
-    if args.iter().any(|a| a == "--check") {
+    if args.on("--check") {
         let lang =
             murdock_core::intel::lang::Lang::named("rust").context("no grammar for Rust in this build")?;
         let lines = murdock_core::highlight::highlight(lang, "fn main() {}\n");
@@ -376,7 +350,7 @@ fn version(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn packs(args: &[String]) -> Result<()> {
+fn packs(args: &Args) -> Result<()> {
     packs_cmd(
         args,
         &murdock_core::intel::pack::installed_dir().context("no config directory to install packs into")?,

@@ -1,6 +1,8 @@
 use super::{
-    safe::{self, Plan, kept},
+    Args,
+    safe::{self, Misuse, Plan, kept},
     stack::{print_json, said, write_text_hint},
+    typed::{text, text_in},
     workspace::git,
 };
 use crate::session::connect;
@@ -8,7 +10,6 @@ use anyhow::Context as _;
 use anyhow::{Result, bail};
 use murdock_core::{
     brand::{CLI, NAME},
-    cli,
     forge::{
         Before, Build, BuildState, CiRun, CiStep, Comment, Forge, InlineAnchor, Member, NewComment, PrState,
         ProviderKind, PullRequest, TestFailure, Unsure, Verdict, build_summary,
@@ -28,22 +29,13 @@ use murdock_core::{
     work::beside,
 };
 
-pub(super) fn pr_number(arg: Option<&str>, usage: &str) -> Result<u64> {
-    arg.with_context(|| format!("usage: {CLI} {usage}"))?.parse().context("PR number")
+pub(super) fn pr_number(typed: &str) -> Result<u64> {
+    pull_request_number(typed.trim_start_matches('#')).context("a pull request's number")
 }
 
-pub(super) fn prs(args: &[String]) -> Result<()> {
-    let mut limit = 50;
-    let mut json = false;
-    let mut words = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--json" => json = true,
-            "--limit" => limit = it.next().and_then(|n| n.parse().ok()).context("--limit takes a number")?,
-            _ => words.push(a.as_str()),
-        }
-    }
+pub(super) fn prs(args: &Args) -> Result<()> {
+    let limit = args.val("--limit").map(str::parse).transpose()?.unwrap_or(50);
+    let (json, words) = (args.on("--json"), args.words());
     let s = connect()?;
     if !words.is_empty() {
         let filter = Filter::parse(&words.join(" "));
@@ -131,15 +123,8 @@ impl murdock_core::forge::Stackable for Based<'_> {
     }
 }
 
-const BUILDS_USAGE: &str = concat!(
-    "usage: ",
-    cli!(),
-    " builds <PR> [RUN] [--step NAME] [--log [--full | --lines N]] [--tests] [--json] | <PR> rerun NAME"
-);
-
 const LOG_TAIL: usize = 80;
 
-#[derive(Default)]
 struct BuildsAsk {
     run: Option<String>,
     step: Option<String>,
@@ -151,27 +136,18 @@ struct BuildsAsk {
 }
 
 impl BuildsAsk {
-    fn parse(args: &[String]) -> Result<Self> {
-        let mut ask = BuildsAsk::default();
-        let mut it = args.iter();
-        while let Some(a) = it.next() {
-            match a.as_str() {
-                "--step" => ask.step = Some(it.next().context("--step takes a step's name")?.clone()),
-                "--log" => ask.log = true,
-                "--full" => (ask.log, ask.full) = (true, true),
-                "--lines" => {
-                    ask.log = true;
-                    ask.lines =
-                        Some(it.next().and_then(|n| n.parse().ok()).context("--lines takes a number")?);
-                }
-                "--tests" => ask.tests = true,
-                "--json" => ask.json = true,
-                f if f.starts_with("--") => bail!("{BUILDS_USAGE}\nno flag {f}"),
-                run if ask.run.is_none() => ask.run = Some(run.to_string()),
-                _ => bail!("{BUILDS_USAGE}"),
-            }
-        }
-        Ok(ask)
+    fn of(args: &Args) -> Result<Self> {
+        let named = |s: &str| s.to_string();
+        let lines = args.val("--lines").map(str::parse).transpose()?;
+        Ok(BuildsAsk {
+            run: args.word(1).map(named),
+            step: args.val("--step").map(named),
+            log: args.on("--log") || args.on("--full") || lines.is_some(),
+            lines,
+            full: args.on("--full"),
+            tests: args.on("--tests"),
+            json: args.on("--json"),
+        })
     }
 
     fn digs(&self) -> bool {
@@ -186,23 +162,21 @@ fn find_build<'a>(builds: &'a [Build], name: &str) -> Option<&'a Build> {
         .or_else(|| builds.iter().find(|b| b.name.to_lowercase().contains(&name.to_lowercase())))
 }
 
-pub(super) fn builds(args: &[String]) -> Result<()> {
-    let id: u64 = args.first().and_then(|a| pull_request_number(a)).context(BUILDS_USAGE)?;
+pub(super) fn builds(args: &Args) -> Result<()> {
+    let id: u64 = pr_number(args.need(0)?)?;
     let s = connect()?;
     // Only the plain answer says when the pull request was updated.
-    let ask_pr = || (args.len() == 1).then(|| s.forge.get_pr(id));
+    let ask_pr = || (args.words().len() == 1 && !args.has_flags()).then(|| s.forge.get_pr(id));
     let (builds, pr) = beside("pull request", ask_pr, || s.forge.builds(id));
     let builds = builds?;
-    if let [_, verb, name] = args
-        && verb == "rerun"
-    {
+    if let [_, "rerun", name] = args.words()[..] {
         let b = find_build(&builds, name).with_context(|| format!("#{id} has no build named {name}"))?;
         anyhow::ensure!(s.forge.can_rerun(b), "{} is not a run {} can start again", b.name, s.forge.kind());
         s.forge.rerun_build(b)?;
         println!("#{id}: running {} again", b.name);
         return Ok(());
     }
-    let ask = BuildsAsk::parse(&args[1..])?;
+    let ask = BuildsAsk::of(args)?;
     if ask.digs() {
         return dig_builds(s.forge.as_ref(), id, &builds, &ask);
     }
@@ -402,10 +376,11 @@ fn duration(secs: u64) -> String {
     }
 }
 
-pub(super) fn issues(args: &[String]) -> Result<()> {
-    let usage = concat!("usage: ", cli!(), " issues <PR> | KEY…");
-    let arg = args.first().map(String::as_str).context(usage)?;
-    let Some(id) = pull_request_number(arg) else { return issues_by_key(args) };
+pub(super) fn issues(args: &Args) -> Result<()> {
+    if args.word(0) == Some("move") {
+        return issues_by_key(&args.words()[1..], args.val("--to"));
+    }
+    let Some(id) = pr_number(args.need(0)?).ok() else { return issues_by_key(&args.words(), None) };
     let s = connect()?;
     let Some(tracker) = &s.tracker else {
         println!(
@@ -444,21 +419,14 @@ fn task(i: &murdock_core::tracker::Issue) -> String {
     )
 }
 
-fn issues_by_key(args: &[String]) -> Result<()> {
-    let (keys, to) = match args.iter().position(|a| a == "--to") {
-        Some(at) => {
-            let to = args.get(at + 1).context(concat!("usage: ", cli!(), " issues KEY… --to STATUS"))?;
-            (&args[..at], (!to.is_empty()).then(|| args[at + 1..].join(" ")))
-        }
-        None => (args, None),
-    };
+fn issues_by_key(keys: &[&str], to: Option<&str>) -> Result<()> {
     let s = connect()?;
     let tracker = s
         .tracker
         .as_ref()
         .context("this repository's connection has no tracker (`tracker = { provider = \"jira\", … }` on its [[connections]] entry)")?;
     println!("{} signs in as {}", tracker.kind(), tracker.whoami()?);
-    if let Some(to) = &to {
+    if let Some(to) = to {
         for k in keys {
             match murdock_core::tracker::move_to(tracker.as_ref(), k, to)? {
                 Some(t) => println!("{k} → {} ({})", t.to, t.name),
@@ -466,9 +434,9 @@ fn issues_by_key(args: &[String]) -> Result<()> {
             }
         }
     }
-    let issues = tracker.issues(keys)?;
+    let issues = tracker.issues(&keys.iter().map(|k| k.to_string()).collect::<Vec<_>>())?;
     for k in keys {
-        match issues.iter().find(|i| &i.key == k) {
+        match issues.iter().find(|i| i.key == *k) {
             Some(i) => println!("{}", task(i)),
             None => {
                 println!("{k:<10} (not a task {} knows, or not one this account may see)", tracker.kind())
@@ -486,16 +454,11 @@ fn with_comment<'a>(live: &[&'a Comment], id: u64, one: u64) -> Result<Vec<&'a C
         .with_context(|| format!("no comment {one} on pull request {id}"))
 }
 
-pub(super) fn comments(args: &[String]) -> Result<()> {
-    let usage = concat!("usage: ", cli!(), " comments <PR> [COMMENT_ID]");
-    let mut named = args.iter().map(String::as_str).filter(|a| !a.starts_with("--"));
-    let id: u64 = named.next().and_then(pull_request_number).context(usage)?;
-    let one: Option<u64> = match named.next() {
-        Some(a) => Some(a.trim_matches(['#', '[', ']']).parse().ok().context(usage)?),
-        None => None,
-    };
+pub(super) fn comments(args: &Args) -> Result<()> {
+    let id = pr_number(args.need(0)?)?;
+    let one = args.word(1).map(comment_id).transpose()?;
     let s = connect()?;
-    if args.iter().any(|a| a == "--json") {
+    if args.on("--json") {
         let (mut all, down) = s.comments_or_last(id)?;
         if down.is_none() {
             murdock_core::forge::charts::read_in(s.forge.as_ref(), id, &mut all);
@@ -594,24 +557,15 @@ pub(super) fn comments(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn threads_cmd(args: &[String]) -> Result<()> {
-    let [action, pr, comment, words @ ..] = args else {
-        bail!("usage: {CLI} threads reply <PR> <COMMENT_ID> <TEXT>");
-    };
-    if action != "reply" {
-        bail!("usage: {CLI} threads reply <PR> <COMMENT_ID> <TEXT>");
-    }
-    let id = pull_request_number(pr).context("invalid pull request id")?;
-    let target: u64 = comment
-        .trim_start_matches('#')
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse()
-        .context("invalid comment id")?;
-    let body = words.join(" ");
-    if body.trim().is_empty() {
-        bail!("a reply needs text; usage: {CLI} threads reply <PR> <COMMENT_ID> <TEXT>");
-    }
+fn comment_id(typed: &str) -> Result<u64> {
+    let bare = typed.trim_matches(['#', '[', ']']);
+    bare.parse().with_context(|| Misuse(format!("{typed} is not a comment's number\nnothing was changed")))
+}
+
+pub(super) fn threads_cmd(args: &Args) -> Result<()> {
+    let id = pr_number(args.need(1)?)?;
+    let target = comment_id(args.need(2)?)?;
+    let body = text(args.need(3)?)?;
     let session = connect()?;
     let comments = session.forge.comments(id)?;
     let mut root = target;
@@ -633,7 +587,7 @@ pub(super) fn threads_cmd(args: &[String]) -> Result<()> {
             None => break,
         }
     }
-    let posted = say(&session, id, &NewComment::reply(root, body.trim()), Before::Read(&comments))?;
+    let posted = say(&session, id, &NewComment::reply(root, &body), Before::Read(&comments))?;
     println!("replied to thread #{root} on pull request #{id} as comment #{}", posted.id);
     Ok(())
 }
@@ -678,7 +632,7 @@ fn print_threads(all: &[&Comment], ranges: &std::collections::HashMap<u64, (u32,
     }
 }
 
-fn send_review(s: &Session, id: u64, verb: &str, read: Option<&str>, asked: &[String]) -> Result<()> {
+fn send_review(s: &Session, id: u64, verb: &str, read: Option<&str>, asked: &Args) -> Result<()> {
     let verdict = match verb {
         "approve" => Some(Verdict::Approve),
         "request-changes" => Some(Verdict::RequestChanges),
@@ -731,14 +685,32 @@ fn say_under(said: &mut Plan, at: &str, text: &str) {
     }
 }
 
-fn print_checks(forge: &dyn Forge, id: u64) -> Result<()> {
+fn print_checks(forge: &dyn Forge, id: u64, json: bool) -> Result<()> {
     use murdock_core::forge::rules::{Rule, Standing, Word};
     let pr = forge.get_pr(id)?;
     let Some(rules) = forge.merge_rules(&pr)? else {
+        if json {
+            return print_json(&serde_json::json!({ "id": id, "into": pr.destination_branch,
+                "head": pr.source_commit, "checks": null }));
+        }
         println!("{} does not say what it requires before a merge", forge.kind().label());
         return Ok(());
     };
     let rules = rules.judged(&pr);
+    if json {
+        let check = |c: &murdock_core::forge::rules::Check| serde_json::json!({ "rule": c.rule, "standing": c.standing, "blocks": c.blocks, "says": c.says() });
+        return print_json(&serde_json::json!({
+            "id": id,
+            "into": pr.destination_branch,
+            "head": pr.source_commit,
+            "says": rules.word().says(),
+            "would_merge": rules.refusal().is_none(),
+            "auto_merge": rules.auto_merge,
+            "may_bypass": rules.over().is_some(),
+            "checks": rules.checks.iter().map(check).collect::<Vec<_>>(),
+            "strategies": rules.strategies,
+        }));
+    }
     println!("#{id} into {}", pr.destination_branch);
     if rules.auto_merge == Some(true) {
         println!("auto-merge is on. Cancel with `{CLI} pr {id} auto-merge cancel`");
@@ -777,74 +749,44 @@ fn print_checks(forge: &dyn Forge, id: u64) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
-    const USAGE: &str = concat!(
-        "usage: ",
-        cli!(),
-        " pr new [--onto BRANCH]\n       ",
-        cli!(),
-        " pr conventions\n       ",
-        cli!(),
-        " pr <PR | BRANCH> [show] [--json]\n       ",
-        cli!(),
-        " pr <PR | BRANCH> title | description   (print it)\n       ",
-        cli!(),
-        " pr <PR | BRANCH> title TEXT\n       ",
-        cli!(),
-        " pr <PR | BRANCH> description TEXT | --file FILE | -\n       ",
-        cli!(),
-        " pr <PR> auto-merge HEAD --into BRANCH | cancel [--yes]\n       ",
-        cli!(),
-        " pr <PR> checks   (what the host requires before it merges)\n       ",
-        cli!(),
-        " pr <PR | BRANCH> commits [--json]\n       ",
-        cli!(),
-        " pr <PR | BRANCH> reviewers [add NAME | remove NAME | rerequest NAME]\n       ",
-        cli!(),
-        " pr <PR> draft on|off\n       ",
-        cli!(),
-        " pr <PR> approve [HEAD] | unapprove | request-changes [HEAD] | unrequest-changes | send-review\n       ",
-        cli!(),
-        " pr <PR> comment add TEXT [--at PATH:LINE HEAD] | <ID> resolve|reopen|delete|edit TEXT\n       ",
-        cli!(),
-        " pr <PR> attach FILE [ALT]"
-    );
-    let id: u64 = match args.first().map(String::as_str) {
-        Some("new") => return safe::recorded(|rec| pr_new(kept(rec)?, args)),
-        Some("conventions") => {
+pub(super) fn pr_cmd(args: &Args) -> Result<()> {
+    let first = args.need(0)?;
+    let words = args.words();
+    match first {
+        "new" => return safe::recorded(|rec| pr_new(kept(rec)?, args.val("--onto"))),
+        "conventions" => {
             println!("{}", pr_conventions(&connect()?));
             return Ok(());
         }
-        Some(n)
-            if matches!(
-                args.get(1).map(String::as_str),
-                None | Some("title" | "description" | "commits" | "reviewers" | "show" | "--json")
-            ) && n.parse::<u64>().is_err()
-                && !n.starts_with("pull-request:") =>
-        {
-            return pr_text_local(n, &args[1..]);
-        }
-        Some(n) => pull_request_number(n).with_context(|| USAGE.to_string())?,
-        None => bail!("{USAGE}"),
+        _ => {}
+    }
+    let Ok(id) = pr_number(first) else { return pr_text_local(first, args) };
+    let rest = &words[1..];
+    // Before the host is asked for anything.
+    let written = match rest {
+        ["title" | "description", "edit", ..] => Some(pr_text_arg(args)?),
+        ["comment", "add", typed] => Some(text(typed)?),
+        ["comment", _, "edit", typed] => Some(text(typed)?),
+        _ => None,
     };
+    let written = written.unwrap_or_default();
     let s = connect()?;
     let forge: &dyn Forge = s.forge.as_ref();
-    let rest: Vec<&str> = args[1..].iter().map(String::as_str).collect();
-    let asked: Vec<String> =
-        rest.iter().filter(|a| matches!(**a, "--yes" | "-y")).map(|_| "--yes".to_string()).collect();
-    match rest.as_slice() {
-        [] | ["show"] | ["--json"] | ["show", "--json"] => {
-            print_pr_text(&s, &read_pr(&s, id)?, rest.contains(&"--json"))?;
+    let json = args.on("--json");
+    match rest {
+        [] | ["show"] => print_pr_text(&s, &read_pr(&s, id)?, json)?,
+        ["title"] => {
+            print_field("title", &said(s.pr_or_last(id)?).title, serde_json::json!({ "id": id }), json)?
         }
-        ["title"] => println!("{}", said(s.pr_or_last(id)?).title),
-        ["description"] => println!("{}", read_pr(&s, id)?.description),
-        [field @ ("title" | "description"), value @ ..] => {
-            let text = pr_text_arg(value)?;
+        ["description"] => {
+            print_field("description", &read_pr(&s, id)?.description, serde_json::json!({ "id": id }), json)?
+        }
+        [field @ ("title" | "description"), "edit", ..] => {
             let pr = match *field {
-                "title" => forge.update_pr_text(id, Some(&text), None)?,
+                "title" => forge.update_pr_text(id, Some(&written), None)?,
                 _ => {
                     let was = forge.get_pr(id)?;
-                    media_up(forge, &was.source_branch, id, was.written(), &text)?
+                    media_up(forge, &was.source_branch, id, was.written(), &written)?
                 }
             };
             println!("#{}: {field} saved — {}", pr.id, pr.title);
@@ -852,11 +794,9 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
                 say_left_here(pr.written());
             }
         }
-        ["checks"] => print_checks(forge, id)?,
-        ["commits"] | ["commits", "--json"] => {
-            print_commits(&said(s.load_pr_or_told(id)?).commits, rest.len() > 1)?
-        }
-        ["auto-merge", "cancel"] | ["auto-merge", "cancel", "--yes"] => {
+        ["checks"] => print_checks(forge, id, json)?,
+        ["commits"] => print_commits(&said(s.load_pr_or_told(id)?).commits, json)?,
+        ["auto-merge", "cancel"] => {
             let pr = forge.get_pr(id)?;
             let rules = forge.merge_rules(&pr)?.context("Auto-merge is unavailable here")?;
             anyhow::ensure!(rules.auto_merge == Some(true), "No auto-merge for #{id}");
@@ -865,31 +805,29 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
             let mut said = Plan::new();
             said.say(format!("Cancel auto-merge for #{id} ({})", pr.title));
             said.say(format!("{} at {at} → {}", pr.source_branch, pr.destination_branch));
-            if said.ask(&asked, "Cancel it?")? {
+            if said.ask(args, "Cancel it?")? {
                 forge.cancel_auto_merge(id)?;
                 println!("Cancelled auto-merge for #{id}");
             }
         }
-        ["auto-merge", head, "--into", into] | ["auto-merge", head, "--into", into, "--yes"] => {
+        ["auto-merge", head] => {
+            let into = args.val("--into").context("--into BRANCH: the branch you read it into")?;
             use murdock_core::forge::rules;
             use murdock_core::stack::merge::{Shown, schedule};
             let pr = forge.get_pr(id)?;
             let shown = s.git().ok().and_then(|git| Shown::now(git, &pr));
-            let req = rules::to_schedule(forge, &pr, (*head, *into), s.merge)?;
+            let req = rules::to_schedule(forge, &pr, (*head, into), s.merge)?;
             let mut plan = Plan::new();
             plan.say(format!(
                 "{} #{id} at {head} into {into} when the builds pass. Keep the source branch.",
                 req.strategy.verb()
             ));
-            if plan.ask(&asked, "Let the host merge it?")? {
+            if plan.ask(args, "Let the host merge it?")? {
                 let done = schedule(s.git().ok(), forge, (id, into), &req, shown.as_ref())?;
                 println!("{}", done.says(id));
             }
         }
-        ["auto-merge", ..] => bail!(
-            "say which commit and branch you read: {CLI} pr {id} auto-merge HEAD --into BRANCH. `{CLI} pr {id} checks` prints both"
-        ),
-        ["reviewers"] => print_reviewers(&s, &said(s.pr_or_last(id)?))?,
+        ["reviewers"] => print_reviewers(&s, &said(s.pr_or_last(id)?), json)?,
         ["reviewers", verb @ ("add" | "remove"), name] => {
             let pr = forge.get_pr(id)?;
             let who = one_member(forge, name)?;
@@ -902,7 +840,7 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
                     }
                     said => said.iter().for_each(|s| println!("{s}")),
                 }
-                print_reviewers(&s, &done.pr)
+                print_reviewers(&s, &done.pr, false)
             })?;
         }
         ["reviewers", "rerequest", name] => {
@@ -914,7 +852,7 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
             forge.set_draft(id, true)?;
             println!("#{id} is a draft");
         }
-        ["draft", "off", _yes @ ..] => {
+        ["draft", "off"] => {
             let pr = forge.get_pr(id)?;
             let waits = s.git().map_or(Ok(Vec::new()), |g| asked::waiting(g, &pr))?;
             let names = asked::names_of(&waits);
@@ -925,7 +863,7 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
                 }
                 let who = if waits.is_empty() { "nobody" } else { &names };
                 said.say(format!("#{id} asks {who} to review it"));
-                if !said.ask(&asked, "Ask them?")? {
+                if !said.ask(args, "Ask them?")? {
                     return Ok(());
                 }
             }
@@ -941,9 +879,8 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
                 Ok(())
             })?;
         }
-        [verb @ ("approve" | "request-changes" | "send-review"), args @ ..] => {
-            let head = args.iter().find(|a| !a.starts_with('-'));
-            send_review(&s, id, verb, head.copied(), &asked)?;
+        [verb @ ("approve" | "request-changes" | "send-review"), head @ ..] => {
+            send_review(&s, id, verb, head.first().copied(), args)?;
         }
         ["unapprove"] => {
             forge.unapprove(id)?;
@@ -953,40 +890,27 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
             forge.unrequest_changes(id)?;
             println!("#{id}: request for changes taken back");
         }
-        ["comment", _, verb, ..] if *verb != "delete" && safe::must_ask() => {
-            bail!(safe::Misuse("--yes=CODE is for a plan, and only a comment's delete prints one".into()))
-        }
-        ["comment", cid, verb @ ("resolve" | "reopen")] => {
-            forge.resolve_comment(id, cid.parse().context("comment id")?, *verb == "resolve")?;
-            println!("[{cid}] {}", if *verb == "resolve" { "resolved" } else { "reopened" });
-        }
-        ["comment", "add", text, at @ ..] => {
-            let c = NewComment::general(text.trim());
-            let c = match at {
-                [] => c,
-                ["--at", place, head] => {
-                    let (path, line) = place.rsplit_once(':').context("--at takes PATH:LINE")?;
-                    let line = line.parse().context("--at takes PATH:LINE")?;
-                    anyhow::ensure!(head.len() >= 12, "HEAD needs at least 12 characters of the commit");
+        ["comment", "add", _] => {
+            let c = NewComment::general(&written);
+            let c = match (args.val("--at"), args.val("--commit")) {
+                (Some(place), Some(head)) => {
+                    let at = place.rsplit_once(':').and_then(|(path, line)| Some((path, line.parse().ok()?)));
+                    let (path, line) = at.context("--at takes PATH:LINE")?;
                     let inline = Some(InlineAnchor::line(path, Some(line), None));
-                    NewComment { inline, head: Some((*head).into()), ..c }
+                    NewComment { inline, head: Some(head.into()), ..c }
                 }
-                ["--at", _] => bail!(
-                    "say which commit you read that line on: --at PATH:LINE HEAD. `{CLI} diff {id}` prints it"
-                ),
-                _ => bail!(
-                    "put the comment in quotes: {CLI} pr {id} comment add \"TEXT\" [--at PATH:LINE HEAD]"
-                ),
+                _ => c,
             };
-            if text.trim().is_empty() {
-                bail!("a comment needs text");
-            }
             let c = say(&s, id, &c, Before::Unread)?;
             println!("[{}] {}: {}", c.id, c.author, c.body);
             say_left_here(&c.body);
         }
-        ["comment", cid, "delete", _yes @ ..] => {
-            let comment: u64 = cid.parse().context("comment id")?;
+        ["comment", cid, verb @ ("resolve" | "reopen")] => {
+            forge.resolve_comment(id, comment_id(cid)?, *verb == "resolve")?;
+            println!("[{cid}] {}", if *verb == "resolve" { "resolved" } else { "reopened" });
+        }
+        ["comment", cid, "delete"] => {
+            let comment = comment_id(cid)?;
             let all = forge.comments(id)?;
             let c = all.iter().find(|c| c.id == comment && !c.deleted);
             let c = c.with_context(|| format!("#{id} has no comment {comment}"))?;
@@ -996,14 +920,14 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
             if replies > 0 {
                 said.say(format!("{replies} repl{} under it", if replies == 1 { "y is" } else { "ies are" }));
             }
-            if !said.ask(&asked, "Delete it? It cannot be brought back.")? {
+            if !said.ask(args, "Delete it? It cannot be brought back.")? {
                 return Ok(());
             }
             forge.delete_comment(id, comment)?;
             println!("[{comment}] deleted");
         }
-        ["comment", cid, "edit", text] => {
-            let c = forge.update_comment(id, cid.parse().context("comment id")?, text)?;
+        ["comment", cid, "edit", _] => {
+            let c = forge.update_comment(id, comment_id(cid)?, &written)?;
             println!("[{}] {}: {}", c.id, c.author, c.body);
             say_left_here(&c.body);
         }
@@ -1011,8 +935,7 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
             let pr = forge.get_pr(id)?;
             let git = s.git.as_ref().context("attach needs a checkout of the repository")?;
             let branch = pr.branch_here()?;
-            let alt = alt.join(" ");
-            let caption = (!alt.is_empty()).then_some(alt.as_str());
+            let caption = alt.first().copied();
             murdock_core::review::assets::add(git, branch, std::path::Path::new(file), caption, true)?;
             let done = murdock_core::review::assets::publish(git, forge, branch, id)?;
             for href in &done.sent {
@@ -1022,7 +945,7 @@ pub(super) fn pr_cmd(args: &[String]) -> Result<()> {
                 bail!("still queued: {why}");
             }
         }
-        _ => bail!("{USAGE}"),
+        _ => bail!(Misuse(format!("nothing was run: `{CLI} pr --help`"))),
     }
     Ok(())
 }
@@ -1052,7 +975,7 @@ fn pr_conventions(s: &crate::session::Session) -> String {
     let own = s.git().ok().and_then(murdock_core::conventions::own);
     let rules = own.unwrap_or_else(|| murdock_core::conventions::OURS.trim().to_string());
     format!(
-        "How to write a pull request's title and description here:\n\n{}\n\nRead what it says now with `{CLI} pr <PR | BRANCH>` (or `… title` / `… description` alone); write them with `{CLI} pr <PR | BRANCH> title TEXT` and `{CLI} pr <PR | BRANCH> description TEXT | --file FILE | -` (a branch is its local PR; an open one is written by its number); a local PR not made yet takes them at birth: `{CLI} track [PARENT] --title TEXT --description-file FILE`.",
+        "How to write a pull request's title and description here:\n\n{}\n\nRead what it says now with `{CLI} pr <PR | BRANCH>` (or `… title` / `… description` alone); write them with `{CLI} pr <PR | BRANCH> title edit TEXT` and `{CLI} pr <PR | BRANCH> description edit --file FILE` (a branch is its local PR; an open one is written by its number); a local PR not made yet takes them at birth: `{CLI} track [PARENT] --title TEXT --description-file FILE`.",
         rules.trim()
     )
 }
@@ -1104,21 +1027,42 @@ pub(super) fn media_in(
     murdock_core::review::assets::take_in(git, branch, text, &takes)
 }
 
-fn pr_text_arg(value: &[&str]) -> Result<String> {
-    let text = match value {
-        ["--file", path] => std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?,
-        ["-"] => std::io::read_to_string(std::io::stdin()).context("reading stdin")?,
-        [] => bail!("say what to write: TEXT, `--file FILE` or `-` for stdin"),
-        words => words.join(" "),
-    };
-    Ok(text.trim().to_string())
+/// What `title edit` or `description edit` is given.
+fn pr_text_arg(args: &Args) -> Result<String> {
+    match args.val("--file") {
+        Some(file) => text_in(file),
+        None => text(args.need(3)?),
+    }
 }
 
-fn pr_text_local(branch: &str, args: &[String]) -> Result<()> {
+/// One field of a pull request, as it is written or as JSON with what it is of.
+fn print_field(name: &str, text: &str, mut of: serde_json::Value, json: bool) -> Result<()> {
+    if json {
+        of[name] = text.into();
+        return print_json(&of);
+    }
+    println!("{text}");
+    Ok(())
+}
+
+fn pr_text_local(branch: &str, args: &Args) -> Result<()> {
+    use murdock_core::stack::PrField;
+    let words = args.words();
+    let (rest, json) = (&words[1..], args.on("--json"));
+    let field = match rest {
+        ["title", "edit", ..] => Some(PrField::Title),
+        ["description", "edit", ..] => Some(PrField::Description),
+        []
+        | ["show" | "title" | "description" | "commits" | "reviewers"]
+        | ["reviewers", "add" | "remove", _] => None,
+        _ => bail!(Misuse(format!(
+            "{branch} is no pull request's number, and that is not done to a local one\nnothing was run"
+        ))),
+    };
+    let text = field.map(|_| pr_text_arg(args)).transpose()?;
     let (s, git) = git()?;
     let git = &git;
-    let rest: Vec<&str> = args.iter().map(String::as_str).collect();
-    if matches!(rest.as_slice(), ["commits"] | ["commits", "--json"]) {
+    if matches!(rest, ["commits"]) {
         let commits = match open_pr_of(git, s.forge.as_ref(), branch) {
             Ok(Some(pr)) => said(s.load_pr_or_told(pr.id)?).commits,
             _ => {
@@ -1130,46 +1074,32 @@ fn pr_text_local(branch: &str, args: &[String]) -> Result<()> {
                 all
             }
         };
-        return print_commits(&commits, rest.len() > 1);
+        return print_commits(&commits, json);
     }
-    if matches!(
-        rest.as_slice(),
-        [] | ["show"] | ["--json"] | ["show", "--json"] | ["title"] | ["description"]
-    ) {
-        if let Ok(Some(pr)) = open_pr_of(git, s.forge.as_ref(), branch) {
-            return match rest.as_slice() {
-                ["title"] => {
-                    println!("{}", pr.title);
-                    Ok(())
-                }
-                ["description"] => {
-                    println!("{}", read_pr(&s, pr.id)?.description);
-                    Ok(())
-                }
-                _ => print_pr_text(&s, &read_pr(&s, pr.id)?, rest.contains(&"--json")),
-            };
-        }
-        return read_local_pr(&s, git, branch, &rest);
-    }
-    if let ["reviewers", rest @ ..] = rest.as_slice() {
+    if let ["reviewers", rest @ ..] = rest {
         return match rest {
-            [] => local_reviewers(&s, git, None, branch, rest),
-            _ => safe::recorded(|rec| local_reviewers(&s, git, rec, branch, rest)),
+            [] => local_reviewers(&s, git, None, branch, rest, json),
+            _ => safe::recorded(|rec| local_reviewers(&s, git, rec, branch, rest, false)),
         };
     }
-    let (field, value) = match rest.as_slice() {
-        ["title", v @ ..] => (murdock_core::stack::PrField::Title, v),
-        ["description", v @ ..] => (murdock_core::stack::PrField::Description, v),
-        _ => bail!("usage: {CLI} pr BRANCH title TEXT | description TEXT|--file FILE|-"),
+    let (Some(field), Some(text)) = (field, text) else {
+        let Ok(Some(pr)) = open_pr_of(git, s.forge.as_ref(), branch) else {
+            return read_local_pr(&s, git, branch, rest, json);
+        };
+        let of = serde_json::json!({ "id": pr.id });
+        return match rest {
+            ["title"] => print_field("title", &pr.title, of, json),
+            ["description"] => print_field("description", &read_pr(&s, pr.id)?.description, of, json),
+            _ => print_pr_text(&s, &read_pr(&s, pr.id)?, json),
+        };
     };
     only_local(git, s.forge.as_ref(), branch, &[field])?;
-    let text = pr_text_arg(value)?;
     safe::recorded(|rec| {
         let git = kept(rec)?;
         let store = Store::load(git)?;
         let parent = store.branches.get(branch).map(|t| t.parent.clone());
         let text = match field {
-            murdock_core::stack::PrField::Description => {
+            PrField::Description => {
                 let before = murdock_core::stack::local_pr(git, &store, branch, parent.as_deref()).ok();
                 media_in(git, branch, before.map(|pr| pr.description).as_deref(), &text)?
             }
@@ -1191,8 +1121,8 @@ pub(super) fn only_local(
     use murdock_core::stack::{PrField, open_as};
     let Some(id) = open_as(git, forge, branch)? else { return Ok(()) };
     let how = fields.iter().map(|f| match f {
-        PrField::Title => format!("`{CLI} pr {id} title TEXT`"),
-        PrField::Description => format!("`{CLI} pr {id} description --file FILE`"),
+        PrField::Title => format!("`{CLI} pr {id} title edit TEXT`"),
+        PrField::Description => format!("`{CLI} pr {id} description edit --file FILE`"),
     });
     let how = how.collect::<Vec<_>>().join(" and ");
     bail!(
@@ -1208,6 +1138,7 @@ fn local_reviewers(
     rec: Option<&Recording>,
     branch: &str,
     rest: &[&str],
+    json: bool,
 ) -> Result<()> {
     let forge = s.forge.as_ref();
     let store = Store::load(git)?;
@@ -1230,9 +1161,16 @@ fn local_reviewers(
             };
             asked::choose(kept(rec)?, forge, branch, &parent, &who, add)?;
         }
-        _ => bail!("usage: {CLI} pr BRANCH reviewers [add NAME | remove NAME]"),
+        _ => bail!("only the host asks somebody again"),
     }
     let to_ask = asked::of(git, forge, &Store::load(git)?, branch);
+    if json {
+        let row = |m: &Member| {
+            serde_json::json!({ "name": m.name, "you": false, "asked": false, "approved": false,
+                "changes_requested": false })
+        };
+        return print_json(&to_ask.people.iter().map(row).collect::<Vec<_>>());
+    }
     println!("{branch}: {}", to_ask.why(forge.kind()));
     for m in &to_ask.people {
         println!("{:<28} asked when it is pushed", m.name);
@@ -1266,7 +1204,7 @@ fn default_reviewers(args: &[&str]) -> Result<()> {
             Config::write_repo_reviewers(&s.repo, &people.iter().map(who).collect::<Vec<_>>())?;
             asked::by_default(&s.repo, forge)
         }
-        _ => bail!("usage: {CLI} members default [add NAME | remove NAME]"),
+        _ => bail!("nothing was changed: `{CLI} members default --help`"),
     };
     println!("A new pull request in {}: {}", s.repo.full_name(), now.why(forge.kind()));
     now.people.iter().for_each(|m| println!("{}", m.name));
@@ -1313,14 +1251,22 @@ fn print_pr_text(s: &Session, pr: &PullRequest, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn read_local_pr(s: &Session, git: &murdock_core::git::Git, branch: &str, rest: &[&str]) -> Result<()> {
+fn read_local_pr(
+    s: &Session,
+    git: &murdock_core::git::Git,
+    branch: &str,
+    rest: &[&str],
+    json: bool,
+) -> Result<()> {
     let store = Store::load(git)?;
     let parent = store.branches.get(branch).map(|t| t.parent.clone());
     let pr = murdock_core::stack::local_pr(git, &store, branch, parent.as_deref())?;
     match rest {
-        ["title"] => println!("{}", pr.title),
-        ["description"] => println!("{}", pr.description),
-        _ if rest.contains(&"--json") => print_json(&serde_json::json!({
+        ["title"] => print_field("title", &pr.title, serde_json::json!({ "branch": branch }), json)?,
+        ["description"] => {
+            print_field("description", &pr.description, serde_json::json!({ "branch": branch }), json)?
+        }
+        _ if json => print_json(&serde_json::json!({
             "branch": pr.branch,
             "parent": pr.parent,
             "title": pr.title,
@@ -1375,9 +1321,8 @@ fn to_ask(
     Some((asked::of(git, forge, store, branch), forge.kind())).filter(|(_, k)| *k != ProviderKind::Local)
 }
 
-fn pr_new(git: &Recording, args: &[String]) -> Result<()> {
+fn pr_new(git: &Recording, onto: Option<&str>) -> Result<()> {
     let branch = git.current_branch()?;
-    let onto = args.iter().position(|a| a == "--onto").and_then(|i| args.get(i + 1)).map(String::as_str);
     if onto.is_none() {
         let candidates = destinations(git, &branch)?;
         println!(
@@ -1394,8 +1339,19 @@ fn pr_new(git: &Recording, args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn print_reviewers(s: &Session, pr: &PullRequest) -> Result<()> {
+fn print_reviewers(s: &Session, pr: &PullRequest, json: bool) -> Result<()> {
     let waits = s.git().map_or(Ok(Vec::new()), |g| asked::waiting(g, pr))?;
+    if json {
+        let asked = pr.reviewers.iter().map(|r| {
+            serde_json::json!({ "name": r.name, "you": r.is_me, "asked": true, "approved": r.approved,
+                "changes_requested": r.changes_requested })
+        });
+        let not_yet = waits.iter().map(|m| {
+            serde_json::json!({ "name": m.name, "you": false, "asked": false, "approved": false,
+                "changes_requested": false })
+        });
+        return print_json(&asked.chain(not_yet).collect::<Vec<_>>());
+    }
     if pr.reviewers.is_empty() && waits.is_empty() {
         println!("#{}: no reviewers", pr.id);
     }
@@ -1438,15 +1394,15 @@ fn one_of(all: &[Member], name: &str) -> Result<Member> {
     }
 }
 
-pub(super) fn members(args: &[String]) -> Result<()> {
-    if args.first().is_some_and(|a| a == "default") {
-        return default_reviewers(&args[1..].iter().map(String::as_str).collect::<Vec<_>>());
+pub(super) fn members(args: &Args) -> Result<()> {
+    if args.word(0) == Some("default") {
+        return default_reviewers(&args.words()[1..]);
     }
-    let query = args.iter().map(String::as_str).find(|a| !a.starts_with("--"));
+    let query = args.word(0);
     let s = connect()?;
     let all = s.forge.members()?;
     let shown = Member::find(&all, query.unwrap_or_default(), all.len());
-    if args.iter().any(|a| a == "--json") {
+    if args.on("--json") {
         return print_json(&shown);
     }
     if shown.is_empty() {

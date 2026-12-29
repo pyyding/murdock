@@ -99,7 +99,7 @@ export MURDOCK_FAKE_PICTURES=itself
 "$BIN" asset add "$P/after.png" --caption "After: only Fjord has to wait" >/dev/null
 "$BIN" asset add "$P/before.png" --caption "Before: one workspace slows the rest" >/dev/null
 printf '![](asset:%s)\n\n' 1 2 3 > "$P/files.md"
-"$BIN" pr 1 description --file "$P/files.md" >/dev/null
+"$BIN" pr 1 description edit --file "$P/files.md" >/dev/null
 cp "$REPO/scripts/docs-world/rate-limits.md" "$P/description.md"
 for file in before.png after.png limit.mp4; do
   url="$("$BIN" pr 1 description | sed -n "s/.*(\(http[^)]*$file\)).*/\1/p")"
@@ -107,7 +107,7 @@ for file in before.png after.png limit.mp4; do
   sed -i "s|($file)|($url)|" "$P/description.md"
 done
 # A diagram goes among a pull request's attachments, which a host that takes pictures itself has none of.
-MURDOCK_FAKE_PICTURES=attachments "$BIN" pr 1 description --file "$P/description.md" >/dev/null
+MURDOCK_FAKE_PICTURES=attachments "$BIN" pr 1 description edit --file "$P/description.md" >/dev/null
 unset MURDOCK_FAKE_PICTURES
 python3 -I - "$DIR/fake-host.json" <<'PY'
 import json, sys

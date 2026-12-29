@@ -28,7 +28,7 @@ Preconditions: baseline (docs-world adds before.png then after.png to web-consol
 | Asset 2 | `$V open "murdock://diff$C/web-console#asset=2"; $V shot assets-3-asset2; $V key Escape` | after.png ("bo"), 2 / 2 |
 | Asset 0 | `$V open "murdock://diff$C/web-console#asset=0"; $V shot assets-4-asset0` | a toast: no asset 0, `asset list` numbers from 1 |
 | A page | `$V cli page --in web-console -- asset add FILE.html`; `$V cli r --in web-console -- refresh`, open `#asset=3` | it runs in the panel at once, "The page runs with other sites kept out." over it; an `.md` file reads as text |
-| A recording | `ffmpeg -f lavfi -i testsrc2=s=1440x900:r=15:d=12 -pix_fmt yuv420p FILE.mp4`; `$V cli rec --in billing-api -- asset add FILE.mp4 --caption C`, then `pr 1 description --file D.md` with `![C](asset:4)` in it (docs-world files three there); `$V cli r --in billing-api -- refresh`, open `#overview`, click it | it plays in place with a bar; space, left, right, Home, s and f work; Escape puts the still back and stays on the page; scrolled away it pauses; with a sound track the button reads "Play with sound"; no `ffmpeg` child is left |
+| A recording | `ffmpeg -f lavfi -i testsrc2=s=1440x900:r=15:d=12 -pix_fmt yuv420p FILE.mp4`; `$V cli rec --in billing-api -- asset add FILE.mp4 --caption C`, then `pr 1 description edit --file D.md` with `![C](asset:4)` in it (docs-world files three there); `$V cli r --in billing-api -- refresh`, open `#overview`, click it | it plays in place with a bar; space, left, right, Home, s and f work; Escape puts the still back and stays on the page; scrolled away it pauses; with a sound track the button reads "Play with sound"; no `ffmpeg` child is left |
 
 ## Gotchas
 

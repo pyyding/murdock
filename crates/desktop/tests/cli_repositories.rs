@@ -252,7 +252,7 @@ fn off_the_list_and_back_touches_no_file() {
     home.ok(&["repos", "hide", "api"]);
     assert_eq!(home.one("acme/api")["state"], "hidden");
     assert!(api.join(".git").is_dir());
-    home.ok(&["repos", "show", "acme/api"]);
+    home.ok(&["repos", "unhide", "acme/api"]);
 
     // A worktree adds its clone, which is there when the worktree is gone.
     let main = home.clone_of("git@github.com:acme/tool.git", "tool");

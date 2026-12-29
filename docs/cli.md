@@ -8,8 +8,16 @@ With no command, `murdock` opens the app. Every command and subcommand takes `--
 
 ## Safety
 
-A flag a command does not know stops it before it runs, so a mistyped `--dry-run` is never the
-real thing. Beyond that, each command is one of these:
+What a command does not know stops it before it runs, with exit code 2: a flag, a word too many, one that
+is missing or empty. So a mistyped `--dry-run` is never the real thing.
+
+- **A command that reads never writes**, whatever is added to it. What writes is named by a word of its own:
+  `pr 12 title` prints the title, `pr 12 title edit "New title"` writes it.
+- **What starts with `-` is a flag**, never a text or a name. One that is meant goes after `--`, or after `=` as
+  the value of a flag: `pr 12 title edit -- "--json works"`, `track --title="--json works"`.
+- **A text is one argument**: put several words in quotes. Where a usage line has `-`, it reads standard input.
+
+Beyond that, each command is one of these:
 
 | Tag | What it means |
 |---|---|
@@ -83,8 +91,7 @@ murdock diff main..HEAD --kind tests   # what this branch tests
 A pull request's comments under the line each is on.
 
 ```
-murdock comments PR [--json]
-murdock comments PR COMMENT
+murdock comments PR [COMMENT] [--json]
 ```
 
 - `--json` — print JSON, for a script or an agent
@@ -162,7 +169,7 @@ A target is a pull request number, a branch or commit, base..head, staged, unsta
 The link that opens a pull request in the app, also a local one.
 
 ```
-murdock link [PR|BRANCH …] [--web] [--markdown] [--json]
+murdock link [PR|BRANCH]… [--web] [--markdown] [--json]
 ```
 
 - `--web` — print it as a web address that opens the app, for a chat, where often only those can be clicked
@@ -268,7 +275,7 @@ Start a branch on top of this one, already stacked on it.
 murdock create NAME [-m MESSAGE]
 ```
 
-- `-m, --message TEXT` — commit what is staged as its first commit
+- `-m, --message MESSAGE` — commit what is staged as its first commit
 
 Uncommitted work comes along.
 
@@ -321,7 +328,7 @@ murdock track [PARENT] [--title TEXT] [--description-file FILE|-]
 ```
 
 - `--title TEXT` — its title; the commits' otherwise
-- `--description-file FILE` — its description, from a file or - for stdin
+- `--description-file FILE|-` — its description, from a file or - for stdin
 
 The parent is trunk when none is given. Run on a tracked branch, it moves it onto another parent.
 
@@ -385,7 +392,7 @@ Fold this branch into the one under it: they are one change.
 murdock fold [-m MESSAGE] [--yes]
 ```
 
-- `-m, --message TEXT` — the folded commit's message
+- `-m, --message MESSAGE` — the folded commit's message
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
@@ -493,8 +500,8 @@ Push this branch and the stack under it, and open the pull request of each that 
 
 ```
 murdock push [ONTO] [--draft] [--dry-run] [--yes]
-murdock push --all [--yes]
-murdock push --over BRANCH [--rewrite BRANCH] [--yes]
+murdock push --all [--draft] [--dry-run] [--yes]
+murdock push --over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]
 ```
 
 - `--all` — every local pull request, parents first
@@ -548,7 +555,8 @@ Stops at the first that cannot merge and says why. A merge cannot be undone.
 
 | | | Safety |
 |---|---|---|
-| `murdock merge setup [--on\|--off] [--one-commit\|--every-commit] [--checked ID]…` | What stack merges need here, and turning them on | local |
+| `murdock merge setup` | What stack merges need here | reads |
+| `murdock merge setup edit --on\|--off [--one-commit\|--every-commit] [--checked ID]…`<br>`murdock merge setup edit --one-commit\|--every-commit [--checked ID]…`<br>`murdock merge setup edit --checked ID…` | Turn stack merges on or off, and say how they land | local |
 
 ### murdock land
 
@@ -587,7 +595,7 @@ Bitbucket cannot reopen a declined pull request.
 | [`pr`](#murdock-pr) | One pull request: read it, write it, review it | reads |
 | [`threads`](#murdock-threads) | Answer a conversation on a pull request | on the host |
 | [`builds`](#murdock-builds) | A pull request's CI runs, and why one failed | reads |
-| [`issues`](#murdock-issues) | The tracker's tasks a pull request names, and moving them | reads |
+| [`issues`](#murdock-issues) | The tracker's tasks a pull request names, or those you name | reads |
 | [`members`](#murdock-members) | Who can review, with the handle that mentions each | reads |
 
 ### murdock prs
@@ -619,7 +627,7 @@ A branch name is its local pull request; its title, description and reviewers ar
 
 ```sh
 murdock pr 12 approve   # approve pull request 12
-murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 3f9c2ab41d07   # a comment on a line, as read on that commit
+murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 --commit 3f9c2ab41d07   # a comment on a line, as read on that commit
 ```
 
 | | | Safety |
@@ -627,8 +635,10 @@ murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 3f9c2ab41d07   # a co
 | `murdock pr new [--onto BRANCH]` | Give this branch a destination, as a local pull request | undoable |
 | `murdock pr conventions` | How titles and descriptions are written here | reads |
 | `murdock pr PR show [--json]` | Title, description, branches and state | reads |
-| `murdock pr PR title [TEXT]` | Print the title, or write it | on the host |
-| `murdock pr PR description [TEXT \| --file FILE \| -]` | Print the description, or write it | on the host |
+| `murdock pr PR title [--json]` | Its title | reads |
+| `murdock pr PR title edit TEXT\|-` | Write the title | on the host |
+| `murdock pr PR description [--json]` | Its description | reads |
+| `murdock pr PR description edit --file FILE\|-`<br>`murdock pr PR description edit TEXT\|-` | Write the description | on the host |
 | `murdock pr PR approve [HEAD] [--yes]` | Approve it, optionally requiring the reviewed commit | asks first |
 | `murdock pr PR unapprove` | Take your approval back | on the host |
 | `murdock pr PR request-changes [HEAD] [--yes]` | Ask for changes on the reviewed commit | asks first |
@@ -636,10 +646,13 @@ murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 3f9c2ab41d07   # a co
 | `murdock pr PR unrequest-changes` | Take your request for changes back | on the host |
 | `murdock pr PR draft on`<br>`murdock pr PR draft off [--yes]` | Mark it a draft, or ready for review | asks first |
 | `murdock pr PR auto-merge HEAD --into BRANCH [--yes]`<br>`murdock pr PR auto-merge cancel [--yes]` | Merge the reviewed commit when the builds pass, or cancel it | asks first |
-| `murdock pr PR checks` | What the host requires before it merges this, and what is missing | reads |
+| `murdock pr PR checks [--json]` | What the host requires before it merges this, and what is missing | reads |
 | `murdock pr PR commits [--json]` | Its commits, the oldest first | reads |
-| `murdock pr PR reviewers`<br>`murdock pr PR reviewers add NAME`<br>`murdock pr PR reviewers remove NAME`<br>`murdock pr PR reviewers rerequest NAME` | Who reviews it, and changing that | on the host |
-| `murdock pr PR comment add TEXT [--at PATH:LINE HEAD]`<br>`murdock pr PR comment ID edit TEXT`<br>`murdock pr PR comment ID resolve\|reopen`<br>`murdock pr PR comment ID delete [--yes]` | Add, edit, resolve or delete a comment | on the host |
+| `murdock pr PR reviewers [--json]` | Who reviews it, and what each said | reads |
+| `murdock pr PR reviewers add NAME` | Ask one | on the host |
+| `murdock pr PR reviewers remove NAME` | Take one off | on the host |
+| `murdock pr PR reviewers rerequest NAME` | Ask one again | on the host |
+| `murdock pr PR comment add TEXT\|-`<br>`murdock pr PR comment add TEXT\|- --at PATH:LINE --commit HEAD`<br>`murdock pr PR comment ID edit TEXT\|-`<br>`murdock pr PR comment ID resolve\|reopen`<br>`murdock pr PR comment ID delete [--yes]` | Add, edit, resolve or delete a comment | on the host |
 | `murdock pr PR attach FILE [ALT]` | Put a picture in the description | on the host |
 
 ### murdock threads
@@ -647,20 +660,19 @@ murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 3f9c2ab41d07   # a co
 Answer a conversation on a pull request.
 
 ```
-murdock threads reply PR COMMENT TEXT
+murdock threads COMMAND …
 ```
 
 | | | Safety |
 |---|---|---|
-| `murdock threads reply PR COMMENT TEXT` | Reply under a comment's thread | on the host |
+| `murdock threads reply PR COMMENT TEXT\|-` | Reply under a comment's thread | on the host |
 
 ### murdock builds
 
 A pull request's CI runs, and why one failed.
 
 ```
-murdock builds PR [RUN] [--step NAME] [--log [--full|--lines N]] [--tests] [--json]
-murdock builds PR rerun NAME
+murdock builds PR [RUN] [--step NAME] [--log] [--full|--lines N] [--tests] [--json]
 ```
 
 - `--step NAME` — one step of the run
@@ -670,22 +682,26 @@ murdock builds PR rerun NAME
 - `--tests` — the tests that failed
 - `--json` — print JSON, for a script or an agent
 
-`rerun` starts the run again on the host.
-
 ```sh
 murdock builds 12 --log --tests   # why pull request 12 is red
 ```
 
+| | | Safety |
+|---|---|---|
+| `murdock builds PR rerun NAME` | Start a run again on the host | on the host |
+
 ### murdock issues
 
-The tracker's tasks a pull request names, and moving them.
+The tracker's tasks a pull request names, or those you name.
 
 ```
 murdock issues PR
-murdock issues KEY… [--to STATUS]
+murdock issues KEY…
 ```
 
-- `--to STATUS` — move the tasks there, on the tracker
+| | | Safety |
+|---|---|---|
+| `murdock issues move KEY… --to STATUS` | Move tasks to another status, on the tracker | on the host |
 
 ### murdock members
 
@@ -699,14 +715,16 @@ murdock members [QUERY] [--json]
 
 | | | Safety |
 |---|---|---|
-| `murdock members default`<br>`murdock members default add NAME`<br>`murdock members default remove NAME` | Whom a new pull request asks, and a list here where the host has none | local |
+| `murdock members default` | Whom a new pull request asks | reads |
+| `murdock members default add NAME` | Put one on the list here | local |
+| `murdock members default remove NAME` | Take one off it | local |
 
 ## Artifacts and agents
 
 | Command | | Safety |
 |---|---|---|
 | [`asset`](#murdock-asset) | Files kept with a change: pictures, recordings, anything | reads |
-| [`artifact`](#murdock-artifact) | Documents on the pull request for its reviewers: Markdown or HTML | on the host |
+| [`artifact`](#murdock-artifact) | Documents on the pull request for its reviewers: Markdown or HTML | reads |
 | [`t3`](#murdock-t3) | T3 Code threads about a change | reads |
 | [`rules`](#murdock-rules) | How an agent works in this repository, as the person set it up | reads |
 | [`setup`](#murdock-setup) | Set up your agents for the repositories you pick | reads |
@@ -716,7 +734,7 @@ murdock members [QUERY] [--json]
 Files kept with a change: pictures, recordings, anything.
 
 ```
-murdock asset [list] [BRANCH]
+murdock asset [--branch BRANCH]
 ```
 
 - `--branch BRANCH` — another branch's
@@ -724,16 +742,16 @@ murdock asset [list] [BRANCH]
 | | | Safety |
 |---|---|---|
 | `murdock asset add FILE [--caption TEXT] [--describe] [--branch BRANCH]` | Keep a file with the change | local |
-| `murdock asset list [BRANCH]` | The change's files and where each is used | reads |
+| `murdock asset list [BRANCH\|--branch BRANCH]` | The change's files and where each is used | reads |
 | `murdock asset remove N\|NAME [--branch BRANCH]` | Take one off the list; its file stays in the store | local |
-| `murdock asset publish [BRANCH]` | Send pictures waiting for the description | on the host |
+| `murdock asset publish [BRANCH\|--branch BRANCH]` | Send pictures waiting for the description | on the host |
 
 ### murdock artifact
 
 Documents on the pull request for its reviewers: Markdown or HTML.
 
 ```
-murdock artifact [list] [PR]
+murdock artifact [PR]
 ```
 
 GitHub keeps them itself, with every version; on Bitbucket and GitLab each is one comment of yours per name, its files put up through the artifact adapter. Replacing one asks first where no earlier version is kept, or where it is a teammate's: on Bitbucket and GitLab theirs stays beside yours, on GitHub yours becomes its newest version. Removing always asks. A page is read as its text here, never run.
@@ -761,7 +779,7 @@ GitHub keeps them itself, with every version; on Bitbucket and GitLab each is on
 T3 Code threads about a change.
 
 ```
-murdock t3 thread [BRANCH]
+murdock t3 COMMAND …
 ```
 
 | | | Safety |
@@ -835,9 +853,14 @@ murdock reach COMMAND …
 
 | | | Safety |
 |---|---|---|
-| `murdock reach label REV`<br>`murdock reach label REV N[,N…] real\|wrong [WHY…]`<br>`murdock reach label REV --missed LABEL PATH [WHY…]`<br>`murdock reach label [REV] --gap LABEL PATH WHY…`<br>`murdock reach label REV --rename LABEL PATH NEW_LABEL NEW_PATH`<br>`murdock reach label [REV] --drop LABEL PATH` | Say which of a commit's doors a reviewer should open | local |
+| `murdock reach label REV` | A commit's doors, and what was said of each | reads |
+| `murdock reach label mark REV N[,N…] real\|wrong [WHY]` | Say whether a reviewer should open them | local |
+| `murdock reach label missed REV LABEL PATH [WHY]` | Write down one it should list and does not | local |
+| `murdock reach label gap LABEL PATH WHY [--rev REV]` | Write down one that is not found and may stay so | local |
+| `murdock reach label rename REV LABEL PATH NEW_LABEL NEW_PATH` | Keep a verdict under the name a door has now | local |
+| `murdock reach label drop LABEL PATH [--rev REV]` | Take a verdict away | local |
 | `murdock reach why REV N` | One door's chain, line by line | reads |
-| `murdock reach check [--since REV] [--save]` | What the packs see and stopped seeing, and recall and precision over the repository's labels | reads |
+| `murdock reach check [--since REV] [--save]` | What the packs see and stopped seeing, and recall and precision over the repository's labels | local |
 | `murdock reach teach [FOLDER]` | For an agent: how to teach Reach a missing door, in this clone | reads |
 | `murdock reach map [--to FOLDER]` | For an agent: how to map this folder of repositories, so that any agent can say which app a commit broke | local |
 
@@ -852,7 +875,7 @@ murdock frameworks [list]
 | | | Safety |
 |---|---|---|
 | `murdock frameworks list` | Every pack and whether it applies | reads |
-| `murdock frameworks test [NAME] [--bless]` | Run the packs' own samples | reads |
+| `murdock frameworks test [NAME] [--bless]` | Run the packs' own samples | local |
 | `murdock frameworks sign DIR --key FILE` | For the catalog's maintainer: sign packs | local |
 | `murdock frameworks keygen` | For the catalog's maintainer: print a new key | reads |
 
@@ -948,7 +971,7 @@ murdock secrets [status]
 The repositories you added, and what each still needs.
 
 ```
-murdock repos [list] [--json]
+murdock repos [--json]
 murdock repos DIR [--json]
 ```
 
@@ -967,10 +990,10 @@ murdock repos add billing-api billing-web ledger   # several at once
 | | | Safety |
 |---|---|---|
 | `murdock repos list [--json]` | Every repository here | reads |
-| `murdock repos search [WORDS] [--json]` | Find one on your hosts by its name | reads |
+| `murdock repos search [WORD…] [--json]` | Find one on your hosts by its name | reads |
 | `murdock repos add PATH\|NAME… [--connection CONNECTION]` | Add clones that are there, or repositories of a host to read without one | local |
 | `murdock repos hide NAME\|PATH` | Take one off the list; its folder stays | local |
-| `murdock repos show NAME\|PATH` | Put it back | local |
+| `murdock repos unhide NAME\|PATH` | Put it back | local |
 
 ### murdock clone
 
@@ -1041,9 +1064,7 @@ murdock machines [whoami]
 Machines this one is paired with, and working on them.
 
 ```
-murdock remote [list]
-murdock remote NAME prs
-murdock remote NAME push BRANCH
+murdock remote [NAME]
 ```
 
 | | | Safety |
@@ -1070,10 +1091,10 @@ murdock usage [--machines] [--json]
 Have the open window read something again.
 
 ```
-murdock refresh [WHAT]
+murdock refresh [config|stack|pr|packs]
 ```
 
-WHAT is what changed: config, stack, pr, packs. Everything when left out.
+The word is what changed. Everything when left out.
 
 ### murdock lab
 

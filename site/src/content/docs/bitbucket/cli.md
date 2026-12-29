@@ -99,7 +99,7 @@ the host would refuse it now
 ## Comment, approve and merge
 
 ```sh
-murdock pr 1 comment add "Why 60 s?" --at src/limits/rate_limiter.rs:21 fd5ebad2b1bc8abb022ec2164301d5e1db9a6b99
+murdock pr 1 comment add "Why 60 s?" --at src/limits/rate_limiter.rs:21 --commit fd5ebad2b1bc8abb022ec2164301d5e1db9a6b99
 murdock threads reply 1 1002 "Yes, changed in the next push"
 murdock pr 1 approve
 murdock merge 1 --dry-run

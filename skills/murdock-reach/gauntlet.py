@@ -132,6 +132,11 @@ def verdicts(path):
     return out
 
 
+def reason(words):
+    """The reason as the one word the command takes, or none."""
+    return [" ".join(words)] if words else []
+
+
 def apply(a):
     """`real`, `wrong` and `missed` become labels. `unsure` and `contest` are printed: decide them
     by reading the code, then run the `reach label` line yourself."""
@@ -147,7 +152,7 @@ def apply(a):
         at = next((i for i, w in enumerate(rest) if i and os.path.isfile(w)), None)
         if what == "missed" and at:
             # A label has spaces (`listener add`): it runs up to the first word that is a file here.
-            cmd = ["reach", "label", commit, "--missed", " ".join(rest[:at]), rest[at], *rest[at + 1:]]
+            cmd = ["reach", "label", "missed", commit, "--", " ".join(rest[:at]), rest[at], *reason(rest[at + 1:])]
         elif what.isdigit() and rest[0] in ("real", "wrong"):
             # The critic numbered the round's doors; this binary may number them otherwise, or no
             # longer list one: each is found again by its label and path.
@@ -157,9 +162,9 @@ def apply(a):
             door = theirs.get(int(what))
             n = ours.get(door) if door else None
             if n:
-                cmd = ["reach", "label", commit, str(n), rest[0], *rest[1:]]
+                cmd = ["reach", "label", "mark", commit, "--", str(n), rest[0], *reason(rest[1:])]
             elif door and rest[0] == "real":
-                cmd = ["reach", "label", commit, "--missed", door[0], door[1], *rest[1:]]
+                cmd = ["reach", "label", "missed", commit, "--", door[0], door[1], *reason(rest[1:])]
             else:
                 why = "not in the round" if not door else "this binary no longer lists it"
                 left.append(" ".join(v) + f"   ← {why}")
@@ -167,7 +172,7 @@ def apply(a):
         else:
             left.append(" ".join(v))
             continue
-        print("$", a.bin, *cmd[:5], "…")
+        print("$", a.bin, *cmd[:7], "…")
         if not a.dry_run:
             p = subprocess.run([a.bin, *cmd], capture_output=True, text=True)
             if p.returncode:
@@ -228,14 +233,14 @@ def labels_of(name):
 
 def relabel(a):
     """A `missed` door a pack now finds under its own label, renamed in every commit's labels
-    with `reach label C --rename`."""
+    with `reach label rename C`."""
     names = {name for folder in label_folders() if os.path.isdir(folder) for name in os.listdir(folder)}
     for name in sorted(names):
         if a.commit and not name.startswith(git("rev-parse", a.commit).strip()[:12]):
             continue
         if (a.label, a.path) not in labels_of(name):
             continue
-        p = subprocess.run([a.bin, "reach", "label", name.removesuffix(".toml"), "--rename", a.label, a.path,
+        p = subprocess.run([a.bin, "reach", "label", "rename", name.removesuffix(".toml"), "--", a.label, a.path,
                             a.new_label, a.new_path], capture_output=True, text=True)
         print(f"{name}: " + (p.stdout.strip() or p.stderr.strip()))
 

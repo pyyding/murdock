@@ -1,3 +1,4 @@
+use super::Args;
 use super::stack::print_json;
 use anyhow::{Result, bail};
 use murdock_core::brand::CLI;
@@ -40,7 +41,7 @@ impl Found {
     }
 }
 
-pub(super) fn doctor_cmd(args: &[String]) -> Result<()> {
+pub(super) fn doctor_cmd(args: &Args) -> Result<()> {
     let mut found = Found::default();
     found.ok("version", format!("{CLI} {}", crate::version()));
     config(&mut found);
@@ -57,7 +58,7 @@ pub(super) fn doctor_cmd(args: &[String]) -> Result<()> {
     machine(&mut found);
 
     let broken = found.0.iter().filter(|c| c.verdict == Verdict::Broken).count();
-    if args.iter().any(|a| a == "--json") {
+    if args.on("--json") {
         print_json(&found.0)?;
     } else {
         for c in &found.0 {

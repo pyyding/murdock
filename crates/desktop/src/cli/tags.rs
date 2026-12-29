@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
-use murdock_core::brand::CLI;
 use murdock_core::config::Config;
 use murdock_core::forge::{PrState, PullRequest, filter::Filter};
 use murdock_core::git::{
@@ -15,13 +14,10 @@ use murdock_core::text::{plural, truncate};
 use murdock_core::work::spawn_scoped;
 use serde_json::{Value, json};
 
-use super::safe::Misuse;
+use super::Args;
 use super::stack::print_json;
 use crate::when;
 
-const USAGE: &str = "tags [TAG [--from TAG|BRANCH]] [--find TEXT] [--all] [--limit N] [--pr PR] [--json]";
-
-#[derive(Default)]
 struct Asked<'a> {
     tag: Option<&'a str>,
     from: Option<&'a str>,
@@ -33,32 +29,21 @@ struct Asked<'a> {
 }
 
 impl<'a> Asked<'a> {
-    fn read(args: &'a [String]) -> Result<Self> {
-        let mut asked = Self::default();
-        let mut words = args.iter().map(String::as_str);
-        while let Some(word) = words.next() {
-            match word {
-                "--json" => asked.json = true,
-                "--all" => asked.all = true,
-                "--from" => asked.from = words.next(),
-                "--find" => asked.find = words.next(),
-                "--limit" => asked.limit = words.next(),
-                "--pr" => asked.pr = words.next(),
-                tag if asked.tag.is_none() => asked.tag = Some(tag),
-                _ => bail!(Misuse(format!("usage: {CLI} {USAGE}"))),
-            }
+    fn of(args: &'a Args) -> Self {
+        Asked {
+            tag: args.word(0),
+            from: args.val("--from"),
+            find: args.val("--find"),
+            pr: args.val("--pr"),
+            limit: args.val("--limit"),
+            all: args.on("--all"),
+            json: args.on("--json"),
         }
-        let lists = asked.find.is_some() || asked.limit.is_some() || asked.all;
-        let ways = [asked.tag.is_some(), asked.pr.is_some(), lists].into_iter().filter(|way| *way).count();
-        if ways > 1 || (asked.from.is_some() && asked.tag.is_none()) {
-            bail!(Misuse(format!("usage: {CLI} {USAGE}")));
-        }
-        Ok(asked)
     }
 }
 
-pub(super) fn tags_cmd(args: &[String]) -> Result<()> {
-    let asked = Asked::read(args)?;
+pub(super) fn tags_cmd(args: &Args) -> Result<()> {
+    let asked = Asked::of(args);
     match (asked.tag, asked.pr) {
         (Some(tag), _) => one(tag, asked.from, asked.json),
         (None, Some(pr)) => holding(pr, asked.json),

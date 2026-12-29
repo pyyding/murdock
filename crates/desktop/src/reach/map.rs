@@ -1,5 +1,6 @@
 use std::path::{Component, Path, PathBuf};
 
+use crate::cli::Args;
 use anyhow::{Context as _, Result, bail};
 use murdock_core::brand::{self, CLI, ENV_PREFIX, ID, NAME};
 use murdock_core::git::{Git, remote_address, scan};
@@ -12,11 +13,12 @@ const QUESTION: &str = include_str!("check.md");
 /// Folders down from where it is run that repositories are looked for in.
 const DEPTH: usize = 3;
 
-pub fn run(args: &[String]) -> Result<()> {
-    let to = match args {
-        [] => brand::home().context("no home folder: say where with --to FOLDER")?.join(format!("{ID}-map")),
-        [flag, folder] if flag == "--to" => std::path::absolute(folder)?,
-        _ => bail!("usage: {CLI} reach map [--to FOLDER], in the folder that holds the repositories"),
+pub fn run(args: &Args) -> Result<()> {
+    let to = match args.val("--to") {
+        None => {
+            brand::home().context("no home folder: say where with --to FOLDER")?.join(format!("{ID}-map"))
+        }
+        Some(folder) => std::path::absolute(folder)?,
     };
     let here = std::env::current_dir().context("reading the working directory")?;
     print!("{}", map(&here, &to, brand::home().as_deref())?);

@@ -35,7 +35,10 @@ fn packs_installs_only_with_yes_and_removes() {
     let tmp = std::env::temp_dir().join(murdock_core::brand::temp_name("cli-packs"));
     let into = tmp.join("packs");
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/angular");
-    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let args = |a: &[&str]| {
+        let a: Vec<String> = a.iter().map(|s| s.to_string()).collect();
+        super::typed::checked(&super::spec::find("packs").unwrap().path(&a), &a).unwrap().0
+    };
     let from = src.to_str().unwrap();
 
     assert!(super::packs_cmd(&args(&["install", from]), &into).is_err(), "nobody at a terminal to say yes");
@@ -57,10 +60,14 @@ fn words(line: &str) -> Vec<String> {
     line.split_whitespace().map(String::from).collect()
 }
 
-fn checked(line: &str) -> Result<Vec<String>, String> {
+fn typed(line: &str) -> Result<(super::Args, Vec<String>), String> {
     let all = words(line);
     let spec = super::spec::find(&all[0]).unwrap();
-    super::spec::checked(&spec.path(&all[1..]), &all[1..])
+    super::typed::checked(&spec.path(&all[1..]), &all[1..])
+}
+
+fn checked(line: &str) -> Result<super::Args, String> {
+    typed(line).map(|(args, _)| args)
 }
 
 #[test]
@@ -99,15 +106,15 @@ fn every_command_has_help_that_matches_its_usage() {
         let name = super::spec::called(path);
         let page = super::help::page(path);
         assert!(page.contains("Usage\n") && page.contains("Safety\n"), "{name}");
-        assert!(super::spec::wants_help(s, &words("--help")), "{name}");
+        assert!(super::spec::wants_help(&words("--help")), "{name}");
         let forms = s.forms.join(" ");
         for word in forms.split(|c: char| c.is_whitespace() || "[]|…".contains(c)) {
-            if word.starts_with("--") && s.name() != "help" && !s.words {
+            if word.starts_with("--") && s.name() != "help" {
                 assert!(s.flag(word).is_some(), "{name}: usage has {word}, which is not a flag of it");
             }
         }
         for f in s.flags {
-            let common = ["--dry-run", "--rebuild", "--branch"];
+            let common = ["--dry-run", "--rebuild"];
             assert!(
                 f.names.iter().any(|n| forms.contains(n) || common.contains(n)),
                 "{name}: {} is in no usage line",
@@ -139,35 +146,28 @@ fn a_flag_nobody_wrote_down_never_runs() {
     assert!(checked("track --dry-run").unwrap_err().contains("no flag --dry-run"));
     assert!(checked("builds 12 --lines").unwrap_err().contains("needs N"));
     assert!(checked("push --yes=no").is_err());
-    assert_eq!(checked("push --yes=1a2b3c4d --draft").unwrap(), words("--yes=1a2b3c4d --draft"));
-    assert_eq!(checked("push -y=1a2b3c4d").unwrap(), words("--yes=1a2b3c4d"));
     for apart in ["push --yes 1a2b3c4d", "pr 7 comment 9 delete --yes 1a2b3c4d"] {
         assert!(checked(apart).unwrap_err().contains("--yes=1a2b3c4d"), "{apart}");
     }
-    assert_eq!(checked("delete --yes old").unwrap(), words("--yes old"));
-    assert_eq!(checked("push -y -n").unwrap(), words("--yes --dry-run"));
-    assert_eq!(checked("prs --limit=5 is:open").unwrap(), words("--limit 5 is:open"));
+    let old = checked("delete --yes old").unwrap();
+    assert_eq!((old.words(), old.on("--yes")), (vec!["old"], true));
+    let short = checked("push -y -n").unwrap();
+    assert!(short.on("--yes") && short.on("--dry-run"));
+    let prs = checked("prs --limit=5 is:open").unwrap();
+    assert_eq!((prs.words(), prs.val("--limit")), (vec!["is:open"], Some("5")));
     assert!(checked("machines pair --run").unwrap_err().contains("no flag --run"));
-    assert_eq!(checked("pr 12 title Add --force").unwrap(), words("12 title Add --force"));
 }
 
 #[test]
 fn a_code_is_taken_out_before_the_command_runs() {
-    let run = |line: &str| {
-        let all = words(line);
-        let path = super::spec::find(&all[0]).unwrap().path(&all[1..]);
-        super::spec::codes_of(path[path.len() - 1], checked(line).unwrap())
-    };
     let code = vec!["1a2b3c4d".to_string()];
-    assert_eq!(run("merge 7 --yes=1a2b3c4d"), (words("7"), code.clone()));
-    assert_eq!(run("pr 7 approve --yes=1a2b3c4d"), (words("7 approve"), code));
-    assert_eq!(
-        run("pr 7 comment 9 delete -y=1a2b3c4d"),
-        (words("7 comment 9 delete"), vec!["1a2b3c4d".into()])
-    );
-    assert_eq!(run("merge 7 --yes"), (words("7 --yes"), vec![]));
-    assert_eq!(run("pr 7 title --yes 1a2b3c4d"), (words("7 title --yes 1a2b3c4d"), vec![]));
-    assert_eq!(run("pr 7 title --yes=1a2b3c4d"), (words("7 title --yes=1a2b3c4d"), vec![]));
+    for line in ["merge 7 --yes=1a2b3c4d", "pr 7 approve --yes=1a2b3c4d", "pr 7 comment 9 delete -y=1a2b3c4d"]
+    {
+        let (args, codes) = typed(line).unwrap();
+        assert_eq!((args.on("--yes"), &codes), (false, &code), "{line}");
+    }
+    let (args, codes) = typed("merge 7 --yes").unwrap();
+    assert!(args.on("--yes") && codes.is_empty());
 }
 
 #[test]
@@ -176,14 +176,12 @@ fn help_is_asked_for_where_a_flag_can_be() {
         let all = words(line);
         let spec = super::spec::find(&all[0]).unwrap();
         let path = spec.path(&all[1..]);
-        (super::spec::wants_help(path[path.len() - 1], &all[1..]), super::spec::called(&path))
+        (super::spec::wants_help(&all[1..]), super::spec::called(&path))
     };
-    assert_eq!(help("pr 12 reviewers add --help"), (true, "murdock pr PR reviewers".into()));
+    assert_eq!(help("pr 12 reviewers add --help"), (true, "murdock pr PR reviewers add".into()));
     assert_eq!(help("merge setup -h"), (true, "murdock merge setup".into()));
     assert_eq!(help("remote studio push --help"), (true, "murdock remote NAME push".into()));
-    assert!(!help("pr 12 title Say --help does this").0);
-    assert!(!help("track --title --help").0);
-    assert!(!help("create x -m -h").0);
+    assert!(!help("pr 12 title edit -- --help").0);
 }
 
 #[test]
@@ -203,6 +201,7 @@ fn a_shell_completes_commands_flags_and_subcommands() {
     assert_eq!(says("", "un"), ["untrack", "undo"]);
     assert_eq!(says("pr", "con"), ["conventions"]);
     assert_eq!(says("pr 12", "app"), ["approve"]);
+    assert_eq!(says("pr 12 title", ""), ["edit"]);
     assert_eq!(says("merge", "--o"), ["--one-commit"]);
     assert!(says("pr 12 approve", "").is_empty());
 }
@@ -241,54 +240,108 @@ fn no_help_text_is_a_markdown_link() {
 
 #[test]
 fn a_write_tells_the_window_and_a_read_does_not() {
-    let says = |cmd: &str, args: &[&str]| {
-        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        let name = super::spec::find(cmd).unwrap().name();
-        super::COMMANDS.iter().find(|c| c.name == name).unwrap().writes.of(&args)
+    let says = |line: &str| {
+        let all = words(line);
+        let spec = super::spec::find(&all[0]).unwrap();
+        let command = super::COMMANDS.iter().find(|c| c.name == spec.name()).unwrap();
+        command.writes.of(&spec.path(&all[1..]))
     };
-    assert_eq!(says("track", &[]), Some("stack"));
-    assert_eq!(says("clean-up", &["--yes"]), Some("stack"));
-    for writes in [
-        &["new"][..],
-        &["12", "draft", "on"],
-        &["12", "approve"],
-        &["12", "title", "Other"],
-        &["12", "description", "--file", "d.md"],
-        &["12", "reviewers", "add", "Bo"],
-        &["12", "comment", "add", "Yes"],
+    for (line, what) in [
+        ("track", "stack"),
+        ("clean-up --yes", "stack"),
+        ("pr new", "pr"),
+        ("pr 12 draft on", "pr"),
+        ("pr 12 title edit Other", "pr"),
+        ("pr 12 description edit --file d.md", "pr"),
+        ("pr 12 reviewers add Bo", "pr"),
+        ("pr 12 comment add Yes", "pr"),
+        ("threads reply 12 3 Yes", "pr"),
+        ("assets add a.png", "assets"),
+        ("artifact add a.md", "artifacts"),
+        ("artifact storage downloads work off", "config"),
+        ("members default add Bo", "config"),
+        ("packs remove angular", "packs"),
+        ("repos hide api", "config"),
     ] {
-        assert_eq!(says("pr", writes), Some("pr"), "{writes:?}");
+        assert_eq!(says(line), Some(what), "{line}");
     }
-    for prints in [
-        &["12"][..],
-        &["12", "show", "--json"],
-        &["12", "--json"],
-        &["12", "checks"],
-        &["12", "commits"],
-        &["12", "commits", "--json"],
-        &["12", "title"],
-        &["12", "description"],
-        &["12", "reviewers"],
-        &["conventions"],
+    for line in [
+        "pr 12",
+        "pr 12 show --json",
+        "pr 12 checks",
+        "pr 12 commits",
+        "pr 12 title",
+        "pr 12 description",
+        "pr 12 reviewers",
+        "pr conventions",
+        "artifact",
+        "artifact storage",
+        "packs",
+        "prs",
+        "members",
+        "merge setup",
     ] {
-        assert_eq!(says("pr", prints), None, "{prints:?}");
+        assert_eq!(says(line), None, "{line}");
     }
-    assert_eq!(says("assets", &["add", "a.png"]), Some("assets"));
-    assert_eq!(says("artifact", &["storage"]), None);
-    assert_eq!(says("artifact", &["add", "a.md"]), Some("artifacts"));
-    assert_eq!(says("packs", &["remove", "angular"]), Some("packs"));
-    assert_eq!(says("packs", &[]), None);
-    assert_eq!(says("prs", &[]), None);
-    assert_eq!(says("threads", &["reply", "12", "3", "Yes"]), Some("pr"));
-    assert_eq!(says("artifact", &["storage", "downloads", "work", "off"]), Some("config"));
-    assert_eq!(says("artifact", &["storage", "status"]), None);
 }
 
+/// The commands of a page: in backticks, or a line that starts with one. What it calls something in capitals
+/// or between < and > is a word there.
+fn commands_in(page: &str) -> Vec<String> {
+    let start = format!("{} ", murdock_core::brand::CLI);
+    let mut found = Vec::new();
+    for line in page.lines() {
+        let quoted = line.split('`').skip(1).step_by(2);
+        let alone = [line.trim()].into_iter().filter(|l| !l.contains('`'));
+        let all = quoted.chain(alone).filter_map(|c| c.strip_prefix(&start));
+        found.extend(all.map(|c| c.split(['#', '>', ';']).next().unwrap().trim().to_string()));
+    }
+    found
+}
+
+/// Every page and skill an agent copies a command from.
 #[test]
-fn a_token_typed_after_auth_add_is_refused_without_being_said_back() {
-    let args = ["github", "ghp_x"].map(String::from);
-    let refused = super::repositories::auth_add(&args).expect_err("a token on the command line is refused");
-    assert!(!format!("{refused:#}").contains("ghp_x"), "{refused:#}");
+fn the_pages_name_commands_as_they_are_typed() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = files_under(
+        ["docs", "skills", "site/src", ".claude/skills/verify-murdock"].map(|d| root.join(d)).to_vec(),
+    );
+    files.extend(["README.md", "AGENTS.md"].map(|f| root.join(f)));
+    let (mut ran, mut wrong) = (0, Vec::new());
+    for file in files.iter().filter(|f| f.extension().is_some_and(|e| e == "md" || e == "mdx")) {
+        if file.ends_with("docs/cli.md") {
+            continue;
+        }
+        for line in commands_in(&std::fs::read_to_string(file).unwrap()) {
+            // A list of forms and not one of them.
+            if line.contains(['[', '|', '…', '<']) || line.is_empty() {
+                continue;
+            }
+            let mut all: Vec<String> = Vec::new();
+            for (n, part) in line.split('"').enumerate() {
+                match n % 2 {
+                    0 => all.extend(part.split_whitespace().map(|w| match w {
+                        "PR" | "N" | "NUMBER" => "12".into(),
+                        "HEAD" | "SHA" => "3f9c2ab41d07".into(),
+                        "--yes=CODE" => "--yes".into(),
+                        w => w.trim_matches('\'').to_string(),
+                    })),
+                    _ => all.push(part.into()),
+                }
+            }
+            // Prose that names the command and starts no line of it.
+            let Some(spec) = super::spec::find(&all[0]) else { continue };
+            let path = spec.path(&all[1..]);
+            if all.len() == path.len() && path[path.len() - 1].forms.iter().all(|f| !f.starts_with('[')) {
+                continue;
+            }
+            ran += 1;
+            if let Err(e) = super::typed::checked(&path, &all[1..]) {
+                wrong.push(format!("{}: {line}: {}", file.display(), e.lines().next().unwrap()));
+            }
+        }
+    }
+    assert!(wrong.is_empty() && ran > 100, "{ran}\n{}", wrong.join("\n"));
 }
 
 /// The browser adapter is the maintainers' own: whoever has it can use it, and nobody else is told of it.

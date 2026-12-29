@@ -106,7 +106,7 @@ Otherwise, go on to the fixes.
   `.git/murdock/frameworks/` under the same name: the copy replaces it in this clone. A door the
   critic named as missed counts only under the label and path Reach prints; when the pack names
   it differently, `G relabel OLD_LABEL OLD_PATH NEW_LABEL NEW_PATH` renames it in every
-  commit's labels (`reach label C --rename …` for one commit; `--drop LABEL PATH` takes a
+  commit's labels (`reach label rename C …` for one commit; `reach label drop LABEL PATH` takes a
   verdict away).
 - **A door is where the program is entered.** Mark code entered by a timer, a signal or a lookup
   by string (a notification provider's `send`, picked by `providerList[type]`). The walk goes on
@@ -125,7 +125,7 @@ Then the next round, with a new critic.
 next round number, a new critic, `G apply`, `G score`. Only this first score says how Reach does on a
 change nobody tuned for, so write it down whatever it is, and call the run **useful** only when both
 score 2 or more. Make no fix for them and score again: that is tuning on the test. What they missed
-stays as a label, `murdock reach label H --gap LABEL PATH WHY`, and the next run needs new ones.
+stays as a label, `murdock reach label gap LABEL PATH "WHY" --rev H`, and the next run needs new ones.
 
 Round 3's critic is the last word on the tuned commits: apply its labels, score, and stop whatever the verdict. A fix
 made after it would go to the person unjudged, so write its fixes down for them instead.
@@ -145,7 +145,7 @@ commit, the critic's file, `reach check`. Write `summary.md` there:
 
 When the numbers are right, `murdock reach check --save` keeps them as the baseline: from then on
 `reach check` fails on a real door lost or a wrong one back. It saves nothing while a door the critic
-missed (`MISSING`) is neither found nor said to be a gap (`reach label C --gap LABEL PATH WHY`), or while
+missed (`MISSING`) is neither found nor said to be a gap (`reach label gap LABEL PATH "WHY" --rev C`), or while
 the packs lost sight of something the code still has (`LOST`). `LOST` needs no labels, so it is also the check for later: any
 change that renames a helper or moves a path into a constant fails it.
 

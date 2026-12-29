@@ -1,33 +1,21 @@
-use super::packs::{flag, plain};
+use super::Args;
 use super::{safe, workspace::git};
 use crate::session::connect;
 use anyhow::Context as _;
 use anyhow::{Result, bail};
 use murdock_core::{
     brand::CLI,
-    cli,
     git::Git,
     stack::{Store, pr_of},
 };
 
-pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
+pub(super) fn asset_cmd(args: &Args) -> Result<()> {
     use murdock_core::review::assets;
-    const USAGE: &str = concat!(
-        "usage: ",
-        cli!(),
-        " asset add FILE [--caption TEXT] [--describe] [--branch BRANCH]\n       ",
-        cli!(),
-        " asset list [BRANCH] | remove [--branch BRANCH] N|NAME | publish [BRANCH]"
-    );
     let (_, git) = git()?;
-    let flag = |name: &str| flag(args, name).map(str::to_string);
-    let positional = plain(&args[1.min(args.len())..], &["--caption", "--branch"]);
-    let branch = match flag("--branch").or_else(|| {
-        (!matches!(args.first().map(String::as_str), Some("add" | "remove")))
-            .then(|| positional.first().map(|b| b.to_string()))
-            .flatten()
-    }) {
-        Some(b) => b,
+    let sub = args.word(0);
+    let named = args.word(1).filter(|_| matches!(sub, Some("list" | "publish")));
+    let branch = match args.val("--branch").or(named) {
+        Some(b) => b.to_string(),
         None => git.current_branch()?,
     };
     let publish = |git: &Git| -> Result<()> {
@@ -48,19 +36,15 @@ pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
         }
         Ok(())
     };
-    match args.first().map(String::as_str) {
+    match sub {
         Some("add") => {
-            let file = positional.first().with_context(|| USAGE.to_string())?;
-            let describe = args.iter().any(|a| a == "--describe");
+            let file = args.need(1)?;
+            let describe = args.on("--describe");
             let forge = if describe { Some(connect()?.forge) } else { None };
             if let Some(forge) = forge.filter(|f| !matches!(pr_of(&git, f.as_ref(), &branch), Ok(Some(_)))) {
                 murdock_core::stack::refuse_open(&git, forge.as_ref(), &branch)?;
-                let (a, line) = assets::attach_local(
-                    &git,
-                    &branch,
-                    std::path::Path::new(file),
-                    flag("--caption").as_deref(),
-                )?;
+                let (a, line) =
+                    assets::attach_local(&git, &branch, std::path::Path::new(file), args.val("--caption"))?;
                 let parent = Store::load(&git)?.branches.get(&branch).map(|t| t.parent.clone());
                 let parent = match parent {
                     Some(p) => p,
@@ -72,13 +56,7 @@ pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
                 println!("in the local PR's description; `{CLI} push` sends it up with the pull request");
                 return Ok(());
             }
-            let a = assets::add(
-                &git,
-                &branch,
-                std::path::Path::new(file),
-                flag("--caption").as_deref(),
-                describe,
-            )?;
+            let a = assets::add(&git, &branch, std::path::Path::new(file), args.val("--caption"), describe)?;
             println!("{branch}: added {} as {}", a.name, a.file);
             if describe {
                 publish(&git)?;
@@ -92,7 +70,7 @@ pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
             }
         }
         Some("remove") => {
-            let which = positional.first().with_context(|| USAGE.to_string())?;
+            let which = args.need(1)?;
             let gone = assets::remove(&git, &branch, which)?;
             println!("{branch}: removed {} ({}); its file stays in the store", gone.name, gone.file);
         }
@@ -131,7 +109,7 @@ pub(super) fn asset_cmd(args: &[String]) -> Result<()> {
             }
         }
         Some("publish") => publish(&git)?,
-        _ => bail!("{USAGE}"),
+        _ => bail!("nothing was run: `{CLI} asset --help`"),
     }
     Ok(())
 }
@@ -206,13 +184,9 @@ fn adapter_says(a: &murdock_core::artifact_files::Adapter) {
 }
 
 /// `artifact storage downloads CONNECTION on|off`: the tick of Settings › Artifacts.
-fn turn_downloads(args: &[String]) -> Result<()> {
+fn turn_downloads(args: &Args) -> Result<()> {
     use murdock_core::artifact_files::{browser, goes, setup};
-    let (id, on) = match args {
-        [id, turn] if turn == "on" => (id, true),
-        [id, turn] if turn == "off" => (id, false),
-        _ => bail!("usage: {CLI} artifact storage downloads CONNECTION on|off"),
-    };
+    let (id, on) = (args.need(1)?, args.word(2) == Some("on"));
     let cfg = murdock_core::config::Config::load()?;
     let conn = setup::connection(&cfg, Some(id))?;
     if !goes::has_downloads(&conn) {
@@ -229,26 +203,25 @@ fn turn_downloads(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn setup_storage(args: &[String]) -> Result<()> {
+fn setup_storage(args: &Args) -> Result<()> {
     use murdock_core::artifact_files::{browser, setup};
     safe::a_code_with_yes(args)?;
     let cfg = murdock_core::config::Config::load()?;
-    let named: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
+    let words = args.words();
+    let (what, named) = (words[0], &words[1..]);
     let link = browser::linked();
-    let change = match (args[0].as_str(), named.as_slice()) {
+    let change = match (what, named) {
         ("setup", [] | [_]) => {
             let conn = setup::connection(&cfg, named.first().copied())?;
             let command = murdock_core::setup::command();
             print!("{}", setup::steps(&cfg, &conn, link.as_ref(), &command)?);
             return Ok(());
         }
-        ("set", [id, run]) if !run.trim().is_empty() => {
+        ("set", [id, run]) => {
             setup::set(&cfg, &setup::connection(&cfg, Some(id))?, link.as_ref(), run.trim())?
         }
         ("clear", [id]) => setup::clear(&cfg, &setup::connection(&cfg, Some(id))?, link.as_ref())?,
-        _ => bail!(
-            "usage: {CLI} artifact storage setup [CONNECTION] | set CONNECTION PROGRAM | clear CONNECTION"
-        ),
+        _ => bail!("nothing was run: `{CLI} artifact storage --help`"),
     };
     let Some(change) = change else {
         println!("{}: nothing to change", named[0]);
@@ -256,10 +229,10 @@ fn setup_storage(args: &[String]) -> Result<()> {
     };
     let mut plan = safe::Plan::new();
     change.says.iter().for_each(|l| plan.say(l));
-    let question = if args[0] == "set" { "Set it?" } else { "Take it away?" };
+    let question = if what == "set" { "Set it?" } else { "Take it away?" };
     if plan.ask(args, question)? {
         change.make()?;
-        println!("\n{}", if args[0] == "set" { "Set." } else { "Taken away." });
+        println!("\n{}", if what == "set" { "Set." } else { "Taken away." });
     }
     Ok(())
 }
@@ -284,33 +257,25 @@ fn forge_on(
     Ok(murdock_core::forge::registry::connect_with(conn, &repo)?)
 }
 
-pub(super) fn storage_cmd(args: &[String]) -> Result<()> {
+pub(super) fn storage_cmd(args: &Args) -> Result<()> {
     use murdock_core::{artifact_files, config::Config};
-    if matches!(args.first().map(String::as_str), Some("setup" | "set" | "clear")) {
+    if matches!(args.word(0), Some("setup" | "set" | "clear")) {
         return setup_storage(args);
     }
-    if args.first().is_some_and(|a| a == "downloads") {
-        return turn_downloads(&args[1..]);
+    if args.word(0) == Some("downloads") {
+        return turn_downloads(args);
     }
-    let mut args = args.to_vec();
-    let named = match args.iter().position(|a| a == "--connection") {
-        Some(i) => {
-            let name = args.get(i + 1).context("usage: --connection NAME")?.clone();
-            args.drain(i..i + 2);
-            Some(name)
-        }
-        None => None,
-    };
+    let named = args.val("--connection");
     let here = if named.is_none() { Some(connect()?) } else { None };
     let cfg = Config::load()?;
     let conn = match &here {
         Some(s) => s.config.connection_of(&s.repo).map_err(|e| anyhow::anyhow!("{}", e.says(&s.repo)))?,
-        None => artifact_files::setup::connection(&cfg, named.as_deref())?,
+        None => artifact_files::setup::connection(&cfg, named)?,
     };
     let adapter = artifact_files::for_connection(&conn);
     let forge = || here.as_ref().map(|s| s.forge.as_ref()).context("run this in the repository's folder");
     let any_forge = || here.as_ref().map_or_else(|| forge_on(&cfg, &conn), |s| Ok(s.forge.clone()));
-    match args.first().map(String::as_str) {
+    match args.word(0) {
         Some("status") | None => {
             let goes = match &here {
                 Some(s) => {
@@ -325,26 +290,25 @@ pub(super) fn storage_cmd(args: &[String]) -> Result<()> {
             files_say(&conn, &goes, adapter, cfg.from_env(&conn));
         }
         Some("put") => {
-            let file = args.get(1).context("usage: artifact storage put FILE")?;
+            let file = args.need(1)?;
             println!("{}", any_forge()?.upload_picture(std::path::Path::new(file))?);
         }
         Some("fetch") => {
-            let url = args.get(1).context("usage: artifact storage fetch URL | NAME PR")?;
+            let url = args.need(1)?;
             if artifact_files::attached::is_name(url) {
-                let pr = args.get(2).map(|n| n.trim_start_matches('#').parse());
+                let pr = args.word(2).map(super::host::pr_number);
                 let pr = pr.context(
                     "an attachment is read from its pull request: artifact storage fetch NAME PR",
                 )??;
                 println!("{}", fetch_attachment(forge()?, &conn, pr, url)?.display());
                 return Ok(());
             }
-            let n = artifact_files::fetch_all(any_forge()?.as_ref(), &conn, [url.clone()]);
+            let n = artifact_files::fetch_all(any_forge()?.as_ref(), &conn, [url.to_string()]);
             let path = artifact_files::cached(url).context("it did not come")?;
             println!("{} ({} new)", path.display(), n);
         }
         Some("attachments") => {
-            let pr = args.get(1).map(|n| n.trim_start_matches('#').parse::<u64>());
-            let pr = pr.context("usage: artifact storage attachments PR")??;
+            let pr = super::host::pr_number(args.need(1)?)?;
             let all = forge()?.attached_files(pr)?;
             if all.is_empty() {
                 println!("#{pr}: no attachments");
@@ -368,9 +332,7 @@ pub(super) fn storage_cmd(args: &[String]) -> Result<()> {
                 }
             }
         }
-        _ => bail!(
-            "usage: {CLI} artifact storage [status] | put FILE | fetch URL | fetch NAME PR | attachments PR | allow | setup | set | clear | downloads"
-        ),
+        _ => bail!("nothing was run: `{CLI} artifact storage --help`"),
     }
     Ok(())
 }

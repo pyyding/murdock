@@ -1,3 +1,4 @@
+use super::Args;
 use super::safe::Plan;
 use crate::released;
 use anyhow::{Result, bail};
@@ -6,12 +7,11 @@ use murdock_core::update::{News, lines};
 use semver::Version;
 use std::io::{IsTerminal as _, Write as _};
 
-pub(super) fn update_cmd(args: &[String]) -> Result<()> {
-    let has = |f: &str| args.iter().any(|a| a == f);
+pub(super) fn update_cmd(args: &Args) -> Result<()> {
     let updater = match released::updater() {
         Ok(updater) => updater,
-        Err(off) if has("--check") => {
-            if has("--json") {
+        Err(off) if args.on("--check") => {
+            if args.on("--json") {
                 let says = serde_json::json!({ "version": crate::version(), "updates": false, "why": off.to_string() });
                 println!("{says:#}");
             } else {
@@ -23,7 +23,7 @@ pub(super) fn update_cmd(args: &[String]) -> Result<()> {
     };
     let installed = updater.installed().unwrap_or_else(|| updater.running().clone());
 
-    if has("--back") {
+    if args.on("--back") {
         let Some(previous) = updater.previous() else {
             bail!("the version before {installed} is not here any more")
         };
@@ -35,7 +35,7 @@ pub(super) fn update_cmd(args: &[String]) -> Result<()> {
     }
 
     let offer = updater.look(true)?;
-    if has("--check") && has("--json") {
+    if args.on("--check") && args.on("--json") {
         let next = offer
             .as_ref()
             .map(|o| serde_json::json!({ "version": o.version.to_string(), "date": o.date, "news": o.news }));
@@ -48,7 +48,7 @@ pub(super) fn update_cmd(args: &[String]) -> Result<()> {
         return Ok(());
     };
     let said = newer(&installed, (&offer.version, &offer.date), &offer.news, offer.sha256());
-    if has("--check") {
+    if args.on("--check") {
         println!("`{CLI} update` puts it in place");
         return Ok(());
     }

@@ -1,18 +1,15 @@
+use super::Args;
 use anyhow::{Context as _, Result, bail};
 use murdock_core::reports::issue::Of;
 use murdock_core::reports::{Desk, crash};
 use std::io::IsTerminal as _;
 use std::process::{Command, Stdio};
 
-/// Any other word is what the person says, `--squash` too.
-const FLAGS: [&str; 3] = ["--json", "--idea", "--crash"];
-
-pub(super) fn feedback_cmd(args: &[String]) -> Result<()> {
+pub(super) fn feedback_cmd(args: &Args) -> Result<()> {
     let Some(issues) = crate::reports::issues() else {
         bail!("this build was given no repository to open an issue at");
     };
-    let has = |f: &str| args.iter().any(|a| a == f);
-    let (json, idea, crash) = (has("--json"), has("--idea"), has("--crash"));
+    let (json, idea, crash) = (args.on("--json"), args.on("--idea"), args.on("--crash"));
     let mut report = None;
     let url = if crash {
         let desk = Desk::here().context("no data directory to keep it in")?;
@@ -25,11 +22,7 @@ pub(super) fn feedback_cmd(args: &[String]) -> Result<()> {
         report = Some((desk, found));
         url
     } else {
-        let words: Vec<&str> = args.iter().map(String::as_str).filter(|a| !FLAGS.contains(a)).collect();
-        let text = match words[..] {
-            ["-"] => std::io::read_to_string(std::io::stdin()).context("reading stdin")?,
-            _ => words.join(" "),
-        };
+        let text = args.word(0).map(super::typed::text).transpose()?.unwrap_or_default();
         let of = if idea { Of::Idea } else { Of::Problem };
         let url = issues.form(of, crate::version(), &murdock_core::about::system(), &text);
         url.context("that is longer than an address holds: open one without it, and paste it there")?
