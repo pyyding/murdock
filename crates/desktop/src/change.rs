@@ -3489,7 +3489,7 @@ pub(crate) mod tests {
         assert!(c.pr.is_none() && c.commits.is_empty());
     }
 
-    fn change() -> Change {
+    pub(crate) fn change() -> Change {
         let diff = parse(
             "diff --git a/dir/a.rs b/dir/a.rs\n--- a/dir/a.rs\n+++ b/dir/a.rs\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n",
             Scope::Staged,

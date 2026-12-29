@@ -122,7 +122,6 @@ Run `murdock help`. Add a section on murdock to this repository's AGENTS.md (or 
 
 - reading a change: `murdock diff TARGET`, `murdock comments PR`, `murdock builds PR --log`
 - what the host requires before a merge: `murdock pr PR checks`
-- answering a review thread: `murdock threads reply PR COMMENT TEXT`
 - stack work: `murdock create`, `murdock push --dry-run`, `murdock sync --dry-run`, `murdock undo`
 
 Include these rules. Exit code 3 means nothing changed. Show the plan and ask, then run the command again with the --yes=CODE it printed. If the plan changes, ask again. Always ask before using --rewrite, --over or turning on stack merges. Keep the section under 30 lines.

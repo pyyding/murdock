@@ -511,7 +511,7 @@ impl Main {
                                 button(("comment-t3", row), "Send to thread")
                                     .small()
                                     .icon(Icon::T3)
-                                    .tooltip("Ask the T3 thread that built this to change the code and draft the reply")
+                                    .tooltip("Ask the T3 thread that built this whether the comment is right. It changes nothing before you say yes")
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.comment_to_thread(root, cx)
                                     }))

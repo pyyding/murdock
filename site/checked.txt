@@ -26,7 +26,6 @@ agents.md cli:setup 7918880426af
 agents.md cli:stack 5442b27ba469
 agents.md cli:status 8dbcc6a8e5a7
 agents.md cli:sync 032d3d0c67de
-agents.md cli:threads c1fc137fdeff
 agents.md cli:undo 3bc180e66470
 agents.md crates/desktop/src/cli/safe.rs 8f52370cd8c0
 agents.md docs/cli.md#safety 9a4faae95e9a

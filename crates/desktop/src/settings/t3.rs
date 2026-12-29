@@ -28,7 +28,7 @@ impl Settings {
             .row(row(t, "t3-comment", false).child(div().flex_1().min_w_0().child(titled(
                 t,
                 "Send to thread",
-                "On a teammate's comment: the thread that built the change changes the code, commits, and drafts the reply for you to post",
+                "On a teammate's comment: the thread that built the change checks whether it is right and tells you; it changes nothing before you say yes",
             ))))
             .row(row(t, "t3-build", false).child(div().flex_1().min_w_0().child(titled(
                 t,

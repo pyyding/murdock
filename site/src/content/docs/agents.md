@@ -9,7 +9,7 @@ covers:
   - "docs/cli.md#safety"
 ---
 
-A coding agent can use the Murdock CLI to read a pull request, reply to comments and push a stack. When a command exits with code 3, it has printed a plan and changed nothing.
+A coding agent can use the Murdock CLI to read a pull request and its comments, and push a stack. When a command exits with code 3, it has printed a plan and changed nothing.
 
 **On Bitbucket:** [A command line for Bitbucket Cloud pull requests](/docs/bitbucket/cli) shows the output of each.
 
@@ -92,14 +92,7 @@ When you say “make this one pull request”, the command is `murdock fold`. It
 
 ## Answer a review
 
-```sh
-murdock comments 1
-murdock threads reply 1 1002 "Yes, changed in the next push"
-```
-
-```text
-replied to thread #1002 on pull request #1 as comment #1003
-```
+Your agent can read a thread with `murdock comments 12 COMMENT`, check whether it is right and tell you what it found. Answer the reviewer yourself.
 
 To name a person in a comment, take their handle from `murdock members`. A typed name notifies nobody.
 

@@ -129,17 +129,16 @@ fn change_of(c: &Change) -> String {
     }
 }
 
+/// A comment can be wrong, so it is checked and the person decides before any code changes. A person
+/// answers people: the message asks for no reply and names no command that posts one.
 pub(super) fn comment_brief(c: &Change, thread: &Thread) -> String {
-    let reply = match (&c.pr, thread.comments.first()) {
-        (Some(pr), Some(first)) => {
-            format!(" (`{CLI} threads reply {} {} TEXT` would post it)", pr.id, first.id)
-        }
-        _ => String::new(),
-    };
+    let answers = if thread.comments.len() > 1 { ", with its answers" } else { "" };
     format!(
-        "A comment on {}, for you to answer:\n\n{}\nChange the code where it asks for a change, run \
-         the checks, and commit; do not push. End with the reply it should get{reply}, and do not post it \
-         until I say so.",
+        "A comment on {}{answers}, for you to check:\n\n{}\nFirst find out whether it is right: read the code \
+         it is about, and reproduce the problem where you can. Change nothing yet.\n\n\
+         Tell me in a few lines whether it is a real issue, how you know, and what you would change. If it only \
+         asks a question, tell me what the code says. I answer the comment myself.\n\n\
+         Once I say yes: make the change, run the checks and commit; do not push.",
         change_of(c),
         super::menu::quoted(c, thread.id, true),
     )
@@ -159,4 +158,55 @@ pub(super) fn build_brief(c: &Change, b: &murdock_core::forge::Build) -> String 
         b.state.label().to_lowercase(),
         change_of(c),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(id: u64, parent: Option<u64>, author: &str, body: &str) -> murdock_core::forge::Comment {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "author": author, "author_is_me": false, "body": body, "created_on": "", "parent": parent,
+            "deleted": false, "resolved": false, "kept": false, "edited": false, "pending": false,
+            "inline": parent.is_none().then(|| serde_json::json!({ "path": "dir/a.rs", "to": 2 })),
+        }))
+        .unwrap()
+    }
+
+    fn brief(comments: Vec<murdock_core::forge::Comment>, hosted: bool) -> String {
+        let local = crate::change::tests::change();
+        let c = crate::change::tests::pr_change(comments);
+        let thread = crate::change::threads(&c).remove(0);
+        comment_brief(if hosted { &c } else { &local }, &thread)
+    }
+
+    #[test]
+    fn a_comment_is_checked_first_and_nothing_changes_before_a_yes_or_is_answered() {
+        let first = || said(41, None, "Astrid", "This loses the last row.");
+        let one = brief(vec![first()], true);
+        let more = brief(vec![first(), said(42, Some(41), "Bo", "Only when it is empty.")], true);
+        let local = brief(vec![first()], false);
+        for text in [&one, &more, &local] {
+            let at = |words: &str| text.find(words).unwrap_or_else(|| panic!("no {words:?} in:\n{text}"));
+            let order = [
+                at("First find out whether it is right"),
+                at("Change nothing yet."),
+                at("whether it is a real issue"),
+                at("I answer the comment myself."),
+                at("Once I say yes: make the change"),
+                at("do not push."),
+            ];
+            assert!(order.is_sorted(), "{text}");
+            for word in ["reply", "threads", "post"] {
+                assert!(!text.contains(word), "{word:?} has an agent answer a person: {text}");
+            }
+        }
+        assert!(one.starts_with("A comment on pull request #7 (`feat`), for you to check:"), "{one}");
+        assert!(one.contains("> This loses the last row."), "{one}");
+        assert!(
+            more.contains("(`feat`), with its answers, for you") && more.contains("> Only when"),
+            "{more}"
+        );
+        assert!(local.starts_with("A comment on branch `feat`, for you to check:"), "{local}");
+    }
 }

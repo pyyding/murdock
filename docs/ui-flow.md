@@ -400,8 +400,9 @@ that was pressed still gets its own error. Once a host answers, what is on scree
 ## T3 Code
 
 A comment, a failed build or a conflict can be handed to the T3 Code thread that built the branch. The app
-starts no agent itself. A thread that is sent one commits and **never pushes**, and a reply it would post waits
-to be told to. `[t3] enabled = false` hides all of it (`config.md`).
+starts no agent itself. A comment can be wrong, so its thread first says whether it is right, and changes nothing
+before a yes. A failed build or a conflict is fixed at once. A thread commits and **never pushes**.
+People answer people: nothing here asks an agent for a reply. `[t3] enabled = false` hides all of it (`config.md`).
 
 **Resolve in T3** is a button on a pull request that conflicts with its destination, shown when a thread built
 the branch. It sends the conflict to that thread and waits for its turn to end (`murdock t3 resolve TARGET`).
