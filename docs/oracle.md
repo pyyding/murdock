@@ -289,8 +289,8 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
   trunk is undecided. Found by the dirty-sync oracle's domain.
 
 - **A name a person types that is two things** (2026-12-14) — what the app writes itself is a full ref
-  name, apart from landing a branch (`land.rs`) and the page of a branch only origin has, which say
-  `origin/x`. So this is about those two and a word typed into the command line or a link. Today a local branch wins.
+  name, apart from the page of a branch only origin has, which says
+  `origin/x`. So this is about that one and a word typed into the command line or a link. Today a local branch wins.
   Smallest cases: a branch `origin/main` hides origin's `main`; a branch `abc1234` hides the commit
   whose hash starts so (as in git); a branch `staged` or `15` cannot be given to `diff`, where the word
   means the staged change or pull request 15. For refusing with both readings named: a wrong diff looks

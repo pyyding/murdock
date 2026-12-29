@@ -51,7 +51,6 @@ impl Work {
             Work::Stack(StackOp::Rename { from, to, .. }) => {
                 format!("Rename {from} to {to}, here and on the host")
             }
-            Work::Stack(StackOp::Land(b)) => format!("Merge {b} into trunk and push"),
             Work::Stack(StackOp::CleanUp { branches, trunk }) => format!(
                 "Delete {} branch{} {trunk} already has, or that were given up",
                 branches.len(),
@@ -86,7 +85,6 @@ impl Work {
             Work::Stack(StackOp::PutOn { onto, .. }) => return format!("Put on {onto}").into(),
             Work::Stack(StackOp::Rename { .. }) => "Rename",
             Work::Stack(StackOp::CleanUp { .. }) => "Clean up",
-            Work::Stack(StackOp::Land(_)) => "Merge & push",
             Work::ForcePush { .. } => "Force push",
             Work::Cleanup => "Switch",
             Work::Stack(_) | Work::Push { .. } | Work::PushStack { .. } => "Push",
@@ -116,7 +114,6 @@ impl Work {
                 | StackOp::PushTrunk(_)
                 | StackOp::Delete(_)
                 | StackOp::CleanUp { .. }
-                | StackOp::Land(_)
         ) || matches!(op, StackOp::Rename { approved: None, .. })
     }
 
@@ -666,7 +663,7 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
     match work {
         Work::Stack(op) => {
             let git = &match op {
-                StackOp::Delete(_) | StackOp::CleanUp { .. } | StackOp::Land(_) => session.git()?.clone(),
+                StackOp::Delete(_) | StackOp::CleanUp { .. } => session.git()?.clone(),
                 _ => session.git_for(op.branch())?,
             };
             match op {
@@ -677,7 +674,6 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
                 StackOp::PushOver(b) => flow_plan::push_over(git, Some(forge), b),
                 StackOp::PushTrunk(b) => flow_plan::push_trunk(git, b),
                 StackOp::Delete(b) => flow_plan::delete(git, forge, b),
-                StackOp::Land(b) => flow_plan::land(git, forge, b),
                 StackOp::CleanUp { branches, .. } => flow_plan::clean_up(git, forge, branches),
                 StackOp::Rename { .. } => unreachable!("planned above"),
                 other => Ok(Plan { steps: vec![notice::capitalised(&other.label())], ..Plan::default() }),

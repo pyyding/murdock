@@ -381,6 +381,95 @@ pub(super) mod tests {
         held.unwrap_or_else(|why| panic!("{why}"));
     }
 
+    fn words(m: &mut Main, _: &mut gpui::Window, cx: &mut gpui::Context<Main>) {
+        use murdock_core::{review::words::Unsent, stack::PrField};
+        let Some(crate::app::Load::Ready(c)) = m.reading.detail_mut() else { return };
+        c.words = Unsent::after(None, c.pr.as_ref().unwrap(), PrField::Title, Some("Another"));
+        m.open_words(cx);
+    }
+
+    /// The law: ⌘W closes the one thing on top and leaves all under it, the window and its tabs too.
+    #[test]
+    fn closing_by_key_takes_only_what_lies_on_top() {
+        as_the_window(|cx| {
+            let (main, cx, _, _dir) = up(cx);
+            main.update(cx, |m, cx| m.close_composer(cx));
+            let seen = |m: &Main| {
+                let up: Vec<Layer> = Layer::ALL.iter().copied().filter(|l| m.is_up(*l)).collect();
+                let tabs: Vec<_> = m.tabs.iter().map(|t| t.id).collect();
+                (up, m.front(), m.active, tabs, m.reading.artifact_fills())
+            };
+            let over: Vec<(String, Opens)> = OPENS
+                .into_iter()
+                .map(|(layer, opens)| (format!("{layer:?}"), opens))
+                .chain([
+                    ("Onboarding".into(), (|m, window, cx| m.open_onboarding(window, cx)) as Opens),
+                    ("Settings".into(), |m, window, cx| m.open_settings(None, window, cx)),
+                    ("History".into(), |m, window, cx| m.open_history(window, cx)),
+                    ("Words".into(), words),
+                ])
+                .collect();
+            let first = if cfg!(target_os = "macos") { "cmd-w" } else { "ctrl-w" };
+            // The key may be another one.
+            cx.update(|_, cx| cx.bind_keys([gpui::KeyBinding::new("alt-w", crate::CloseWindow, None)]));
+            for (home, closes) in [(false, first), (true, "alt-w")] {
+                if home {
+                    does(&main, cx, |m, _, cx| m.switch_tab(None, cx));
+                }
+                for (what, opens) in &over {
+                    // They are about the pull request in front.
+                    if home && ["Review", "Merge", "Decline", "Words"].contains(&what.as_str()) {
+                        continue;
+                    }
+                    let (windows, was) = (cx.windows().len(), main.read_with(cx, |m, _| seen(m)));
+                    does(&main, cx, *opens);
+                    assert!(main.read_with(cx, |m, _| seen(m)) != was, "{what} is up");
+                    presses(cx, closes);
+                    assert_eq!(cx.windows().len(), windows, "{what}, home {home}: the window went");
+                    let now = main.read_with(cx, |m, _| seen(m));
+                    assert!(now == was, "{what}, home {home}: more than it went, or it is still up");
+                }
+            }
+            let windows = cx.windows().len();
+            cx.simulate_keystrokes("secondary-w");
+            cx.run_until_parked();
+            assert_eq!(cx.windows().len(), windows - 1, "with nothing on top the window goes");
+        });
+    }
+
+    #[test]
+    fn the_ninth_key_goes_to_the_last_tab_however_many_there_are() {
+        as_the_window(|cx| {
+            let (main, cx, fake, first, _dir) = page_up(cx);
+            cx.update(|_, cx| {
+                cx.bind_keys(crate::keys::bindings(&crate::keys::resolve(&Default::default())))
+            });
+            does(&main, cx, |m, _, _| m.settings = None);
+            let ninth = |cx: &mut VisualTestContext| {
+                cx.simulate_keystrokes("secondary-9");
+                cx.run_until_parked();
+                main.read_with(cx, |m, _| (m.active, m.history.history_view))
+            };
+            does(&main, cx, |m, _, cx| {
+                m.switch_tab(None, cx);
+                m.tabs.clear();
+            });
+            assert_eq!(ninth(cx), (None, false), "with none, the list stays");
+            let more = [first, fake.open_as("ann", "two", "main"), fake.open_as("ann", "three", "main")];
+            does(&main, cx, |m, _, cx| {
+                more.into_iter().for_each(|id| m.open_pr(0, id, cx));
+                m.switch_tab(Some(0), cx);
+            });
+            let last = main.read_with(cx, |m, _| m.tabs.len()) - 1;
+            assert_eq!(ninth(cx), (Some(last), false));
+            does(&main, cx, |m, window, cx| {
+                m.open_history(window, cx);
+                m.switch_tab(Some(0), cx);
+            });
+            assert!(ninth(cx).1, "History stands after them all");
+        });
+    }
+
     /// Writes in the code's search, then has `opens` put something up over the page.
     fn from_the_search(main: &Entity<Main>, cx: &mut VisualTestContext, opens: Opens) {
         main.update_in(cx, |m, window, cx| m.open_find(window, cx));

@@ -1,19 +1,9 @@
 use super::{Main, ops::StackOp};
-use crate::select;
-use crate::typo::{Size, Typeset};
-use crate::{
-    theme::Theme,
-    ui::{button, meta},
-};
-use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, SharedString, div, px};
+use gpui::{Context, SharedString};
 use murdock_core::{
     forge::PrState,
     stack::{BranchInfo, BranchState, residue},
 };
-
-use murdock_core::config::{Config, Land, RepoRef};
-use murdock_core::stack::land_label;
 
 use super::menu::MenuAct;
 impl crate::app::Repos {
@@ -73,63 +63,7 @@ impl Main {
         })
     }
 
-    pub(super) fn ask_land_default(&mut self, repo: usize, cx: &mut Context<Self>) {
-        if self.repos.session(repo).is_some_and(|s| s.land().is_none()) {
-            self.running.land_ask = Some(repo);
-            crate::frames::notify(cx);
-        }
-    }
-
-    pub(super) fn set_land(&mut self, repo: usize, land: Land, cx: &mut Context<Self>) {
-        if self.running.land_ask == Some(repo) {
-            self.running.land_ask = None;
-        }
-        if let Some(settings) = &mut self.settings
-            && let Some(which) = self.repos.get(repo).map(|r| r.session.repo.clone())
-            && let Some(p) = settings.picker.picked.iter_mut().find(|p| p.repo.same(&which))
-        {
-            p.land = Some(land);
-        }
-        let Some(session) = self.repos.session(repo) else { return };
-        *session.land.lock().unwrap_or_else(|e| e.into_inner()) = Some(land);
-        let which = session.repo.clone();
-        tracing::info!(target: "murdock::ui", "{} lands on {}", which.full_name(), land.as_str());
-        let what = format!("remember where {} lands", which.full_name());
-        self.save_quietly(None, what, move || Config::write_land(&which, land), cx);
-        self.after_write(repo, false, cx);
-        crate::frames::notify(cx);
-    }
-
-    pub(crate) fn set_land_of(&mut self, repo: &RepoRef, land: Land, cx: &mut Context<Self>) {
-        if let Some(settings) = &mut self.settings
-            && let Some(p) = settings.picker.picked.iter_mut().find(|p| p.repo.same(repo))
-        {
-            p.land = Some(land);
-        }
-        match self.repos.iter().position(|r| r.session.repo.same(repo)) {
-            Some(ix) => self.set_land(ix, land, cx),
-            None => {
-                let which = repo.clone();
-                self.save(
-                    move || Config::write_land(&which, land),
-                    cx,
-                    |this, wrote, _| {
-                        if let Err(e) = wrote {
-                            this.fail_with("save where branches land", &e);
-                        }
-                    },
-                );
-                crate::frames::notify(cx);
-            }
-        }
-    }
-
-    pub(super) fn tell_settings_trunks(&mut self) {
-        let trunks: Vec<(RepoRef, String)> = self
-            .repos
-            .iter()
-            .filter_map(|r| Some((r.session.repo.clone(), r.branch.as_ref()?.trunk.clone())))
-            .collect();
+    pub(super) fn tell_settings_repos(&mut self) {
         let found: Vec<_> =
             self.repos.iter().map(|r| (r.session.repo.clone(), r.session.found_bases())).collect();
         let pictures = self.repos.iter().filter_map(|r| {
@@ -141,55 +75,7 @@ impl Main {
         let pictures = pictures.collect();
         if let Some(settings) = &mut self.settings {
             settings.picker.pictures = pictures;
-            settings.picker.trunks = trunks;
             settings.picker.found = found;
         }
-    }
-
-    pub(super) fn land_ask_card(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let repo = self.running.land_ask?;
-        let trunk = self.repos.trunk_of(repo)?;
-        let name = self.repos.repo_label(repo);
-        Some(
-            select::page(
-                select::column::card("land-ask"),
-                crate::ui::raised(t)
-                    .id("land-ask")
-                    .occlude()
-                    .absolute()
-                    .right(px(12.))
-                    .top(px(56.))
-                    .w(px(360.))
-                    .p_3()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .type_size(Size::Small)
-                    .child(div().text_color(t.text).font_weight(FontWeight::MEDIUM).child(select::read(
-                        format!("Land branches in {name} straight on {trunk} by default?"),
-                    )))
-                    .child(meta(
-                        t,
-                        select::read(format!(
-                            "Their button becomes {} instead of Push & create PR, which moves to the menu. \
-                         Settings › Repositories changes it",
-                            land_label(&trunk)
-                        )),
-                    ).whitespace_normal())
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .justify_end()
-                            .child(button("land-ask-no", "Not now").small().on_click(cx.listener(
-                                move |this, _: &ClickEvent, _, cx| this.set_land(repo, Land::Pr, cx),
-                            )))
-                            .child(button("land-ask-yes", "Yes").small().primary().on_click(cx.listener(
-                                move |this, _: &ClickEvent, _, cx| this.set_land(repo, Land::Trunk, cx),
-                            ))),
-                    ),
-            )
-            .into_any_element(),
-        )
     }
 }

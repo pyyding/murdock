@@ -11,8 +11,8 @@ use murdock_core::forge::{Forge, PrState, ProviderKind, stack_order};
 use murdock_core::git::Git;
 use murdock_core::git::journal::{self, By, Recording};
 use murdock_core::stack::{
-    Action, BranchState, PrField, branch_states, fold, local_prs, plan, pr_text, pull_remote, push_branch,
-    push_over, rename, resubmit, set_pr_text, submit_all, submit_local, sync, untrack,
+    Action, BranchState, PrField, branch_states, fold, local_prs, offers, plan, pr_text, pull_remote,
+    push_branch, push_over, rename, resubmit, set_pr_text, submit_all, submit_local, sync, untrack,
 };
 use murdock_core::stack::{
     Restacked, Store, Submitted, Yes, push_over_seen, restack, said::push_sentence, submit_current_branch,
@@ -421,6 +421,7 @@ fn a_push_over_that_was_stopped_is_planned_anew_on_what_origin_has() {
     let origin = t.path().join("origin.git");
     let theirs = sh(&origin, &["commit-tree", "feat^{tree}", "-p", "feat", "-m", "theirs"]);
     sh(&origin, &["update-ref", "refs/heads/feat", &theirs]);
+    commit(&work, "g.txt", "g\n", "feat: two");
     let shown = git.rev_parse("origin/feat").unwrap();
     let why = push_over_seen(&git, None, "feat", Some(&shown), &Yes::default()).unwrap_err().to_string();
     assert!(why.contains("Look again"), "{why}");
@@ -824,6 +825,17 @@ fn a_branch_only_behind_origin_says_so_and_offers_pull() {
         assert_eq!((b.facts.unpushed, b.facts.rewrites, b.facts.ahead), (false, false, 0));
         let on_top: Vec<_> = b.origin_only.iter().map(|c| c.message.subject.as_str()).collect();
         assert_eq!(on_top, ["theirs"]);
+        // A push over it could only take their commit off.
+        let offered = offers::offers(&[&b], &b, &offers::Around { git: true, ..Default::default() });
+        assert!(!offered.contains(&offers::Offer::PushOver), "{offered:?}");
+        let there = sh(&work, &["ls-remote", "origin"]);
+        let why = plan::push_over(&git, None, "feat-b").unwrap().blocked.expect("nothing of mine goes up");
+        assert_eq!(
+            why,
+            "feat-b has nothing of its own to push: origin has 1 commit on top of it. Pull feat-b to take it in"
+        );
+        assert_eq!(push_over(&git, "feat-b").unwrap_err().to_string(), why);
+        assert_eq!(sh(&work, &["ls-remote", "origin"]), there);
     }
     pull_remote(&git, "feat-b").unwrap();
     assert_eq!(row().state, BranchState::Open { approved: false, draft: false });

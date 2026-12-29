@@ -263,10 +263,6 @@ pub mod title {
         format!("Fast-forward {branch} from origin")
     }
 
-    pub fn fast_forward_to(branch: &str, to: &str) -> String {
-        format!("Fast-forward {branch} to {to}")
-    }
-
     pub fn push_plain(branch: &str) -> String {
         format!("Push {branch} to origin, fast-forward only")
     }
@@ -1381,6 +1377,9 @@ pub fn push_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<P
         return Ok(Plan::blocked(format!("origin/{branch} is gone")));
     }
     Plan::pinned(git, (branch, None), || {
+        if let Some(why) = super::only_behind(git, branch, &crate::git::on_origin(branch)) {
+            return Ok(Plan::blocked(why));
+        }
         let gone = gone_with(git, branch)?;
         let named = gone.iter().take(GONE);
         let mut notes: Vec<String> =
@@ -1401,8 +1400,6 @@ pub fn push_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<P
         Ok(plan)
     })
 }
-
-pub use super::land::plan as land;
 
 /// The plan to show, and the rename's own plan: the one run once it is agreed to.
 pub fn rename(git: &Git, forge: &dyn Forge, from: &str, to: &str) -> (Plan, Option<super::rename::Plan>) {

@@ -9,7 +9,7 @@ use crate::{
     git::{Git, Refs},
     stack::{
         BranchInfo, BranchState, BranchStatus, Facts, Hop, IN_FLIGHT_ASKED, Page, Store, bases, in_flight,
-        in_flight_over, land_by_default, of_pull_request, tidy, tidy_heard,
+        in_flight_over, of_pull_request, tidy, tidy_heard,
     },
     trace::timed,
 };
@@ -176,7 +176,7 @@ impl Session {
             git_alone(self.forge.as_ref(), |forge| in_flight_over(git, forge, &store, &live, page, refs))?;
         self.in_flight_left.store(read.unexamined, Relaxed);
         let mut out = read.rows;
-        self.dress(git, &live, &mut out, offline.is_none())?;
+        self.dress(&live, &mut out, offline.is_none());
         let mut branches: Vec<String> = refs.heads.keys().cloned().collect();
         branches.sort();
         *self.local_branches.write().unwrap_or_else(|e| e.into_inner()) = branches;
@@ -208,15 +208,11 @@ impl Session {
         })
     }
 
-    fn dress(&self, git: &Git, live: &[String], out: &mut [BranchInfo], online: bool) -> Result<()> {
+    fn dress(&self, live: &[String], out: &mut [BranchInfo], online: bool) {
         for info in out.iter_mut() {
             info.current |= live.contains(&info.branch);
         }
-        if self.land() == Some(crate::config::Land::Trunk) {
-            land_by_default(out, &git.trunk()?);
-        }
         self.mark_bases(out, online);
-        Ok(())
     }
 
     fn mark_bases(&self, out: &mut [BranchInfo], online: bool) {
@@ -272,7 +268,7 @@ impl Session {
         self.in_flight_looked.fetch_add(page.limit, Relaxed);
         self.in_flight_left.store(read.unexamined, Relaxed);
         let mut out = read.rows;
-        self.dress(git, &live, &mut out, offline.is_none())?;
+        self.dress(&live, &mut out, offline.is_none());
         Ok(out)
     }
 }

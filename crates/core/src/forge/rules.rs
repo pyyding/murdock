@@ -222,7 +222,17 @@ impl MergeRules {
     }
 
     pub fn warnings(&self) -> impl Iterator<Item = String> {
-        self.checks.iter().filter(|c| !c.blocks && c.standing != Standing::Met).map(|c| match c.standing {
+        self.warns(|_| true)
+    }
+
+    /// The same without the builds that run, for a page that counts those itself.
+    pub fn warnings_but_running(&self) -> impl Iterator<Item = String> {
+        self.warns(|c| (&c.rule, c.standing) != (&Rule::Builds, Standing::Waiting))
+    }
+
+    fn warns(&self, of: fn(&Check) -> bool) -> impl Iterator<Item = String> {
+        let open = move |c: &&Check| !c.blocks && c.standing != Standing::Met && of(c);
+        self.checks.iter().filter(open).map(|c| match c.standing {
             Standing::Unknown => c.says(),
             _ => format!("{}. The host merges it anyway", c.says()),
         })

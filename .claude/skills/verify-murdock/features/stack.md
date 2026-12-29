@@ -30,8 +30,7 @@ Preconditions: baseline; `$V up`; billing-api's #1 open on the host (no merge ye
 ## Gotchas
 
 - Do not press Escape before Merge: Escape closes the page, and the click then hits nothing.
-- The window merges #1 while its page says "Builds running"; `murdock merge 1` refuses the same with
-  "stops at pay-412-usage-rate-limits: 1 build running". The two front doors disagree. Seen 2026-12-15;
-  which is right is not decided.
+- The window merges #1 over a running build, and its card says "1 build is still running"; `murdock merge 1` refuses
+  the same with "stops at pay-412-usage-rate-limits: 1 build running". Decided so on 2026-12-29.
 - After this, #1 is merged on origin while a new window's fake host has it open again: run `toasts.md`
   (which reads #1) in a second home, as it says.

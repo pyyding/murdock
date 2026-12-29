@@ -50,6 +50,7 @@ generated = ["src/api/client.ts"]
 | Key | Goes to |
 |---|---|
 | `]` `[` | the next or previous file |
+| `l` `h` | the same, where a bracket takes two keys |
 | `n` `p` | the next or previous change in the file |
 | `↓` `↑` | the next or previous line |
 | `shift-n` `shift-p` | the next or previous open thread, in any file |

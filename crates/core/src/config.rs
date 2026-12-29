@@ -363,8 +363,6 @@ pub struct PickedRepo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_picks: Option<MergePicks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub land: Option<Land>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync: Option<SyncHow>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bases: Vec<String>,
@@ -430,23 +428,6 @@ impl SyncHow {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Land {
-    #[default]
-    Pr,
-    Trunk,
-}
-
-impl Land {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Land::Pr => "pr",
-            Land::Trunk => "trunk",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct MergePicks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -496,7 +477,6 @@ impl PickedRepo {
             connection: None,
             path: None,
             merge_picks: None,
-            land: None,
             sync: None,
             bases: Vec::new(),
             default_reviewers: Vec::new(),
@@ -950,10 +930,6 @@ impl Config {
     pub fn merge_strategy(&self) -> Result<Option<MergeStrategy>> {
         let Some(name) = &self.merge else { return Ok(None) };
         parse_strategy(name).map(Some)
-    }
-
-    pub fn write_land(repo: &RepoRef, land: Land) -> Result<PathBuf> {
-        at_home(|path| write_land_to(path, repo, land))
     }
 
     pub fn write_repo_reviewers(repo: &RepoRef, who: &[DefaultReviewer]) -> Result<PathBuf> {
@@ -1547,14 +1523,6 @@ pub(crate) fn upsert_repo(doc: &mut toml_edit::DocumentMut, picked: &PickedRepo)
     Ok(())
 }
 
-pub fn write_land_to(path: &std::path::Path, repo: &RepoRef, land: Land) -> Result<()> {
-    edit_config(path, |doc| {
-        let entry = repo_entry(doc, repo)?;
-        assign(&mut entry["land"], land.as_str());
-        Ok(())
-    })
-}
-
 pub fn edit_bases_to(
     path: &std::path::Path,
     repo: &RepoRef,
@@ -1860,24 +1828,6 @@ mod tests {
         assert_eq!(cfg.picked(&repo).unwrap().path.as_deref(), Some(std::path::Path::new("/x")));
         write_merge_picks_to(&path, &repo, &MergePicks::default()).unwrap();
         assert!(!std::fs::read_to_string(&path).unwrap().contains("merge_picks"));
-    }
-
-    #[test]
-    fn where_a_repositorys_branches_land_is_written_on_its_entry_and_unset_means_never_asked() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.toml");
-        let text =
-            "[[repos]]\nprovider = \"bitbucket\"\nworkspace = \"acme\"\nrepo = \"widgets\"\npath = \"/x\"\n";
-        std::fs::write(&path, text).unwrap();
-        let repo = Config::parse(text).unwrap().repos[0].repo.clone();
-        assert_eq!(Config::parse(text).unwrap().picked(&repo).unwrap().land, None);
-        write_land_to(&path, &repo, Land::Trunk).unwrap();
-        let written = std::fs::read_to_string(&path).unwrap();
-        assert!(written.contains("land = \"trunk\""), "{written}");
-        assert_eq!(Config::parse(&written).unwrap().picked(&repo).unwrap().land, Some(Land::Trunk));
-        write_land_to(&path, &repo, Land::Pr).unwrap();
-        let back = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(back.picked(&repo).unwrap().land, Some(Land::Pr));
     }
 
     #[test]
@@ -2356,10 +2306,7 @@ mod tests {
         assert!(!cfg.t3.enabled);
         assert_eq!(cfg.keys["next-file"].all(), ["j", "]"]);
         let repo = &cfg.repos[0];
-        assert_eq!(
-            (repo.connection.as_deref(), repo.sync, repo.land),
-            (Some("work"), Some(SyncHow::Merge), None)
-        );
+        assert_eq!((repo.connection.as_deref(), repo.sync), (Some("work"), Some(SyncHow::Merge)));
         assert_eq!(
             repo.merge_picks.as_ref().and_then(MergePicks::strategy),
             Some(MergeStrategy::FastForward)

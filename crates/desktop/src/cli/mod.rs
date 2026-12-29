@@ -40,8 +40,8 @@ use host::{builds, comments, issues, members, pr_cmd, prs, threads_cmd};
 use packs::packs_cmd;
 use repositories::{clone_cmd, repos_cmd};
 use stack::{
-    branches, clean_up_cmd, create_cmd, decline, delete_cmd, fold_cmd, land_cmd, local_cmd, merge_cmd,
-    pull_cmd, rename_cmd, restack_cmd, stack_cmd, status, step_cmd, submit, sync_cmd, track_cmd, untrack_cmd,
+    branches, clean_up_cmd, create_cmd, decline, delete_cmd, fold_cmd, local_cmd, merge_cmd, pull_cmd,
+    rename_cmd, restack_cmd, stack_cmd, status, step_cmd, submit, sync_cmd, track_cmd, untrack_cmd,
 };
 use t3::t3_cmd;
 use workspace::{auth_cmd, history, open_cmd, secrets_cmd, usage_cmd};
@@ -146,7 +146,6 @@ static COMMANDS: &[Command] = &[
     moves("fold", fold_cmd, STACK),
     cmd("sync", sync_cmd, STACK),
     moves("merge", merge_cmd, STACK),
-    moves("land", land_cmd, STACK),
     moves("clean-up", clean_up_cmd, STACK),
     cmd("history", history, Writes::Never),
     cmd("usage", usage_cmd, Writes::Never),

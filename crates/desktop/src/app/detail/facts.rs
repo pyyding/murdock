@@ -577,7 +577,6 @@ impl Main {
             }
             let branch = l.branch.clone();
             let finish = self.info_of(repo, &l.branch).cloned();
-            let lands_on = finish.as_ref().and_then(|i| i.lands_on.clone());
             let landed = finish.as_ref().is_some_and(|i| i.facts.landed && i.state == BranchState::Merged);
             if l.branch.starts_with("origin/") {
                 meta_row = meta_row.child(
@@ -598,21 +597,6 @@ impl Main {
                         ))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.delete_branch(repo, &info, info.branch.clone(), cx)
-                        })),
-                );
-            } else if let Some(trunk) = lands_on {
-                bar.act(
-                    button("land", murdock_core::stack::land_label(&trunk))
-                        .icon(Icon::Merge)
-                        .primary()
-                        .small()
-                        .tooltip(format!(
-                            "Put {branch} on {trunk} — rebased first if {trunk} has moved — and push {trunk}, \
-                             with no pull request. A plain push: {trunk} is never written over. The branch and \
-                             its clean worktree go after; Create PR is in the ⋯ menu"
-                        ))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.stack_op(repo, StackOp::Land(branch.clone()), cx)
                         })),
                 );
             } else {
@@ -883,7 +867,7 @@ impl Main {
                     let mut p = pill(said, Tone::Warning).read();
                     if !listed.is_empty() {
                         p = p.tooltip(match behind {
-                            true => format!("{listed}\n\nPull brings these here; Force push drops them from origin"),
+                            true => format!("{listed}\n\nPull brings these here"),
                             false => format!(
                                 "Not pushed from this repository:\n{listed}\n\nPull brings these here and keeps my \
                                  commits; Force push drops them from origin"
@@ -892,18 +876,20 @@ impl Main {
                     }
                     meta_row = meta_row.child(p);
                     bar.act(self.pull_button(repo, &branch, behind, cx));
-                    let over = button("push-over", "Force push")
-                        .icon(Icon::Push)
-                        .small()
-                        .tooltip(format!("Replace what origin/{branch} holds with my commits"));
-                    bar.second(
-                        Keep::Second,
-                        self.push_drawn(over, repo, &branch).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
-                                this.stack_op(repo, StackOp::PushOver(branch.clone()), cx)
-                            },
-                        )),
-                    );
+                    if !behind {
+                        let over = button("push-over", "Force push")
+                            .icon(Icon::Push)
+                            .small()
+                            .tooltip(format!("Replace what origin/{branch} holds with my commits"));
+                        bar.second(
+                            Keep::Second,
+                            self.push_drawn(over, repo, &branch).on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.stack_op(repo, StackOp::PushOver(branch.clone()), cx)
+                                },
+                            )),
+                        );
+                    }
                 }
                 Some(BranchState::ParentGone { .. }) => {
                     let buttons = info.map(|i| self.parent_gone_buttons(repo, i, cx));
@@ -1534,7 +1520,6 @@ mod tests {
             // The page has its button on a line of its own (`newer_line`).
             First::Own(Op::Sync { .. }) => "merge",
             First::Own(Op::Delete { .. }) => "delete-branch",
-            First::Own(Op::Land { .. }) => "land",
             First::Own(op) => panic!("{op:?} is no page's first"),
             First::PushStack(_) => "push-stack",
             First::Below(_) => "restack-below",
@@ -1554,11 +1539,6 @@ mod tests {
             for n in 0..4000 {
                 let pair = (a_branch("low", 3), a_branch("feat", 7));
                 let (low, feat) = pair.new_tree(runner).unwrap().current();
-                let mut rows = [low, feat];
-                if n % 3 == 0 {
-                    murdock_core::stack::land_by_default(&mut rows, "main");
-                }
-                let [low, feat] = rows;
                 m.repos[0].read = Read::held(Load::Ready(vec![low.clone(), feat.clone()]));
                 m.nav.place = if n % 2 == 0 { Place::ALL } else { Place::repo(0) };
                 m.reread_list();
@@ -1606,7 +1586,7 @@ mod tests {
             apart.first_key_value(),
             apart.keys()
         );
-        assert_eq!(seen.len(), 14, "{seen:?}");
+        assert_eq!(seen.len(), 13, "{seen:?}");
     }
 
     /// A draft out of date has the buttons of one that is not: Mark as ready first, then the push where one waits.

@@ -8,7 +8,6 @@ mod exact;
 pub mod fold;
 pub mod gone;
 pub mod hop;
-pub mod land;
 pub mod links;
 pub mod merge;
 pub mod newer;
@@ -46,13 +45,11 @@ pub use exact::{Back, PutsBack, Yes};
 use exact::{Look, upload, upload_over};
 pub use gone::{ParentGone, parent_gone};
 pub use hop::{hop, hop_back, tops};
-pub use land::land;
 pub use merge::{Plan as MergePlan, Step as MergeStep, Stop as MergeStop, Why as MergeStopped};
 pub use pull::pull_remote;
 pub use state::{
     Action, BranchInfo, BranchState, Facts, IN_FLIGHT_ASKED, InFlight, Op, Page, approved_of, branch_states,
-    in_flight, in_flight_over, land_by_default, land_label, of_pull_request, pushed, restate, rewritten_with,
-    state_of, uploaded,
+    in_flight, in_flight_over, of_pull_request, pushed, restate, rewritten_with, state_of, uploaded,
 };
 pub use store::{Hop, NotHere, Pushed, Store, Tracked, Upstream};
 use tips::Tips;
@@ -163,7 +160,6 @@ pub fn trunk_ahead(st: &BranchStatus) -> Option<BranchInfo> {
         stacked: false,
         base: true,
         facts: state::Facts { no_origin: st.no_origin, ..Default::default() },
-        lands_on: None,
         origin_only: Vec::new(),
     })
 }
@@ -2409,7 +2405,6 @@ pub fn local_branches(git: &Git, store: &Store) -> Result<Vec<BranchInfo>> {
                 current: tip.branch == current,
                 base: false,
                 facts,
-                lands_on: None,
                 origin_only: Vec::new(),
             }
         })
@@ -2446,7 +2441,6 @@ pub fn branches(git: &Git, store: &Store) -> Result<Vec<BranchInfo>> {
             current: false,
             base: false,
             facts,
-            lands_on: None,
             origin_only: Vec::new(),
         }
     }));
@@ -3045,6 +3039,20 @@ pub fn push_over_rewriting(git: &Recording, branch: &str, rewrite: &[String]) ->
     push_over_seen(git, None, branch, None, &Yes { rewrite, ..Yes::default() })
 }
 
+/// Why nothing of `branch` goes over `there`, what origin has of it: with no commit of its own, such a push only takes
+/// commits off.
+pub fn only_behind(git: &Git, branch: &str, there: &str) -> Option<String> {
+    let more =
+        git.is_ancestor(branch, there).then(|| git.subjects(branch, there).map_or(0, |all| all.len()))?;
+    (more > 0).then(|| {
+        let them = if more == 1 { "it" } else { "them" };
+        format!(
+            "{branch} has nothing of its own to push: origin has {more} commit{} on top of it. Pull {branch} to take {them} in",
+            crate::text::plural(more)
+        )
+    })
+}
+
 pub fn push_over_seen(
     git: &Recording,
     forge: Option<&dyn Forge>,
@@ -3061,6 +3069,9 @@ pub fn push_over_seen(
     }
     if seen.is_some_and(|s| s != remote) {
         bail!("someone pushed to {branch} while you were looking; nothing was pushed. Look again");
+    }
+    if let Some(why) = only_behind(git, branch, &remote) {
+        bail!(why);
     }
     spare_merged(git, forge, &mut look)?;
     let step = progress::step(plan::title::push_over(branch));
@@ -3090,16 +3101,11 @@ pub fn delete_branch(git: &Recording, forge: &dyn Forge, branch: &str) -> Result
     {
         bail!("#{} from {branch} is still open; decline it first", pr.id);
     }
-    drop_branch(git, Some(forge), (branch, &git.rev_parse(branch)?), None)
+    drop_branch(git, forge, (branch, &git.rev_parse(branch)?))
 }
 
 /// The branch, with the commit it is done at: one made since keeps it, and its worktree.
-pub(crate) fn drop_branch(
-    git: &Git,
-    forge: Option<&dyn Forge>,
-    (branch, tip): (&str, &str),
-    onto: Option<&str>,
-) -> Result<String> {
+pub(crate) fn drop_branch(git: &Git, forge: &dyn Forge, (branch, tip): (&str, &str)) -> Result<String> {
     if git.rev_parse(branch)? != tip {
         bail!("{branch} has a commit since");
     }
@@ -3107,13 +3113,13 @@ pub(crate) fn drop_branch(
     refuse_while_it_waits(git, &store, branch)?;
     refuse_while_kept(git, branch)?;
     let trunk = git.trunk()?;
-    let left = if onto.is_none() { parent_gone(git, forge, &store, branch)? } else { None };
-    let parent = onto
-        .map(str::to_string)
-        .or_else(|| left.as_ref().map(|gone| gone.onto.clone()))
+    let left = parent_gone(git, Some(forge), &store, branch)?;
+    let parent = left
+        .as_ref()
+        .map(|gone| gone.onto.clone())
         .or_else(|| store.get(branch).map(|t| t.parent.clone()))
         .unwrap_or_else(|| trunk.clone());
-    let along = left.as_ref().is_some_and(|gone| !gone::needs_none(git, forge, gone, branch));
+    let along = left.as_ref().is_some_and(|gone| !gone::needs_none(git, Some(forge), gone, branch));
     let mut said = Vec::new();
     if let Some(path) = git.worktree_of(branch)? {
         progress::run(plan::title::remove_worktree(&path), || git.remove_worktree(&path))?;
@@ -3133,8 +3139,7 @@ pub(crate) fn drop_branch(
                 ct.base = git.merge_base(&git.newest(&parent), &c)?;
             }
         }
-        if let Some(forge) = forge
-            && let Some(pr) = pr_of(git, forge, &c)?
+        if let Some(pr) = pr_of(git, forge, &c)?
             && pr.state == PrState::Open
             && pr.destination_branch == branch
         {

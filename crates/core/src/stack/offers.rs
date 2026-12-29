@@ -29,9 +29,6 @@ pub enum Offer {
         parent: String,
         pr: Option<u64>,
     },
-    Land {
-        trunk: String,
-    },
     Delete {
         merged: bool,
     },
@@ -49,7 +46,6 @@ pub fn fold_label(parent: &str, pr: Option<u64>) -> String {
 pub struct Around {
     pub git: bool,
     pub local_only: bool,
-    pub trunk: Option<String>,
     /// How a branch is brought up to date with where it goes.
     pub how: SyncHow,
 }
@@ -78,9 +74,7 @@ pub fn offers(infos: &[&BranchInfo], info: &BranchInfo, around: &Around) -> Vec<
             out.push(Offer::NewPr { on_host: false })
         }
         BranchState::Local { .. } if pushable => out.push(Offer::SubmitDraft),
-        BranchState::RemoteChanged | BranchState::Behind { .. } if !around.local_only => {
-            out.push(Offer::PushOver)
-        }
+        BranchState::RemoteChanged if !around.local_only => out.push(Offer::PushOver),
         _ => {}
     }
     if around.git
@@ -104,14 +98,6 @@ pub fn offers(infos: &[&BranchInfo], info: &BranchInfo, around: &Around) -> Vec<
         && let Some((parent, pr)) = fold_parent(infos, &info.branch)
     {
         out.push(Offer::Fold { parent, pr });
-    }
-    if let Some(trunk) = &around.trunk {
-        match (&info.lands_on, &info.state) {
-            (None, _) if info.can_land(trunk) => out.push(Offer::Land { trunk: trunk.clone() }),
-            (Some(_), BranchState::Branch { .. }) => out.push(Offer::NewPr { on_host }),
-            (Some(_), BranchState::Local { .. }) if pushable => out.push(Offer::Submit),
-            _ => {}
-        }
     }
     if info.can_delete() {
         out.push(Offer::Delete { merged: info.state == BranchState::Merged });
@@ -350,7 +336,6 @@ pub fn first(infos: &[&BranchInfo], info: &BranchInfo, local_only: bool, unasked
         Some(Op::OpenPr { .. }) | None => first_of(info.pr.as_ref().filter(|_| up_as_it_is(info))?, unasked),
         Some(Op::Delete { .. }) if info.page_pr().is_some() => None,
         Some(Op::Delete { branch }) => Some(First::Own(Op::Delete { branch })),
-        Some(op @ Op::Land { .. }) => Some(First::Own(op)),
         Some(_) if info.pr_not_known() => None,
         Some(Op::Submit { .. } | Op::Push { .. } | Op::PushTrunk { .. } | Op::Pull { .. }) if local_only => {
             None
@@ -465,8 +450,7 @@ mod tests {
     #[test]
     fn trunk_ahead_offers_nothing_but_its_push() {
         let trunk = trunk_row();
-        let around =
-            Around { git: true, local_only: false, trunk: Some("main".into()), ..Default::default() };
+        let around = Around { git: true, local_only: false, ..Default::default() };
         assert_eq!(offers(&[&trunk], &trunk, &around), Vec::new());
     }
 
@@ -474,8 +458,7 @@ mod tests {
     fn one_whose_parent_is_gone_can_go_elsewhere() {
         let state = BranchState::ParentGone { parent: "low".into(), onto: "main".into() };
         let row = BranchInfo { branch: "top".into(), state, ..trunk_row() };
-        let around =
-            Around { git: true, local_only: false, trunk: Some("main".into()), ..Default::default() };
+        let around = Around { git: true, local_only: false, ..Default::default() };
         assert!(offers(&[&row], &row, &around).contains(&Offer::Retarget));
     }
 

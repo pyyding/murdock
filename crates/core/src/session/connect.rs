@@ -416,7 +416,6 @@ pub(super) fn open(
     let dirs =
         reader.map(|g| super::Dirs { git_dir: g.git_dir().into(), common_dir: g.git_common_dir().into() });
     let merge_picks = cfg.picked(&repo).and_then(|p| p.merge_picks.clone()).unwrap_or_default();
-    let land = cfg.picked(&repo).and_then(|p| p.land);
     let sync = cfg.picked(&repo).and_then(|p| p.sync).unwrap_or_default();
     let bases = cfg.picked(&repo).map(|p| p.bases.clone()).unwrap_or_default();
     Ok(Session {
@@ -431,7 +430,6 @@ pub(super) fn open(
         merge,
         merge_picks: Mutex::new(merge_picks),
         merges_asked: Mutex::default(),
-        land: Mutex::new(land),
         sync: Mutex::new(sync),
         bases: Mutex::new(bases),
         bases_memo: Mutex::default(),

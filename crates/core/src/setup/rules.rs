@@ -120,10 +120,6 @@ pub fn text(place: &Place, answers: &Answers) -> String {
             "“Make this one pull request” is `{cli} fold` on the branch on top. Make no new branch."
         ),
         format!(
-            "Reach (`{cli} intel entrypoints`) can miss or invent doors. Teach it only when the person asks for that:\n  \
-             run `{cli} reach teach [FOLDER]` and follow it. What you write stays in this clone unless they ask to share it."
-        ),
-        format!(
             "`{cli} link [PR|BRANCH …]` prints the link that opens a pull request in {NAME}, also a local one. In a chat, \
              post the one `--web` gives."
         ),

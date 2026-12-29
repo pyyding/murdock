@@ -820,7 +820,6 @@ impl Main {
                 remove_after_sync: Vec::new(),
                 merge: None,
                 merge_strategy: MergeStrategy::Squash,
-                land_ask: None,
                 pending_merge: None,
                 merge_anew: None,
                 nothing_merged: None,
@@ -1300,21 +1299,48 @@ impl Main {
         }
     }
 
+    /// Closes the card or the menu over the page, where one is up: `layer`, or one that is none.
+    fn shut_on_top(&mut self, layer: Option<Layer>, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if let Some(layer) = layer {
+            self.close_layer(layer, window, cx);
+            return true;
+        }
+        let help = self.reading.stack_help.is_pinned();
+        if help {
+            self.reading.stack_help.shut(cx);
+        }
+        let shut = help || self.update_card.shut(cx);
+        if shut {
+            crate::frames::notify(cx);
+        }
+        shut
+    }
+
+    /// ⌘W takes away what lies on top, as Escape does, and only then a tab or the window. A comment being written
+    /// is part of its page and is kept.
+    fn close_front(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let layer = self.top_layer().filter(|l| *l != Layer::Composer);
+        if self.shut_on_top(layer, window, cx) {
+        } else if self.settings.is_some() {
+            self.uncovers_page(window, cx);
+        } else if self.history.history_view {
+            self.close_history(cx);
+        } else if self.reading.artifact_fills() && self.on_the_page() {
+            self.leave_artifact(cx);
+        } else if self.on_file_tabs() {
+            self.ide_tabs(None, cx);
+        } else if self.active.is_some() {
+            self.close_active_tab(cx);
+        } else {
+            self.close_window(window, cx)
+        }
+    }
+
     /// The key is bound as an action, and gpui runs a bound action
     /// before any key-down listener hears the press, so a layer cannot take escape for itself
     /// with a listener: it is closed from here or the page behind it hears the key.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.reading.stack_help.is_pinned() && self.top_layer().is_none() {
-            self.reading.stack_help.shut(cx);
-            crate::frames::notify(cx);
-            return;
-        }
-        if let Some(layer) = self.top_layer() {
-            self.close_layer(layer, window, cx);
-            return;
-        }
-        if self.update_card.shut(cx) {
-            crate::frames::notify(cx);
+        if self.shut_on_top(self.top_layer(), window, cx) {
             return;
         }
         if self.film_has_keys() {
@@ -1682,20 +1708,7 @@ impl Render for Main {
                 this.window.keys_open = !this.window.keys_open;
                 crate::frames::notify(cx);
             }))
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                if !matches!(this.dialog(), None | Some(Layer::Onboarding)) {
-                    return;
-                }
-                if this.on_file_tabs() {
-                    this.ide_tabs(None, cx);
-                } else if this.history.history_view {
-                    this.close_history(cx);
-                } else if this.active.is_some() {
-                    this.close_active_tab(cx);
-                } else {
-                    this.close_window(window, cx)
-                }
-            }))
+            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| this.close_front(window, cx)))
             .on_action(cx.listener(Self::select_all))
             .on_action(|_: &crate::Minimize, window, _| window.minimize_window())
             .on_action(|_: &crate::WindowFullScreen, window, _| window.toggle_fullscreen())
@@ -1803,6 +1816,9 @@ impl Render for Main {
                         let to = match go {
                             GoTab::List => None,
                             GoTab::Tab(ix) => Some(*ix),
+                            // The history stands after the tabs, and with neither the list is all there is.
+                            GoTab::Last if this.history.history_tab => Some(this.tabs.len()),
+                            GoTab::Last => this.tabs.len().checked_sub(1),
                         };
                         match to {
                             Some(ix) if ix >= this.tabs.len() => {
@@ -1886,7 +1902,6 @@ impl Render for Main {
             .children(crate::frames::region("window_corner", || self.window_corner(&t, cx)))
             .children(crate::frames::region("reload", || self.reload_stroke(&t, cx)))
             .children(crate::frames::region("toast_layer", || self.toast_layer(&t, window, cx)))
-            .children(crate::frames::region("land_ask_card", || self.land_ask_card(&t, cx)))
             .children(crate::frames::region("picker", || self.picker_menu(&t, cx)))
             .children(crate::frames::region("stack_menu", || self.stack_menu(&t, cx)))
             .children(crate::frames::region("commit_menu", || self.commit_menu(&t, cx)))

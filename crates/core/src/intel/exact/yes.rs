@@ -57,7 +57,7 @@ pub fn asks_in_short(what: &str, around: &[String]) -> String {
         }
     };
     format!(
-        "{what} can run the project’s code on your computer, also from later pull requests.{too} Only for projects you trust."
+        "{what} can run the project’s code on your computer, also from later pull requests. It may download a tool.{too} Only for projects you trust."
     )
 }
 

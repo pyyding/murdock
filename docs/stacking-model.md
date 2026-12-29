@@ -268,9 +268,8 @@ The base is never worked out from history.
     merged names the commits nobody else holds, first. Clean up goes on past a branch that refuses and names it,
     and keeps one that somebody else's pull request goes to. The window, the phone and the command line offer the
     same ones (`stack::residue`), and a branch that has a row goes by what its row says.
-27. **Landing straight on trunk** (`murdock land`): fetch, refuse if trunk has commits origin does not, rebase
-    if trunk moved, then a **plain** push before anything local moves. Not for a branch stacked on another. It
-    is the default only in a repository where somebody answered so (`[[repos]] land`).
+27. **No branch goes straight into trunk from here** (2026-12-29): `land` is gone from the command line, the window
+    and the phone. A pull request is merged, or plain git does it.
 28. **Where a new pull request goes:** first the upstream the branch was cut from, then the destination last
     chosen here, each only if it holds the fork point. A destination need only exist on origin.
     With no code host connected (origin is a folder, or no account reaches it), Push sends the branches to
@@ -345,7 +344,7 @@ The base is never worked out from history.
     it can. Where an edit, an untracked file or an **ignored** one is on a path the move changes or adds, that
     branch stays exactly where it was with what stacks on it, the rest moves and is pushed, and the report
     names the branch and the file. A merged branch checked out here goes to trunk with the edits, or stays.
-    - Only Pull, and what rebases or merges in the checkout itself, needs it clean: Land, a Sync by merge, the hop.
+    - Only Pull, and what rebases or merges in the checkout itself, needs it clean: a Sync by merge, the hop.
     - A stack merge stops before anything lands when a branch it restacks on the way is checked out with
       anything uncommitted, untracked or ignored files included, so it never stops halfway.
     - The branch left is restacked by the next Sync, once its checkout can take it (5).

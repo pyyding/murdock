@@ -3263,10 +3263,9 @@ every_op! {
     Retarget => on(LOW),
     PushDraft => on(HIGH),
     PushStack => on(LOW),
-    PushOver => on(Scene { theirs: true, ..LOW }),
+    PushOver => on(Scene { ahead: true, theirs: true, ..LOW }),
     PushTrunk => on(Scene { own_trunk: true, which: "main", ..LOW }),
     Fold => on(Scene { up: true, ..HIGH }),
-    Land => on(LOOSE),
     Delete => (Box::new(|| {
         let w = World::scene(LOW);
         w.forge.merge(1, &MergeRequest::default()).unwrap();

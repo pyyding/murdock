@@ -7,7 +7,7 @@ use super::{moved, no};
 use crate::forge::PrState;
 use crate::session::Session;
 use crate::stack::offers::{self, Around, Offer};
-use crate::stack::{self, BranchInfo, BranchState, fold, land_label, plan as plans, plan::title};
+use crate::stack::{self, BranchInfo, BranchState, fold, plan as plans, plan::title};
 
 pub(super) fn trunk_row(s: &Session) -> Option<BranchInfo> {
     let st = stack::branch_status(s.git().ok()?, s.forge.as_ref()).ok()?;
@@ -24,21 +24,16 @@ fn residue(s: &Session, infos: &[BranchInfo]) -> Result<Vec<String>> {
 }
 
 pub(super) fn more(s: &Session, infos: &[BranchInfo], info: &BranchInfo) -> Vec<OpButton> {
-    offered(s, infos, info, s.git().ok().and_then(|g| g.trunk().ok()))
+    offered(s, infos, info)
 }
 
-pub(super) fn offered(
-    s: &Session,
-    infos: &[BranchInfo],
-    info: &BranchInfo,
-    trunk: Option<String>,
-) -> Vec<OpButton> {
+pub(super) fn offered(s: &Session, infos: &[BranchInfo], info: &BranchInfo) -> Vec<OpButton> {
     if s.git.is_none() {
         return Vec::new();
     }
     let all: Vec<&BranchInfo> = infos.iter().collect();
     let how = s.sync_how();
-    let around = Around { git: true, local_only: s.local_only(), trunk, how };
+    let around = Around { git: true, local_only: s.local_only(), how };
     let own = read::page_op(s, infos, info).map(|b| b.op);
     let mut out = Vec::new();
     if !s.local_only()
@@ -74,7 +69,6 @@ pub(super) fn offered(
             Offer::Sync { label } => (OpKind::Sync, label),
             Offer::Retarget => (OpKind::Retarget, "Switch target".into()),
             Offer::Fold { parent, pr } => (OpKind::Fold, offers::fold_label(&parent, pr)),
-            Offer::Land { trunk } => (OpKind::Land, land_label(&trunk)),
             Offer::Delete { .. } => (OpKind::Delete, "Delete branch".into()),
         };
         if Some(button.0) != own && !out.iter().any(|b| b.op == button.0) {
@@ -178,7 +172,6 @@ pub(super) fn plan(
             Err(e) => stuck("Fold into the branch under it", &format!("{e:#}")),
             Ok(f) => folding(f, told),
         },
-        OpKind::Land => (land_label(&git.trunk()?), plans::land(git, s.forge.as_ref(), branch)?, Run::Land),
         OpKind::Delete => (format!("Delete {branch}"), plans::delete(git, forge, branch)?, Run::Delete),
         OpKind::Untrack => {
             let above = offers::untracked_with(&all, branch)
@@ -292,7 +285,7 @@ pub(super) fn list(s: &Session, can_act: bool) -> Result<BranchesView> {
     let infos = read::branches(s)?;
     let trunk = s.git()?.trunk()?;
     let row = |i: &BranchInfo| crate::remote::phone::wire::MineRow {
-        more: if can_act { offered(s, &infos, i, Some(trunk.clone())) } else { Vec::new() },
+        more: if can_act { offered(s, &infos, i) } else { Vec::new() },
         ..read::mine_row(s, &infos, 0, i, can_act)
     };
     let shown = read::shown(&infos);

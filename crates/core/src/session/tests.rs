@@ -356,7 +356,7 @@ fn a_hidden_repository_under_a_connection_is_not_picked_again() {
         .remove(0)
         .repo;
     let entry = format!(
-        "[[repos]]\nprovider = \"local\"\nworkspace = {:?}\nrepo = \"notes\"\npath = {:?}\nland = \"trunk\"\n",
+        "[[repos]]\nprovider = \"local\"\nworkspace = {:?}\nrepo = \"notes\"\npath = {:?}\nsync = \"merge\"\n",
         repo.workspace,
         path.to_str().unwrap()
     );
@@ -372,7 +372,7 @@ fn a_hidden_repository_under_a_connection_is_not_picked_again() {
     crate::config::show_repo_in(&file, &repo).unwrap();
     let cfg = read();
     assert_eq!(cfg.shown().count(), 1);
-    assert!(cfg.picked(&repo).unwrap().land.is_some(), "its settings were kept");
+    assert!(cfg.picked(&repo).unwrap().sync.is_some(), "its settings were kept");
 
     std::fs::remove_dir_all(&path).unwrap();
     crate::config::hide_repo_in(&file, &repo).unwrap();

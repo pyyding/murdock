@@ -79,23 +79,6 @@ impl Settings {
 
         out.push(pane(Section::Repositories, "clone workspace origin local"));
         for p in self.picker.added() {
-            if p.path.is_none() && p.cloned_at().is_none() {
-                continue;
-            }
-            let r = &p.repo;
-            let trunk =
-                self.picker.trunks.iter().find(|(x, _)| x.same(r)).map_or("trunk", |(_, t)| t.as_str());
-            out.push(entry(
-                Section::Repositories,
-                id(format!("land-{}-{}", r.workspace, r.repo)),
-                format!("{} lands", r.repo),
-                format!(
-                    "Lands: Pull request or Straight to {trunk} · land trunk merge push pull request pr {}",
-                    r.full_name()
-                ),
-            ));
-        }
-        for p in self.picker.added() {
             out.push(entry(
                 Section::Repositories,
                 id(super::repos::row_id(&p.repo)),

@@ -66,7 +66,6 @@ fn info(r: &Row) -> BranchInfo {
         stacked: false,
         base: r.base,
         facts: Facts::default(),
-        lands_on: None,
         origin_only: vec![],
     }
 }

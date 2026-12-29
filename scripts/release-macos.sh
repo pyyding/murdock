@@ -2,6 +2,7 @@
 set -e
 . "$(dirname "$0")/release-env.sh"
 [ "$(uname -s)" = Darwin ] || die "the macOS release is built on a Mac"
+command -v cmake >/dev/null 2>&1 || die "the build needs cmake: brew install cmake"
 UNSIGNED=0
 [ "${1:-}" != --unsigned ] || UNSIGNED=1
 

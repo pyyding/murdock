@@ -622,6 +622,125 @@ mod tests {
         });
     }
 
+    /// The law: a box between two lines of code has as much free over it as under it, whatever is in it.
+    #[test]
+    fn a_box_between_lines_of_code_stands_in_the_middle_of_its_room() {
+        use crate::change::{BOX_END, BOX_GAP, InBox};
+        const ENDS: u32 = 80;
+        let on = |line| Some(InlineAnchor::line("dir/a.rs", Some(line), None));
+        // Every open box on the page: free over it, free under it.
+        fn boxes(main: &gpui::Entity<Main>, cx: &mut VisualTestContext) -> Vec<(f32, f32)> {
+            draws(cx);
+            let rows = main.read_with(cx, |m, _| read(m).rows.clone());
+            let ends = rows.iter().enumerate().filter_map(|(n, r)| match r {
+                DiffRow::Air { at: at @ (InBox::Top | InBox::Bottom), .. } => Some((n, *at)),
+                _ => None,
+            });
+            let ends: Vec<_> = ends.collect();
+            let free = ends.chunks(2).map(|both| {
+                let [(top, InBox::Top), (bottom, InBox::Bottom)] = both else { panic!("{both:?}") };
+                let mut at = |name: &str, n: &usize| {
+                    cx.debug_bounds(named(format!("{name}-{n}"))).unwrap_or_else(|| panic!("{name} {n}"))
+                };
+                let (over, under) = (at("box-end", top), at("box-end", bottom));
+                assert_eq!((over.size.height, under.size.height), (px(BOX_END), px(BOX_END)), "inside it");
+                let free = (over.top() - at("row", top).top(), at("row", bottom).bottom() - under.bottom());
+                (f32::from(free.0), f32::from(free.1))
+            });
+            free.collect()
+        }
+        let settles = |cx: &mut VisualTestContext| {
+            for _ in 0..4 {
+                draws(cx);
+                cx.update(|window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+            }
+        };
+        as_the_window(|cx| {
+            let (main, cx, fake, id, dir) = page_up(cx);
+            let url = picture(&dir, "c.png", (400, 190));
+            let one = fake.comment_as("bo", id, "One line.", on(2));
+            fake.comment_as("cy", id, BODY, on(2));
+            fake.comment_as("bo", id, &format!("![it]({url})"), on(4));
+            page_with(&main, cx, &fake, id, Pane::Files);
+            // Only rows in sight are drawn.
+            cx.simulate_resize(size(px(1440.), px(2400.)));
+            // The page comes with one of its own on the same line.
+            assert_eq!(boxes(&main, cx), [(BOX_GAP, BOX_GAP); 4], "three on one line, and a picture");
+
+            let row = main.read_with(cx, |m, _| read(m).row_of(one.id).unwrap());
+            main.update_in(cx, |m, window, cx| m.open_composer(Some(row), window, cx));
+            settles(cx);
+            assert_eq!(boxes(&main, cx), [(BOX_GAP, BOX_GAP); 4], "while one is answered");
+            let card = cx.debug_bounds("composer-card").expect("it is drawn");
+            let end = main.read_with(cx, |m, _| {
+                let rows = &read(m).rows;
+                (row..).find(|n| matches!(rows[*n], DiffRow::Air { at: InBox::Bottom, .. })).unwrap()
+            });
+            let end = cx.debug_bounds(named(format!("box-end-{end}"))).unwrap();
+            assert_eq!(card.bottom(), end.bottom() - px(1.), "it goes down to the border of the box");
+            main.update(cx, |m, cx| m.close_composer(cx));
+
+            main.update(cx, |m, cx| {
+                let mut said = theirs(&fake, id);
+                said.iter_mut().filter(|c| c.id == one.id).for_each(|c| c.resolved = true);
+                said.push(Comment {
+                    parent: Some(one.id),
+                    ..said.iter().find(|c| c.id == one.id).unwrap().clone()
+                });
+                said.last_mut().unwrap().id += 1000;
+                said.extend(held().into_iter().map(|c| Comment { inline: c.inline.and(on(6)), ..c }));
+                m.deliver(&DetailKey::Pr { repo: 0, id }, Ok(change(said, &fake, id)), cx);
+            });
+            assert_eq!(
+                boxes(&main, cx),
+                [(BOX_GAP, BOX_GAP); 4],
+                "one is folded, and one waits for its review"
+            );
+            main.update(cx, |m, cx| {
+                let Some(Load::Ready(c)) = m.reading.detail_mut() else { panic!() };
+                assert!(c.unfold(one.id, true));
+                crate::frames::notify(cx);
+            });
+            assert_eq!(boxes(&main, cx), [(BOX_GAP, BOX_GAP); 5], "resolved, with an answer, and open again");
+        });
+        as_the_window(|cx| {
+            let (main, cx, fake, id, _dir) = page_up(cx);
+            for line in [2, ENDS] {
+                page_with(&main, cx, &fake, id, Pane::Files);
+                cx.simulate_resize(size(px(1440.), px(2400.)));
+                let row = main.read_with(cx, |m, _| {
+                    let is = |r: &DiffRow| matches!(r, DiffRow::Line { new_no, .. } if *new_no == Some(line));
+                    read(m).rows.iter().position(is).unwrap()
+                });
+                main.update_in(cx, |m, window, cx| m.open_composer(Some(row), window, cx));
+                let first = main.read_with(cx, |m, _| m.composer.as_ref().unwrap().rows);
+                let mut stood = None;
+                for says in ["", "a", "a\nb\nc\nd\ne", "a\nb\nc\nd\ne\nf\ng"] {
+                    main.update(cx, |m, cx| {
+                        m.composer.as_ref().unwrap().input.update(cx, |f, cx| f.set_text(says, cx));
+                    });
+                    settles(cx);
+                    let (room, rows) = main
+                        .read_with(cx, |m, _| (read(m).room().unwrap(), m.composer.as_ref().unwrap().rows));
+                    if says.is_empty() {
+                        assert_eq!(rows, first, "it opens as high as it stays");
+                    }
+                    let mut at =
+                        |n: usize| cx.debug_bounds(named(format!("row-{n}"))).expect("the row is drawn");
+                    let (over, under) = (at(room).top(), at(room + rows - 1).bottom());
+                    let card = cx.debug_bounds("composer-card").expect("it is drawn");
+                    let free = (card.top() - over, under - card.bottom());
+                    assert_eq!(free, (px(BOX_GAP), px(BOX_GAP)), "line {line}, {says:?}");
+                    if line != ENDS {
+                        assert_eq!(*stood.get_or_insert(card.top()), card.top(), "it grows downwards");
+                    }
+                }
+                main.update(cx, |m, cx| m.close_composer(cx));
+            }
+        });
+    }
+
     /// A file that says it is a picture of this size, which is all that is read of it before it is drawn.
     fn picture(dir: &tempfile::TempDir, name: &str, (w, h): (u32, u32)) -> String {
         let file = dir.path().join(name);

@@ -105,7 +105,7 @@ murdock builds 2 --log --tests
 
 **Waiting** means nothing is wrong: an approval is missing, a build is still running, it is not in the merge queue yet, or somebody else has the right to merge. **Blocked** means somebody has to fix something first, such as a conflict, a failed build or a request for changes.
 
-If an earlier commit was built but the newest one wasn’t, Murdock says “No build yet for the newest commit” and **Merge** is off. If no build has started three minutes after the push, or Murdock can’t read the builds, it tells you which and offers **Merge anyway**. A commit that says to skip CI merges as usual. The page’s build list shows only the builds of the newest commit.
+If an earlier commit was built but the newest one wasn’t, Murdock says “No build yet for the newest commit” and **Merge** is off. If no build has started three minutes after the push, or Murdock can’t read the builds, it tells you which and offers **Merge anyway**. A commit that says to skip CI merges as usual. Where your host merges over a build that still runs, the merge card says “1 build is still running” and you decide. `murdock merge` stops there. The page’s build list shows only the builds of the newest commit.
 
 After you approve, resolve a thread or mark a draft as ready, Murdock asks the host again. Until it answers, the list says it is being checked and **Merge** waits.
 
@@ -141,6 +141,7 @@ To take it back, turn off the switch in **Settings › Repositories** or run `mu
 | `page up` `page down` | a page of any of them |
 | `space` `shift-space` | on through the text of a page, or back up |
 | `]` `[` | next or previous file |
+| `l` `h` | the same, where a bracket takes two keys |
 | `n` `p` | next or previous change in the file |
 | `↓` `↑` | next or previous line of the code, with `shift` to pick several |
 | `c` | comment on that line, on the picked ones, or on the pull request |
@@ -154,7 +155,7 @@ To take it back, turn off the switch in **Settings › Repositories** or run `mu
 | `i` | [stack merge help](/docs/stacks#merge) when **Set up** is available |
 | `?` | every key |
 
-⌘1 is the list, ⌘2 to ⌘9 are your tabs, and ⌘, opens Settings. On Linux hold Ctrl instead.
+⌘1 is the list, ⌘2 to ⌘8 are your tabs, ⌘9 is the last one, and ⌘, opens Settings. On Linux hold Ctrl instead.
 
 You can change them under `[keys]` in `~/.config/murdock/config.toml`:
 

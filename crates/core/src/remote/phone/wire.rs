@@ -25,7 +25,7 @@ wire! {
     #[serde(rename_all = "snake_case")]
     pub enum OpKind {
         Push, Restack, Sync, Pull, Merge, CancelAutoMerge, Undo,
-        Open, Retarget, PushDraft, PushStack, PushOver, PushTrunk, Fold, Land, Delete,
+        Open, Retarget, PushDraft, PushStack, PushOver, PushTrunk, Fold, Delete,
         Untrack, CleanUp,
         OpenOnHost,
         Hide,

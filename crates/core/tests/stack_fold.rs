@@ -1322,13 +1322,6 @@ fn ends_no_wait(hows: &[&str]) {
                 adds(&w.work, "trunk");
                 sh(&w.work, &["push", "-q", "origin", "main"]);
             }
-            "landed" => {
-                let was = (heads(&w.work), heads(&w.origin));
-                let shown = stack::land::plan(&w.git, &w.forge, "alpha").unwrap().blocked;
-                refused(Err(anyhow::anyhow!(shown.unwrap_or_default())), how);
-                refused(stack::land(&w.git, &w.forge, "alpha").map(|_| String::new()), how);
-                assert_eq!((heads(&w.work), heads(&w.origin)), was);
-            }
             "gamma retargeted" => drop(track(&w.git, "gamma", "main").unwrap()),
             "another folded into it" => {
                 sh(&w.work, &["checkout", "-q", "-b", "more", "alpha"]);
@@ -1381,7 +1374,7 @@ fn a_parent_put_elsewhere_waits_on() {
 
 #[test]
 fn a_parent_that_lacks_the_fold_is_not_taken_away() {
-    ends_no_wait(&["deleted", "cleaned up", "its folder retired", "deleted by git", "landed"]);
+    ends_no_wait(&["deleted", "cleaned up", "its folder retired", "deleted by git"]);
 }
 
 #[test]

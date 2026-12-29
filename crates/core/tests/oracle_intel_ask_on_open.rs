@@ -252,7 +252,12 @@ fn the_check_sees_a_question_after_a_no() {
 fn the_short_words_keep_what_the_yes_gives_away() {
     for around in [vec![], vec!["shop".to_string()]] {
         let says = exact::asks_in_short("This", &around);
-        for part in ["run the project’s code", "later pull requests", "Only for projects you trust"] {
+        for part in [
+            "run the project’s code",
+            "later pull requests",
+            "may download a tool",
+            "Only for projects you trust",
+        ] {
             assert!(says.contains(part), "{says}");
         }
         assert!(around.iter().all(|name| says.contains(name)), "{says}");

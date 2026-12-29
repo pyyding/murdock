@@ -43,6 +43,17 @@ class NamesFound(unittest.TestCase):
     def run_in(self, at, *command, **env):
         return subprocess.run(command, cwd=at, env=self.env | env, capture_output=True, text=True)
 
+    def test_a_mac_release_says_at_once_that_cmake_is_missing(self):
+        tools = self.tmp / "tools"
+        for tool in ("sh", "bash", "git", "sed", "date", "dirname", "env"):
+            tools.mkdir(exist_ok=True)
+            (tools / tool).symlink_to(shutil.which(tool))
+        program(tools / "uname", "#!/bin/sh\necho Darwin\n")
+        shutil.copy(REPO / "Cargo.toml", self.repo)
+        shutil.copytree(REPO / "release", self.repo / "release")
+        told = self.run_in(self.repo, "scripts/release-macos.sh", "--unsigned", PATH=str(tools))
+        self.assertEqual((told.returncode, told.stderr.strip()), (1, "error: the build needs cmake: brew install cmake"))
+
     def test_the_smoke_test_of_a_mac_release_runs_the_program_in_the_bundle(self):
         makes = re.search(r'^lipo -create \$BINS -output "\$APP/(.*)"$', (REPO / "scripts/release-macos.sh").read_text(), re.M)[1]
         archive = self.tmp / "murdock-1-macos.tar.gz"

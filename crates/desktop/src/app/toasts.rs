@@ -437,7 +437,7 @@ impl Main {
         self.notices.tell(tone, text, said, prompt, action);
     }
 
-    fn toast_act(&mut self, act: ToastAct, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toast_act(&mut self, act: ToastAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             ToastAct::Resume(r) => self.resume(r, window, cx),
             ToastAct::Refresh => self.refresh_front_and_list(cx),

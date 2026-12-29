@@ -58,7 +58,6 @@ enum Cmd {
     Switch(usize),
     Trunk,
     Sync,
-    Land(usize),
     Track(usize),
 }
 
@@ -85,7 +84,6 @@ fn any_cmd() -> impl Strategy<Value = Cmd> {
     prop_oneof![
         12 => cmd(),
         6 => (1usize..3).prop_map(Cmd::Fold),
-        2 => (0usize..5).prop_map(Cmd::Land),
         1 => (0usize..5).prop_map(Cmd::Track),
     ]
 }
@@ -114,9 +112,6 @@ fn act(git: &Recording, c: Cmd) -> Result<()> {
         Cmd::Switch(i) => stack::hop::go(git, NAMES[i]),
         Cmd::Trunk => git.fast_forward_branch("origin", "main"),
         Cmd::Sync => stack::sync(git, &host).map(drop),
-        Cmd::Land(i) => {
-            stack::land::land(git, &murdock_core::forge::local::LocalForge::default(), NAMES[i]).map(drop)
-        }
         Cmd::Track(i) => stack::track(git, NAMES[i], "main").map(drop),
     }
 }

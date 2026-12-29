@@ -30,7 +30,7 @@ impl Main {
 
     /// Closes what stands over the page in front, and says whether anything did. A dialog keeps the page behind it
     /// where it is.
-    fn uncovers_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn uncovers_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         crate::frames::notify(cx);
         if let Some(layer) = self.dialog() {
             self.close_layer(layer, window, cx);

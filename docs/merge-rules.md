@@ -74,6 +74,9 @@ the same draft flag, approvals and objections (`rules::Answer::stands`). One tha
 A host can go on answering from before the write. An answer that contradicts the pull request is asked again after 2, 4 and 8 seconds,
 and then the host is believed. No report says Bitbucket does this after a draft is marked ready; it was not measured.
 
+**A build that still runs** (2026-12-29): where the host would merge all the same, the window's card says "1 build is still running"
+beside a Merge that is on. A person who reads it may go on. `murdock merge` refuses, as nobody may be reading.
+
 A stack's merge asks about the bottom pull request only. Those above go into a branch of the stack until it has landed, and that branch's
 rules are not the ones they will meet. Going over the rules is asked for in words, and a merge pressed before they were read is held back.
 `murdock pr PR checks` lists every rule, also those that hold.

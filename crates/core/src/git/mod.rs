@@ -2225,16 +2225,6 @@ impl Git {
         newest_of(self, branch, local.as_deref(), origin.as_deref())
     }
 
-    pub fn push_commit_to(&self, remote: &str, sha: &str, branch: &str) -> Result<()> {
-        self.run(&args![
-            "push",
-            "--quiet",
-            not_a_rev(remote),
-            not_a_rev(format!("{sha}:refs/heads/{branch}"))
-        ])?;
-        Ok(())
-    }
-
     pub fn remote_tip(&self, remote: &str, branch: &str) -> Option<String> {
         let full = format!("refs/remotes/{remote}/{branch}");
         if let Some(found) = self.snapshot_ref(&full) {

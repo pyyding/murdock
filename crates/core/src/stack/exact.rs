@@ -689,16 +689,6 @@ fn send(git: &Git, look: &mut Look, goes: &[(String, Seen)]) -> Result<()> {
     bail!("origin refused {}: {}", r.branch, r.reason)
 }
 
-/// A plain push that ended in `e`: origin has it all the same, or cannot be asked, or did not take it.
-pub(super) fn took(git: &Git, branch: &str, sent: &str, e: anyhow::Error) -> Result<()> {
-    match git.pushes_to("origin").and_then(|to| git.remote_heads(&to, &[branch])) {
-        Ok(there) if there.get(branch).is_some_and(|at| at == sent) => Ok(()),
-        Ok(_) if MayLand::was_cut(&format!("{e:#}")) => Err(may_still(&format!("{e:#}"))),
-        Ok(_) => Err(e),
-        Err(_) => Err(cannot_ask(&format!("{e:#}"))),
-    }
-}
-
 fn cannot_ask(why: &str) -> anyhow::Error {
     MayLand(format!("origin may have taken this push, and cannot be asked. {why}")).into()
 }

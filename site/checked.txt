@@ -5,7 +5,7 @@ add-a-language.md docs/code-intelligence.md#a-language-the-person-taught 85c1b43
 add-a-language.md docs/code-intelligence.md#how-a-language-gets-here 48cc4a425fa2
 agent-setup.md cli:rules 28eb8bb42406
 agent-setup.md cli:setup 7918880426af
-agent-setup.md crates/core/src/setup/rules.rs 571f2985c252
+agent-setup.md crates/core/src/setup/rules.rs b74fed5ff55e
 agent-setup.md docs/agent-setup.md e6209da723e7
 agents.md cli:artifact 7d0b9a5f2415
 agents.md cli:asset a8447d23696c
@@ -57,7 +57,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 3ee0bd229be1
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 921f24506367
 bitbucket/images-in-pull-requests.md cli:artifact 7d0b9a5f2415
 bitbucket/images-in-pull-requests.md cli:asset a8447d23696c
 bitbucket/images-in-pull-requests.md cli:pr fd0d51377c5a
@@ -70,7 +70,7 @@ bitbucket/iphone.md docs/mobile.md#the-computer-does-the-work 8aeb118778e5
 bitbucket/iphone.md docs/mobile.md#what-it-is-for d63529f3b92c
 bitbucket/large-pull-requests.md cli:diff 1f57653d2d87
 bitbucket/large-pull-requests.md crates/core/src/review/kinds.rs 986aa18d215a
-bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts 0e3f233c83d9
+bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts fc98dc3ce638
 bitbucket/merge-a-stack.md cli:merge d5348a122a47
 bitbucket/merge-a-stack.md cli:pr fd0d51377c5a
 bitbucket/merge-a-stack.md docs/stack-merge.md#carrying-a-build 6f152ebfaec5
@@ -89,8 +89,8 @@ bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:top 7278ad237aa6
 bitbucket/stacked-pull-requests.md cli:track d8e0d18231f6
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs b92168f41bdb
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 3ee0bd229be1
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs 48d4c4abfff2
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 921f24506367
 connect/bitbucket.md cli:auth bcef94b8ac7e
 connect/bitbucket.md cli:doctor 6b84fcc8c352
 connect/bitbucket.md cli:prs 9a0fa071670e
@@ -123,11 +123,12 @@ reach.md docs/code-intelligence.md#door-states 44e9afae9e8c
 reach.md docs/code-intelligence.md#what-reach-is-for 12ccc41de897
 reach.md docs/code-intelligence.md#when-a-door-is-missing fe4538150901
 review.md cli:builds b41a8f1b8918
+review.md cli:merge d5348a122a47
 review.md cli:packs dd0e2b55b778
-review.md crates/core/src/forge/rules.rs 1c08defd7df4
+review.md crates/core/src/forge/rules.rs 0eb1b45526dc
 review.md crates/core/src/review/pending.rs b51766f436fd
 review.md crates/core/src/session/pending.rs 21aa3a3efd2b
-review.md docs/ui-flow.md#shortcuts 0e3f233c83d9
+review.md docs/ui-flow.md#shortcuts fc98dc3ce638
 stacks.md cli:branches 89ef7130d171
 stacks.md cli:create f64adba63f4f
 stacks.md cli:decline b4a3beeaa8bf
@@ -149,7 +150,7 @@ stacks.md crates/desktop/src/cli/safe.rs 0886209463cc
 stacks.md docs/stack-merge.md#the-plan-is-the-safety 9c62227fcbf5
 stacks.md docs/stack-merge.md#while-it-runs 74483da9cf3f
 stacks.md docs/stacking-model.md#branch-states-the-ui-must-show f5806cf9c038
-stacks.md docs/ui-flow.md#one-state-per-branch-one-action e666800b4729
+stacks.md docs/ui-flow.md#one-state-per-branch-one-action d3045939433a
 start.md cli:auth bcef94b8ac7e
 start.md cli:clone 84cf390bb914
 start.md cli:doctor 6b84fcc8c352

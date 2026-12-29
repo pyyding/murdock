@@ -689,7 +689,12 @@ impl Main {
         };
         let does = menu.lit().and_then(|ix| choices.get(ix)).map(|c| {
             let says = c.does(pick.pr);
-            div().px_2().pt_2().pb_1().typeset(t, Role::MetaFaint).child(format!("↵ {says}"))
+            div()
+                .px_2()
+                .pt_2()
+                .pb_1()
+                .typeset(t, Role::MetaFaint)
+                .child(format!("{} {says}", crate::keys::enter()))
         });
         // Going, it gives the keyboard back at once.
         let search = match menu.is_up() {
@@ -803,7 +808,13 @@ impl Main {
                         }))
                 }))
                 .children(crate::menu::more(t, hidden, "narrow"))
-                .child(div().px_2().pt_1().typeset(t, Role::MetaFaint).child("↑↓ · ↵ mention · Esc")),
+                .child(
+                    div()
+                        .px_2()
+                        .pt_1()
+                        .typeset(t, Role::MetaFaint)
+                        .child(format!("↑↓ · {} mention · Esc", crate::keys::enter())),
+                ),
         )
     }
 }

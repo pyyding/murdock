@@ -187,7 +187,6 @@ pub(super) struct Running {
     pub(super) remove_after_sync: Vec<(usize, u64, String, std::path::PathBuf)>,
     pub(super) merge: Option<MergePreview>,
     pub(super) merge_strategy: MergeStrategy,
-    pub(super) land_ask: Option<usize>,
     pub(super) pending_merge: Option<(usize, u64)>,
     /// The page whose merge ran nothing, as something moved first: its card comes back once the list is read.
     pub(super) merge_anew: Option<(usize, super::stackrun::Pressed)>,

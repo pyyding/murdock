@@ -45,10 +45,6 @@ impl Session {
         self.dirs.as_ref().map(|d| d.common_dir.as_path())
     }
 
-    pub fn land(&self) -> Option<crate::config::Land> {
-        *self.land.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
     pub fn has_local(&self, branch: &str) -> bool {
         self.local_branches.read().unwrap_or_else(|e| e.into_inner()).iter().any(|b| b == branch)
     }

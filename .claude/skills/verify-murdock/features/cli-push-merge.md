@@ -1,14 +1,13 @@
 # Pushing and merging (command line)
 
 Sending a stack to the host and landing it: push (opens the pull request, asks first), sync after
-merges, merge a stack bottom first, land a branch straight onto trunk with no pull request, decline.
+merges, merge a stack bottom first, decline.
 
 ## Sub-features
 
 - `push`: `push --dry-run`; `push [--draft]` prints the plan, exit 3, then `--yes=CODE` (with `push=draft` set up, `push --draft` goes on by itself; a bare `--yes` is refused); `push --onto BRANCH` opens or points it there, and a bare word is refused; new commits on an open pull request go up without asking, and so does a push with no host, which opens nothing.
 - `merge-setup`: `merge setup` says what stack merges need here.
 - `merge`: `merge PR --dry-run`, the plan, `--yes=CODE`; it stops at the first that cannot merge and says why.
-- `land`: `land BRANCH --dry-run`, the plan, `--yes=CODE`.
 - `decline`: `decline PR [--alone]`, the plan with where what stands on it goes, `--yes=CODE`.
 - `sync`: `sync --dry-run` on a throwaway copy, then `sync`.
 
@@ -32,7 +31,6 @@ features: a merge here changes origin under the window's fake host.
 | Merge | `merge 3 --dry-run`, `merge 3` (exit 3), `merge 3 --yes=CODE`; `git ls-remote origin main chart-tooltip-dates` | main → 8060d1b, the branch gone |
 | Decline | `decline 4` (exit 3), `--yes=CODE` | "Declined #4" |
 | Decline under another | on a new run: `decline 1` (exit 3), `--yes=CODE`; `prs` | "#2 … goes onto main instead. It still has the 2 commits of #1."; #2 → main |
-| Land | in ledger: `land month-end-lock --dry-run`, plan, `--yes=CODE`; ls-remote | origin/main moved, the branch deleted |
 | Sync | `git for-each-ref` before; `sync --dry-run`; after; `diff` | nothing changed |
 
 ## Gotchas

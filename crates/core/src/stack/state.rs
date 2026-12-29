@@ -76,7 +76,6 @@ pub enum Action {
     PutOn,
     Delete,
     Pull,
-    Land,
 }
 
 impl Action {
@@ -94,7 +93,6 @@ impl Action {
             Action::PutOn => "Put on another branch",
             Action::Delete => "Delete branch",
             Action::Pull => "Pull",
-            Action::Land => "Merge & push",
         }
     }
 }
@@ -111,7 +109,6 @@ pub enum Op {
     Retrack { branch: String, parent: String },
     PutOn { branch: String, onto: String },
     Delete { branch: String },
-    Land { branch: String },
     OpenPr { pr: u64, merge: bool },
     Resolve { branch: String },
 }
@@ -242,7 +239,6 @@ pub struct BranchInfo {
     pub stacked: bool,
     pub base: bool,
     pub facts: Facts,
-    pub lands_on: Option<String>,
     pub origin_only: Vec<crate::git::Commit>,
 }
 
@@ -385,18 +381,13 @@ impl BranchInfo {
     /// `action_label` with no name cut, for who copies it.
     pub fn next_step(&self, how: SyncHow) -> Option<String> {
         match &self.state {
-            BranchState::Outdated { onto, ahead: 0, .. } if self.lands_on.is_none() => {
-                Some(preview_whole(how, onto))
-            }
+            BranchState::Outdated { onto, ahead: 0, .. } => Some(preview_whole(how, onto)),
             _ => self.action_label(how),
         }
     }
 
     /// `how` it is brought up to date with where it goes.
     pub fn action_label(&self, how: SyncHow) -> Option<String> {
-        if let Some(trunk) = &self.lands_on {
-            return Some(land_label(trunk));
-        }
         match &self.state {
             state
                 if self.facts.rewrites
@@ -412,9 +403,6 @@ impl BranchInfo {
     }
 
     pub fn action(&self) -> Option<Action> {
-        if self.lands_on.is_some() {
-            return Some(Action::Land);
-        }
         if self.facts.landed && self.state == BranchState::Merged {
             return Some(Action::Delete);
         }
@@ -423,14 +411,6 @@ impl BranchInfo {
         let refused =
             |a: &Action| (self.facts.rebase_here && rebases(a)) || (self.facts.no_origin && pushes(a));
         self.state.action().filter(|a| !refused(a))
-    }
-
-    pub fn can_land(&self, trunk: &str) -> bool {
-        self.facts.local
-            && !self.base
-            && self.branch != trunk
-            && matches!(self.state, BranchState::Branch { .. } | BranchState::Local { .. })
-            && self.parent.as_deref().is_none_or(|p| p == trunk)
     }
 
     pub fn can_delete(&self) -> bool {
@@ -464,7 +444,6 @@ impl BranchInfo {
                 _ => return None,
             },
             Action::Delete => Op::Delete { branch },
-            Action::Land => Op::Land { branch },
             Action::Merge => Op::OpenPr { pr: self.pr.as_ref()?.id, merge: true },
             Action::Review => Op::OpenPr { pr: self.pr.as_ref()?.id, merge: false },
             Action::Resolve => Op::Resolve { branch },
@@ -481,16 +460,6 @@ pub fn rewritten_with(new: &[String]) -> String {
     match new.len() {
         0 => "rewritten".into(),
         n => format!("rewritten and {n} new commit{}", plural(n)),
-    }
-}
-
-pub fn land_label(trunk: &str) -> String {
-    format!("Merge into {trunk} & push")
-}
-
-pub fn land_by_default(infos: &mut [BranchInfo], trunk: &str) {
-    for info in infos.iter_mut() {
-        info.lands_on = info.can_land(trunk).then(|| trunk.to_string());
     }
 }
 
@@ -1212,7 +1181,6 @@ pub fn of_pull_request(pr: &PullRequest, current: &str) -> BranchInfo {
         stacked: false,
         base: false,
         facts: Facts::default(),
-        lands_on: None,
         origin_only: Vec::new(),
     }
 }
@@ -1326,7 +1294,6 @@ fn describe(
         stacked: false,
         base: false,
         facts,
-        lands_on: None,
         origin_only,
     }
 }

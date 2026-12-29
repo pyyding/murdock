@@ -25,7 +25,7 @@ A branch is in exactly one state, with at most one primary action. Core decides
   origin are is told by their author, not guessed.
 - **Force push** is the action only where this repository made what origin holds, with a lease on it. Over
   somebody else's commits the action is Pull. Force push is then the second choice, and first lists the
-  commits origin loses and whose they are.
+  commits origin loses and whose they are. With nothing of your own to push there is Pull alone (2026-12-29).
 - **What is here goes up as it is, first** (2026-12-28). Where trunk moved under a branch with commits to push, or one
   rewritten here, the action is Push or Force push, which moves nothing else. The words say the push first, then the
   parent: "rewritten, not pushed · main has 3 new commits". A stack whose parent moved here is still restacked first.
@@ -85,13 +85,15 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - A right-click on any text that can be selected offers Copy: of the selection, else of the paragraph under the
   pointer. A menu the place has stays, with Copy first where text is selected.
 - A click on a field's label puts the caret in it. What was wrong with what it was given stands under it.
+- ⌘W closes what lies on top (a card, a menu, Settings, History, a large artifact) as Escape does, and only then a
+  tab or the window. A comment being written is part of its page.
+- A box between two lines of code has as much free over it as under it, however high what is in it is.
 - Escape in a field closes the list or the menu that hangs from it, then leaves the field, and with it the dialog.
 - Enter answers once for each time it goes down. Only a line break and the next match of Find repeat.
 - Opening Settings asks a host nothing: what was added shows at once, from this machine. A host's repositories
   are searched only on a press, one page, never read whole.
 - A short repository name is taken only when every host gave its whole answer and one repository has it.
   Otherwise the candidates are shown and nothing is done.
-- Landing straight on trunk is the default only in a repository where somebody said so.
 - An offer that was hidden stays hidden until the branch's next commit.
 - **Rename…** types the new name on the branch's row. One that cannot be stays there, with what is wrong with
   it. A branch only this clone has is renamed at once, with Undo. A pushed one shows the flow card first, since
@@ -539,7 +541,7 @@ is sent or is gone back from leaves the keyboard where it was.
 | `last` | Last row, or the end of the page or the code | `End  ⌘↓` | `End` |
 | `page-down` | A page down the rows, the text or the code | `PgDn` | `PgDn` |
 | `page-up` | A page up the rows, the text or the code | `PgUp` | `PgUp` |
-| `open` | Open what is selected; in the file tree fold the folder, or go into the file's code | `↵` | `↵` |
+| `open` | Open what is selected; in the file tree fold the folder, or go into the file's code | `↵` | `Enter` |
 | `look` | What the row in the list leaves out, or put it away | `Space` | `Space` |
 | `back` | Back | `Esc` | `Esc` |
 | `fold-folder` | Fold a folder of the file tree or go to the one it is in, or go to the tab before | `←` | `←` |
@@ -552,7 +554,7 @@ is sent or is gone back from leaves the keyboard where it was.
 | `reopen-tab` | Reopen the tab closed last; again for the one before | `⇧⌘T` | `Ctrl+Shift+T` |
 | `go-back` | Back a page in the tab | `⌥←  ⌘[` | `Alt+←  Ctrl+[` |
 | `go-forward` | Forward a page in the tab | `⌥→  ⌘]` | `Alt+→  Ctrl+]` |
-| `go-to-tab` | The list, or a tab by its place | `⌘1 … ⌘9` | `Ctrl+1 … Ctrl+9` |
+| `go-to-tab` | The list, a tab by its place, or by the ninth key the last tab | `⌘1 … ⌘9` | `Ctrl+1 … Ctrl+9` |
 | `close-tab` | Close the tab, or the window | `⌘W` | `Ctrl+W` |
 | `settings` | Settings | `⌘,` | `Ctrl+,` |
 | `quit` | Quit | `⌘Q` | `Ctrl+Q` |
@@ -561,14 +563,14 @@ is sent or is gone back from leaves the keyboard where it was.
 | `minimize` | Put the window in the Dock | `⌘M` |  |
 | `window-full-screen` | The window over the whole screen, or back | `⌃⌘F` |  |
 | `copy` | Copy what is selected | `⌘C` | `Ctrl+C` |
-| `send` | Send what is written, or press a dialog's button | `⌘↵` | `Ctrl+↵` |
+| `send` | Send what is written, or press a dialog's button | `⌘↵` | `Ctrl+Enter` |
 | `select-all` | Select the whole file's code | `⌘A` | `Ctrl+A` |
 | `keys` | This sheet | `?` | `?` |
 | `search` | Search Settings, or filter the list | `/` | `/` |
 | `read-on` | On through the text, a page at a time | `Space` | `Space` |
 | `read-back` | Back up the text | `⇧Space` | `Shift+Space` |
-| `next-file` | Next file of the change. On its page: open the code | `]` | `]` |
-| `prev-file` | Previous file | `[` | `[` |
+| `next-file` | Next file of the change. On its page: open the code | `]  l` | `]  l` |
+| `prev-file` | Previous file | `[  h` | `[  h` |
 | `next-hunk` | Next hunk | `n` | `n` |
 | `prev-hunk` | Previous hunk | `p` | `p` |
 | `next-line` | Next line of the code | `↓` | `↓` |

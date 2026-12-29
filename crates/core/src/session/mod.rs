@@ -18,7 +18,6 @@ pub struct Session {
     pub merge_picks: Mutex<crate::config::MergePicks>,
     /// Merges without an answer, where there is no checkout to note them beside.
     pub merges_asked: Mutex<Vec<crate::flow::Asked>>,
-    pub land: Mutex<Option<crate::config::Land>>,
     pub sync: Mutex<crate::config::SyncHow>,
     pub bases: Mutex<Vec<String>>,
     bases_memo: Mutex<crate::stack::bases::Memo>,

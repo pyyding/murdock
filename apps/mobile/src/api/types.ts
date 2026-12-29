@@ -2,7 +2,7 @@
 
 export type Tone = "quiet" | "info" | "good" | "warn" | "bad";
 
-export type OpKind = "push" | "restack" | "sync" | "pull" | "merge" | "cancel_auto_merge" | "undo" | "open" | "retarget" | "push_draft" | "push_stack" | "push_over" | "push_trunk" | "fold" | "land" | "delete" | "untrack" | "clean_up" | "open_on_host" | "hide" | "ready";
+export type OpKind = "push" | "restack" | "sync" | "pull" | "merge" | "cancel_auto_merge" | "undo" | "open" | "retarget" | "push_draft" | "push_stack" | "push_over" | "push_trunk" | "fold" | "delete" | "untrack" | "clean_up" | "open_on_host" | "hide" | "ready";
 
 export type OpButton = { op: OpKind, label: string, };
 

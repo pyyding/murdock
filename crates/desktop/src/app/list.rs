@@ -506,7 +506,7 @@ pub(super) fn state_says(state: &BranchState) -> String {
             "Origin has commits this repository never pushed: Pull, or Force push from the menu".into()
         }
         BranchState::Behind { by } => format!(
-            "Origin has {} on top of what is here: Pull, or Force push from the menu to drop {}",
+            "Origin has {} on top of what is here: Pull brings {} in",
             commit_count(*by),
             if *by == 1 { "it" } else { "them" }
         ),
@@ -620,17 +620,6 @@ fn offer_controls(
             path.display(),
             info.branch
         )),
-        None if let Some(trunk) = &info.lands_on => {
-            button(("offer", ix), murdock_core::stack::land_label(trunk))
-                .icon(Icon::Merge)
-                .small()
-                .primary()
-                .tooltip(format!(
-                    "Put {} on {trunk} and push {trunk}: no pull request. A plain push, so {trunk} is never \
-                 written over; the branch and its clean worktree go after",
-                    info.branch
-                ))
-        }
         None => super::offer::new_pr_button(
             ("offer", ix),
             &info.branch,
@@ -1706,7 +1695,6 @@ pub(super) mod tests {
             stacked: false,
             base: false,
             facts: Default::default(),
-            lands_on: None,
             origin_only: Vec::new(),
         }
     }

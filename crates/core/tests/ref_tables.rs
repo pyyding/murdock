@@ -4,8 +4,8 @@
 
 #![allow(clippy::duplicate_mod)] // Each file brings `support`.
 
-#[path = "stack_land.rs"]
-mod stack_land;
+#[path = "stack_delete.rs"]
+mod stack_delete;
 #[path = "stack_restack.rs"]
 mod stack_restack;
 #[path = "stack_store.rs"]

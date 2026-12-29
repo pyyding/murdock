@@ -44,8 +44,7 @@ use std::sync::{Arc, Mutex};
 
 // grid: a comment's measure, and room for its buttons.
 const CARD_W: f32 = 720.;
-// scale: the 4 px scale's 8.
-const CARD_AIR: f32 = 8.;
+const CARD_AIR: f32 = change::BOX_GAP;
 pub(super) const FIRST_ROWS: usize = 8;
 const MOST_LINES: usize = 12;
 // glyph: Body's 13 px on its 20 px line.
@@ -718,9 +717,20 @@ impl Main {
     fn composer_card(&self, c: &Change, row: usize, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = self.composer.as_ref()?;
         let boxed = matches!(c.rows.get(row), Some(DiffRow::Room { boxed: true, .. }));
-        let air = if boxed { 0. } else { CARD_AIR };
-        let card = self.measured(open, Some(air), self.composer_body(t, true, cx)?, cx);
-        let card = card.block_mouse_except_scroll();
+        let ends =
+            matches!(c.rows.get(row + open.rows), Some(DiffRow::Air { at: change::InBox::Bottom, .. }));
+        // The rows it stands on are more than the card by this: less than nothing where it goes on into the row
+        // the box ends with, up to its border.
+        let (air, more) = match (boxed, ends) {
+            (true, true) => (0., 1. - change::BOX_END),
+            (true, false) => (0., 0.),
+            (false, _) => (CARD_AIR, 2. * CARD_AIR),
+        };
+        let spare = Rc::new(Cell::new(0.));
+        let body = self.composer_body(t, true, Some(&spare), cx)?;
+        let borders = if boxed { 0. } else { 2. };
+        let card = self.measured(open, Some((more + borders, spare)), body, cx);
+        let card = card.min_h(px(open.rows as f32 * DIFF_ROW_H - more)).block_mouse_except_scroll();
         let card = match boxed {
             true => {
                 let card = card.max_w(change::box_w(crate::change::ch_w(cx)) - px(2.));
@@ -739,6 +749,7 @@ impl Main {
         let narrow = !boxed && room > 0. && room < NARROW;
         Some(
             div()
+                .debug_selector(|| "composer-card".into())
                 .absolute()
                 .top(px(air))
                 // scale: 8 px either side where there is no room for the gutter.
@@ -752,7 +763,14 @@ impl Main {
         )
     }
 
-    fn measured(&self, open: &Composer, air: Option<f32>, card: Div, cx: &mut Context<Self>) -> Div {
+    /// `on_rows`: what its rows hold beside it, and what it holds that it does not need.
+    fn measured(
+        &self,
+        open: &Composer,
+        on_rows: Option<(f32, Rc<Cell<f32>>)>,
+        card: Div,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let (held, follow) = (open.rows, open.follow);
         let main = cx.entity().downgrade();
         let (stood, scroll) = (open.stood.at.clone(), self.reading.composer_scrolls().into_iter().next());
@@ -767,8 +785,9 @@ impl Main {
                     stood.set((Some(at), false));
                     window.request_animation_frame();
                 }
-                let rows =
-                    air.map_or(held, |a| ((f32::from(b.size.height) + 2. * a) / DIFF_ROW_H).ceil() as usize);
+                let rows = on_rows.as_ref().map_or(held, |(more, spare)| {
+                    ((f32::from(b.size.height) - spare.get() + more) / DIFF_ROW_H).ceil() as usize
+                });
                 if rows != held || follow {
                     let main = main.clone();
                     window.on_next_frame(move |_, cx| {
@@ -800,7 +819,7 @@ impl Main {
     pub(super) fn composer_in_box(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         match self.composer_slot()? {
             Slot::Discussion => {
-                let body = self.composer_body(t, false, cx)?;
+                let body = self.composer_body(t, false, None, cx)?;
                 Some(self.measured(self.composer.as_ref()?, None, body, cx).occlude())
             }
             _ => None,
@@ -817,14 +836,21 @@ impl Main {
         let edits = self.composer.as_ref()?.kind.is_edit();
         match self.composer_slot()? {
             Slot::Thread(at) if at == row && edits == rewrites => {
-                let body = self.composer_body(t, false, cx)?;
+                let body = self.composer_body(t, false, None, cx)?;
                 Some(self.measured(self.composer.as_ref()?, None, body, cx).occlude())
             }
             _ => None,
         }
     }
 
-    fn composer_body(&self, t: &Theme, code: bool, cx: &mut Context<Self>) -> Option<Div> {
+    /// `spare` hears how much higher it is made than it needs to be: room under what is written.
+    fn composer_body(
+        &self,
+        t: &Theme,
+        code: bool,
+        spare: Option<&Rc<Cell<f32>>>,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
         let c = self.composer.as_ref()?;
         let posting = match (self.reading.detail(), self.reading.detail_repo()) {
             (Some(Load::Ready(d)), Some(repo)) => {
@@ -950,7 +976,12 @@ impl Main {
             .child(tools)
             .child(div().flex_1())
             .child(self.composer_buttons(c, posting, code, cx));
-        Some(div().w_full().flex().flex_col().child(head).child(writing).children(told).child(foot))
+        let spare = spare.cloned().map(|spare| {
+            let says = canvas(move |b, _, _| spare.set(f32::from(b.size.height)), |_, _, _, _| {});
+            div().flex_grow(1.).bg(t.editor).child(says.size_full())
+        });
+        let body = div().w_full().flex().flex_col().child(head).child(writing);
+        Some(body.children(spare).children(told).child(foot))
     }
 
     fn composer_buttons(&self, c: &Composer, posting: bool, code: bool, cx: &mut Context<Self>) -> Div {

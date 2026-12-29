@@ -161,6 +161,8 @@ const FIXED: &[&str] = &["send"];
 const OVER_FIELDS: &[&str] = &["find", "search-files"];
 /// The first goes to the list, the others to the tabs.
 const TABS: &str = "go-to-tab";
+/// Its ninth goes to the last tab, as in a browser.
+const LAST_TAB: usize = 8;
 
 pub const SHORTCUTS: &[Shortcut] = &[
     r("down", both(&["j", "down"]), "Next row, or a few lines down the page or the code"),
@@ -236,7 +238,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
             &["cmd-1", "cmd-2", "cmd-3", "cmd-4", "cmd-5", "cmd-6", "cmd-7", "cmd-8", "cmd-9"],
             &["ctrl-1", "ctrl-2", "ctrl-3", "ctrl-4", "ctrl-5", "ctrl-6", "ctrl-7", "ctrl-8", "ctrl-9"],
         ),
-        what: "The list, or a tab by its place",
+        what: "The list, a tab by its place, or by the ninth key the last tab",
         group: Group::App,
         context: APP,
     },
@@ -265,8 +267,8 @@ pub const SHORTCUTS: &[Shortcut] = &[
     },
     t("read-on", both(&["space"]), "On through the text, a page at a time"),
     t("read-back", both(&["shift-space"]), "Back up the text"),
-    s("next-file", both(&["]"]), "Next file of the change. On its page: open the code", Group::Change),
-    s("prev-file", both(&["["]), "Previous file", Group::Change),
+    s("next-file", both(&["]", "l"]), "Next file of the change. On its page: open the code", Group::Change),
+    s("prev-file", both(&["[", "h"]), "Previous file", Group::Change),
     s("next-hunk", both(&["n"]), "Next hunk", Group::Change),
     s("prev-hunk", both(&["p"]), "Previous hunk", Group::Change),
     c("next-line", both(&["down"]), "Next line of the code"),
@@ -418,6 +420,11 @@ pub(crate) fn primary(key: &str) -> String {
     pretty(&format!("secondary-{key}"))
 }
 
+/// The key that picks in a menu, which nobody can bind to something else.
+pub(crate) fn enter() -> String {
+    pretty("enter")
+}
+
 pub(crate) fn pretty(key: &str) -> String {
     pretty_for(key, Os::current())
 }
@@ -457,7 +464,8 @@ pub(crate) fn pretty_for(key: &str, os: Os) -> String {
         }
     }
     let named = match (base, os) {
-        ("enter", _) => "↵",
+        ("enter", Os::Mac) => "↵",
+        ("enter", Os::Other) => "Enter",
         ("escape" | "esc", _) => "Esc",
         ("up", _) => "↑",
         ("down", _) => "↓",
@@ -759,6 +767,7 @@ fn binding(name: &str, nth: usize, key: &str, context: Option<&str>) -> Option<K
         "prev-tab" => KeyBinding::new(key, PrevTab, context),
         "close-tab" => KeyBinding::new(key, CloseWindow, context),
         TABS if nth == 0 => KeyBinding::new(key, crate::GoTab::List, context),
+        TABS if nth == LAST_TAB => KeyBinding::new(key, crate::GoTab::Last, context),
         TABS => KeyBinding::new(key, crate::GoTab::Tab(nth - 1), context),
         "settings" => KeyBinding::new(key, crate::OpenSettings, context),
         "quit" => KeyBinding::new(key, crate::Quit, context),
@@ -1020,7 +1029,7 @@ mod tests {
         let linux = |k| pretty_for(k, Os::Other);
         assert_eq!(linux("ctrl-r"), "Ctrl+R");
         assert_eq!(linux("ctrl-shift-g"), "Ctrl+Shift+G");
-        assert_eq!(linux("secondary-enter"), "Ctrl+↵");
+        assert_eq!(linux("secondary-enter"), "Ctrl+Enter");
         assert_eq!(linux("cmd-["), "Super+[");
         assert_eq!(linux("alt-left"), "Alt+←");
         assert_eq!(linux("cmd--"), "Super+-");

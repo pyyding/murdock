@@ -69,7 +69,6 @@ fn pr(id: u64, title: &str, by: &str, asked: &[&str], comments: u64) -> BranchIn
         stacked: false,
         base: false,
         facts: Default::default(),
-        lands_on: None,
         origin_only: Vec::new(),
     }
 }

@@ -1,4 +1,4 @@
-use murdock_core::config::{Config, Land, PickedRepo, RepoRef};
+use murdock_core::config::{Config, PickedRepo, RepoRef};
 use std::sync::Arc;
 
 use murdock_core::forge::{ProviderKind, registry};
@@ -38,7 +38,6 @@ pub struct Picker {
     pub reading: Option<gpui::Task<()>>,
     pub busy: Option<RepoRef>,
     pub wanted: Option<(RepoRef, u64)>,
-    pub trunks: Vec<(RepoRef, String)>,
     pub pictures: Vec<(RepoRef, Arc<std::path::Path>)>,
     pub found: Vec<(RepoRef, Vec<(String, &'static str)>)>,
     /// What was just picked for the languages' own tools, by the repository's name, until it is read again.
@@ -56,7 +55,6 @@ impl Picker {
             reading: None,
             busy: None,
             wanted: None,
-            trunks: Vec::new(),
             found: Vec::new(),
             pictures: Vec::new(),
             tools: Default::default(),
@@ -538,27 +536,6 @@ impl Settings {
         form.children(self.bases.as_ref().map(|e| e.draw(t, cx)))
     }
 
-    fn land_choice(&self, repo: &RepoRef, t: &Theme, cx: &mut Context<Main>) -> Control {
-        let p = &self.picker;
-        let on_trunk = p.picked(repo).and_then(|x| x.land) == Some(Land::Trunk);
-        let trunk = p.trunks.iter().find(|(r, _)| r.same(repo)).map_or("trunk", |(_, t)| t.as_str());
-        let id = gpui::ElementId::Name(format!("land-{}-{}", repo.workspace, repo.repo).into());
-        let target = repo.clone();
-        let el = labeled_checkbox(t, id.clone(), on_trunk, format!("Straight to {trunk}"))
-            .flex_none()
-            .px_1()
-            .tip(if on_trunk {
-                    format!("A branch's button is Merge into {trunk} & push: no pull request. Off, it is Push & create PR")
-                } else {
-                    format!("Off: a branch's button is Push & create PR and the host merges it. On, it merges into {trunk} and pushes")
-                })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.set_land_of(&target, if on_trunk { Land::Pr } else { Land::Trunk }, cx)
-            }));
-        mark_lit(t, el, &id)
-    }
-
     fn added_row(&self, picked: &PickedRepo, t: &Theme, cx: &mut Context<Main>) -> Div {
         let p = &self.picker;
         let repo = &picked.repo;
@@ -605,7 +582,6 @@ impl Settings {
             controls.push(spinner(t.text_muted).into_any_element());
             controls.push(meta(t, "Cloning").into_any_element());
         } else if here {
-            controls.push(self.land_choice(repo, t, cx).into_any_element());
             controls.extend(self.tools_choice(repo, t, cx).map(IntoElement::into_any_element));
             controls.extend(self.stack_merge_line(repo, cx).map(IntoElement::into_any_element));
         }

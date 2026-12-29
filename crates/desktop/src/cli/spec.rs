@@ -531,13 +531,6 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Publish,
-        s(&["land"], Asks, "Merge a branch straight into trunk and push it, with no pull request")
-            .forms(&["[BRANCH] [--yes]"])
-            .flags(&[DRY, YES])
-            .notes(&["The branch and its clean worktree are deleted: the plan names the files git ignores there, which go for good. Trunk on origin cannot be undone."]),
-    ),
-    (
-        Group::Publish,
         s(&["decline"], Asks, "Decline a pull request")
             .forms(&["PR [--alone] [--yes]"])
             .flags(&[on(&["--alone"], "leave what stands on it where it is"), DRY, YES])

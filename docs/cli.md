@@ -491,7 +491,6 @@ murdock history [N] [--json]
 | [`push`](#murdock-push) | Push this branch and the stack under it, and open the pull request of each that has none | leased push |
 | [`sync`](#murdock-sync) | After merges: drop merged branches, retarget and restack what is left, push it | leased push |
 | [`merge`](#murdock-merge) | Merge a stack of pull requests, bottom first | asks first |
-| [`land`](#murdock-land) | Merge a branch straight into trunk and push it, with no pull request | asks first |
 | [`decline`](#murdock-decline) | Decline a pull request | asks first |
 
 ### murdock push
@@ -560,19 +559,6 @@ Stops at the first that cannot merge and says why. A merge cannot be undone.
 |---|---|---|
 | `murdock merge setup` | What stack merges need here | reads |
 | `murdock merge setup edit --on\|--off [--one-commit\|--every-commit] [--checked ID]…`<br>`murdock merge setup edit --one-commit\|--every-commit [--checked ID]…`<br>`murdock merge setup edit --checked ID…` | Turn stack merges on or off, and say how they land | local |
-
-### murdock land
-
-Merge a branch straight into trunk and push it, with no pull request.
-
-```
-murdock land [BRANCH] [--yes]
-```
-
-- `-n, --dry-run` — print what it would do and change nothing
-- `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
-
-The branch and its clean worktree are deleted: the plan names the files git ignores there, which go for good. Trunk on origin cannot be undone.
 
 ### murdock decline
 

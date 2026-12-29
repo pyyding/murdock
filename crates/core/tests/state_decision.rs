@@ -100,7 +100,6 @@ fn row_with(facts: Facts, state: BranchState, pr: Option<PullRequest>, parent: O
         stacked: false,
         base: false,
         facts,
-        lands_on: None,
         origin_only: Vec::new(),
     }
 }
@@ -659,8 +658,7 @@ fn a_rewritten_branch_says_so_also_after_changes_were_requested() {
 /// before the restack of a stack. A draft that is out of date is marked ready first, and has both.
 #[test]
 fn a_push_of_what_is_here_comes_first_and_a_sync_beside_it() {
-    let around =
-        offers::Around { git: true, local_only: false, trunk: Some("main".into()), ..Default::default() };
+    let around = offers::Around { git: true, local_only: false, ..Default::default() };
     let (mut beside, mut drafts, mut clash, mut held) = (0, 0, 0, 0);
     for facts in spread() {
         // Never of one branch: it is on trunk or on a branch of the stack, and one that is rewritten is not behind.

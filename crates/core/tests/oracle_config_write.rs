@@ -46,7 +46,6 @@ proptest! {
         write_suggestion_to(&path, "pull_requests", false).unwrap();
         write_favourite_to(&path, repo, true).unwrap();
         write_review_to(&path, "order", Some("path".into())).unwrap();
-        write_land_to(&path, repo, Land::Trunk).unwrap();
         write_sync_to(&path, repo, SyncHow::Merge).unwrap();
         edit_bases_to(&path, repo, |bases| *bases = vec![name.clone()]).unwrap();
         let asked = [DefaultReviewer { id: "{t1}".into(), name: name.clone() }];
@@ -69,7 +68,6 @@ proptest! {
         prop_assert_eq!((c.ui.suggestions.branches, c.ui.suggestions.pull_requests), (true, false));
         prop_assert!(!c.ui.suggestions.remove_worktrees, "what nobody switched on is off");
         prop_assert!(c.ui.favourites[0].same(repo));
-        prop_assert_eq!(r.land, Some(Land::Trunk));
         prop_assert_eq!(r.sync, Some(SyncHow::Merge));
         prop_assert_eq!(&r.bases, &connection.workspaces);
         prop_assert_eq!(&r.default_reviewers, &asked);

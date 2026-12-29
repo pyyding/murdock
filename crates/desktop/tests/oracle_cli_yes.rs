@@ -494,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 38] = [
+const ASKS: [Asks; 37] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -506,7 +506,6 @@ const ASKS: [Asks; 38] = [
             w.here("b");
         },
     },
-    Asks { command: "land", typed: "land d", ready: |_| {} },
     Asks { command: "delete", typed: "delete d", ready: |_| {} },
     Asks { command: "rename", typed: "rename a a2 --replace-pr", ready: |_| {} },
     Asks { command: "clean-up", typed: "clean-up", ready: |_| {} },
@@ -1654,7 +1653,7 @@ fn every_command_that_asks_is_judged() {
         ("packs.rs", 3),
         ("safe.rs", 2),
         ("setup.rs", 1),
-        ("stack.rs", 13),
+        ("stack.rs", 12),
         ("update.rs", 2),
         ("waiting.rs", 2),
     ];

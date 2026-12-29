@@ -122,9 +122,6 @@ The app started inside a repository while nothing is picked picks that one.
 - `path`: its clone; `~` is your home. Absent until one is found or made.
 - `hidden = true`: not opened. The entry is kept so a walk of the roots does not add it again, and its
   settings stay. Hiding one with no clone left takes its entry out. Picking it again shows it.
-- `land`: where its branches land (`stacking-model.md` 27). `pr` pushes and opens a pull request, and the host
-  merges it. `trunk` merges into trunk here and pushes trunk. Absent is `pr`, and also that nobody was asked:
-  the first **Merge into trunk & push** asks.
 - `sync`: how a pull request last took the new commits of its trunk, picked on the card, which is what the next does
   (`stacking-model.md` 10). `rebase` replays its commits on the trunk's tip, and the push replaces them under a
   lease. `merge` merges the trunk's tip into it, and the push only adds. Absent is `rebase`.

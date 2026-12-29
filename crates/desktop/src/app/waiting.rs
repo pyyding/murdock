@@ -428,6 +428,78 @@ mod tests {
         as_the_window(left);
     }
 
+    /// With the title half typed, the key that closes the tab gives the text back for as long as nobody answers.
+    fn closed(cx: &mut TestAppContext) {
+        let mut p = Page::up(cx);
+        p.cx.update(|_, cx| cx.bind_keys(crate::keys::bindings(&crate::keys::resolve(&Default::default()))));
+        let typed = |p: &Page| p.main.read_with(p.cx, |m, cx| m.editing.pr_edit.as_ref().map(|e| e.text(cx)));
+        p.main.update_in(p.cx, |m, window, cx| {
+            m.open_pr_edit(Title, window, cx);
+            m.editing.pr_edit.as_ref().unwrap().input.update(cx, |f, cx| f.set_text("Half a ti", cx));
+        });
+        p.settles();
+        let (windows, sent) = (p.cx.windows().len(), p.fake.calls("update_pr_text"));
+        p.cx.simulate_keystrokes("secondary-w");
+        p.cx.run_until_parked();
+        assert!(p.main.read_with(p.cx, |m, _| m.tabs.is_empty()));
+        assert_eq!((p.cx.windows().len(), typed(&p)), (windows, None));
+        p.cx.executor().advance_clock(std::time::Duration::from_secs(120));
+        p.cx.run_until_parked();
+        let gives = p.main.read_with(p.cx, |m, _| m.notices.toasts.read(|t| t.action.clone()));
+        let gives = gives.into_iter().find(|a| matches!(a, crate::app::toasts::ToastAct::RestoreEdit { .. }));
+        p.main.update_in(p.cx, |m, window, cx| m.toast_act(gives.expect("it is offered"), window, cx));
+        p.settles();
+        assert_eq!(typed(&p).as_deref(), Some("Half a ti"), "and stands in its editor again");
+        assert_eq!(p.fake.calls("update_pr_text"), sent);
+    }
+
+    #[test]
+    fn closing_the_tab_gives_a_typed_title_back() {
+        as_the_window(closed);
+    }
+
+    /// The commits went up some other way and somebody added one: there is nothing to push, and the text still goes.
+    fn behind(cx: &mut TestAppContext) {
+        let mut p = Page::up(cx);
+        p.writes(Description, "Mine");
+        p.commits();
+        let sh = |args: &[&str]| git(p.dir.path(), args, "");
+        sh(&["push", "-q", "origin", "mine"]);
+        sh(&["reset", "-q", "--hard", "HEAD~1"]);
+        let head = p.main.read_with(p.cx, |m, _| m.page_git().unwrap())().unwrap();
+        p.fake.set_source_commit("mine", &head.rev_parse("origin/mine").unwrap());
+        p.main.update(p.cx, |m, cx| {
+            m.repos[0].session.forge.invalidate_pr(p.id);
+            m.reload_detail(cx);
+        });
+        p.settles();
+        let mine = murdock_core::forge::PullRequest { author_is_me: true, ..p.fake.pr("mine") };
+        let mut row = murdock_core::stack::of_pull_request(&mine, "main");
+        (row.facts.host_only, row.facts.local, row.facts.on_origin) = (false, true, true);
+        (row.facts.remote_changed, row.facts.behind_origin) = (true, 1);
+        murdock_core::stack::state::restate(&mut row);
+        p.main.update(p.cx, |m, cx| {
+            crate::app::detail::read::follows_writes::lists(m, vec![row], Some(mine));
+            crate::frames::notify(cx);
+        });
+        p.cx.run_until_parked();
+        assert!(p.cx.debug_bounds("button pull").is_some());
+        for push in ["button push", "button push-over"] {
+            assert!(p.cx.debug_bounds(push).is_none(), "{push}");
+        }
+        assert!(p.cx.debug_bounds("words").is_some(), "the way out for the text stands on the page");
+        let says = "Reviewers don’t see this description yet. The commits are pushed already.";
+        assert_eq!(p.band().as_deref(), Some(says));
+        p.main.update(p.cx, |m, cx| m.put_words(super::Do::Send, cx));
+        p.settles();
+        assert_eq!((p.host().1.as_str(), p.band()), ("Mine", None));
+    }
+
+    #[test]
+    fn a_text_that_waits_can_go_where_there_is_nothing_to_push() {
+        as_the_window(behind);
+    }
+
     /// The page read a teammate's text under the open editor.
     fn under(cx: &mut TestAppContext) {
         let mut p = Page::up(cx);

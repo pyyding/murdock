@@ -60,6 +60,8 @@ use gpui::{
 use gpui_platform::application;
 use murdock_core::brand;
 
+pub use murdock_kit::menu::CloseWindow;
+
 actions!(
     murdock,
     [
@@ -68,7 +70,6 @@ actions!(
         CheckForUpdates,
         ReportProblem,
         SuggestIdea,
-        CloseWindow,
         OpenSettings,
         Hide,
         HideOthers,
@@ -135,6 +136,7 @@ actions!(ide, [NextTab, PrevTab]);
 pub enum GoTab {
     List,
     Tab(usize),
+    Last,
 }
 actions!(text, [SelectAll, Copy]);
 
@@ -375,8 +377,8 @@ fn run_lab() {
     });
 }
 
-/// A Mac's menu bar, which draws beside each act the first key it has. ⌘H, ⌘M and ⌃⌘F are the app's own to
-/// carry out there: without an item they do nothing.
+/// A Mac's menu bar, which draws beside each act the first key it has. ⌘H and ⌘M are the app's own to carry
+/// out there: without an item they do nothing. macOS puts Enter Full Screen into View by itself.
 fn menus(bound: &[keys::Bound]) -> Vec<Menu> {
     let of = |name: &str, item: MenuItem| keys::in_menu_bar(bound, name).then_some(item);
     let line = || Some(MenuItem::separator());
@@ -398,12 +400,8 @@ fn menus(bound: &[keys::Bound]) -> Vec<Menu> {
         of("close-tab", MenuItem::action("Close Tab / Window", CloseWindow)),
         of("reopen-tab", MenuItem::action("Reopen Closed Tab", ReopenTab)),
     ];
-    let view = [
-        of("refresh", MenuItem::action("Refresh", Refresh)),
-        of("back", MenuItem::action("Back", Back)),
-        line(),
-        of("window-full-screen", MenuItem::action("Full Screen", WindowFullScreen)),
-    ];
+    let view =
+        [of("refresh", MenuItem::action("Refresh", Refresh)), of("back", MenuItem::action("Back", Back))];
     vec![
         Menu::new(brand::NAME).items(app.into_iter().flatten()),
         Menu::new("File").items(file.into_iter().flatten()),
@@ -508,6 +506,21 @@ fn run_window() {
 #[cfg(test)]
 mod tests {
     use super::loggable;
+
+    /// macOS puts its own into the View menu.
+    #[test]
+    fn the_menu_bar_has_no_full_screen_of_ours_and_its_key_is_still_bound() {
+        let bound = crate::keys::resolve(&Default::default());
+        for menu in super::menus(&bound) {
+            for item in menu.items {
+                if let gpui::MenuItem::Action { name, .. } = item {
+                    assert!(!name.contains("Full Screen"), "{}: {name}", menu.name);
+                }
+            }
+        }
+        let act = crate::keys::SHORTCUTS.iter().find(|s| s.name == "window-full-screen").unwrap();
+        assert_eq!(act.keys.on(crate::keys::Os::Mac), ["ctrl-cmd-f"]);
+    }
 
     #[test]
     fn a_token_or_pairing_code_typed_on_the_command_line_is_not_logged() {

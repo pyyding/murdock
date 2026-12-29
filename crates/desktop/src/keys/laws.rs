@@ -500,7 +500,7 @@ fn a_config_that_cannot_be_done_is_said_and_never_ends_the_app() {
         (vec!["shift-cmd-o".into()], vec!["cmd-k".into(), "cmd-p".into()])
     );
     let taken = wrong(&[("comment", &["ctrl-enter"])]);
-    assert_eq!(taken, ["Ctrl+↵ is both send and comment, and only one of them hears it"]);
+    assert_eq!(taken, ["Ctrl+Enter is both send and comment, and only one of them hears it"]);
 }
 
 /// The shortcuts of `docs/ui-flow.md`, as the table has them.
@@ -536,6 +536,7 @@ const SITE: &[(&str, &[&str])] = &[
     ("`page up` `page down`", &["page-up", "page-down"]),
     ("`space` `shift-space`", &["read-on", "read-back"]),
     ("`]` `[`", &["next-file", "prev-file"]),
+    ("`l` `h`", &["next-file", "prev-file"]),
     ("`n` `p`", &["next-hunk", "prev-hunk"]),
     ("`shift-n` `shift-p`", &["next-thread", "prev-thread"]),
     ("`↓` `↑`", &["next-line", "prev-line"]),
@@ -661,7 +662,8 @@ fn a_tab_key_that_is_taken_leaves_the_others_their_tabs() {
     let taken: &[(&str, &[&str])] = &[("refresh", &[&three])];
     assert!(of(taken, "3").partial_eq(&Refresh));
     assert!(of(taken, "4").partial_eq(&crate::GoTab::Tab(2)));
-    assert!(of(taken, "9").partial_eq(&crate::GoTab::Tab(7)));
+    assert!(of(taken, "8").partial_eq(&crate::GoTab::Tab(6)));
+    assert!(of(taken, "9").partial_eq(&crate::GoTab::Last));
     let (one, four) = (format!("{ctrl}-1"), format!("{ctrl}-4"));
     let unread: &[(&str, &[&str])] = &[(TABS, &[&one, "nokey", &four])];
     assert!(of(unread, "4").partial_eq(&crate::GoTab::Tab(1)), "the third of them, as written");

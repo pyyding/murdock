@@ -150,10 +150,6 @@ pub(super) enum MenuAct {
         repo: usize,
         branch: String,
     },
-    Land {
-        repo: usize,
-        branch: String,
-    },
     Submit {
         repo: usize,
         branch: String,
@@ -247,7 +243,6 @@ impl MenuAct {
             MenuAct::Untrack { .. } | MenuAct::DeleteBranch { .. } | MenuAct::RemoveFromTop(_) => {
                 Icon::Delete
             }
-            MenuAct::Land { .. } => Icon::Merge,
             MenuAct::Rename { .. } => Icon::Edit,
             MenuAct::Submit { .. } => Icon::Push,
             MenuAct::RepoSettings(_) => Icon::Settings,
@@ -274,7 +269,7 @@ fn action_icon(action: Action) -> Icon {
         Action::Update | Action::Sync => Icon::Refresh,
         Action::Push | Action::Submit => Icon::Push,
         Action::Pull => Icon::Pull,
-        Action::Merge | Action::Land => Icon::Merge,
+        Action::Merge => Icon::Merge,
         Action::NewPr => Icon::PrLocal,
         Action::Review => Icon::Comment,
         Action::Resolve => Icon::Edit,
@@ -322,7 +317,6 @@ fn offered(repo: usize, info: &BranchInfo, offer: Offer) -> Vec<(SharedString, M
             let Some(pr) = info.pr.as_ref().map(|p| p.id) else { return Vec::new() };
             one(murdock_core::stack::offers::fold_label(&parent, under), MenuAct::Fold { repo, pr })
         }
-        Offer::Land { trunk } => one(murdock_core::stack::land_label(&trunk), MenuAct::Land { repo, branch }),
         Offer::Delete { merged } => {
             one("Delete branch".into(), MenuAct::DeleteBranch { repo, branch, merged })
         }
@@ -453,7 +447,7 @@ impl Main {
         let git = self.repos.get(repo).is_some_and(|r| r.session.git.is_some());
         let branch = || info.branch.clone();
         let rows = self.home.branches(repo).unwrap_or_default();
-        let around = Around { git, local_only, trunk: self.repos.trunk_of(repo), how: self.sync_how(repo) };
+        let around = Around { git, local_only, how: self.sync_how(repo) };
         let (untrack, rest): (Vec<_>, Vec<_>) = offers::offers(&rows, info, &around)
             .into_iter()
             .partition(|o| matches!(o, Offer::Untrack { .. }));
@@ -692,14 +686,6 @@ impl Main {
                 items.push(item);
             }
             if info.offer && !self.home.list_filter.branches_view() {
-                if let Some(trunk) = self.repos.trunk_of(repo)
-                    && info.worktree.is_none()
-                    && info.lands_on.is_none()
-                    && info.can_land(&trunk)
-                {
-                    let act = MenuAct::Land { repo, branch: info.branch.clone() };
-                    items.push((murdock_core::stack::land_label(&trunk).into(), act));
-                }
                 let not_this = match info.worktree {
                     Some(_) => "Keep the worktree",
                     None => super::list::HIDE,
@@ -714,12 +700,6 @@ impl Main {
                 match action {
                     Action::Submit | Action::Push | Action::Pull if self.repos.local_only(repo) => {}
                     Action::Delete => {}
-                    Action::Land => {
-                        let label = info
-                            .action_label(self.sync_how(repo))
-                            .unwrap_or_else(|| action.label().to_string());
-                        items.push((label.into(), MenuAct::RowAct(key.clone(), action)));
-                    }
                     Action::NewPr => {
                         let on_host = super::offer::opens_on_host(&info, self.repos.local_only(repo));
                         items.extend(new_pr_items(repo, &info.branch, &info.destinations, on_host));
@@ -978,7 +958,6 @@ impl Main {
                 let op = if merged { StackOp::DeleteMerged(branch) } else { StackOp::Delete(branch) };
                 self.stack_op(repo, op, cx)
             }
-            MenuAct::Land { repo, branch } => self.stack_op(repo, StackOp::Land(branch), cx),
             MenuAct::Rename { repo, branch } => self.open_rename(repo, branch, window, cx),
             MenuAct::Submit { repo, branch } => {
                 let parent = self.info_of(repo, &branch).and_then(|i| i.parent.clone());

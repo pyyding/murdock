@@ -19,7 +19,7 @@ index before driving, then use the matching feature file as the recipe. `V` belo
 - Start every recipe from the baseline unless its preconditions say otherwise. A recipe that writes
   (a branch, a verdict, a merge) changes the world for the recipes after it. Run the window features
   first, in the order below, then the command line, then the daemon and the phone; or `$V cleanup` and
-  `$V launch` a new run between groups. Two writes in particular: a CLI merge or land moves origin under
+  `$V launch` a new run between groups. Two writes in particular: a CLI merge moves origin under
   the window's fake host, which then cannot read that pull request; `stack.md` merges #1, which
   `toasts.md` reads, so it uses a second home.
 - Window: links first, keys second, names last (SKILL.md, "Drive"). Wait for the window with the
@@ -101,7 +101,7 @@ Command line:
 - [Reading a change](./cli-reading.md): `diff`, `comments`, `browse`, `check`, `highlight`, `open`.
 - [Building a stack](./cli-stack.md): `status` to `history`: create, move, track, restack, fold,
   delete, clean-up, undo.
-- [Pushing and merging](./cli-push-merge.md): `push`, `sync`, `merge`, `land`, `decline`.
+- [Pushing and merging](./cli-push-merge.md): `push`, `sync`, `merge`, `decline`.
 - [Pull requests on the host](./cli-host.md): `prs`, `pr`, `threads`, `builds`, `issues`, `members`.
 - [Artifacts and agents](./cli-agents.md): `artifact`, `asset`, `t3`, `rules`, `setup`.
 - [What a change reaches](./cli-intel.md): `intel`, `reach`, `frameworks`, `packs`.

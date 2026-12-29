@@ -418,36 +418,6 @@ pub(super) fn fold_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn land_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
-    let (s, git) = moving(rec)?;
-    let branch = match args.word(0) {
-        Some(b) => b.to_string(),
-        None => git.current_branch()?,
-    };
-    let plan = murdock_core::stack::plan::land(git, s.forge.as_ref(), &branch)?;
-    let mut said = safe::Plan::new();
-    say_plan(&mut said, &plan, git, std::slice::from_ref(&branch))?;
-    if !said.ask(args, &format!("Land {branch} on {}?", git.trunk()?))? {
-        return Ok(());
-    }
-    let mut flow = murdock_core::trace::Flow::start("land", &branch);
-    let report = murdock_core::stack::land(git, s.forge.as_ref(), &branch);
-    let outcome = match &report {
-        Ok(r) => r.outcome(),
-        Err(_) => murdock_core::trace::Outcome::Failed,
-    };
-    flow.set_steps(report.as_ref().map(|r| r.done.len()).unwrap_or(0), plan.steps.len());
-    flow.end(outcome);
-    let report = report?;
-    for line in report.lines() {
-        println!("{line}");
-    }
-    if report.is_partial() {
-        bail!("the land did not get to the end; see above");
-    }
-    Ok(())
-}
-
 pub(super) fn clean_up_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let (s, git) = moving(rec)?;
     let store = Store::load(git)?;
@@ -823,7 +793,7 @@ fn rehearse_sync(rec: Option<&Recording>) -> Result<()> {
 }
 
 fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
-    use murdock_core::stack::{RewritesShared, push_over_seen};
+    use murdock_core::stack::{RewritesShared, only_behind, push_over_seen};
     let branch = args.val("--over").context("--over names no branch")?.to_string();
     let mut rewrite: Vec<String> = args.vals("--rewrite").map(String::from).collect();
     let git = kept(rec)?;
@@ -832,6 +802,9 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
     }
     git.fetch_branch("origin", &branch)?;
     let remote = git.remote_tip("origin", &branch).with_context(|| format!("origin has no {branch}"))?;
+    if let Some(why) = only_behind(git, &branch, &remote) {
+        bail!(why);
+    }
     let s = connect()?;
     let forge = Some(s.forge.as_ref());
     let here = git.rev_parse(&branch)?;

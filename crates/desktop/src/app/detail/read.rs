@@ -2109,6 +2109,67 @@ pub(in crate::app) mod follows_writes {
         });
     }
 
+    /// The card says how many builds run, Merge is on over them, and nothing of it moves as they come and end.
+    #[gpui::test]
+    fn builds_that_run_are_said_beside_a_merge_that_is_on(cx: &mut TestAppContext) {
+        let (main, cx, fake, id, _dir) = page_up(cx);
+        fake.set_draft("feat", false);
+        fake.require("");
+        cx.simulate_resize(gpui::size(gpui::px(1440.), gpui::px(900.)));
+        let mut stood = None;
+        for (running, says) in [
+            (0, None),
+            (1, Some("1 build is still running")),
+            (3, Some("3 builds are still running")),
+            (0, None),
+        ] {
+            let builds: Vec<Build> = (0..running)
+                .map(|n| build(&format!("ci-{n}"), BuildState::Running))
+                .chain([build("lint", BuildState::Passed)])
+                .collect();
+            fake.set_builds(id, builds.clone());
+            main.update(cx, |m, cx| {
+                m.settings = None;
+                if m.running.merge.is_none() {
+                    m.open_merge_preview(cx);
+                }
+                if let Some(Load::Ready(c)) = m.reading.detail_mut() {
+                    (c.pr, c.builds) = (Some(fake.pr("feat")), builds);
+                }
+                let mut held = crate::app::state::RulesHeld::default();
+                held.settle(Answer::ask(&*fake, id).1, None, &*fake);
+                m.reading.rules = vec![((0, id), held)];
+                assert!(m.card_checks().is_none(), "Merge is on");
+                assert_eq!(m.why_held(page(m), None).map(|(says, _)| says).as_deref(), says);
+                crate::frames::notify(cx);
+            });
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let merge = cx.debug_bounds("button confirm-merge").expect("the card is up");
+            assert_eq!(*stood.get_or_insert(merge), merge, "{running} run");
+        }
+        // With an approval missing they are still said, once: beside it where Merge goes over it, else above.
+        fake.set_builds(id, vec![build("ci", BuildState::Running)]);
+        for (needs, beside) in [("approvals=1;builds=1;bypass", true), ("approvals=1;builds=1", false)] {
+            fake.require(needs);
+            main.update(cx, |m, _| {
+                if let Some(Load::Ready(c)) = m.reading.detail_mut() {
+                    c.builds = vec![build("ci", BuildState::Running)];
+                }
+                let mut rules = Answer::ask(&*fake, id).1;
+                let known = rules.rules.as_mut().unwrap();
+                let builds = known.checks.iter_mut().find(|c| c.rule == Rule::Builds).unwrap();
+                builds.blocks = false;
+                let mut held = crate::app::state::RulesHeld::default();
+                held.settle(rules, None, &*fake);
+                m.reading.rules = vec![((0, id), held)];
+                let foot = m.why_held(page(m), None).map(|(says, _)| says).unwrap();
+                assert_eq!(foot.contains("1 build is still running"), beside, "{foot}");
+                let above = m.card_warnings(page(m), Some(&foot));
+                assert_eq!(above.iter().any(|w| w.contains("has not finished")), !beside, "{above:?}");
+            });
+        }
+    }
+
     /// Merge on one that sits on another asks for stack merges and says of which; Fold merges nothing and asks for none.
     #[gpui::test]
     fn merge_up_a_stack_asks_for_stack_merges_and_fold_does_not(cx: &mut TestAppContext) {

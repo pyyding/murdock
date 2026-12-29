@@ -16,7 +16,6 @@ const drawn = {
   push_over: { symbol: 'exclamationmark.arrow.trianglehead.2.clockwise.rotate.90', grave: true },
   push_trunk: { symbol: 'arrow.up' },
   fold: { symbol: 'arrow.triangle.merge' },
-  land: { symbol: 'arrow.triangle.merge' },
   delete: { symbol: 'trash', grave: true },
   untrack: { symbol: 'minus.circle' },
   open_on_host: { symbol: 'arrow.up' },
@@ -27,4 +26,4 @@ const drawn = {
 
 export const symbolOf = (op: OpKind) => drawn[op].symbol;
 export const isGrave = (op: OpKind) => 'grave' in drawn[op];
-export const isGo = (op: OpKind) => op === 'merge' || op === 'land' || op === 'fold';
+export const isGo = (op: OpKind) => op === 'merge' || op === 'fold';

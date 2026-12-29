@@ -279,7 +279,7 @@ impl Main {
                 self.load_checkouts(cx);
             }
         }
-        self.tell_settings_trunks();
+        self.tell_settings_repos();
         crate::frames::notify(cx);
     }
 
@@ -377,7 +377,7 @@ impl Main {
                         this.added_found(&repo, None);
                         if selected && stay {
                             this.answer(format!("added {}", repo.full_name()));
-                            this.tell_settings_trunks();
+                            this.tell_settings_repos();
                             this.load_checkouts(cx);
                         } else if selected {
                             this.note(format!("opened {}", repo.full_name()));
@@ -596,7 +596,7 @@ impl Main {
             settings.lit = None;
             settings.added = None;
         }
-        self.tell_settings_trunks();
+        self.tell_settings_repos();
         if section == Section::Requests {
             self.read_requests(cx);
         }

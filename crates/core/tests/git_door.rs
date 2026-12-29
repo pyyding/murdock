@@ -36,7 +36,6 @@ const MOVERS: &[&str] = &[
     ".point_head_at(",
     ".rename_branch(",
     ".upload(",
-    ".push_commit_to(",
     ".put_remote_branch(",
     ".delete_remote_branch(",
     ".commit_data_ref(",

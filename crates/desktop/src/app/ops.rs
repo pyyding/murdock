@@ -34,9 +34,8 @@ use murdock_core::{
     },
     stack::{
         BranchInfo, Op, Opened, PutsBack, Submitted, Yes, clean_up, cleanup_merged_branch, delete_branch,
-        dismiss_offer, hop, hop_back, land, new_pr, pull_remote, push_trunk, pushed, resubmit,
-        retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with, update_seen,
-        uploaded,
+        dismiss_offer, hop, hop_back, new_pr, pull_remote, push_trunk, pushed, resubmit, retire_worktree,
+        sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with, update_seen, uploaded,
     },
     trace::timed,
 };
@@ -80,7 +79,6 @@ pub(super) enum StackOp {
         trunk: String,
         branches: Vec<String>,
     },
-    Land(String),
     Pull(String),
     PushOver(String),
     PushTrunk(String),
@@ -138,7 +136,6 @@ impl StackOp {
                 branches.len(),
                 if branches.len() == 1 { "" } else { "es" }
             ),
-            StackOp::Land(b) => format!("merge {b} into trunk and push"),
             StackOp::Pull(b) => format!("pull origin/{b}"),
             StackOp::PushOver(b) => format!("push {b} over origin"),
             StackOp::PushTrunk(b) => format!("push {b} to origin"),
@@ -168,7 +165,6 @@ impl StackOp {
             StackOp::Retrack { .. } | StackOp::PutOn { .. } => "retrack",
             StackOp::Delete(_) | StackOp::DeleteMerged(_) => "delete",
             StackOp::CleanUp { .. } => "clean-up",
-            StackOp::Land(_) => "land",
             StackOp::Pull(_) => "pull",
             StackOp::PushOver(_) => super::runner::PUSH_OVER,
             StackOp::PushTrunk(_) => "push-trunk",
@@ -212,7 +208,6 @@ impl StackOp {
                 | StackOp::Delete(_)
                 | StackOp::DeleteMerged(_)
                 | StackOp::CleanUp { .. }
-                | StackOp::Land(_)
                 | StackOp::PushOver(_)
                 | StackOp::PushTrunk(_)
         ) || matches!(self, StackOp::Rename { approved, .. } if approved.as_ref().is_none_or(|p| p.reaches_host()))
@@ -223,7 +218,6 @@ impl StackOp {
             StackOp::Update(b)
             | StackOp::Delete(b)
             | StackOp::DeleteMerged(b)
-            | StackOp::Land(b)
             | StackOp::Pull(b)
             | StackOp::PushOver(b)
             | StackOp::PushTrunk(b)
@@ -697,7 +691,6 @@ impl Main {
             Op::Retrack { branch, parent } => self.stack_op(repo, StackOp::Retrack { branch, parent }, cx),
             Op::PutOn { branch, onto } => self.stack_op(repo, StackOp::PutOn { branch, onto }, cx),
             Op::Delete { branch } => self.delete_branch(repo, &info, branch, cx),
-            Op::Land { branch } => self.stack_op(repo, StackOp::Land(branch), cx),
             Op::OpenPr { pr, merge } => {
                 if merge {
                     self.running.pending_merge = Some((repo, pr));
@@ -1020,8 +1013,7 @@ impl Main {
                     StackOp::RemoveWorktree(_)
                     | StackOp::Delete(_)
                     | StackOp::DeleteMerged(_)
-                    | StackOp::CleanUp { .. }
-                    | StackOp::Land(_) => session.git()?.clone(),
+                    | StackOp::CleanUp { .. } => session.git()?.clone(),
                     _ => session.git_for(op.branch())?,
                 };
                 undo::recorded(git, what, |git| {
@@ -1047,7 +1039,6 @@ impl Main {
                         let forge = session.forge.as_ref();
                         return murdock_core::stack::put_on(git, forge, &branch, &onto, pin.as_ref());
                     }
-                    StackOp::Land(branch) => return land(git, session.forge.as_ref(), &branch),
                     StackOp::CleanUp { branches, .. } => return clean_up(git, session.forge.as_ref(), &branches),
                     StackOp::NewPr { branch, onto } => new_pr(git, &branch, Some(&onto))
                         .map(|t| vec![format!("Local PR made: {branch} onto {}, not pushed", t.parent)])?,
@@ -1137,13 +1128,9 @@ impl Main {
                         }
                         this.has_left(&report);
                         }
-                        if let (StackOp::Land(_), None) = (&which, &report.stopped) {
-                            this.ask_land_default(repo, cx);
-                        }
                         let gone = match &which {
                             StackOp::Delete(b) | StackOp::DeleteMerged(b) | StackOp::Untrack { branch: b, .. } => Some(b),
                             StackOp::Rename { from, .. } => Some(from),
-                            StackOp::Land(b) if report.stopped.is_none() => Some(b),
                             _ => None,
                         };
                         if let Some(gone) = gone {
@@ -1594,14 +1581,36 @@ impl Main {
         let held = self
             .verdict_of(c)
             .filter(|v| (refused || checks.is_some()) && matches!(v.tone, Tone::Warning | Tone::Danger));
-        let unbuilt = self.card_unbuilt().map(Unbuilt::says);
+        let running = self.card_running(c);
+        let unbuilt = self.card_unbuilt().map(|why| why.says().to_string());
         let over = self.card_rules().is_some_and(|(rules, _)| rules.over().is_some());
-        match (held, unbuilt) {
+        let waited =
+            self.card_rules().is_some_and(|(r, _)| r.blocking().any(|c| c.rule == rules::Rule::Builds));
+        match (held, unbuilt.or(running.filter(|_| checks.is_none() && !waited))) {
             // One press goes over both, so both are read.
             (Some(v), Some(why)) if over => Some((format!("{}. {why}", v.says), v.tone)),
             (Some(v), _) => Some((v.says, v.tone)),
-            (None, Some(why)) => Some((why.to_string(), Tone::Warning)),
+            (None, Some(why)) => Some((why, Tone::Warning)),
             (None, None) => checks.map(neutral),
+        }
+    }
+
+    /// Said in the foot, which keeps its height, so nothing moves as the builds come in or end.
+    fn card_running(&self, c: &Change) -> Option<String> {
+        unbuilt::still_running(&c.builds, c.pr.as_ref()?.source_commit.as_deref())
+    }
+
+    /// What the card warns of over its `foot`. The builds that run are said once, and here where the foot is taken.
+    pub(in crate::app) fn card_warnings(&self, c: &Change, foot: Option<&str>) -> Vec<String> {
+        let said = self.card_running(c).is_some_and(|says| foot.is_some_and(|foot| foot.contains(&says)));
+        match self.card_rules() {
+            Some((rules, _)) if said => rules.warnings_but_running().collect(),
+            Some((rules, _)) => rules.warnings().collect(),
+            // The host has no rules to tell, so a failed build stops nothing.
+            None => {
+                let built = super::detail::read::builds_said(&c.builds);
+                if built.names_failed_builds { vec![built.says] } else { Vec::new() }
+            }
         }
     }
 
@@ -2434,14 +2443,9 @@ impl Main {
         {
             card = card.child(row);
         }
-        let wrong = match rules {
-            Some(r) => r.warnings().collect(),
-            // The host has no rules to tell, so a failed build stops nothing.
-            None => {
-                let built = super::detail::read::builds_said(&c.builds);
-                if built.names_failed_builds { vec![built.says] } else { Vec::new() }
-            }
-        };
+        let moved = m.moved(&self.page_heads());
+        let foot = self.why_held(c, moved);
+        let wrong = self.card_warnings(c, foot.as_ref().map(|(says, _)| says.as_str()));
         if let Some(list) = warnings(wrong, checks.is_none(), t) {
             card = card.child(list);
         }
@@ -2460,7 +2464,6 @@ impl Main {
                 }))
         });
         let over = rules.is_some_and(|r| r.over().is_some());
-        let moved = m.moved(&self.page_heads());
         let stopped = moved.or(checks).map(str::to_string).or_else(|| rules.and_then(MergeRules::stops));
         let unbuilt = self.card_unbuilt().filter(|_| auto.is_none());
         let stopped = stopped.or_else(|| unbuilt.filter(|why| !why.may_go()).map(|why| why.says().into()));
@@ -2472,7 +2475,7 @@ impl Main {
             _ => strategy.verb(),
         };
         let card = card
-            .why(self.why_held(c, moved).map(|(says, tone)| (says, tone.color(t))))
+            .why(foot.map(|(says, tone)| (says, tone.color(t))))
             .leads(remove)
             .actions(self.restack_instead(m.repo, pr, cx).filter(|_| stopped.is_some() && !merging))
             .action(leave_card(if queued { "Close" } else { "Cancel" }, merging, cx))

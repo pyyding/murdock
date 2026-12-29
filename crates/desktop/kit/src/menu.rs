@@ -18,6 +18,9 @@ use crate::drag;
 use crate::popup::{self, Down, Place, Popup, Raised};
 use crate::toast;
 
+// What closes the thing in front, by whatever key it is bound to: a menu takes it for itself alone.
+gpui::actions!(murdock, [CloseWindow]);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     pub name: SharedString,
@@ -582,7 +585,11 @@ impl State {
 pub(crate) fn heard(key: &Keystroke, again: bool, window: &mut Window, cx: &mut App) -> bool {
     let Some(menu) = top(window) else { return false };
     let now = cx.background_executor().now();
-    let does = menu.1.borrow_mut().hears(key, again, now, cfg!(target_os = "macos"));
+    let bound = cx.key_bindings().borrow().all_bindings_for_input(std::slice::from_ref(key));
+    let does = match bound.iter().any(|b| b.action().partial_eq(&CloseWindow)) {
+        true => Does::Shuts,
+        false => menu.1.borrow_mut().hears(key, again, now, cfg!(target_os = "macos")),
+    };
     match does {
         Does::Nothing => return false,
         Does::Stops => return true,

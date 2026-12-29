@@ -2157,6 +2157,9 @@ fn push_box(rows: &mut Rows, comments: &[&Comment], inline: bool, file: Option<u
         }
         rows.push_room(answers, true, file);
     }
+    if inline && open {
+        rows.push(DiffRow::Air { at: InBox::Mid, pending: root.pending && !resolved }, file);
+    }
     let last = rows.rows.len() - 1;
     if last == start {
         return corner(&mut rows.rows[start], InBox::Only);
@@ -2814,6 +2817,7 @@ pub fn diff_row(
     } = style;
     let base = div()
         .id(("d", ix))
+        .debug_selector(|| format!("row-{ix}"))
         .w_full()
         .flex()
         .items_center()
@@ -3036,11 +3040,11 @@ pub fn diff_row(
                 ),
             )
         }
-        DiffRow::Air { at: InBox::Top, pending } => base
-            .items_end()
-            .border_color(transparent_black())
-            .pl(px(CODE_LEFT))
-            .child(band(t, ch, InBox::Top, *pending, 0, lit).h(px(DIFF_ROW_H - BOX_GAP))),
+        DiffRow::Air { at: at @ (InBox::Top | InBox::Bottom), pending } => {
+            let end = band(t, ch, *at, *pending, 0, lit).h(px(BOX_END));
+            let end = end.debug_selector(|| format!("box-end-{ix}"));
+            boxed(if at.opens() { base.items_end() } else { base.items_start() }, end)
+        }
         DiffRow::Air { at, pending } => boxed(
             base,
             band(t, ch, *at, *pending, 0, lit).child(div().flex_1().h(px(1.)).bg(t.border_variant)),
@@ -3257,7 +3261,10 @@ pub fn draft_line(line: Div, t: &Theme, state: SharedString, says: SharedString,
 }
 
 const BOX_PAD: f32 = 10.;
-const BOX_GAP: f32 = 8.;
+/// Free over a box between two lines of code, and as much under it.
+pub const BOX_GAP: f32 = 8.;
+/// Of the row a box begins with and the one it ends with, what is the box's own.
+pub const BOX_END: f32 = DIFF_ROW_H - BOX_GAP;
 pub const BOX_RADIUS: f32 = 6.;
 const BOX_COLS: usize = 78;
 const BOX_MIN: usize = 10;
@@ -3821,7 +3828,9 @@ pub(crate) mod tests {
         let head = threads[0].comments[0].head;
         let rows = c.box_rows(head);
         assert_eq!(rows.first().copied(), Some(head - 1), "the air over it is its top edge");
-        assert!(matches!(c.rows[*rows.last().unwrap()], DiffRow::CommentFoot { .. }));
+        let last = *rows.last().unwrap();
+        assert!(matches!(c.rows[last - 1], DiffRow::CommentFoot { .. }));
+        assert!(matches!(c.rows[last], DiffRow::Air { at: InBox::Bottom, .. }), "and that under it its last");
         assert_eq!(c.box_rows(rows[1]), rows);
         let next = threads[1].comments[0].head;
         assert!(!c.box_rows(next).contains(&head));
@@ -3853,8 +3862,9 @@ pub(crate) mod tests {
         assert!(matches!(box_rows[5], DiffRow::CommentLine { at: InBox::Mid, .. }));
         let foot = rows[head + 5];
         assert!(
-            matches!(c.rows[foot], DiffRow::CommentFoot { head: h, at: InBox::Bottom, .. } if h == rows[head])
+            matches!(c.rows[foot], DiffRow::CommentFoot { head: h, at: InBox::Mid, .. } if h == rows[head])
         );
+        assert!(matches!(c.rows[foot + 1], DiffRow::Air { at: InBox::Bottom, .. }));
         assert!(!rows.iter().any(|r| matches!(&c.rows[*r], DiffRow::Section)));
     }
 
@@ -4275,7 +4285,8 @@ pub(crate) mod tests {
         held.pending = true;
         let c = pr_change(vec![held]);
         assert!(!c.rows.iter().any(|r| matches!(r, DiffRow::CommentFoot { .. })));
-        assert!(c.rows.iter().any(|r| matches!(r, DiffRow::CommentLine { at: InBox::Bottom, .. })));
+        let last = c.rows.iter().position(|r| matches!(r, DiffRow::Air { at: InBox::Bottom, .. })).unwrap();
+        assert!(matches!(c.rows[last - 1], DiffRow::CommentLine { .. }));
         assert!(threads(&c)[0].pending() && !threads(&c)[0].open());
     }
 

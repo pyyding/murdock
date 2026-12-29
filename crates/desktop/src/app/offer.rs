@@ -151,11 +151,6 @@ impl Main {
             self.stack_op(repo, StackOp::RemoveWorktree(info.branch), cx);
             return;
         }
-        if info.lands_on.is_some() {
-            self.offer_taken();
-            self.stack_op(repo, StackOp::Land(info.branch), cx);
-            return;
-        }
         let on_host = opens_on_host(&info, self.repos.local_only(repo));
         self.new_pr_for(repo, &info.branch, &info.destinations, on_host, window, cx);
     }

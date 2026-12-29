@@ -559,6 +559,18 @@ fn old_lines_are_said_and_mended() {
     assert_eq!(left.split_whitespace().collect::<Vec<_>>(), ["#", "Mine", "After."]);
 }
 
+/// It is off in the app, so no agent is told of it.
+#[test]
+fn the_rules_name_no_reach() {
+    let w = World::new(None, None, None);
+    w.yes(ELSEWHERE, &["setup", "apply", "--agent", "claude"]);
+    let says = w.rules("one").to_lowercase();
+    assert!(
+        says.contains("always") && !says.contains("reach (") && !says.contains("intel entrypoints"),
+        "{says}"
+    );
+}
+
 #[test]
 fn a_changed_word_would_be_seen() {
     let w = World::new(TEXTS[3], CONFIGS[1], None);

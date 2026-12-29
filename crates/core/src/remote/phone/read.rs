@@ -483,9 +483,8 @@ fn repo_rows(s: &Session, fresh: bool) -> Rows {
             Vec::new()
         }
     };
-    let trunk = s.git.as_ref().and_then(|g| g.trunk().ok());
     let row = |depth, i: &BranchInfo| MineRow {
-        more: branch::offered(s, &infos, i, trunk.clone()),
+        more: branch::offered(s, &infos, i),
         ..mine_row(s, &infos, depth, i, true)
     };
     let mine = shown(&infos).iter().map(|(depth, i)| row(*depth, i)).collect();
@@ -694,7 +693,6 @@ fn own(s: &Session, i: &BranchInfo, op: Op) -> Option<OpButton> {
         Op::NewPr { .. } => OpKind::Open,
         Op::Retrack { .. } | Op::PutOn { .. } => OpKind::Retarget,
         Op::Delete { .. } => OpKind::Delete,
-        Op::Land { .. } => OpKind::Land,
         Op::PushTrunk { .. } => OpKind::PushTrunk,
         Op::OpenPr { .. } | Op::Resolve { .. } => return None,
     };

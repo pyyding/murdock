@@ -101,7 +101,6 @@ pub(super) enum Run {
     },
     PushTrunk,
     Fold(Box<fold::Plan>, Option<String>),
-    Land,
     Delete,
     Hide,
     Untrack {
@@ -928,7 +927,7 @@ fn merging_stack(
 }
 
 fn may_take_its_worktree_away(op: OpKind) -> bool {
-    matches!(op, OpKind::Delete | OpKind::CleanUp | OpKind::Land | OpKind::Fold | OpKind::Merge)
+    matches!(op, OpKind::Delete | OpKind::CleanUp | OpKind::Fold | OpKind::Merge)
 }
 
 pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
@@ -969,7 +968,6 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         OpKind::PushOver => "push-over",
         OpKind::PushTrunk => "push-trunk",
         OpKind::Fold => "fold",
-        OpKind::Land => "land",
         OpKind::Delete => "delete",
         OpKind::Untrack => "untrack",
         OpKind::CleanUp => "clean-up",
@@ -1135,7 +1133,6 @@ fn carry_out(
             stack::adopt(&git, forge)?;
             Ok(plan.told(fold::run(&git, forge, &plan, words.as_deref())?))
         }
-        Run::Land => stack::land(&own()?, forge, branch),
         Run::Delete => Ok(Report::ok(vec![stack::delete_branch(&own()?, forge, branch)?])),
         Run::Hide => {
             stack::dismiss_offer(&own()?, branch)?;

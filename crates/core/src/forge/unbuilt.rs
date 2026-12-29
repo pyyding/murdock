@@ -159,6 +159,16 @@ pub fn on_page(
     Ok((own, newest.without()))
 }
 
+/// What is said over a merge that a person may do while builds of its newest commit run.
+pub fn still_running(listed: &[Build], head: Option<&str>) -> Option<String> {
+    let running = not_older(listed, head).iter().filter(|b| b.state == BuildState::Running).count();
+    match running {
+        0 => None,
+        1 => Some("1 build is still running".into()),
+        n => Some(format!("{n} builds are still running")),
+    }
+}
+
 /// Of `listed`, those not known to be of another commit than `head`. Asks nothing.
 pub fn not_older(listed: &[Build], head: Option<&str>) -> Vec<Build> {
     let fits = |b: &&Build| match (&b.ran_on, head) {
