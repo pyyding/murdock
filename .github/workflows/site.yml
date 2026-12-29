@@ -32,13 +32,13 @@ jobs:
         run: echo "::notice::The site was not put up. This repository has no CLOUDFLARE_API_TOKEN or no CLOUDFLARE_ACCOUNT_ID, see site/README.md."
       # v6 or later: the ones before cannot read a SHA-256 repository.
       - if: env.READY == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           # Each docs page shows the date it was last checked, which is read from the history.
           fetch-depth: 0
           persist-credentials: false
       - if: env.READY == 'true'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version-file: site/package.json
       - if: env.READY == 'true'

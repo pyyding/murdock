@@ -11,7 +11,7 @@ publish = false
 gpui.workspace = true
 # Its text field (`field.rs`): the same gpui snapshot, so its widgets share our window.
 gpui-base = { version = "=0.12.0", default-features = false, features = ["gpui-fast"] }
-tracing = "0.1.44"
+tracing = "0.1.45"
 unicode-width = "0.2.3"
 
 [dev-dependencies]

@@ -1,14 +1,14 @@
 format = 1
 name = "markdown"
-version = "0.5.3"
+version = "0.5.4"
 grammar = "markdown"
-parser_sha256 = "db5f95b67e5b38ca22a8c07a094d206d24c87e780ea3a6cab122569579777430"
+parser_sha256 = "474ad6d0f6e66b641c89d39a9f8afeb64f67be7a3a79679d82168e57a806c1c1"
 extensions = ["md", "markdown", "mdx"]
 indexed = false
 note = "Colours only: nothing in these files is a name that code calls"
 
 [source]
 crate = "tree-sitter-md"
-crate_sha256 = "2efd398be546456c814598ee56c0f51769a77241511b4a58077815d120afa882"
+crate_sha256 = "8ed661bfe3c264961425f77cd89ad2998bf5d629e71ce8bab1e5d7e940d6246e"
 subdir = "tree-sitter-markdown"
 license = "MIT"

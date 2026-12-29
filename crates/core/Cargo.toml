@@ -20,9 +20,9 @@ postcard = { version = "1", default-features = false, features = ["use-std"] }
 toml_edit = "0.25"
 ureq = { version = "3", features = ["json"] }
 dirs = "7"
-tracing = "0.1.44"
-chrono = "0.4.45"
-similar = "3.2.0"
+tracing = "0.1.45"
+chrono = "0.4.46"
+similar = "3.3.0"
 uuid = { version = "1", features = ["v4"] }
 sha2 = "0.11"
 # GitLab names a line of a diff by the SHA-1 of its file's path.

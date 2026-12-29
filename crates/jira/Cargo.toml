@@ -12,7 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 ureq = { version = "3", features = ["json"] }
 base64 = "0.23"
-tracing = "0.1.44"
+tracing = "0.1.45"
 
 [dev-dependencies]
 # The in-process HTTP server the Bitbucket client's tests answer from; it knows nothing of

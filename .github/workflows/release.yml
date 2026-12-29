@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: ./scripts/release.sh gate "$TAG"
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -47,12 +47,12 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/ci-page-deps.sh
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: ./scripts/release.sh build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: target/release-out/*/*
@@ -63,11 +63,11 @@ jobs:
     runs-on: [self-hosted, macOS]
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: ./scripts/release.sh build
         env:
           MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: target/release-out/*/*
@@ -78,12 +78,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: ./scripts/ci-linux-deps.sh
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # The signing tool is built before the key is in the environment of anything.
       - run: cargo build -p murdock-release --locked
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: target/release-out
           merge-multiple: true

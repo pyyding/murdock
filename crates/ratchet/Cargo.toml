@@ -7,7 +7,7 @@ description = "Rules over the workspace's own source that a linter does not know
 publish = false
 
 [dependencies]
-syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing", "clone-impls", "extra-traits"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "visit", "printing", "clone-impls", "extra-traits"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = "1"
 serde_json.workspace = true

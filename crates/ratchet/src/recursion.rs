@@ -332,7 +332,7 @@ impl Scan {
                     let generics = type_params(&i.generics);
                     if i.trait_
                         .as_ref()
-                        .is_some_and(|(_, p, _)| p.segments.last().is_some_and(|s| s.ident == "Deref"))
+                        .is_some_and(|(p, _)| p.segments.last().is_some_and(|s| s.ident == "Deref"))
                         && let Some(owner) = type_name(&i.self_ty)
                     {
                         for it in &i.items {
@@ -344,11 +344,8 @@ impl Scan {
                         }
                     }
                     let Some(owner) = type_name(&i.self_ty) else { continue };
-                    let trait_name = i
-                        .trait_
-                        .as_ref()
-                        .and_then(|(_, p, _)| p.segments.last())
-                        .map(|s| s.ident.to_string());
+                    let trait_name =
+                        i.trait_.as_ref().and_then(|(p, _)| p.segments.last()).map(|s| s.ident.to_string());
                     for it in &i.items {
                         if let syn::ImplItem::Fn(f) = it
                             && !test_only(&f.attrs)
@@ -1777,9 +1774,6 @@ impl<'ast> Visit<'ast> for Calls<'_> {
         let sym = self.sym(&e.expr);
         for arm in &e.arms {
             self.bind(&arm.pat, sym.clone());
-            if let Some((_, guard)) = &arm.guard {
-                self.visit_expr(guard);
-            }
             self.visit_expr(&arm.body);
         }
     }
@@ -1983,6 +1977,10 @@ impl Calls<'_> {
             syn::Pat::Type(t) => self.bind(&t.pat, Sym::Ty(written(&t.ty))),
             syn::Pat::Reference(r) => self.bind(&r.pat, sym),
             syn::Pat::Paren(p) => self.bind(&p.pat, sym),
+            syn::Pat::Guard(g) => {
+                self.bind(&g.pat, sym);
+                self.visit_expr(&g.guard);
+            }
             syn::Pat::Or(o) => {
                 for c in &o.cases {
                     self.bind(c, sym.clone());
@@ -2073,7 +2071,7 @@ fn fn_bound(
         let last = t.path.segments.last()?;
         let syn::PathArguments::Parenthesized(args) = &last.arguments else { return None };
         matches!(last.ident.to_string().as_str(), "Fn" | "FnMut" | "FnOnce")
-            .then(|| args.inputs.iter().map(written).collect())
+            .then(|| args.inputs.iter().map(|a| written(&a.ty)).collect())
     })
 }
 
@@ -2185,7 +2183,7 @@ fn type_idents(t: &syn::Type, out: &mut BTreeSet<Vec<String>>) {
             self.0.insert(segments(p));
             syn::visit::visit_path(self, p);
         }
-        fn visit_type_bare_fn(&mut self, _: &'ast syn::TypeBareFn) {}
+        fn visit_type_fn_ptr(&mut self, _: &'ast syn::TypeFnPtr) {}
     }
     Idents(out).visit_type(t);
 }

@@ -7,4 +7,4 @@ description = "What every host client sends its requests through: the agent, the
 
 [dependencies]
 ureq = { version = "3", features = ["json"] }
-tracing = "0.1.44"
+tracing = "0.1.45"
