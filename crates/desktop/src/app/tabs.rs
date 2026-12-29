@@ -649,6 +649,7 @@ impl Main {
                 c.keeps_artifacts_of(was);
                 c.keeps_tags_of(was);
                 c.keeps_whole_of(was);
+                c.keeps_builds_of(was);
                 lacks_comments = c.keeps_comments_of(was);
             }
             // One kept from before may have what was sent since, or never was.
@@ -696,13 +697,17 @@ impl Main {
         if let Load::Ready(c) = &load
             && let Some(pr) = c.pr.as_ref().filter(|p| p.state == PrState::Open)
         {
-            // One that could not read them has none either.
-            if !c.builds.is_empty() || c.unbuilt.is_some_and(|why| why != Unbuilt::Unread) {
+            // Where they could not be read they are the last ones, or none.
+            if c.unbuilt.map_or(!c.builds.is_empty(), |why| why != Unbuilt::Unread) {
                 self.home.builds.heard((key.repo(), pr.id), &c.builds, cx.background_executor().now());
             }
             self.ask_rules(key.repo(), pr.id, cx);
         }
         if let Load::Ready(c) = &load {
+            let front = self.reading.detail_key.as_ref() == Some(key);
+            if front && c.unbuilt == Some(Unbuilt::Unread) && self.reloads_page() && !self.owes_page() {
+                self.warn(Unbuilt::Unread.says(), Some(super::toasts::ToastAct::Refresh));
+            }
             self.charts_look(key, c, cx);
         }
         let read = matches!(load, Load::Ready(_));
@@ -885,7 +890,7 @@ impl Main {
 
     pub(super) fn pick_tab(&mut self, to: Option<usize>, cx: &mut Context<Self>) {
         self.switch_tab(to, cx);
-        if to.is_some_and(|ix| std::mem::take(&mut self.tabs[ix].stale)) && !self.reading.reading_detail() {
+        if to.is_some_and(|ix| std::mem::take(&mut self.tabs[ix].stale)) {
             self.reload_detail(cx);
             return;
         }

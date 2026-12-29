@@ -125,6 +125,62 @@ fn tag_rows(read: &[TagsRead], f: &Filter) -> Vec<Row> {
     rows
 }
 
+/// Shows the tags of each as they are here, and again as each host says. Whether every one did.
+async fn read_tags(
+    this: &gpui::WeakEntity<Main>,
+    asked: Vec<(usize, Arc<crate::session::Session>)>,
+    far: bool,
+    cx: &mut gpui::AsyncApp,
+) -> bool {
+    let started = Instant::now();
+    let off = cx.background_executor().clone();
+    let read_each = |ask: bool| {
+        let (sent, arrived) = async_channel::unbounded();
+        let read = |(ix, session): &(usize, Arc<crate::session::Session>)| {
+            let (ix, session, sent) = (*ix, session.clone(), sent.clone());
+            off.off(move || sent.send_blocking(read_one(ix, &session, ask, far)).ok())
+        };
+        (asked.iter().map(read).collect::<Vec<_>>(), arrived)
+    };
+    let show = |read: &[TagsRead], what: &str, cx: &mut gpui::AsyncApp| {
+        tracing::info!(
+            target: "murdock::timing",
+            "tags {what} in {} repositories ms={}",
+            read.len(),
+            started.elapsed().as_millis()
+        );
+        let shown = this.update(cx, |this, cx| {
+            let on = this.home.list_filter.tags_view();
+            if on && this.put_tags(read) {
+                this.narrow_tags(cx);
+            }
+            on
+        });
+        shown.unwrap_or(false)
+    };
+    let (_reading, arrived) = read_each(false);
+    let mut here = Vec::with_capacity(asked.len());
+    while here.len() < asked.len()
+        && let Ok(read) = arrived.recv().await
+    {
+        here.push(read);
+    }
+    if !show(&here, "here", cx) {
+        return true;
+    }
+    // One that does not answer keeps none of the others waiting.
+    let (_reading, arrived) = read_each(true);
+    let mut whole = true;
+    for _ in 0..asked.len() {
+        let Ok(read) = arrived.recv().await else { return false };
+        whole &= read.read.is_ok() && read.unanswered.is_none();
+        if !show(&[read], "asked", cx) {
+            break;
+        }
+    }
+    whole
+}
+
 impl Main {
     /// Shows what is here, asks origin and the host, and shows what that changed.
     pub(super) fn query_tags(&mut self, cx: &mut Context<Self>) {
@@ -135,51 +191,14 @@ impl Main {
         }
         // What one repository has is looked for as far back as its tags go. Of many that is too much to ask.
         let far = asked.len() == 1;
-        let started = Instant::now();
+        self.home.list_filter.reading = true;
         self.home.list_filter.task = Some(cx.spawn(async move |this, cx| {
-            let off = cx.background_executor().clone();
-            let read_each = |ask: bool| {
-                let (sent, arrived) = async_channel::unbounded();
-                let read = |(ix, session): &(usize, Arc<crate::session::Session>)| {
-                    let (ix, session, sent) = (*ix, session.clone(), sent.clone());
-                    off.off(move || sent.send_blocking(read_one(ix, &session, ask, far)).ok())
-                };
-                (asked.iter().map(read).collect::<Vec<_>>(), arrived)
-            };
-            let show = |read: &[TagsRead], what: &str, cx: &mut gpui::AsyncApp| {
-                tracing::info!(
-                    target: "murdock::timing",
-                    "tags {what} in {} repositories ms={}",
-                    read.len(),
-                    started.elapsed().as_millis()
-                );
-                let shown = this.update(cx, |this, cx| {
-                    let on = this.home.list_filter.tags_view();
-                    if on && this.put_tags(read) {
-                        this.narrow_tags(cx);
-                    }
-                    on
-                });
-                shown.unwrap_or(false)
-            };
-            let (_reading, arrived) = read_each(false);
-            let mut here = Vec::with_capacity(asked.len());
-            while here.len() < asked.len()
-                && let Ok(read) = arrived.recv().await
-            {
-                here.push(read);
-            }
-            if !show(&here, "here", cx) {
-                return;
-            }
-            // One that does not answer keeps none of the others waiting.
-            let (_reading, arrived) = read_each(true);
-            for _ in 0..asked.len() {
-                let Ok(read) = arrived.recv().await else { return };
-                if !show(&[read], "asked", cx) {
-                    return;
-                }
-            }
+            let whole = read_tags(&this, asked, far, cx).await;
+            this.update(cx, |this, cx| {
+                this.home.list_filter.came(whole);
+                crate::frames::notify(cx);
+            })
+            .ok();
         }));
     }
 

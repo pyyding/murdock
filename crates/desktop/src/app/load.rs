@@ -1,6 +1,7 @@
 use super::{
     Load, Main, OrGone, PLACEHOLDER_DEADLINE, Pane, Read, Reading, Repo, Resume,
     list::Row,
+    reload::Parts,
     tabs::{ChangeKey, DetailKey, Warm},
     toasts::ToastAct,
 };
@@ -30,8 +31,12 @@ use murdock_core::link::By;
 use murdock_core::review::kinds::{self, Kind};
 
 enum Stale {
+    /// A person asked for all of it again.
     All,
+    /// The same of one pull request.
     Pr(usize, u64),
+    /// The same of one repository.
+    Rows(usize),
     Repo(usize),
 }
 
@@ -316,13 +321,19 @@ impl Main {
         match what {
             Stale::All => {
                 for r in self.repos.iter() {
-                    r.session.forge.invalidate_cache();
+                    r.session.asked_anew(None);
                 }
                 self.reading.drop_all_kept();
             }
             Stale::Pr(repo, id) => {
                 if let Some(session) = self.repos.session(repo) {
-                    session.forge.invalidate_pr(id);
+                    session.asked_anew(Some(id));
+                }
+                self.reading.drop_kept(|k| k.repo() == repo);
+            }
+            Stale::Rows(repo) => {
+                if let Some(session) = self.repos.session(repo) {
+                    session.asked_anew(None);
                 }
                 self.reading.drop_kept(|k| k.repo() == repo);
             }
@@ -346,22 +357,52 @@ impl Main {
     /// The page in front, with the rows of its own repository, which its stack and its Pull are read from. The list
     /// where no page is.
     pub(super) fn refresh_front(&mut self, cx: &mut Context<Self>) {
-        let now = std::time::Instant::now();
-        if self.home.reloading() && self.refreshed.is_some_and(|at| now.duration_since(at).as_secs_f32() < 2.)
-        {
-            return;
+        self.refreshed = Some(std::time::Instant::now());
+        self.shows_reload(cx);
+        let all = self.front_parts();
+        let (is_list, rows) = (all.page.is_none(), all.rows.len());
+        let mut now = self.owes(all);
+        if is_list && now.rows.len() == rows {
+            now.rows.clear();
+            self.refresh_rows(cx);
         }
-        self.refreshed = Some(now);
-        let Some(repo) = self.reading.detail_repo().filter(|_| self.reading.detail.is_some()) else {
-            self.refresh(cx);
-            return;
-        };
-        match self.reading.detail_pr() {
-            Some(id) => self.stale(Stale::Pr(repo, id)),
-            None => self.stale(Stale::Repo(repo)),
+        self.read_parts(now, cx);
+    }
+
+    pub(super) fn read_parts(&mut self, parts: Parts, cx: &mut Context<Self>) {
+        if parts.directory {
+            self.load_directory(cx);
         }
-        self.reload_detail(cx);
-        self.load_repos(Some(repo), false, true, cx);
+        let (page, front) = (parts.page.as_ref().map(DetailKey::repo), self.reading.detail_repo());
+        if let Some(key) = parts.page {
+            match key.change() {
+                ChangeKey::Pr { id, .. } => self.stale(Stale::Pr(key.repo(), id)),
+                _ => self.stale(Stale::Repo(key.repo())),
+            }
+            if self.reading.detail_key.as_ref() == Some(&key) {
+                self.reload_detail(cx);
+            } else {
+                // Once somebody is back on it.
+                self.read_pages(&[key], false, cx);
+            }
+        }
+        for ix in parts.rows {
+            // Those of a page are caught up with, which leaves what else is kept of its repository.
+            if front != Some(ix) {
+                self.stale(Stale::Rows(ix));
+            } else if page != Some(ix)
+                && let Some(session) = self.repos.session(ix)
+            {
+                session.forge.forget_list();
+            }
+            self.load_repos(Some(ix), true, true, cx);
+        }
+        if parts.query && self.home.list_filter.host_view() {
+            self.query_host(cx);
+        }
+        if parts.query && self.home.list_filter.branches_view() {
+            self.query_branches(cx);
+        }
     }
 
     /// The page in front, and every repository of the list: what could not be read before is asked for again.
@@ -373,20 +414,18 @@ impl Main {
         }
     }
 
+    /// The list, with nothing that says so.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.home.searching_repositories() && !self.catalog.directory_loading {
-            self.load_directory(cx);
-        }
+        self.refresh_rows(cx);
+        let (query, directory) = (true, self.home.searching_repositories());
+        self.read_parts(Parts { query, directory, ..Parts::default() }, cx);
+    }
+
+    fn refresh_rows(&mut self, cx: &mut Context<Self>) {
         self.rank_top(cx);
         self.ask_pictures(cx);
         self.stale(Stale::All);
         self.reload_list(cx);
-        if self.home.list_filter.host_view() {
-            self.query_host(cx);
-        }
-        if self.home.list_filter.branches_view() {
-            self.query_branches(cx);
-        }
     }
 
     pub(super) fn after_write(&mut self, repo: usize, host: bool, cx: &mut Context<Self>) {

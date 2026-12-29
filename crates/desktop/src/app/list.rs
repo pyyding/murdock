@@ -965,7 +965,7 @@ impl Main {
 
     /// Once a frame, before it is drawn.
     pub(super) fn settle_work(&mut self, cx: &mut Context<Self>) {
-        let runs = self.ops.any() || (self.home.reloading() && matches!(self.home.rows(), Load::Ready(_)));
+        let runs = self.ops.any();
         if runs && self.history.working.is_none() {
             self.history.working = Some(std::time::Instant::now());
             cx.spawn(async move |this, cx| {
@@ -1009,10 +1009,7 @@ impl Main {
         }
         let step = self.cards.runs.iter().find(|r| r.going()).and_then(|r| r.step());
         let label = self.ops.specs().last().map(|s| super::runner::doing(&s.label));
-        let says = match step.or(label) {
-            Some(what) => format!("{what}…"),
-            None => "Reading the list…".to_string(),
-        };
+        let says = format!("{}…", step.or(label).unwrap_or("Working".into()));
         let way = way.spoken(says.clone()).tooltip(says.clone()).raises().on_click(cx.listener(
             |this, _: &ClickEvent, window, cx| {
                 let card = Popup::open(crate::popup::pressed(window), cx);
@@ -1168,7 +1165,7 @@ impl Main {
                     vec![
                         button("retry", "Retry")
                             .primary()
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh_front(cx))),
                         button("open-settings", "Open settings").outlined().on_click(cx.listener(
                             |this, _: &ClickEvent, window, cx| this.open_settings(None, window, cx),
                         )),
@@ -1229,7 +1226,7 @@ impl Main {
                             .icon(Icon::Refresh)
                             .outlined()
                             .shortcut("refresh")
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh_front(cx))),
                         match self.offers.offers_hidden {
                             0 => button("empty-branches", "See all branches")
                                 .icon(Icon::Branch)

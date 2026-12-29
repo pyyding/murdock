@@ -1489,6 +1489,9 @@ pub trait Forge: Send + Sync {
     }
     fn invalidate_cache(&self) {}
     fn invalidate_pr(&self, _id: u64) {}
+    /// A person asks to see pull request `id`, or all there is, as the host has it now. What is
+    /// being asked already was asked before that, and answers nobody after it.
+    fn asked_anew(&self, _id: Option<u64>) {}
     fn pushed(&self, _id: u64) {}
     /// All of the pull request is about to be read for a page, and then: what the page got, or nothing.
     fn page_asked(&self, _id: u64) {}

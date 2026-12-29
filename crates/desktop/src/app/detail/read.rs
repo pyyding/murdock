@@ -422,6 +422,10 @@ impl Main {
         }
     }
 
+    pub(in crate::app) fn reads_rules(&self, repo: usize, id: u64) -> bool {
+        self.rules_held(repo, id).is_some_and(|h| h.reading)
+    }
+
     pub(in crate::app) fn ask_rules(&mut self, repo: usize, id: u64, cx: &mut Context<Self>) {
         let Some(session) = self.repos.session(repo) else { return };
         if self.rules_held(repo, id).is_none() {

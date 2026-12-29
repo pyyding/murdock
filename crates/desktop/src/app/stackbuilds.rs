@@ -75,6 +75,11 @@ impl StackBuilds {
         self.heard.insert(key, Heard { at: now, running, failed });
     }
 
+    #[cfg(test)]
+    pub(super) fn heard_at(&self, key: Key) -> Option<Instant> {
+        self.heard.get(&key).map(|h| h.at)
+    }
+
     /// A host that did not answer takes back nothing it said, and is left alone as long as after an answer.
     fn unheard(&mut self, key: Key, now: Instant) {
         let failed = self.heard.remove(&key).map(|h| h.failed).unwrap_or_default();

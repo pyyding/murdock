@@ -367,11 +367,7 @@ impl Writes<'_> {
                 git(&self.dir.path().join("here"), &["fetch", "-q"], "");
                 self.does(|m, _, cx| m.read_refs(0, vec![], cx));
             }
-            Act::Reads(true) => self.does(|m, _, cx| {
-                // As long after the last one as a person is.
-                m.refreshed = None;
-                m.refresh_front(cx);
-            }),
+            Act::Reads(true) => self.does(|m, _, cx| m.refresh_front(cx)),
             Act::Reads(false) => self.does(|m, _, cx| m.reload_detail(cx)),
             Act::LooksUp(true) => {
                 self.found = Some(Counted { no: FOUND_AT, of: Text::Disk(self.dir.path().join("here")) });
@@ -688,4 +684,16 @@ fn a_comment_that_is_refused_and_has_no_line_left_is_told_of() {
     let acts = [Act::Opens(0, true), Act::Pushes(vec![Edit::Deletes]), Act::Fetches, Act::Sends];
     let acts = acts.map(|act| (act, None));
     super::keyboard::tests::as_the_window(|cx| holds(cx, ProviderKind::GitHub, &acts));
+}
+
+/// The second refresh meets the read of the first, which was asked for before the push.
+#[test]
+fn a_refresh_after_a_push_shows_that_push() {
+    let push = vec![Edit::Merges(180, 8), Edit::Adds(0, 1)];
+    for turns in 0..12 {
+        for pushed in [0, 3, 9] {
+            let acts = [(Act::Reads(true), Some(turns)), (Act::Pushes(push.clone()), Some(pushed))];
+            super::keyboard::tests::as_the_window(|cx| holds(cx, ProviderKind::GitLab, &acts));
+        }
+    }
 }

@@ -1343,6 +1343,21 @@ impl Forge for Cached {
         self.forget_pr(id);
     }
 
+    fn asked_anew(&self, id: Option<u64>) {
+        let of = |k: &Key| match (k, id) {
+            (Key::Query(..), _) | (_, None) => true,
+            (Key::Pr(pr) | Key::Comments(pr) | Key::Builds(pr) | Key::Rules(pr), Some(id)) => *pr == id,
+            _ => false,
+        };
+        // What is on its way was asked for before: it is not kept, and nobody after this is given it.
+        self.outdate(id.map_or(Rules::Every, Rules::Of), |entries| {
+            entries.map.retain(|k, _| !of(k));
+            // Caught up with, not read in full: the rows of its stack.
+            entries.map.get_mut(&Key::List).into_iter().for_each(|list| list.written_since = true);
+        });
+        Self::lock_ignoring_poison(&self.failures).retain(|k, _| !of(k));
+    }
+
     fn pushed(&self, id: u64) {
         // Its comments too: with the date from before the push they would say that somebody else moved it.
         self.wrote_to(id);
@@ -2063,6 +2078,34 @@ mod tests {
                 .unwrap();
             assert!(!list.is_empty());
             assert!(cached.get(&Key::List).is_none(), "{what}: the list");
+        }
+    }
+
+    /// What was kept is asked for again, and what is on its way is not.
+    #[test]
+    fn what_is_asked_anew_is_asked_once() {
+        for id in [Some(1), None] {
+            let fake = Arc::new(FakeForge::new(ProviderKind::Bitbucket));
+            fake.create_pr(&pr("a")).unwrap();
+            let cached = Cached::new(fake.clone());
+            let read = || {
+                cached.builds(1).unwrap();
+                cached.comments(1).unwrap();
+            };
+            read();
+            cached.asked_anew(id);
+            read();
+            assert_eq!(["builds", "comments"].map(|call| fake.calls(call)), [2; 2], "{id:?}");
+            cached.asked_anew(id);
+            let held = fake.hold_next("builds");
+            std::thread::scope(|s| {
+                crate::work::spawn_scoped(s, "cache", || cached.builds(1).unwrap());
+                held.came();
+                cached.asked_anew(id);
+                crate::work::spawn_scoped(s, "cache", || cached.builds(1).unwrap());
+                drop(held);
+            });
+            assert_eq!(fake.calls("builds"), 4, "{id:?}: the one on its way was asked for before");
         }
     }
 

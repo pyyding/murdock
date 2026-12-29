@@ -29,3 +29,4 @@ cc 6d6bd156ef8b6ca10398d63d648b44ce7ad5854c345d9f92f837c3cbec4d1bdb # shrinks to
 cc 7a1a1aff34fbd38af0ec3fe62c510a7dd35de06fd89ca37eac2198b12e51393e # shrinks to reads = [PageRead { before: [], out: [[Push], [List, Away]], comments_first: true, then: [Rules, Theirs] }]
 cc b393930c0eb8bfb6072cad92c84ab470519cb96a93ef37c46b9bb4282573723d # shrinks to reads = [PageRead { before: [], out: [[], [Write, Theirs]], comments_first: true, then: [Rules] }]
 cc d47ae2962bd434d7587091c407478bdd03466fb86ab2b43c4b313f6d3d8fca37 # shrinks to reads = [PageRead { before: [], out: [[], [Write, List]], comments_first: false, then: [] }]
+cc f9d8b2ee8013fe349307b5955ab88c62880af21cb357013dec23b11d0f0dda36 # shrinks to skew = 0, poor = false, quiet = false, steps = [Read(Page(0)), CannotCatchUp, Read(List), Act(Write(Push(0))), During(List, 1, [Other(Commit(0)), Write(Anew(None))]), During(List, 0, [Write(Approve(0))])]

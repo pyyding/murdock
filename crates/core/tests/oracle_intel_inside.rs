@@ -265,3 +265,10 @@ fn a_language_that_stays_when_it_was_removed_is_caught() {
     let said = judge(&steps, Model::default(), |model| model.is_away = false);
     assert!(said.unwrap_err().contains("is read by None"));
 }
+
+/// One that is added again is the last added, and is read once a later one is gone.
+#[test]
+fn a_version_added_again_comes_before_the_ones_since() {
+    let steps = [Step::Add(1), Step::Add(3), Step::Add(1), Step::Add(0), Step::RemoveVersion(0)];
+    assert_eq!(judge(&steps, Model::default(), |_| {}), Ok(()));
+}

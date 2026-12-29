@@ -1564,6 +1564,8 @@ pub fn install(pack: &Pack, into: &Path) -> Result<()> {
             None => {}
         }
     }
+    // Added again it is the last added: the one read where a later one goes.
+    trusted.table().remove(&key);
     trusted.table().insert(&key, toml_edit::value(pack.digest.as_str()));
     trusted.set_use(name, Some(&pack.manifest.version));
     trusted.set_removed(name, false);

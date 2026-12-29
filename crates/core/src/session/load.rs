@@ -779,7 +779,10 @@ impl Session {
         let git = self.review_git().ok();
         let tip = git.as_ref().and_then(|git| host_head(git, pr)).or_else(|| pr.source_commit.clone());
         let Some(tip) = tip.filter(|_| pr.state == PrState::Open) else {
-            return Ok((listed.unwrap_or_default(), None));
+            return Ok(match listed {
+                Ok(all) => (all, None),
+                Err(_) => (Vec::new(), Some(Unbuilt::Unread)),
+            });
         };
         let before = || {
             let kept = || self.built_before.lock().unwrap_or_else(|e| e.into_inner());
@@ -791,6 +794,13 @@ impl Session {
             Ok(had)
         };
         unbuilt::on_page(git.as_ref(), self.forge.as_ref(), pr, &tip, listed, before)
+    }
+
+    /// A person asks for pull request `id`, or for all, as the host has it now (`Forge::asked_anew`).
+    pub fn asked_anew(&self, id: Option<u64>) {
+        self.forge.asked_anew(id);
+        let mut before = self.built_before.lock().unwrap_or_else(|e| e.into_inner());
+        before.retain(|pr, _| id.is_some_and(|id| *pr != id));
     }
 
     /// The same as the host has them now.

@@ -117,6 +117,7 @@ use player::Player;
 #[cfg(test)]
 mod long_lists;
 mod related;
+mod reload;
 mod rename;
 mod repo_row;
 mod reports;
@@ -414,6 +415,9 @@ pub struct Main {
     prefs: murdock_core::config::Config,
     menu: crate::menu::Shown<Vec<menu::Entry>>,
     refreshed: Option<std::time::Instant>,
+    reload: Option<reload::Reload>,
+    /// What a press asked for that was on its way, to be read once more when it came.
+    owed: reload::Parts,
     saw: std::collections::HashSet<u64>,
     watching_seen: bool,
     composer: Option<Composer>,
@@ -672,6 +676,8 @@ impl Main {
             prefs: Config::default(),
             menu: Default::default(),
             refreshed: None,
+            reload: None,
+            owed: Default::default(),
             saw: Default::default(),
             watching_seen: false,
             composer: None,
@@ -1454,6 +1460,7 @@ impl Render for Main {
         self.home.list_filter.search_held = held;
         self.home.list_filter.search_open = searching;
         self.settle_work(cx);
+        self.settle_reload(cx);
         if !self.at_work() {
             self.history.running_open.shut(cx);
         }
@@ -1872,6 +1879,7 @@ impl Render for Main {
                 crate::frames::region("table_full_screen", || self.table_full_screen(&t, cx)),
             ))
             .children(crate::frames::region("window_corner", || self.window_corner(&t, cx)))
+            .children(crate::frames::region("reload", || self.reload_stroke(&t, cx)))
             .children(crate::frames::region("toast_layer", || self.toast_layer(&t, window, cx)))
             .children(crate::frames::region("land_ask_card", || self.land_ask_card(&t, cx)))
             .children(crate::frames::region("picker", || self.picker_menu(&t, cx)))

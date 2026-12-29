@@ -18,6 +18,8 @@ anyhow.workspace = true
 semver = "1"
 gpui.workspace = true
 gpui_platform.workspace = true
+# What gpui hands an element to be told by, for words that are read out as they come (`app/reload.rs`). Its own version.
+accesskit = "0.25"
 # Where gpui may break a line (`select::asks`): its own segmenter, so a measured word is a drawn word.
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 # Icons are compiled in: the app is one binary and an SVG read off disk at paint time would

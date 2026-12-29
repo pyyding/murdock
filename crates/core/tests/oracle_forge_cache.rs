@@ -453,6 +453,8 @@ enum Write {
     /// New commits from here: the host has them, then the cache is told.
     Push(usize),
     Forget(usize),
+    /// No write: a person asks for it, or for all, as it is now.
+    Anew(Option<usize>),
     Clear,
 }
 
@@ -518,6 +520,7 @@ fn act() -> BoxedStrategy<Act> {
         (0usize..4).prop_map(Write::Link),
         (0usize..4).prop_map(Write::Push),
         (0usize..4).prop_map(Write::Forget),
+        proptest::option::of(0usize..4).prop_map(Write::Anew),
         Just(Write::Clear),
     ];
     let other = prop_oneof![
@@ -837,6 +840,18 @@ impl Rig {
             Write::Forget(n) => {
                 c.invalidate_pr(nth(n));
                 (vec![nth(n)], true)
+            }
+            // Also while a read is out: what that brings is no answer to it.
+            Write::Anew(n) => {
+                c.asked_anew(n.map(nth));
+                let (at, mut f) = (host.moment(), lock(&self.floors));
+                let of = n.map_or_else(|| (1..next).collect(), |n| vec![nth(n)]);
+                f.list = at;
+                for id in of {
+                    f.page.insert(id, at);
+                    f.comments.insert(id, at);
+                }
+                return;
             }
             Write::Clear => {
                 c.invalidate_cache();

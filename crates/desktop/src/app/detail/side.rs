@@ -438,7 +438,7 @@ impl Main {
             }
         }
         let reread = c.pr.is_some().then(|| {
-            let asking = self.running.reading_builds();
+            let asking = self.reads_builds();
             button("reread-builds", "")
                 .icon(Icon::Refresh)
                 .small()

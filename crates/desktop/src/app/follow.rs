@@ -52,6 +52,11 @@ impl crate::app::state::Running {
 }
 
 impl Main {
+    /// The builds of the page in front are being read for a person.
+    pub(super) fn reads_builds(&self) -> bool {
+        self.running.reading_builds() || self.reloads_page()
+    }
+
     pub(super) fn pages_moved(&mut self, cx: &mut Context<Self>) {
         let moved: Vec<(usize, u64)> = self
             .repos
@@ -149,7 +154,12 @@ impl Main {
         self.read_pages(&keys, settled, cx);
     }
 
-    fn read_pages(&mut self, keys: &[DetailKey], settled: bool, cx: &mut Context<Self>) {
+    /// When the page in front was last begun to be read, which brings its builds: those asked for before are older.
+    fn page_begun(&self) -> Option<Instant> {
+        self.reading.detail.as_ref().and_then(|page| page.last_begun)
+    }
+
+    pub(super) fn read_pages(&mut self, keys: &[DetailKey], settled: bool, cx: &mut Context<Self>) {
         self.reading.drop_kept(|k| keys.contains(k));
         let front = self.active;
         for (ix, tab) in self.tabs.iter_mut().enumerate() {
@@ -184,6 +194,10 @@ impl Main {
         if f.asking || f.next.is_some_and(|t| now < t) {
             return;
         }
+        // It brings them.
+        if self.reading.reading_detail() {
+            return;
+        }
         if !self.attended() {
             return;
         }
@@ -195,6 +209,7 @@ impl Main {
         }
         let Some(pr) = c.pr.clone() else { return };
         let Some(session) = self.repos.session(repo) else { return };
+        let page = self.page_begun();
         let f = &mut self.running.follow;
         f.asking = true;
         cx.spawn(async move |this, cx| {
@@ -227,6 +242,9 @@ impl Main {
                 if begun {
                     f.pushed.remove(&(repo, id));
                 }
+                if this.page_begun() != page {
+                    return;
+                }
                 let Some(Load::Ready(c)) = this.reading.detail_mut() else { return };
                 let changed = (&c.builds, c.unbuilt) != (&read.0, read.1);
                 let f = &mut this.running.follow;
@@ -247,9 +265,10 @@ impl Main {
         let Some(session) = self.repos.session(repo) else { return };
         let Some(Load::Ready(Change { pr: Some(pr), .. })) = self.reading.detail() else { return };
         let pr = pr.clone();
-        if self.running.follow.asking {
+        if self.reads_builds() {
             return;
         }
+        let page = self.page_begun();
         self.running.follow.asking = true;
         crate::frames::notify(cx);
         cx.spawn(async move |this, cx| {
@@ -261,7 +280,9 @@ impl Main {
                 f.next = Some(Instant::now() + builds_first());
                 match read {
                     Ok(builds) => {
-                        if this.reading.detail_key == Some(DetailKey::Pr { repo, id }) {
+                        if this.reading.detail_key == Some(DetailKey::Pr { repo, id })
+                            && this.page_begun() == page
+                        {
                             this.set_builds(builds, cx);
                         }
                         this.answer(format!("#{id}: builds read again"));

@@ -175,6 +175,10 @@ pub(super) struct ListFilter {
     rows: Option<Load<Arc<Vec<Row>>>>,
     pub(super) drawn: Option<Load<Arc<Vec<Row>>>>,
     pub(super) task: Option<Task<()>>,
+    /// `task` is on its way.
+    pub(super) reading: bool,
+    /// Not all of what `task` asked for came.
+    pub(super) failed: bool,
     pub(super) typing: Option<Task<()>>,
     branches: Option<Vec<BranchesRead>>,
     pub(super) tags: Option<Vec<super::tags::TagsRead>>,
@@ -192,6 +196,15 @@ const FINDS_TAGS: &str = "Filter by tag, title or #";
 const SEARCH_W: f32 = 200.;
 
 impl ListFilter {
+    fn asks_nothing(&mut self) {
+        (self.task, self.reading, self.failed) = (None, false, false);
+    }
+
+    /// What `task` asked for has landed, `whole` or not.
+    pub(super) fn came(&mut self, whole: bool) {
+        (self.reading, self.failed) = (false, !whole);
+    }
+
     pub(super) fn new(window: &mut Window, cx: &mut Context<Main>) -> Self {
         let input = cx.new(|cx| TextField::new(FILTERS_ALL, cx).single_line().bare().submit_on_enter());
         let events = cx.subscribe_in(&input, window, |this, input, ev: &InputEvent, window, cx| match ev {
@@ -221,6 +234,8 @@ impl ListFilter {
             rows: None,
             drawn: None,
             task: None,
+            reading: false,
+            failed: false,
             typing: None,
             branches: None,
             tags: None,
@@ -805,7 +820,7 @@ impl Main {
         } else if self.home.list_filter.host_view() {
             self.query_host(cx);
         } else {
-            self.home.list_filter.task = None;
+            self.home.list_filter.asks_nothing();
             self.narrow_in_flight();
         }
         crate::frames::notify(cx);
@@ -905,7 +920,7 @@ impl Main {
         let repos = self.queried_repos();
         self.home.list_filter.limit = PAGE;
         // What is still on its way is of the ones before.
-        self.home.list_filter.task = None;
+        self.home.list_filter.asks_nothing();
         if self.home.list_filter.host_view() {
             self.show_seen(&self.host_view_of(&repos));
             return;
@@ -956,6 +971,7 @@ impl Main {
             self.show_seen(&view);
         }
         let started = std::time::Instant::now();
+        self.home.list_filter.reading = true;
         self.home.list_filter.task = Some(cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
@@ -970,6 +986,7 @@ impl Main {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.home.list_filter.came(found.iter().all(|(_, _, prs, _)| prs.is_ok()));
                 // Each part read by its repository's session: one opened again since has another
                 // number, or none, and what was read for it shows nowhere.
                 let found: Vec<_> = found
@@ -1026,6 +1043,7 @@ impl Main {
             self.home.list_filter.set_rows(Some(Load::Loading));
         }
         let started = std::time::Instant::now();
+        self.home.list_filter.reading = true;
         self.home.list_filter.task = Some(cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
@@ -1042,6 +1060,7 @@ impl Main {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.home.list_filter.came(found.iter().all(|(_, read)| read.is_ok()));
                 let n: usize = found.iter().filter_map(|(_, b)| b.as_ref().ok()).map(Vec::len).sum();
                 tracing::info!(
                     target: "murdock::timing",

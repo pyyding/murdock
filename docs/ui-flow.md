@@ -291,7 +291,13 @@ they sit on and trunk, and the rows are read after its answer. Where it takes mo
 the rows come without it and are read again once it answers. A list just opened waits for nothing.
 
 With a page in front a refresh reads that page, and of the list only the rows of its repository, which the page's
-stack is read from. A refresh offered where a read failed reads the whole list too.
+stack is read from. A refresh offered where a read failed reads the whole list too. Of a pull request it reads the
+pull request, its comments, its checks and its builds. Builds that could not be read stand
+as they were. What is shown once it is done is no older than the last press: what was on its way by then is read once
+more after it came, however often it was pressed.
+
+One that a person pressed is said by the stroke at the window's top edge (`app/reload.rs`), until all it asked for has
+come. What the window reads by itself is not shown, and History's arc is for writes alone.
 
 ## A page read again
 

@@ -1776,6 +1776,14 @@ impl Change {
         self.in_tags = was.in_tags.clone();
     }
 
+    /// Where the host did not say what builds the same commit has, they stand as last read.
+    pub fn keeps_builds_of(&mut self, was: &Change) {
+        if self.unbuilt == Some(Unbuilt::Unread) && self.builds.is_empty() && self.read_at() == was.read_at()
+        {
+            self.builds = was.builds.clone();
+        }
+    }
+
     pub fn keeps_whole_of(&mut self, was: &Change) {
         self.whole = was.whole.clone();
     }
