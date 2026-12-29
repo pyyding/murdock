@@ -776,6 +776,7 @@ fn a_phone_hears_of_it_and_is_not_asked() {
             body: Vec::new(),
             range: None,
             gzip: false,
+            from_page: false,
         });
         assert_eq!(asked.status, 200, "{}", asked.body);
         serde_json::from_str(&asked.body).unwrap()

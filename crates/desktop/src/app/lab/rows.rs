@@ -299,13 +299,14 @@ fn card_of(rows: &[Row], ix: usize) -> Card {
     }
 }
 
-pub(super) fn scene(t: &Theme) -> Div {
+/// The list alone, `w` wide.
+pub(super) fn list(t: &Theme, w: f32) -> Div {
     let rows = rows();
     let drawn = rows.iter().enumerate().map(|(ix, of)| match of {
         Row::Head(of) => head(t, ix, of),
         of => {
             let place = Place { name: REPOS[of.repo().unwrap_or(0)], picture: None, alone: false };
-            let mut look = Look::of(of.branches(), place, W);
+            let mut look = Look::of(of.branches(), place, w);
             // The first as the list starts on it, then one under the pointer, one under the keys, one at work.
             look.fill = match ix {
                 1 => Fill::Marked,
@@ -319,6 +320,11 @@ pub(super) fn scene(t: &Theme) -> Div {
             row(t, ix, look)
         }
     });
+    div().w(px(w)).flex_none().flex().flex_col().children(drawn)
+}
+
+pub(super) fn scene(t: &Theme) -> Div {
+    let rows = rows();
     let cards = rows.iter().enumerate().filter(|(_, r)| !r.branches().is_empty()).map(|(ix, _)| {
         let open: Open = std::rc::Rc::new(|_: &Pick, _: &mut Window, _: &mut gpui::App| {});
         div().flex_none().w(px(FLOAT_W)).child(crate::ui::raised(t).child(card(
@@ -330,11 +336,5 @@ pub(super) fn scene(t: &Theme) -> Div {
     });
     let cards = div().flex().flex_wrap().gap(px(16.)).children(cards);
     let cards = div().id("lab-cards").flex_1().h_full().overflow_y_scroll().child(cards);
-    div()
-        .size_full()
-        .flex()
-        .gap(px(24.))
-        .p(px(20.))
-        .child(div().w(px(W)).flex_none().flex().flex_col().children(drawn))
-        .child(cards)
+    div().size_full().flex().gap(px(24.)).p(px(20.)).child(list(t, W)).child(cards)
 }

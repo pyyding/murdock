@@ -25,6 +25,8 @@ pub struct Request {
     /// asks for a recording this way, and iOS plays none from a server that cannot.
     pub range: Option<(u64, Option<u64>)>,
     pub gzip: bool,
+    /// A web page sent it, whichever name it reached this computer by.
+    pub from_page: bool,
 }
 
 impl Request {
@@ -139,6 +141,7 @@ pub fn read_request(
     }
     let (method, path) = (method.to_string(), path.to_string());
     let (mut length, mut authorization, mut range, mut gzip) = (None, None, None, false);
+    let mut from_page = false;
     loop {
         next(&mut line)?;
         if line.is_empty() {
@@ -160,6 +163,7 @@ pub fn read_request(
             "range" if range.is_none() => range = Some(range_of(value)),
             "content-length" | "authorization" | "range" => return Err(Bad::Status(400, "duplicate header")),
             "accept-encoding" => gzip |= value.split(',').any(|v| v.trim().eq_ignore_ascii_case("gzip")),
+            "origin" | "sec-fetch-site" => from_page = true,
             _ => {}
         }
     }
@@ -173,7 +177,7 @@ pub fn read_request(
     r.get_mut().set_limit(remaining as u64);
     let mut body = vec![0; length];
     r.read_exact(&mut body).map_err(|_| Bad::Status(400, "body shorter than content-length"))?;
-    Ok(Request { method, path, bearer, body, range: range.flatten(), gzip })
+    Ok(Request { method, path, bearer, body, range: range.flatten(), gzip, from_page })
 }
 
 fn range_of(value: &str) -> Option<(u64, Option<u64>)> {
@@ -221,20 +225,32 @@ fn compressed(body: &str) -> Option<Vec<u8>> {
     out.finish().ok()
 }
 
-pub fn write_response(mut stream: &TcpStream, r: &Response, gzip: bool) {
+/// Whether the caller closed its end. Nobody sends more than its one request.
+pub fn hung_up(stream: &TcpStream) -> bool {
+    let _ = stream.set_nonblocking(true);
+    let gone = match stream.peek(&mut [0]) {
+        Ok(n) => n == 0,
+        Err(e) => e.kind() != std::io::ErrorKind::WouldBlock,
+    };
+    let _ = stream.set_nonblocking(false);
+    gone
+}
+
+pub fn write_response(mut stream: &TcpStream, r: &Response, gzip: bool) -> std::io::Result<()> {
     if let Some(f) = &r.file {
-        if let Err(e) = send_file(stream, f) {
+        return send_file(stream, f).inspect_err(|e| {
             tracing::debug!(target: "murdock::remote", "sending {}: {e}", f.path.display());
-        }
-        return;
+        });
     }
     let reason = match r.status {
         200 => "OK",
+        202 => "Accepted",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        410 => "Gone",
         413 => "Payload Too Large",
         426 => "Upgrade Required",
         _ => "Error",
@@ -247,8 +263,9 @@ pub fn write_response(mut stream: &TcpStream, r: &Response, gzip: bool) {
         if small.is_some() { "Content-Encoding: gzip\r\n" } else { "" },
         body.len()
     );
-    let _ = stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(body));
-    let _ = stream.flush();
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
 }
 
 #[cfg(test)]
@@ -310,7 +327,7 @@ mod tests {
             let t = crate::work::spawn("http", move || write_response(&l.accept().unwrap().0, &sent, gzip));
             let mut raw = Vec::new();
             s.read_to_end(&mut raw).unwrap();
-            t.join().unwrap();
+            t.join().unwrap().unwrap();
             let at = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
             let (head, body) = (String::from_utf8_lossy(&raw[..at]).into_owned(), &raw[at + 4..]);
             assert!(head.contains(&format!("Content-Length: {}", body.len())), "{head}");

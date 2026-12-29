@@ -33,6 +33,7 @@ pub(super) struct Onboarding {
     error: Option<Problem>,
     details: bool,
     pub(super) picking: Picking,
+    pub(super) bring: Option<super::bring::Bringing>,
     /// The host and the name there.
     signed_in: Option<(String, String)>,
     _subs: Vec<Subscription>,
@@ -46,7 +47,7 @@ pub(super) fn seen() -> bool {
     marker().is_some_and(|m| m.exists())
 }
 
-fn remember() {
+pub(super) fn remember() {
     if let Some(m) = marker() {
         let _ = std::fs::create_dir_all(m.parent().unwrap_or(&m));
         let _ = std::fs::write(&m, chrono::Local::now().to_rfc3339());
@@ -61,6 +62,41 @@ pub(super) fn git_email() -> Option<String> {
     let out = std::process::Command::new("git").args(["config", "--global", "user.email"]).output().ok()?;
     let email = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!email.is_empty() && !email.contains("noreply")).then_some(email)
+}
+
+/// The whole window: the app's name over `page`, and beside it which `step` this is.
+pub(super) fn frame(t: &Theme, step: Option<String>, page: gpui::Div) -> gpui::Div {
+    div()
+        .size_full()
+        .bg(t.background)
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(super::window_grip().w_full().h(px(40.)).flex_none())
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .w(px(DialogWidth::Medium.px()))
+                .pt_8()
+                .pb_10()
+                .gap_8()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(gpui::img("appicon/small.png").size(px(24.)).rounded_md()) // glyph: the app's mark at a heading's height
+                        .child(div().typeset(t, Role::Heading).child(NAME))
+                        .child(div().flex_1())
+                        .children(step.map(|says| {
+                            div().typeset(t, Role::SmallMuted).child(crate::select::label(says))
+                        })),
+                )
+                .child(page),
+        )
 }
 
 impl Main {
@@ -110,6 +146,7 @@ impl Main {
             error: None,
             details: false,
             picking: Picking::new(window, cx),
+            bring: None,
             signed_in: None,
             _subs: subs,
         });
@@ -120,6 +157,7 @@ impl Main {
     }
 
     pub(super) fn close_onboarding(&mut self, cx: &mut Context<Self>) {
+        self.drop_bringing();
         if self.onboarding.take().is_some() {
             tracing::info!(target: "murdock::ui", connected = connected(), "onboarding closed");
             if connected() {
@@ -198,44 +236,13 @@ impl Main {
 
     pub(super) fn onboarding_layer(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
         let o = self.onboarding.as_ref()?;
-        let page = match o.step {
-            Step::Connect => self.onboarding_connect_step(o, t, cx),
-            Step::Repos => self.picking_step(&o.picking, o.signed_in.as_ref(), t, cx),
+        let page = match (&o.bring, o.step) {
+            (Some(b), _) => self.bring_page(b, t, cx),
+            (None, Step::Connect) => self.onboarding_connect_step(o, t, cx),
+            (None, Step::Repos) => self.picking_step(&o.picking, o.signed_in.as_ref(), t, cx),
         };
-        let n = o.step as usize + 1;
-        let screen = div()
-            .size_full()
-            .bg(t.background)
-            .flex()
-            .flex_col()
-            .items_center()
-            .child(super::window_grip().w_full().h(px(40.)).flex_none())
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .w(px(DialogWidth::Medium.px()))
-                    .pt_8()
-                    .pb_10()
-                    .gap_8()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(gpui::img("appicon/small.png").size(px(24.)).rounded_md()) // glyph: the app's mark at a heading's height
-                            .child(div().typeset(t, Role::Heading).child(NAME))
-                            .child(div().flex_1())
-                            .child(
-                                div()
-                                    .typeset(t, Role::SmallMuted)
-                                    .child(crate::select::label(format!("Step {n} of 2"))),
-                            ),
-                    )
-                    .child(page),
-            );
+        let step = o.bring.is_none().then(|| format!("Step {} of 2", o.step as usize + 1));
+        let screen = frame(t, step, page);
         Some(Modal::new(crate::layer::OVER_DIALOG, gpui::transparent_black(), screen, div).still())
     }
 
@@ -304,6 +311,7 @@ impl Main {
                 "{NAME} reads your pull requests, reviewers and builds with a token. It is kept in your system keychain and sent only to {}.",
                 info.label
             ))
+            .child(super::bring::screens::way_in(t, &self.bring_press(cx)))
             .child(hosts)
             .when(info.needs_email, |d| {
                 d.child(

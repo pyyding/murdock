@@ -245,7 +245,7 @@ impl Main {
     }
 
     /// The settings are `now`: every part of the window that keeps some of them takes its own.
-    fn take_config(&mut self, now: Config, cx: &mut Context<Self>) {
+    pub(super) fn take_config(&mut self, now: Config, cx: &mut Context<Self>) {
         crate::reports::load(&now);
         super::load_suggestions(&now.ui.suggestions);
         crate::released::load_auto(&now.ui);
@@ -253,6 +253,7 @@ impl Main {
         crate::theme::contrast::set_mode(now.review.contrast.unwrap_or_default());
         self.with_settings(|s| s.config_is(&now, None));
         self.prefs = now;
+        self.door_as_set(cx);
         self.take_bases(cx);
     }
 
@@ -266,6 +267,7 @@ impl Main {
             crate::reports::load(&now);
             super::load_suggestions(&now.ui.suggestions);
             self.prefs = now;
+            self.door_as_set(cx);
         }
         self.take_bases(cx);
     }

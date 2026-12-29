@@ -43,6 +43,9 @@ pub struct Config {
     /// The names of libraries that a person lets their registry be told, for each repository.
     #[serde(default)]
     pub tells_names: Vec<crate::intel::deps::library::Told>,
+    /// Whether the person's other computers may ask this one for its accounts and settings (`remote::bring`). On
+    /// until turned off, and each answer is a yes of its own.
+    pub sends_setup: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -927,6 +930,19 @@ impl Config {
         at_home(|path| write_artifacts_panel_to(path, open, width))
     }
 
+    pub fn sends_setup(&self) -> bool {
+        self.sends_setup != Some(false)
+    }
+
+    pub fn write_sends_setup(on: bool) -> Result<PathBuf> {
+        at_home(|path| {
+            edit_config(path, |doc| {
+                field(doc.as_table_mut(), "sends_setup", default_on(on));
+                Ok(())
+            })
+        })
+    }
+
     pub fn merge_strategy(&self) -> Result<Option<MergeStrategy>> {
         let Some(name) = &self.merge else { return Ok(None) };
         parse_strategy(name).map(Some)
@@ -1035,7 +1051,7 @@ pub fn edit_config(
     crate::secrets::write_private(path, &saved)
 }
 
-fn assign(slot: &mut toml_edit::Item, value: impl Into<Value>) {
+pub(crate) fn assign(slot: &mut toml_edit::Item, value: impl Into<Value>) {
     let mut value = value.into();
     if let Some(old) = slot.as_value() {
         if old.as_str().is_some() && old.as_str() == value.as_str() {
@@ -1046,7 +1062,7 @@ fn assign(slot: &mut toml_edit::Item, value: impl Into<Value>) {
     *slot = toml_edit::value(value);
 }
 
-fn field(table: &mut dyn toml_edit::TableLike, key: &str, value: Option<Value>) {
+pub(crate) fn field(table: &mut dyn toml_edit::TableLike, key: &str, value: Option<Value>) {
     if let Some(value) = value {
         assign(table.entry(key).or_insert(toml_edit::Item::None), value);
     } else {
@@ -1168,7 +1184,7 @@ pub fn show_repo_in(path: &std::path::Path, repo: &RepoRef) -> Result<()> {
     })
 }
 
-fn named(repos: &[RepoRef]) -> toml_edit::Array {
+pub(crate) fn named(repos: &[RepoRef]) -> toml_edit::Array {
     let entry = |repo: &RepoRef| {
         let mut entry = toml_edit::InlineTable::new();
         if let Some(provider) = repo.provider {
@@ -1332,7 +1348,7 @@ fn put_connection(doc: &mut toml_edit::DocumentMut, conn: &Connection) -> Result
 
 /// The made-up host takes any token, so a connection saved with it in the person's own home
 /// would write over their real token (`brand::made_up_host`).
-fn connection_writes_allowed(made_up_host: bool) -> Result<()> {
+pub(crate) fn connection_writes_allowed(made_up_host: bool) -> Result<()> {
     if made_up_host {
         bail!("the made-up host saves no connection in your own home: run it with a HOME of its own");
     }
@@ -1340,7 +1356,7 @@ fn connection_writes_allowed(made_up_host: bool) -> Result<()> {
 }
 
 /// Each `[[connections]]` entry the file names, by name or host, with its host.
-fn entry_ids(doc: &toml_edit::DocumentMut) -> Vec<(String, String)> {
+pub(crate) fn entry_ids(doc: &toml_edit::DocumentMut) -> Vec<(String, String)> {
     let mut ids: Vec<(String, String)> = Vec::new();
     if let Some(connections) = doc.get("connections").and_then(|c| c.as_array_of_tables()) {
         for t in connections {
@@ -1406,7 +1422,7 @@ pub fn add_connection_to(path: &std::path::Path, conn: &Connection, keep: KeepSe
 /// Every repository that names no connection is given the one it is bound to now (`binding`), so
 /// a connection added, edited or dropped next takes no repository from another: one bound by
 /// being its host's only account, or by the root its clone is under, stays where it was.
-fn pin_repos(doc: &mut toml_edit::DocumentMut) -> Result<()> {
+pub(crate) fn pin_repos(doc: &mut toml_edit::DocumentMut) -> Result<()> {
     let before = Config::parse(&doc.to_string())?;
     let Some(repos) = doc.get_mut("repos").and_then(|r| r.as_array_of_tables_mut()) else { return Ok(()) };
     for t in repos.iter_mut().filter(|t| t.get("connection").is_none()) {

@@ -52,6 +52,7 @@ pub(crate) mod artifact_page;
 mod asked;
 pub(crate) mod bases;
 mod bench;
+mod bring;
 #[cfg(test)]
 mod by_keys;
 mod code;
@@ -398,14 +399,15 @@ macro_rules! layers {
 
 layers! {
     Dropdown, Menu, TableCell,
-    Onboarding, Viewer, DemoFull, TableFull, Palette, Keys, Opening, About, Report, Review, Rewrite, Decline, Words,
+    Asked, Onboarding, Viewer, DemoFull, TableFull, Palette, Keys, Opening, About, Report, Review, Rewrite, Decline,
+    Words,
     StackSetup, Leave, FlowCard, Merge,
     Peek, ReviewerPick, Against, Reviewer, Composer,
 }
 
 impl Layer {
     fn is_dialog(self) -> bool {
-        (Layer::Onboarding as usize..=Layer::Merge as usize).contains(&(self as usize))
+        (Layer::Asked as usize..=Layer::Merge as usize).contains(&(self as usize))
     }
 }
 
@@ -436,6 +438,7 @@ pub struct Main {
     reviewer_pick: crate::menu::Shown<ReviewerPick>,
     against: crate::menu::Shown<detail::tag::AgainstPick>,
     onboarding: Option<onboarding::Onboarding>,
+    asks: bring::Asks,
     pub(crate) settings: Option<Settings>,
     tabs: Vec<Tab>,
     active: Option<usize>,
@@ -703,6 +706,7 @@ impl Main {
             update_card: update::UpdateCard::new(cx),
             reports: Default::default(),
             about: None,
+            asks: Default::default(),
             _appearance: appearance,
             _activation: activation,
             _focus_lost: focus_lost,
@@ -973,6 +977,7 @@ impl Main {
         .detach();
         this.start_links(cx);
         this.watch_themes(cx);
+        this.keep_door(cx);
         this.start_bench(window, cx);
         this.watch_browser(cx);
         this.watch_online(cx);
@@ -1032,6 +1037,7 @@ impl Main {
         self.home.order = config.ui.order.clone();
         load_suggestions(&config.ui.suggestions);
         self.prefs = config;
+        self.door_as_set(cx);
         self.home.top.clear();
         // Host views read by the sessions that were: their rows name repositories by number.
         self.home.list_filter.forget_reads();
@@ -1221,6 +1227,7 @@ impl Main {
             Layer::Dropdown => self.dropdown_open(),
             Layer::Menu => self.menu.is_up(),
             Layer::TableCell => self.editing.table_cell.is_some(),
+            Layer::Asked => self.asks.is_up(),
             Layer::Onboarding => self.onboarding.is_some(),
             Layer::Viewer => self.media.viewer.is_some(),
             Layer::DemoFull => self.media.film_full,
@@ -1256,6 +1263,8 @@ impl Main {
 
     fn close_layer(&mut self, layer: Layer, window: &mut Window, cx: &mut Context<Self>) {
         match layer {
+            Layer::Asked => self.answer_ask(false, cx),
+            Layer::Onboarding if self.brings() => self.bring_back(window, cx),
             Layer::Onboarding => self.close_onboarding(cx),
             Layer::Viewer => self.media.close_viewer(cx),
             Layer::DemoFull => self.media.leave_full(cx),
@@ -1934,6 +1943,7 @@ impl Render for Main {
                 Layer::Viewer,
                 crate::frames::region("render_viewer", || self.media.render_viewer(&t, window, cx)),
             ))
+            .children(card(Layer::Asked, crate::frames::region("asked_card", || self.asked_card(&t, cx))))
             .children(crate::frames::region("render", || {
                 self.home.boot.as_ref().map(|m| splash::render(&t, m.clone()))
             }))

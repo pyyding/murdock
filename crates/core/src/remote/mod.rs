@@ -1,4 +1,5 @@
 pub mod api;
+pub mod bring;
 pub mod client;
 pub mod contract;
 pub mod grants;
@@ -7,6 +8,7 @@ pub mod machine;
 pub mod phone;
 mod routes;
 pub mod server;
+pub mod tailnet;
 pub mod usage;
 
 use std::path::{Path, PathBuf};

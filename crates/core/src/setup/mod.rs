@@ -32,8 +32,17 @@ pub(crate) fn stored(key: &str) -> &str {
     if key == "descriptions.rules" { DESCRIPTION_RULES } else { key }
 }
 
+/// A path in the repository, which means the same on every computer.
+fn inside(path: &str) -> bool {
+    Path::new(path).components().all(|c| matches!(c, std::path::Component::Normal(_)))
+}
+
+/// Whether an answer holds on the person's other computers too: those that name a folder here do not.
+pub(crate) fn on_every_computer(key: &str, value: &str) -> bool {
+    key != POINTER && (key != DESCRIPTION_RULES || inside(value) && !value.starts_with('~'))
+}
+
 fn for_team(key: &str, value: &str) -> bool {
-    let inside = |p: &str| Path::new(p).components().all(|c| matches!(c, std::path::Component::Normal(_)));
     ![PUSH, POINTER].contains(&key) && (key != DESCRIPTION_RULES || inside(value))
 }
 

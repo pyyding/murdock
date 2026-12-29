@@ -1,6 +1,6 @@
 # Several machines
 
-The rule for `crates/core/src/remote/` and the commands `serve`, `machines` and `remote`. What the phone adds is in
+The rule for `crates/core/src/remote/` and the commands `serve`, `machines`, `remote` and `bring`. What the phone adds is in
 `mobile.md`.
 
 Every machine stays the source of truth for its checkouts, its stack data and its credentials. A daemon (`murdock serve`)
@@ -38,7 +38,34 @@ There is no account, relay or hosted service.
 ## No credential in an answer
 
 The types that leave the daemon are their own (`remote::api`) and never wrap `Config` or `Connection`, so a new field cannot
-carry a credential along. A test searches every answer for one.
+carry a credential along. A test searches every answer for one. Bringing a setup over is the one exception.
+
+## Bringing a setup over
+
+A new computer takes accounts with their tokens, repositories and settings from the one in use, over Tailscale
+(`remote/bring`, decided 2026-12-29). It is no pairing: neither can read the other afterwards.
+
+**Who can get a token:** a computer signed in to Tailscale as the same person, which asked, after that person pressed
+**Send** on the old one. Once, within five minutes, at the address it asked from, with a key only it holds.
+
+- **Its own listener**, port 7458 on the tailnet address, with four routes and none of the daemon's. It opens where an
+  account is set up, `sends_setup` is not off and Tailscale answers, and closes with the window.
+- **The caller is checked before one byte is read**, on each connection, by `tailscale whois`. Another user, a node shared in
+  from another network, a tagged machine, this computer itself or no answer: closed, with nothing said.
+- **No web page asks.** A request that a browser marks as a page's is refused.
+- **The number** comes from the new computer's random source and is on both screens. It tells which ask this is; who asks is told by
+  Tailscale, whose name for the computer is on the card, never what the caller says of itself.
+- **One ask at a time.** After three in a row without a yes, none is shown for ten minutes. Enter and Escape do not send.
+- **The setup is read after the yes**, given in that answer alone and kept nowhere. Nothing of an ask goes into the log.
+- **All of it or nothing** is saved: the tokens in one write of the store, then the file in one. An account and a token that are
+  here stay as they are. Without a system store it asks before it keeps them in a file.
+- **A command is shown and waits for a yes**, also where nothing is set up: an editor's, a check's, or what pictures go up with,
+  each as it is written. Any program on the old computer can answer while the app is closed there. A new setting that runs
+  something goes under `runs` in `remote/bring/setup.rs`.
+- **What does not go:** folders, code, permissions given to one computer's programs, window sizes, paired phones, and git's own
+  sign-in. To push and clone, the new computer needs its own SSH key or credentials.
+
+The program on any of the person's own computers can ask, so the card is what stands between it and the tokens.
 
 ## The HTTP reader
 

@@ -199,7 +199,7 @@ pub fn version() -> &'static str {
 fn loggable(args: &[String]) -> &[String] {
     let words: Vec<&str> = args.iter().take(2).map(String::as_str).collect();
     match words.as_slice() {
-        ["auth", ..] => &args[..1],
+        ["auth" | "bring", ..] => &args[..1],
         ["remote", "add"] => &args[..2],
         _ => args,
     }
@@ -528,6 +528,8 @@ mod tests {
         assert_eq!(loggable(&said), ["auth"]);
         let said: Vec<String> = ["remote", "add", "http://box:7777", "ggp_pairing"].map(String::from).into();
         assert_eq!(loggable(&said), ["remote", "add"]);
+        let said: Vec<String> = ["bring", "send", "4719"].map(String::from).into();
+        assert_eq!(loggable(&said), ["bring"]);
         let said: Vec<String> = ["remote", "list"].map(String::from).into();
         assert_eq!(loggable(&said), said.as_slice());
         let said: Vec<String> = ["pr", "12"].map(String::from).into();

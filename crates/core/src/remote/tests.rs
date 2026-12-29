@@ -175,6 +175,7 @@ fn no_answer_carries_a_credential() {
         body: body.as_bytes().to_vec(),
         range: None,
         gzip: false,
+        from_page: false,
     };
     let mut bodies = vec![
         client::probe(&w.url()).map(|m| serde_json::to_string(&m).unwrap()).unwrap(),

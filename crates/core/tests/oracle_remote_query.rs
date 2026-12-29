@@ -26,7 +26,15 @@ fn encode(s: &str) -> String {
 }
 
 fn get(path: String) -> Request {
-    Request { method: "GET".into(), path, bearer: None, body: vec![], range: None, gzip: false }
+    Request {
+        method: "GET".into(),
+        path,
+        bearer: None,
+        body: vec![],
+        range: None,
+        gzip: false,
+        from_page: false,
+    }
 }
 
 proptest! {

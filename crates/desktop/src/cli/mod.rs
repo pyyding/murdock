@@ -4,6 +4,7 @@ use murdock_core::git::journal::{self, Recording};
 use murdock_core::stack::hop::Step;
 
 mod artifacts;
+mod bring;
 mod browser;
 mod change;
 mod doctor;
@@ -156,6 +157,7 @@ static COMMANDS: &[Command] = &[
     cmd("link", link::link_cmd, Writes::Never),
     cmd("rules", setup::rules_cmd, Writes::Never),
     cmd("setup", setup::setup_cmd, Writes::Always("config")),
+    cmd("bring", bring::bring_cmd, Writes::Always("config")),
     cmd("serve", crate::remote_cli::serve, Writes::Never),
     cmd("machines", crate::remote_cli::machines, Writes::Never),
     cmd("remote", crate::remote_cli::remote, Writes::Never),

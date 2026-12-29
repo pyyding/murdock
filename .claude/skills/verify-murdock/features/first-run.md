@@ -9,6 +9,7 @@ coding agent. Not now and Open a local repository skip it.
 - `auto`: it comes up by itself for someone with no connection and no repositories who has not been through it.
 - `from-settings`: Settings › Onboarding · show again opens it at the first step not done.
 - `step1`: Connect where your code lives, Step 1 of 2.
+- `bring`: Bring it over from another computer: which one, the number, then all of it (`murdock bring` is the command).
 - `not-now`: closes it.
 - `step2`: worked in lately, on this computer, the rest of the account; words find another; Look in another folder.
 - `home-after`: Coming in, a repository that could not be read with Try again, no network, colours that failed, the agent line.
@@ -39,6 +40,9 @@ answers as its `team.json` says (`docs/ui-flow.md`). `R=$(cat target/verify-murd
 | No pull request | `$V down; VM_WORLD=quiet MURDOCK_SANDBOX=no-prs $V up` | billing-api, and an empty list |
 
 ## Gotchas
+
+- `bring` needs two homes, each with a `MURDOCK_TAILSCALE` program of its own that says who is who, on two addresses of
+  127.0.0.0/8, and a `MURDOCK_INSTANCE` each: `world` in `crates/desktop/tests/cli_bring.rs` has both programs' answers.
 
 - `maybe_onboard` (`crates/desktop/src/app/onboarding.rs`) starts it on the fake host only with `MURDOCK_FAKE_TEAM`.
 - `team.json` is read again at each call. A repository's `fail` is read when it is opened, which is when it is ticked.

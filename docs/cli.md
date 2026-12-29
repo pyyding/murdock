@@ -896,6 +896,7 @@ murdock packs [list]
 | [`repos`](#murdock-repos) | The repositories you added, and what each still needs | reads |
 | [`clone`](#murdock-clone) | Clone a repository and add it | local |
 | [`theme`](#murdock-theme) | Themes, and which is on | reads |
+| [`bring`](#murdock-bring) | Your accounts, repositories and settings from your other computer, over Tailscale | asks first |
 | [`serve`](#murdock-serve) | Let paired machines read this one | local |
 | [`machines`](#murdock-machines) | This machine, and which may reach it | reads |
 | [`remote`](#murdock-remote) | Machines this one is paired with, and working on them | reads |
@@ -1011,6 +1012,32 @@ murdock theme [show]
 | `murdock theme new ID [--dark\|--light]` | Start a theme file | local |
 | `murdock theme roles` | The colours a theme can set | reads |
 | `murdock theme check [ID]` | Code colours too faint to read | reads |
+
+### murdock bring
+
+Your accounts, repositories and settings from your other computer, over Tailscale.
+
+```
+murdock bring [COMPUTER] [--yes]
+```
+
+- `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
+
+Without a name it lists your computers. With one it asks there and shows a number. Nothing leaves that computer before a person says yes on it, where it shows the same number.
+
+Nothing here is replaced without a yes. The accounts and tokens that are here stay.
+
+Folders do not come over: it looks through the home folder, two folders down, for clones of what came.
+
+```sh
+murdock bring desk   # on the new computer, and say yes on desk
+```
+
+| | | Safety |
+|---|---|---|
+| `murdock bring send [NUMBER]` | Be asked where no window is open, and send it | on the host |
+| `murdock bring on` | Let your other computers ask this one | local |
+| `murdock bring off` | Let none ask | local |
 
 ### murdock serve
 

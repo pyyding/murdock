@@ -640,7 +640,8 @@ fn artifact(words: &str) -> String {
 }
 
 /// Asks, and cannot be run here: why, and what holds it.
-const APART: [(&str, &str); 4] = [
+const APART: [(&str, &str); 5] = [
+    ("bring", "needs a second computer that answers: `cli_bring` has two"),
     ("sync", "does the rest first, and asks about one thing at a time: the tests of it below"),
     ("update", "only a release updates itself; `cli::update` tests its plans"),
     ("packs add", "reads the network; `packs install` has the same plan, over a directory"),
@@ -1648,6 +1649,7 @@ fn every_command_that_asks_is_judged() {
     }
     let known = [
         ("artifacts.rs", 2),
+        ("bring.rs", 1),
         ("host.rs", 5),
         ("kept_files.rs", 1),
         ("packs.rs", 3),

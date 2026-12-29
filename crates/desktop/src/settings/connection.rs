@@ -36,6 +36,10 @@ impl Settings {
             pane = pane.child(hosts.draw(t));
         }
 
+        if adding {
+            pane = pane.child(self.computers_card(t, cx));
+        }
+
         let mut form = div().flex().flex_col().gap_4();
         form = form.child(field("Name", &self.name).draw(t));
         if info.needs_email {
@@ -117,6 +121,35 @@ impl Settings {
             pane = pane.child(access_card(t, self.kind, &id));
         }
         pane.child(self.tracker_form(t, cx))
+    }
+
+    fn computers_card(&self, t: &Theme, cx: &mut Context<Main>) -> Div {
+        let bring = button("bring", "Bring it over…")
+            .small()
+            .on_click(cx.listener(|this, _, window, cx| this.open_bring(window, cx)));
+        let on = self.sends_setup;
+        card()
+            .heading("Your other computers")
+            .row(
+                row(t, "bring-over", false)
+                    .child(titled(
+                        t,
+                        "A setup from another computer",
+                        "Accounts with their tokens, repositories and settings, after a yes there",
+                    ))
+                    .child(bring),
+            )
+            .row(
+                switch_row(
+                    t,
+                    "sends-setup",
+                    on,
+                    "Your other computers can ask for this one's",
+                    "Only your own, over Tailscale, and nothing goes before you say yes here",
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.pick_sends_setup(!on, cx))),
+            )
+            .draw(t)
     }
 
     fn tracker_form(&self, t: &Theme, cx: &mut Context<Main>) -> Div {

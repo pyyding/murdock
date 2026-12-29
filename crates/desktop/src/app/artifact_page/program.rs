@@ -259,7 +259,7 @@ impl Pace {
 
 #[cfg(test)]
 #[path = "../../../../core/tests/support/program.rs"]
-pub(super) mod write;
+pub(in crate::app) mod write;
 
 #[cfg(test)]
 mod tests {

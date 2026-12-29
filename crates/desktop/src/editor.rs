@@ -131,6 +131,19 @@ pub fn program_of(command: &str) -> &str {
     command.split_whitespace().next().unwrap_or("").trim_matches(['\'', '"'])
 }
 
+/// Whether an editor from another computer opens here too.
+pub fn is_here(id: &str, command: Option<&str>) -> bool {
+    let command = match id {
+        "custom" => command,
+        id => EDITORS.iter().find(|e| e.id == id).map(|e| e.command),
+    };
+    let program = program_of(command.unwrap_or_default());
+    match program.contains('/') {
+        true => murdock_core::config::expand_home(Path::new(program)).is_file(),
+        false => !program.is_empty() && runnable(program, &search_path()),
+    }
+}
+
 pub fn runnable(program: &str, path_env: &str) -> bool {
     if program.is_empty() || program.contains('/') {
         return true;

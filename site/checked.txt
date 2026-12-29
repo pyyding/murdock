@@ -105,8 +105,8 @@ connect/gitlab.md cli:auth bcef94b8ac7e
 connect/gitlab.md crates/core/src/forge/access.rs c8fef39b2a36
 connect/gitlab.md crates/core/src/forge/gitlab.rs 3b27b81ce8e0
 connect/gitlab.md crates/core/src/forge/registry.rs 8e9e33dc44af
-connect/gitlab.md crates/desktop/src/app/onboarding.rs e7935a8d13fd
-connect/gitlab.md crates/desktop/src/settings/connection.rs 0cd3e3926da8
+connect/gitlab.md crates/desktop/src/app/onboarding.rs ca302e6e3757
+connect/gitlab.md crates/desktop/src/settings/connection.rs 7a5d99d9cdbb
 connect/gitlab.md docs/permissions.md 5e488969d739
 phone.md cli:machines d524c074627b
 phone.md cli:serve 8b3572348719
@@ -153,13 +153,14 @@ stacks.md docs/stack-merge.md#while-it-runs 74483da9cf3f
 stacks.md docs/stacking-model.md#branch-states-the-ui-must-show f5806cf9c038
 stacks.md docs/ui-flow.md#one-state-per-branch-one-action d3045939433a
 start.md cli:auth bcef94b8ac7e
+start.md cli:bring 78f59d0bdc18
 start.md cli:clone 84cf390bb914
 start.md cli:doctor 6b84fcc8c352
 start.md cli:feedback 00aca3e4c92b
 start.md cli:prs 9a0fa071670e
 start.md cli:repos 141975001b7f
 start.md cli:secrets 03063a60d871
-start.md crates/desktop/src/app/onboarding.rs e7935a8d13fd
+start.md crates/desktop/src/app/onboarding.rs ca302e6e3757
 start.md crates/desktop/src/cli/doctor.rs 73315efaf1de
 start.md docs/release.md#linux e41effebd9a8
 start.md docs/reports.md#crashes ef0443e01116

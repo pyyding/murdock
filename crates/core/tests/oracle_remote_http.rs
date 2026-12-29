@@ -109,7 +109,7 @@ proptest! {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         f.write_all(data.as_bytes()).unwrap();
         let (mut client, server) = pair();
-        write_response(&server, &Response::file(f.path().into(), "video/mp4", req.range), false);
+        let _ = write_response(&server, &Response::file(f.path().into(), "video/mp4", req.range), false);
         drop(server);
         let mut answer = String::new();
         client.read_to_string(&mut answer).unwrap();

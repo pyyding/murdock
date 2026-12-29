@@ -224,38 +224,14 @@ impl Daemon {
     }
 
     pub fn spawn(self, addr: SocketAddr) -> Result<Running> {
-        check_bind(addr.ip())?;
-        let listener = TcpListener::bind(addr).with_context(|| format!("listen on {addr}"))?;
-        let addr = listener.local_addr()?;
-        let stop = Arc::new(AtomicBool::new(false));
         let daemon = Arc::new(self);
+        let d = daemon.clone();
+        // A request reads what the app reads (a change, its Reach), on a stack as big.
+        let running = listen(addr, MAX_WORKERS, move |stream| d.answer(stream))?;
         if Grants::at(&daemon.dir).list().is_ok_and(|all| !all.is_empty()) {
-            let d = daemon.clone();
-            crate::work::spawn("server", move || d.phone.warm(d.owner.as_ref()));
+            crate::work::spawn("server", move || daemon.phone.warm(daemon.owner.as_ref()));
         }
-        let flag = stop.clone();
-        let thread = crate::work::spawn("server", move || {
-            let workers = Arc::new(());
-            for stream in listener.incoming() {
-                if flag.load(Ordering::SeqCst) {
-                    break;
-                }
-                let Ok(stream) = stream else { continue };
-                if Arc::strong_count(&workers) > MAX_WORKERS {
-                    continue;
-                }
-                let slot = workers.clone();
-                let d = daemon.clone();
-                // A request reads what the app reads (a change, its Reach), on a stack as big.
-                if let Err(e) = crate::work::try_spawn("connection", move || {
-                    let _slot = slot;
-                    d.answer(stream);
-                }) {
-                    tracing::warn!("could not start a connection worker: {e}");
-                }
-            }
-        });
-        Ok(Running { addr, stop, thread: Some(thread) })
+        Ok(running)
     }
 
     fn answer(&self, stream: TcpStream) {
@@ -273,8 +249,48 @@ impl Daemon {
             Err(Bad::Status(status, why)) => (Response::error(status, why), false),
             Err(Bad::Gone) => return,
         };
-        http::write_response(&stream, &response, gzip);
+        let _ = http::write_response(&stream, &response, gzip);
     }
+}
+
+/// Answers each connection on a thread of its own, `most` at a time. One more is closed unread.
+pub(super) fn listen(
+    addr: SocketAddr,
+    most: usize,
+    answer: impl Fn(TcpStream) + Send + Sync + 'static,
+) -> Result<Running> {
+    check_bind(addr.ip())?;
+    let listener = TcpListener::bind(addr).with_context(|| format!("listen on {addr}"))?;
+    // A caller that is gone again before it is taken does not hold the loop.
+    listener.set_nonblocking(true)?;
+    let addr = listener.local_addr()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let answer = Arc::new(answer);
+    let thread = crate::work::spawn("server", move || {
+        let workers = Arc::new(());
+        while !flag.load(Ordering::SeqCst) {
+            if !somebody_calls(&listener) {
+                continue;
+            }
+            let Ok((stream, _)) = listener.accept() else { continue };
+            if flag.load(Ordering::SeqCst) || stream.set_nonblocking(false).is_err() {
+                continue;
+            }
+            if Arc::strong_count(&workers) > most {
+                continue;
+            }
+            let slot = workers.clone();
+            let answer = answer.clone();
+            if let Err(e) = crate::work::try_spawn("connection", move || {
+                let _slot = slot;
+                answer(stream);
+            }) {
+                tracing::warn!("could not start a connection worker: {e}");
+            }
+        }
+    });
+    Ok(Running { addr, stop, thread: Some(thread) })
 }
 
 pub struct Running {
@@ -291,8 +307,28 @@ impl Running {
     }
 }
 
+/// Waits for a caller, and looks up now and then: an address that is gone, as a tailnet's when it is turned off,
+/// can not be called to end the wait.
+#[cfg(unix)]
+fn somebody_calls(listener: &TcpListener) -> bool {
+    let fd = std::os::fd::AsRawFd::as_raw_fd(listener);
+    let mut calls = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd that lives through the call, of a socket that `listener` holds open.
+    unsafe { libc::poll(&mut calls, 1, LOOKS_UP) > 0 }
+}
+
+#[cfg(not(unix))]
+fn somebody_calls(_: &TcpListener) -> bool {
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    true
+}
+
+/// In milliseconds.
+#[cfg(unix)]
+const LOOKS_UP: libc::c_int = 2000;
+
 fn wake_accept_loop(addr: SocketAddr) {
-    let _ = TcpStream::connect(addr);
+    let _ = TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(200));
 }
 
 impl Drop for Running {

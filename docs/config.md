@@ -64,6 +64,8 @@ merge_picks = { strategy = "fast-forward", remove_worktree = true }
   Case, hyphens, underscores and spaces do not matter, and `merge` and `ff` are read too. Another word is an
   error. Absent, or one the host does not offer: the first the host offers.
 - `clone_dir`: the `root` of a connection that a token in the environment stands for (below).
+- `sends_setup`: `false` stops your other computers from asking this one for its accounts and settings
+  (`multi-machine.md`). Absent: they can ask over Tailscale, and nothing goes before you say yes here.
 
 ## `[[connections]]`
 
@@ -76,8 +78,8 @@ each with its own root. Settings writes them.
 - `provider`: `bitbucket`, `github` or `gitlab`.
 - `email`: Bitbucket's API token signs in with the Atlassian account's email.
 - `host`: a self-hosted instance. Absent: the public host.
-- `root`: where this account's clones and worktrees live. `~` is your home folder. A repository is found at
-  any depth under it, under any folder name.
+- `root`: where this account's clones and worktrees live. `~` is your home folder. A repository is found up
+  to two folders deep under it, under any folder name.
 - `workspaces`: workspaces to list repositories from, beside those the checkouts under `root` show. Bitbucket
   cannot list them for a token without `read:workspace` (`hosts.md`).
 - `tracker`: the task tracker this account's pull requests name keys from, and where the change's tasks

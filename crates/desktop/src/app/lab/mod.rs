@@ -1,4 +1,5 @@
 mod about;
+mod bring;
 mod components;
 mod description;
 mod menus;
@@ -54,6 +55,7 @@ impl Render for Lab {
             "reports" => root.child(reports::scene(&t)),
             "tooltips" => root.child(tooltips::scene(&t, window, cx)),
             "description" => root.child(description::scene(&t, window, cx)),
+            at if at.starts_with("bring") => root.child(bring::scene(at, &t)),
             "" | "rows" => root.child(rows::scene(&t)),
             other => root.items_center().justify_center().child(format!("There is no scene {other}")),
         }

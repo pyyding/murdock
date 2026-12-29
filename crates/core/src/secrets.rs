@@ -235,23 +235,31 @@ impl Vault {
     }
 
     fn put(&self, account: &str, value: Option<&str>) -> Result<()> {
+        self.put_all(&[(account.to_string(), value.map(str::to_string))]).map(drop)
+    }
+
+    fn put_all(&self, values: &[Kept]) -> Result<Vec<Kept>> {
         let mut held = self.locked()?;
         self.forget_stale(&mut held);
         self.load(&mut held)?;
         let all = held.tokens.get_or_insert_default();
-        let was = match value {
-            Some(v) => all.insert(account.into(), v.into()),
-            None => all.remove(account),
-        };
-        if was.as_deref() == value {
-            return Ok(());
+        let before = all.clone();
+        for (account, value) in values {
+            match value {
+                Some(v) => all.insert(account.clone(), v.clone()),
+                None => all.remove(account),
+            };
+        }
+        let was = values.iter().map(|(account, _)| (account.clone(), before.get(account).cloned())).collect();
+        if *all == before {
+            return Ok(was);
         }
         if let Err(e) = self.kind.save(all) {
             held.tokens = None;
             return Err(e);
         }
         self.changed(&mut held);
-        Ok(())
+        Ok(was)
     }
 
     fn changed(&self, held: &mut Held) {
@@ -359,6 +367,14 @@ pub fn set(account: &str, value: &str) -> Result<Store> {
 
 pub fn delete(account: &str) -> Result<()> {
     vault().put(account, None)
+}
+
+/// An account and its token, or none.
+pub type Kept = (String, Option<String>);
+
+/// All of them in one write, or none of them. Gives back what each was, to put it back.
+pub fn set_all(values: &[Kept]) -> Result<Vec<Kept>> {
+    vault().put_all(values)
 }
 
 pub mod made_up {

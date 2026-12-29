@@ -285,6 +285,7 @@ impl World {
             body,
             range: None,
             gzip: false,
+            from_page: false,
         })
     }
 
@@ -2784,6 +2785,7 @@ fn phone_names_share_a_turn() {
             body: json!({"repo":repo,"key":repo,"pr":1,"body":"hello"}).to_string().into_bytes(),
             range: None,
             gzip: false,
+            from_page: false,
         })
     };
     let plain = &w.repo;

@@ -76,6 +76,13 @@ impl Settings {
             }
         }
         out.push(pane(Section::Connection, "account host token bitbucket github add new"));
+        for (row, label) in [
+            ("bring-over", "A setup from another computer"),
+            ("sends-setup", "Your other computers can ask for this one's"),
+        ] {
+            let words = "bring over send copy move setup new computer mac tailscale accounts tokens";
+            out.push(entry(Section::Connection, id(row.into()), label, words));
+        }
 
         out.push(pane(Section::Repositories, "clone workspace origin local"));
         for p in self.picker.added() {

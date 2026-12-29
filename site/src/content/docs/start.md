@@ -45,6 +45,12 @@ Pick your host and press **Create a token**. Choose the permissions for what you
 
 Murdock stores the token in Keychain on macOS or the Secret Service on Linux. Without a Secret Service, it uses a file only you can read. Run `murdock secrets` to see which store is in use.
 
+### From another computer
+
+If Murdock is set up on another computer of yours, press **Bring it over from another computer** instead. Both computers need [Tailscale](https://tailscale.com), signed in as you, and Murdock open on the old one. Pick the computer, check that both show the same number, and press **Send** on the old one.
+
+Your accounts with their tokens, your repositories and your settings come over, and Murdock finds the clones that are already here. If a command comes with them, such as an editor's or a check's, Murdock shows it and asks before it saves. Code and folders do not, nor do your SSH keys, so set up git on the new computer before you push. Later on, the same is under **Settings › Add a connection**, or `murdock bring` in a terminal. There you can also stop your other computers from asking.
+
 ## Pick your repositories
 
 Murdock shows the repositories you worked in lately, then the ones cloned on this computer, then the rest your account can see. Tick as many as you want, or type part of a name to find another, and press **Add**. Your pull requests are there at once. A repository that takes longer comes in by itself, and Murdock says so if one could not be read.

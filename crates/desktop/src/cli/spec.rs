@@ -988,6 +988,25 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Setup,
+        s(&["bring"], Asks, "Your accounts, repositories and settings from your other computer, over Tailscale")
+            .forms(&["[COMPUTER] [--yes]"])
+            .flags(&[YES])
+            .notes(&[
+                "Without a name it lists your computers. With one it asks there and shows a number. Nothing leaves that computer before a person says yes on it, where it shows the same number.",
+                "Nothing here is replaced without a yes. The accounts and tokens that are here stay.",
+                "Folders do not come over: it looks through the home folder, two folders down, for clones of what came.",
+            ])
+            .subs(&[
+                s(&["send"], Shown, "Be asked where no window is open, and send it")
+                    .forms(&["[NUMBER]"])
+                    .notes(&["Sends to the computer that shows NUMBER. At a terminal it asks. The number is a person's to read out: it stands for their yes."]),
+                s(&["on"], Here, "Let your other computers ask this one"),
+                s(&["off"], Here, "Let none ask"),
+            ])
+            .eg(&[("bring desk", "on the new computer, and say yes on desk")]),
+    ),
+    (
+        Group::Setup,
         s(&["serve"], Here, "Let paired machines read this one")
             .forms(&["[--bind ADDR|--tailscale] [--port N]"])
             .flags(&[

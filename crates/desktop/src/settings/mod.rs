@@ -195,6 +195,7 @@ pub struct Settings {
     prompt_copied: Option<String>,
     /// The workspaces of the repositories read through each connection.
     workspaces_of: std::collections::HashMap<String, Vec<String>>,
+    sends_setup: bool,
     pages_on_card: bool,
     pages: html::Pages,
     t3: murdock_core::config::T3,
@@ -353,6 +354,7 @@ impl Settings {
             browser_link: murdock_core::artifact_files::browser::linked(),
             prompt_copied: None,
             workspaces_of: workspaces_of(&cfg),
+            sends_setup: cfg.sends_setup(),
             pages_on_card: cfg.ui.pages_on_graphics_card(),
             pages: Default::default(),
             t3: cfg.t3.clone(),
@@ -417,6 +419,7 @@ impl Settings {
         self.configured = cfg.configured();
         self.from_env = from_env(cfg);
         self.workspaces_of = workspaces_of(cfg);
+        self.sends_setup = cfg.sends_setup();
         self.pages_on_card = cfg.ui.pages_on_graphics_card();
         self.t3 = cfg.t3.clone();
         self.review = cfg.review.clone();

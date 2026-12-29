@@ -18,7 +18,7 @@ mod linux;
 #[cfg(not(target_os = "macos"))]
 mod picture;
 #[cfg(not(target_os = "macos"))]
-mod program;
+pub(super) mod program;
 pub(crate) mod setup;
 
 #[cfg(target_os = "macos")]
