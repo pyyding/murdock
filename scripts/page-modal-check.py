@@ -9,7 +9,8 @@ on the fake host, on a display of its own, with a stand-in for crates/page-inlin
   - the same after it works: never a window, since by then it may be the page's doing;
   - "Load remote content" in the window too;
   - `artifact setup`, which Settings says too, knows a system that shows a page inside from one that does not;
-  - no program for a page gets the app's environment.
+  - no program for a page gets the app's environment;
+  - the page's tile gets its picture from the same program, which is given no network for it.
 
   scripts/page-modal-check.py FOLDER     with the three programs of one build in it
 
@@ -51,9 +52,10 @@ def stand_in(at):
     def say(what):
         print(json.dumps(what), flush=True)
 
-    def draw(colour):
+    def draw(colour, first=None):
         w, h = [round(size[side] * size["scale"]) for side in "wh"]
         memory[: w * h * 4] = bytes([*reversed(colour), 255]) * (w * h)
+        memory[:4] = bytes([*reversed(first or colour), 255])
         say({"Frame": {"w": w, "h": h, "changed": {"x": 0, "y": 0, "w": w, "h": h}, "input": 0}})
 
     size, waits = json.loads(sys.stdin.readline())["size"], False
@@ -74,7 +76,8 @@ def stand_in(at):
     if mode == "lies about a card":
         say({"NoCard": "made up: it had none"})
         sys.exit(2)
-    draw(RED if card else GREEN)
+    # A page all of one colour gives no picture.
+    draw(GREEN, RED) if mode == "a tile" else draw(RED if card else GREEN)
     for line in sys.stdin:
         asked = json.loads(line)
         if isinstance(asked, dict) and "Size" in asked and asked["Size"] != size:
@@ -124,6 +127,7 @@ class App:
         config.write_text(text)
         self.repo = Path(made["MURDOCK_HEADLESS_CWD"])
         subprocess.run(["git", "checkout", "-q", BRANCH], cwd=self.repo, env=self.env, check=True)
+        self.cache = Path(made["XDG_CACHE_HOME"]) / "murdock"
         self.log = Path(made["XDG_DATA_HOME"]) / "murdock/murdock-page-modal-headless.log"
 
     def headless(self, *args):
@@ -159,6 +163,18 @@ class App:
         ran = subprocess.run([self.at / "murdock", "artifact", "setup"], env=env, capture_output=True, text=True, timeout=60)
         if not ran.stdout.startswith(f"HTML artifacts {says}."):
             bad(f"artifact setup, {(self.at / 'mode').read_text()}: {ran.stdout}{ran.stderr}")
+
+    def has_its_picture(self, within=30):
+        """The tile's page was drawn, cut off, and kept."""
+        until = time.time() + within
+        while time.time() < until:
+            if len([*self.cache.glob("**/pages/*.png")]) == 1:
+                starts = self.starts()
+                if len(starts) != 1 or "--remote" in starts[0]["args"] or CANARY in starts[0]["env"]:
+                    bad(f"the tile's page was started {starts}")
+                return
+            time.sleep(0.1)
+        bad(f"the page's tile has no picture, started {self.starts()}")
 
     def anew(self):
         """The app, closed and opened again: until then it remembers that the card failed."""
@@ -269,8 +285,10 @@ WINDOW = "gets a window of its own"
 
 
 def check(app):
-    app.mode("card fails")
+    app.mode("a tile")
     app.open()
+    app.has_its_picture()
+    app.mode("card fails")
     app.show()
     app.says("on the processor, as the graphics card does not draw it")
     app.shows(GREEN)
@@ -323,7 +341,7 @@ def check(app):
     if WINDOW in app.says("artifact page stopped: made up: too late"):
         bad("a failure after the engine worked opened a window")
     app.close()
-    return "a card that fails, crashes or is lost, an engine that never works and one that fails later"
+    return "a tile's picture, a card that fails, crashes or is lost, an engine that never works and one that fails later"
 
 
 def check_real(app, usr):

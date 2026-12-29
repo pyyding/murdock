@@ -6,7 +6,7 @@ pub mod check;
 pub mod config;
 pub mod conventions;
 pub mod diagram;
-mod disk;
+pub mod disk;
 pub mod favicon;
 pub mod flow;
 pub mod forge;

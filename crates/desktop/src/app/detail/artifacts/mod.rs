@@ -5,12 +5,14 @@
 mod draw;
 mod lined;
 mod looked;
+mod pages;
 mod panel;
 mod pieces;
 #[cfg(test)]
 mod tests;
 mod zoomed;
 
+pub(in crate::app) use pages::Pages;
 pub(super) use panel::MENTION_H;
 pub(in crate::app) use zoomed::Zoom;
 

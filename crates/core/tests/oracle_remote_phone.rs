@@ -3031,16 +3031,19 @@ fn the_artifacts_of_the_comments_are_listed_and_read() {
     w.forge.comment(Posting::for_a_test(), 1, &text("# Faster", &head), &CommentOn::Change).unwrap();
     w.forge.comment_as("Ann", 1, &text("Slower", "abc1234def"), None);
     w.forge.comment_as("Ann", 1, "Only words", None);
-    let page = w.get("change?pr=1");
-    let said = page["threads"].as_array().unwrap().iter().map(|t| &t["comments"][0]);
-    let mut said: Vec<_> =
-        said.map(|c| (c["artifact"].as_bool().unwrap(), c["body"].as_str().unwrap())).collect();
-    said.sort();
-    assert_eq!(said[0], (false, "Only words"));
-    assert!(said[1..].iter().all(|(is, body)| *is && !body.contains("<!--")), "{said:?}");
-    // My own is written anew by the words that were shown, and stays the artifact it is.
+    let threads = || {
+        let page = w.get("change?pr=1");
+        let all = page["threads"].as_array().unwrap().iter();
+        all.map(|t| t["comments"][0]["body"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(threads(), ["Only words"], "an artifact is among the artifacts and waits for no answer");
     let mine = w.forge.comments_of(1).into_iter().find(|c| c.author_is_me).unwrap();
-    let was = said[1..].iter().map(|(_, body)| *body).find(|b| b.contains("Faster")).unwrap();
+    w.forge.comment(Posting::for_a_test(), 1, "Which run?", &CommentOn::Reply(mine.id)).unwrap();
+    // My own is written anew by the words that were shown, and stays the artifact it is.
+    let said = threads();
+    assert_eq!(said.len(), 2, "one that is answered is a talk: {said:?}");
+    let was = said.iter().find(|b| b.contains("Faster")).unwrap();
+    assert!(!was.contains("_Murdock artifact"), "{was}");
     let edit =
         json!({ "type": "comment", "comment": mine.id, "was": was, "now": was.replace("Faster", "Quicker") });
     let r = w.post("edit", json!({ "pr": 1, "edit": edit }));

@@ -75,7 +75,7 @@ test('a comment shows its own lines, marked, between what is around them', () =>
 
 test('threads are read down the change, each once, and only what waits for somebody is open', () => {
   const on = (path: string, n: number) => ({ path, new: n, old: null, start: null });
-  const said = (pending = false) => [{ id: 1, author: 'Ann', face: null, mine: pending, body: 'x', created: '', pending, artifact: false }];
+  const said = (pending = false) => [{ id: 1, author: 'Ann', face: null, mine: pending, body: 'x', created: '', pending }];
   const all: Thread[] = [
     { ...thread(1, on('b.rs', 9)), comments: said() }, { ...thread(2, on('b.rs', 2)), comments: said(true), outdated: true },
     { ...thread(3, null), comments: said() }, { ...thread(4, on('a.rs', 5)), comments: [...said(), ...said(true)], resolved: true, outdated: true },
@@ -93,23 +93,8 @@ test('threads are read down the change, each once, and only what waits for someb
   assert.deepEqual(heldOf(ch).map((h) => [h.to, h.lost]), [['Ann', false], [null, true]], 'a reply goes wherever its thread stands');
 });
 
-test('what announces an artifact is no question, stands last and shows no long hash', () => {
-  const say = (body: string, artifact = false) => ({ id: 1, author: 'Ann', face: null, mine: false, body, created: '', pending: false, artifact });
-  const at = { path: 'a.rs', new: 5, old: null, start: null };
-  const told = { ...thread(1, null), comments: [say('Page', true)] };
-  const talk = { ...thread(2, null), comments: [say('Why?')] };
-  const asked = { ...thread(3, at), comments: [say('And this?')] };
-  const files = [{ path: 'a.rs' } as FileRow];
-  assert.deepEqual(inOrder({ threads: [told, asked, talk], files }).map((t) => t.id), [2, 3, 1]);
-  assert.deepEqual(threadsSay({ threads: [told, talk] }), { says: '1', link: '1 thread', waits: false });
-  assert.deepEqual(threadsSay({ threads: [told] }), { says: 'None open', link: null, waits: false }, 'still a way to it');
-  const replied = { ...told, comments: [...told.comments, say('The second bar is wrong')] };
-  assert.deepEqual(inOrder({ threads: [asked, replied], files }).map((t) => t.id), [1, 3], 'an answer makes it a talk');
-  assert.equal(threadsSay({ threads: [replied] })?.link, '1 thread');
-});
-
 test('a held comment is found by its place and words, whatever number it has by now', () => {
-  const k = (id: number, pending: boolean) => ({ id, author: 'Ann', face: null, mine: true, body: `no ${id}`, created: '', pending, artifact: false });
+  const k = (id: number, pending: boolean) => ({ id, author: 'Ann', face: null, mine: true, body: `no ${id}`, created: '', pending });
   const at = (line: number) => ({ path: 'a.rs', new: line, old: null, start: null });
   const same = (id: number) => ({ ...k(id, true), body: 'Same here' });
   const before = [{ ...thread(1, at(1)), comments: [k(1, false), k(2, true)] }, { ...thread(2, at(5)), comments: [same(3)] }, { ...thread(3, at(9)), comments: [same(4)] }];

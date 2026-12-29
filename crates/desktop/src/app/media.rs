@@ -163,6 +163,29 @@ fn ask_face(source: String, what: FaceFor, width: u32, view: gpui::WeakEntity<Ma
     .detach();
 }
 
+/// A small picture's face, made before anything asks to draw it. Not on the window's thread.
+pub(super) struct SmallFace(String, Face);
+
+impl SmallFace {
+    pub(super) fn of(file: &Path, width: u32) -> Self {
+        let source = file.to_string_lossy().into_owned();
+        let face = find_face(&source, width);
+        SmallFace(source, face)
+    }
+
+    /// From now on it is drawn at once. Gives what it is a picture of.
+    pub(super) fn stands(self) -> gpui::SharedString {
+        let SmallFace(source, face) = self;
+        FACES.with_borrow_mut(|f| f.insert((source.clone(), FaceFor::Small), face));
+        source.into()
+    }
+}
+
+/// How many pixels wide a small picture `w` points wide is made.
+pub(super) fn small_width(w: f32, window: &gpui::Window) -> u32 {
+    (w * window.scale_factor()).ceil().max(1.) as u32
+}
+
 /// What an artifact says that commits came after: nobody knows whether it is still right.
 pub(super) const OLD: &str = "Maybe out of date";
 
@@ -782,7 +805,7 @@ impl Main {
         let (source, view) = (source.to_string(), cx.entity().downgrade());
         let ask = gpui::canvas(
             move |_, window, cx| {
-                let width = (w * window.scale_factor()).ceil().max(1.) as u32;
+                let width = small_width(w, window);
                 ask_face(source.clone(), FaceFor::Small, width, view.clone(), cx);
             },
             |_, _, _, _| {},

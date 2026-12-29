@@ -399,6 +399,7 @@ impl Main {
         }
         let store = &mut self.reading.arts.looked;
         if store.of != of {
+            self.media.pages.read_again();
             crate::app::media::forget_missing_faces();
         }
         // It is come back to where it was left, which how it begins may not reach.
@@ -428,6 +429,9 @@ impl Main {
                 let _ = this.update(cx, |this, cx| {
                     for (found, nth, ask) in looked {
                         let arts = &mut this.reading.arts;
+                        if ask.all {
+                            this.media.pages.read_again();
+                        }
                         let others = arts.looked.lands(ask, nth, found);
                         arts.close.waits &= !arts.looked.is_whole();
                         if others {
@@ -510,6 +514,15 @@ impl Main {
             now => run.or(now.and_then(Seen::blocks).cloned()).unwrap_or_else(|| s.reading.clone()),
         }
     }
+}
+
+/// What a page calls itself: its first heading, or how it begins.
+pub(super) fn heading(blocks: &[Block]) -> Option<SharedString> {
+    let headings = blocks.iter().filter_map(|b| match b {
+        Block::Heading { text, .. } => Some(text.text.clone()),
+        _ => None,
+    });
+    headings.chain(first_lines(blocks, 1)).next()
 }
 
 /// The first lines of a text, each as the plain words it holds.

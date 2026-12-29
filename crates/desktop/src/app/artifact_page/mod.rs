@@ -20,6 +20,7 @@ mod picture;
 #[cfg(not(target_os = "macos"))]
 pub(super) mod program;
 pub(crate) mod setup;
+pub(super) mod still;
 
 #[cfg(target_os = "macos")]
 pub(super) use inline::Page;

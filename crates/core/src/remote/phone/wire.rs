@@ -316,8 +316,6 @@ wire! {
         pub body: String,
         pub created: String,
         pub pending: bool,
-        /// It keeps an artifact, and `body` is without the line that says so.
-        pub artifact: bool,
     }
 
     pub struct TaskRow {

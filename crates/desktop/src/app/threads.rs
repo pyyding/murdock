@@ -751,7 +751,11 @@ impl Main {
         let Some(session) = self.repos.session(repo) else { return };
         let Some(c) = self.change_of(key) else { return };
         let Some(source) = &c.source else { return };
-        let theirs = source.comments.iter().filter(|x| !(x.deleted || x.pending || x.author_is_me));
+        let live: Vec<_> = source.comments.iter().filter(|x| !x.deleted).collect();
+        let kept = murdock_core::forge::artifacts::kept_as(c.artifact_list().iter().map(|s| &s.a));
+        let talk = murdock_core::forge::artifacts::talk(&live, &kept);
+        let talk: HashSet<u64> = talk.iter().map(|x| x.id).collect();
+        let theirs = live.iter().filter(|x| !(x.pending || x.author_is_me));
         let theirs: Vec<u64> = theirs.map(|x| x.id).collect();
         let (key, from) = (key.clone(), session.clone());
         cx.spawn(async move |this, cx| {
@@ -759,7 +763,8 @@ impl Main {
             this.update(cx, |this, cx| match unseen {
                 _ if !this.still(&key, &from) => {}
                 Ok(ids) => {
-                    let ids: HashSet<u64> = ids.into_iter().filter(|id| !this.saw.contains(id)).collect();
+                    let ids: HashSet<u64> = ids.into_iter().collect();
+                    let ids = talk.intersection(&ids).copied().filter(|id| !this.saw.contains(id)).collect();
                     this.lay_on(&key, cx, |c| c.set_unseen(ids));
                 }
                 Err(e) => tracing::warn!(target: "murdock::ui", "seen comments not read: {e:#}"),

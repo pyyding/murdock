@@ -927,6 +927,7 @@ impl Main {
                 film_engaged: false,
                 viewer: None,
                 page: None,
+                pages: Default::default(),
             },
             window: state::WindowState {
                 handle: window.window_handle(),
@@ -1508,6 +1509,7 @@ impl Render for Main {
         self.mark_deleting();
         self.artifacts_follow(cx);
         self.settle_page(window, cx);
+        self.pages_follow(window, cx);
         self.settle_film(window, cx);
         self.drop_unshown_rename();
         self.watch_seen(window, cx);

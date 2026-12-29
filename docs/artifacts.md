@@ -62,6 +62,10 @@ teammate without Murdock reads the comment as it is, and the link opens the page
 artifacts out of the comments it has already fetched, so they cost no extra request. A page link is
 read only when it is an `https://` or `http://` address.
 
+**That comment is no thread.** Nobody waits for an answer to it, so the page, its count of threads, the phone and
+`murdock comments` leave it out. Once somebody answers it, it is a talk like any
+other, and so is one whose artifact is not listed (`artifacts::announces`).
+
 An artifact belongs to whoever wrote its comment. Two people can each have one of the same name, and
 both show, each with its author. `artifact publish` edits only a comment of yours, and posts a new one
 when the name is someone else's. On GitHub, where a name holds one artifact with versions, putting
@@ -98,6 +102,22 @@ murdock artifact setup                           # how pages open in the app on 
   (exit 3, then `--yes=CODE`). The plan names the file and what it says, so a yes covers those words
   and not a file written again since. `--commit` takes any revision and sends its full SHA.
 - The comment is checked to read back as the artifact before it is sent.
+
+## On its tile
+
+**An HTML artifact's tile shows a picture of the page** (`artifact_page/still.rs`, `detail/artifacts/pages.rs`). The
+page is started as when it is opened, by the same engine behind the same walls and with no network, 960 points wide,
+and is stopped once nothing of it changed for 0.4 s, or after 3 s. That happens off the window's thread, one page at a time.
+
+- **Drawn once.** The picture is kept by what the page says, in `pages/` of the cache folder. A page that names
+  `color-scheme` has two, one for each look, and any other has one.
+- **Nothing moves.** The tile has its size from the start. Until there is a picture it says **Web page** and what the
+  page calls itself, and it stays so where there is no engine, or the page draws nothing or one colour only.
+- **A page the host keeps is read for its tile**, where before it was read when it was opened. What gave no
+  picture is tried again when the change is read again, after a minute at the earliest and later each time.
+- **Nobody opened it**, so on macOS it plays no sound or film by itself; on Linux a page inside has no sound at all.
+- **macOS** takes a snapshot of a web view that stands outside the window's edges. macOS 13 cannot shut the network off,
+  so there the tile keeps its words.
 
 ## Showing a page
 
@@ -337,4 +357,5 @@ check runs it. On Android the web view lets a page go on when the app is slow to
 - Version history is read as the newest version only. `GET …/artifacts/{name}` has the rest.
 - The phone shows an `.html` file kept here only as **Open in another app**; an `.md` one it reads.
 - The phone runs no scripts of a page, has no way to add or remove an artifact, and shows a page's text on Android.
+- The picture on a tile has not been made on a Mac yet.
 - The page inside the panel on macOS has not run on a Mac yet, and no check runs `hostile.html` there.

@@ -344,6 +344,8 @@ pub(super) struct Media {
     /// The HTML artifact shown large, running where it is shown, or in a window of its own on a Linux
     /// without the engine for it (`artifact_page`).
     pub(super) page: Option<super::artifact_page::PageRun>,
+    /// The pictures of pages on their tiles.
+    pub(super) pages: super::detail::artifacts::Pages,
 }
 
 pub(super) struct WindowState {

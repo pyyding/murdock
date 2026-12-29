@@ -579,6 +579,29 @@ fn an_html_file_kept_with_the_change_runs_at_once_as_an_artifact_does() {
     });
 }
 
+/// The programs of a page are not beside a test, so the picture is handed over.
+#[test]
+fn a_pages_picture_comes_onto_its_tile_and_moves_nothing() {
+    in_a_window(|cx| {
+        let mut page = page(cx, TEXT, 1200., 900.);
+        let (path, shown) = page.keeps("report.html", b"<h1>Fast</h1><p>By half");
+        let says =
+            page.at("artifact-tile-0-line-1").expect("without one it is called what the page calls itself");
+        let was = (page.at("artifact-tile-0"), page.places());
+        assert!(page.at("artifact-tile-0").unwrap().contains(&says.center()));
+        let png = path.with_file_name("page.png");
+        image::RgbaImage::new(960, 600).save(&png).unwrap();
+        page.main.update(page.cx, |m, cx| {
+            for dark in [false, true] {
+                m.draws_as(shown.key, dark, &png, cx);
+            }
+        });
+        page.cx.run_until_parked();
+        assert!(page.at("artifact-tile-0-line-1").is_none(), "the picture stands in its place");
+        assert_eq!((page.at("artifact-tile-0"), page.places()), was);
+    });
+}
+
 #[test]
 fn a_markdown_file_kept_with_the_change_reads_as_an_artifact_does() {
     in_a_window(|cx| {

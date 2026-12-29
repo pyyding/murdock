@@ -115,11 +115,7 @@ export type Thread = { id: number, at: At | null, outdated: boolean, resolved: b
 
 export type At = { path: string, new: number | null, old: number | null, start: number | null, };
 
-export type CommentRow = { id: number, author: string, face: string | null, mine: boolean, body: string, created: string, pending: boolean,
-/**
- * It keeps an artifact, and `body` is without the line that says so.
- */
-artifact: boolean, };
+export type CommentRow = { id: number, author: string, face: string | null, mine: boolean, body: string, created: string, pending: boolean, };
 
 export type TaskRow = { key: string, summary: string, status: string, url: string, };
 

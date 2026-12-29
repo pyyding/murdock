@@ -657,8 +657,7 @@ impl Session {
             });
         }
         // After the charts of the comments are read: an artifact has them too.
-        let artifacts =
-            (!self.forge.native_artifacts()).then(|| crate::forge::artifacts::from_comments(&comments));
+        let artifacts = crate::forge::artifacts::in_comments(self.forge.as_ref(), &comments);
         let _review = self.private_fetch_lock.lock().unwrap_or_else(|e| e.into_inner());
         let git = self.review_git()?;
         // One commit for the whole page: its diff, its commits and where its comments are.

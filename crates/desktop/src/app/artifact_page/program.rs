@@ -13,12 +13,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
+use image::RgbaImage;
 use murdock_page_lines::{
-    Asked, CARD, LONGEST, MEMORY_FD, Memory, OVER_MEMORY, OVER_PROCESSES, Page, REMOTE, Said, Size, Turns,
-    line, next_line,
+    Asked, CARD, Frame, LONGEST, MEMORY_FD, Memory, OVER_MEMORY, OVER_PROCESSES, Page, REMOTE, Rect, Said,
+    Size, Turns, line, next_line,
 };
 
 use super::helper::{last_error, last_words, let_go, page_command, shown};
+use super::still::{AT_LAST, SHOWS_WITHIN, STILL, one_colour};
 use super::{policy, scheme, with_policy};
 
 /// What a page is started from.
@@ -53,7 +55,7 @@ pub(super) enum NotHere {
 /// Whether a page that ended with the card, and says `why`, is worth one more start without: before it was
 /// ready or after. One that took more than it may would take it again.
 pub(super) fn may_be_the_cards(why: &str) -> bool {
-    !why.contains(OVER_MEMORY) && !why.contains(OVER_PROCESSES)
+    ![OVER_MEMORY, OVER_PROCESSES, NOT_SHOWN].iter().any(|its| why.contains(its))
 }
 
 /// How much it may say in a second besides frames, whose pace the app sets: words, and their bytes. The
@@ -61,6 +63,8 @@ pub(super) fn may_be_the_cards(why: &str) -> bool {
 const WORDS: u32 = 2_000;
 const BYTES: usize = 2 * LONGEST as usize;
 
+/// Why a page has no picture whose program lives and draws nothing.
+const NOT_SHOWN: &str = "the page did not show in time";
 /// Why a page ends whose program lives and does not take what it is told.
 pub(super) const DEAF: &str = "its program does not listen";
 /// How long one that takes nothing more has to say why, or to end.
@@ -237,6 +241,61 @@ impl Program {
     }
 }
 
+/// How long after a frame the next one may be drawn where no screen sets the pace.
+const FRAME: Duration = Duration::from_millis(16);
+
+impl Program {
+    /// The page once it stands still, or as it is after a while.
+    pub(super) fn stands_still(&self) -> Result<RgbaImage, String> {
+        let started = Instant::now();
+        let (mut picture, mut first, mut last) = (RgbaImage::new(0, 0), None::<Instant>, started);
+        loop {
+            match self.heard.try_recv() {
+                Ok(Ok(Said::Frame(f))) => {
+                    let changed = self.memory.changed(&f).ok_or("its frame is not whole")?;
+                    if picture.dimensions() != (f.w, f.h) {
+                        picture = RgbaImage::new(f.w, f.h);
+                    }
+                    put(&mut picture, &f, changed);
+                    last = Instant::now();
+                    first.get_or_insert(last);
+                    std::thread::sleep(FRAME);
+                    if !self.took() {
+                        return Err(DEAF.into());
+                    }
+                }
+                Ok(Ok(Said::NoCard(why))) => return Err(shown(&why)),
+                // Its pointer, its fields, what it copies: nobody is there for them.
+                Ok(Ok(_)) => {}
+                Ok(Err(why)) => return Err(why),
+                Err(async_channel::TryRecvError::Closed) => return Err("it ended".into()),
+                Err(async_channel::TryRecvError::Empty) => {
+                    if first.is_none() && started.elapsed() > SHOWS_WITHIN {
+                        return Err(NOT_SHOWN.into());
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            let Some(first) = first else { continue };
+            // One that shows nothing yet may still be about to.
+            let still = last.elapsed() > STILL && !one_colour(&picture);
+            if still || first.elapsed() > AT_LAST {
+                return Ok(picture);
+            }
+        }
+    }
+}
+
+/// Put the changed pixels of `f`, blue first as a screen has them, into `picture`.
+fn put(picture: &mut RgbaImage, f: &Frame, changed: &[u8]) {
+    let Rect { x, y, w, .. } = f.changed;
+    for (row, from) in (y..).zip(changed.chunks(f.stride())) {
+        for (col, p) in (x..x + w).zip(from.as_chunks::<4>().0) {
+            picture.put_pixel(col, row, image::Rgba([p[2], p[1], p[0], 255]));
+        }
+    }
+}
+
 /// What was heard in this second.
 #[derive(Default)]
 struct Pace {
@@ -264,7 +323,6 @@ pub(in crate::app) mod write;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use murdock_page_lines::{Frame, Rect};
 
     const WITHIN: Duration = Duration::from_secs(2);
 
@@ -329,6 +387,33 @@ mod tests {
         ] {
             assert_eq!(says(&format!("{lie}; {next}")).unwrap_err(), why, "{lie}");
         }
+    }
+
+    #[test]
+    fn a_picture_is_of_the_page_once_it_stands_still() {
+        let last = Rect { x: 0, y: 9, w: 10, h: 1 };
+        let script = format!(
+            "echo '{{\"Ready\":\"x\"}}'
+            dots() {{ i=0; while [ $i -lt $1 ]; do printf \"$2\"; i=$((i+1)); done; }}
+            {{ dots 90 '\\001\\002\\003\\377'; dots 10 '\\0\\0\\0\\377'; }} >&3
+            {}
+            while read -r l; do case $l in *Took*) break;; esac; done
+            dots 10 '\\007\\010\\011\\377' | dd of=/proc/self/fd/3 bs=4 seek=90 conv=notrunc 2>/dev/null
+            {}
+            sleep 9",
+            frame(10, 10, Rect { x: 0, y: 0, w: 10, h: 10 }),
+            frame(10, 10, last),
+        );
+        let (_dir, new) = page(&script, false);
+        let started = Instant::now();
+        let picture = Program::start(&new, WITHIN, &AtomicBool::new(false)).unwrap().stands_still().unwrap();
+        assert_eq!(picture.dimensions(), (10, 10));
+        assert_eq!(picture.get_pixel(4, 8).0, [3, 2, 1, 255], "red first, as a picture has it");
+        assert_eq!(picture.get_pixel(4, 9).0, [9, 8, 7, 255], "with what came after");
+        assert!(started.elapsed() < AT_LAST, "nothing is waited for once it stands");
+
+        let (_dir, new) = page("echo '{\"Ready\":\"x\"}'; exit 0", false);
+        assert!(Program::start(&new, WITHIN, &AtomicBool::new(false)).unwrap().stands_still().is_err());
     }
 
     #[test]

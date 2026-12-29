@@ -2,7 +2,8 @@
 //! keeps its place.
 
 use super::lined::{Lined, Reader, Room};
-use super::looked::{MOST_ROWS, ON_A_TILE, Seen, first_lines};
+use super::looked::{MOST_ROWS, ON_A_TILE, Seen, first_lines, heading};
+use super::pages::Face;
 use super::pieces::{Piece, What, in_a_line};
 use super::zoomed;
 use crate::app::media::{Kind, OLD, Paper, Shown, kept, play_mark, whereabouts};
@@ -44,7 +45,7 @@ pub(super) fn fitted((w, h): (f32, f32), room: (f32, f32)) -> (f32, f32) {
     ((w * k).floor().max(1.), (h * k).floor().max(1.))
 }
 
-fn is_html(s: &ShownArtifact) -> bool {
+pub(super) fn is_html(s: &ShownArtifact) -> bool {
     s.a.kind == murdock_core::forge::artifacts::Kind::Html
 }
 
@@ -192,6 +193,13 @@ impl Main {
                 Kind::Artifact(_) | Kind::Kept(_) => {
                     let Some(Load::Ready(c)) = self.reading.detail() else { return div().into_any_element() };
                     let Some(s) = a.artifact(c) else { return div().into_any_element() };
+                    if is_html(s) {
+                        return match self.page_face(s, t.background.l < 0.5) {
+                            Some(Face::Drawn(file)) => self.small_face(file, TILE_W, ObjectFit::Cover, cx),
+                            Some(Face::Told) => told(i, heading(&self.text_seen(s)), t),
+                            None => div().into_any_element(),
+                        };
+                    }
                     let words = first_lines(&self.text_seen(s), ON_A_TILE);
                     match words.is_empty() {
                         true => lettered(i, Icon::WholeFile, s.a.kind.label().into(), t),
@@ -714,6 +722,19 @@ fn lettered(i: usize, mark: Icon, says: SharedString, t: &Theme) -> AnyElement {
         .child(icon::draw(mark, t.text_muted).size(px(icon::SIZE)))
         .child(part(i, "line-0").max_w_full().truncate().typeset(t, Role::Meta).child(says))
         .into_any_element()
+}
+
+/// A page there is no picture of: what it is, and what it is called by itself.
+fn told(i: usize, heading: Option<SharedString>, t: &Theme) -> AnyElement {
+    let mark = icon::draw(Icon::Code, t.text_muted).size(px(icon::SIZE_SM));
+    let kind = div().flex().items_center().gap_1p5().child(mark);
+    let kind = kind.child(part(i, "line-0").typeset(t, Role::Meta).child("Web page"));
+    let heading = heading.map(|says| {
+        let lines = part(i, "line-1").line_clamp(2).type_size(Size::Small).line_height(px(17.));
+        lines.text_color(t.text).font_weight(FontWeight::MEDIUM).child(in_a_line(&says))
+    });
+    let card = div().size_full().flex().flex_col().justify_between().p_3().overflow_hidden();
+    card.child(kind).children(heading).into_any_element()
 }
 
 /// A text small: its first lines, as many as the tile holds whole.

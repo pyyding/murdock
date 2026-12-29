@@ -797,7 +797,8 @@ impl Change {
         let mut rows = Rows::new(box_fits());
         rows.drafts = folded(&d.drafts, None);
         rows.drafts.iter_mut().for_each(|(_, x)| x.on = place_now(&d.comments, &x.on));
-        push_diff(&mut rows, &d.diff, &d.comments, d.ahead.as_deref(), &HashMap::new());
+        let kept = murdock_core::forge::artifacts::kept_as(d.artifacts.iter().flatten());
+        push_diff(&mut rows, &d.diff, (&d.comments, &kept), d.ahead.as_deref(), &HashMap::new());
         let rows = rows.finish();
         let (files, added, removed) = (d.diff.files.len(), d.diff.added(), d.diff.removed());
         let mut c = Self {
@@ -1207,7 +1208,8 @@ impl Change {
         rows.drafts.iter_mut().for_each(|(_, d)| d.on = place_now(&src.comments, &d.on));
         rows.writing = src.writing.clone();
         rows.writing.iter_mut().for_each(|w| w.on = place_now(&src.comments, &w.on));
-        push_diff(&mut rows, &src.diff, &src.comments, src.ahead.as_deref(), &src.opened);
+        let kept = murdock_core::forge::artifacts::kept_as(self.artifact_list().iter().map(|s| &s.a));
+        push_diff(&mut rows, &src.diff, (&src.comments, &kept), src.ahead.as_deref(), &src.opened);
         let rows = rows.finish();
         self.films = films_in(&rows.rows);
         self.rows = Arc::new(rows.rows);
@@ -1577,7 +1579,7 @@ impl Change {
         diff.hold_back(murdock_core::review::SHOWN_LINES);
         let kinds = kinds::split(&diff, &docs.kinds);
         let mut rows = Rows::new(box_fits());
-        push_diff(&mut rows, &diff, &[], None, &HashMap::new());
+        push_diff(&mut rows, &diff, (&[], &HashSet::new()), None, &HashMap::new());
         let rows = rows.finish();
         let (files, added, removed) = (diff.files.len(), diff.added(), diff.removed());
         Self {
@@ -1893,13 +1895,14 @@ impl Change {
 fn push_diff(
     rows: &mut Rows,
     diff: &Diff,
-    comments: &[Comment],
+    (comments, kept): (&[Comment], &HashSet<u64>),
     ahead: Option<&Ahead>,
     opened: &HashMap<usize, Opened>,
 ) {
     let live: Vec<&Comment> = comments.iter().filter(|c| !c.deleted).collect();
     let (on_code, general): (Vec<_>, Vec<_>) = conversations(&live)
         .into_iter()
+        .filter(|(_, th)| !murdock_core::forge::artifacts::announces(th, kept))
         .map(|(_, th)| (place(diff, ahead, th[0]), th))
         .partition(|(at, _)| at.is_some());
     if !general.is_empty() {
@@ -4277,6 +4280,24 @@ pub(crate) mod tests {
         let said = "word ".repeat(40);
         let c = pr_change(vec![comment(2, &format!("\n{said}\nmore"), None, on("dir/a.rs", 1))]);
         assert_eq!(threads(&c)[0].comments[0].first_line(&c), said.trim());
+    }
+
+    #[test]
+    fn an_artifacts_comment_is_a_thread_only_once_it_is_answered() {
+        use murdock_core::forge::artifacts::{Kind, NewArtifact, comment_text};
+        let (name, body) = ("Perf".into(), "Fast".into());
+        let text = comment_text(&NewArtifact { name, kind: Kind::Markdown, body, commit: None }, None);
+        let (kept, asked) = (comment(1, &text, None, None), comment(3, "Why?", None, None));
+        let found = |said: Vec<Comment>| {
+            let mut c = pr_change(said.clone());
+            assert_eq!(threads(&c).len(), 2, "one that is not listed is in the threads");
+            c.artifacts = Some(shown_artifacts(murdock_core::forge::artifacts::from_comments(&said)));
+            c.rebuild_rows();
+            threads(&c).iter().map(|t| (t.id, t.comments.len())).collect::<Vec<_>>()
+        };
+        assert_eq!(found(vec![kept.clone(), asked.clone()]), [(3, 1)]);
+        let answer = comment(2, "The second bar is wrong", Some(1), None);
+        assert_eq!(found(vec![kept, asked, answer]), [(1, 2), (3, 1)]);
     }
 
     #[test]

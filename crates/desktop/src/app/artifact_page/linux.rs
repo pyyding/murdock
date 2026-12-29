@@ -6,15 +6,20 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 
 use anyhow::{Result, bail};
-use gpui::{AnyElement, App, AppContext as _, Entity, IntoElement as _, Pixels, Window};
+use gpui::{
+    AnyElement, AnyWindowHandle, App, AppContext as _, AsyncApp, Entity, IntoElement as _, Pixels, Window,
+};
+use image::RgbaImage;
 use murdock_page_lines::{Size, fitting};
 
 use super::drawn::{Drawn, Line};
 use super::helper::{Helper, beside_the_app};
-use super::program::{New, NotHere, Program};
+use super::program::{New, NotHere, Program, may_be_the_cards};
 use super::setup::ENGINE;
+use super::still::{self, Draw};
 use super::{READY_WITHIN, give_up_the_card};
 use crate::app::detail::artifacts::Zoom;
+use crate::off::Off as _;
 
 const NO_PROGRAM: &str = "its program is not installed beside the app";
 
@@ -86,6 +91,16 @@ impl Page {
         let (title, html) = (String::new(), String::new());
         let new = New { program, title, html, remote: false, card: false, size, dark: false };
         Program::start(&new, READY_WITHIN, &AtomicBool::new(false)).map(drop)
+    }
+
+    /// A picture of the page for its tile, drawn by the program that draws it in the panel.
+    pub(in crate::app) async fn still(
+        draw: Draw,
+        card: bool,
+        _window: AnyWindowHandle,
+        cx: &mut AsyncApp,
+    ) -> Result<RgbaImage, String> {
+        cx.background_executor().off(move || still_of(&draw, card)).await
     }
 
     /// Put the page in `window`.
@@ -164,6 +179,33 @@ impl Page {
             Page::Apart { window, .. } => window.news(),
         }
     }
+}
+
+fn still_of(draw: &Draw, card: bool) -> Result<RgbaImage, String> {
+    let program = beside_the_app("page-inline").ok_or_else(|| NO_PROGRAM.to_string())?;
+    let size = Size { w: still::W, h: still::H, scale: 1. };
+    let (title, html) = (String::new(), draw.html.clone());
+    let mut new = New { program, title, html, remote: false, card, size, dark: draw.dark };
+    let drawn = |new: &New| {
+        let program = Program::start(new, READY_WITHIN, &AtomicBool::new(false))
+            .map_err(|e| (format!("{e:?}"), false))?;
+        if new.card && !program.card {
+            give_up_the_card();
+        }
+        program.stands_still().map_err(|why| {
+            let the_cards = program.card && may_be_the_cards(&why);
+            (why, the_cards)
+        })
+    };
+    match drawn(&new) {
+        Err((_, true)) => {}
+        done => return done.map_err(|(why, _)| why),
+    }
+    new.card = false;
+    let without = drawn(&new).map_err(|(why, _)| why)?;
+    // Nobody opened this page, so the card is at fault only where the page does well without it.
+    give_up_the_card();
+    Ok(without)
 }
 
 impl Drop for Page {

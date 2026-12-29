@@ -13,7 +13,9 @@ use murdock_core::{
     brand::{CLI, NAME},
     forge::{
         Before, Build, BuildState, CiRun, CiStep, Comment, Forge, InlineAnchor, Member, NewComment, PrState,
-        ProviderKind, PullRequest, TestFailure, Unsure, Verdict, build_summary,
+        ProviderKind, PullRequest, TestFailure, Unsure, Verdict,
+        artifacts::{in_comments, kept_as, talk},
+        build_summary,
         filter::{self, Filter},
         log_tail, stack_order,
     },
@@ -466,8 +468,10 @@ pub(super) fn comments(args: &Args) -> Result<()> {
         }
         let all = said((all, down));
         let live: Vec<Comment> = all.into_iter().filter(|c| !c.deleted).collect();
-        let Some(one) = one else { return print_json(&live) };
         let all: Vec<&Comment> = live.iter().collect();
+        let Some(one) = one else {
+            return print_json(&talk(&all, &kept_as(in_comments(s.forge.as_ref(), &live).iter().flatten())));
+        };
         return print_json(&with_comment(&all, id, one)?);
     }
     let mut d = said(s.load_pr_or_told(id)?);
@@ -485,6 +489,7 @@ pub(super) fn comments(args: &Args) -> Result<()> {
         print!("{}", murdock_core::review::quote::markdown(page, thread[0].inline.as_ref(), said));
         return Ok(());
     }
+    let live = talk(&live, &kept_as(d.artifacts.iter().flatten()));
     println!(
         "#{} {}  {} → {}  {} comment{}",
         d.pr.id,

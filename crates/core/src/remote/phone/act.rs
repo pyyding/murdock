@@ -1291,7 +1291,6 @@ pub(super) fn comment(s: &Session, q: CommentRequest, on: Option<&Reading>) -> R
         body: c.body,
         created: c.created_on,
         pending: false,
-        artifact: false,
     })
 }
 

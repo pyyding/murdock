@@ -114,7 +114,7 @@ export const contract: Contract = {
     "ChangeState": ["open","merged","declined","local"],
     "ClientInfo": {"id":"string","name":"string"},
     "CommentRequest": {"at":"At?","body":"string","key":"string","parent":"number?","pr":"number","repo":"string","rev":"string?"},
-    "CommentRow": {"artifact":"boolean","author":"string","body":"string","created":"string","face":"string?","id":"number","mine":"boolean","pending":"boolean"},
+    "CommentRow": {"author":"string","body":"string","created":"string","face":"string?","id":"number","mine":"boolean","pending":"boolean"},
     "CommitRow": {"author":"string","date":"string","sha":"string","subject":"string","unpushed":"boolean"},
     "DeclaredRow": {"line":"number","lines":"LineView[]","name":"string","path":"string?","place":"string","why":"string"},
     "Done": {"said":"string"},

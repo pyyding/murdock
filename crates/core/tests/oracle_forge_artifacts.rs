@@ -1,7 +1,9 @@
 mod oracle;
 
 use murdock_core::forge::Comment;
-use murdock_core::forge::artifacts::{Kind, NewArtifact, comment_text, from_comment, from_comments, reading};
+use murdock_core::forge::artifacts::{
+    Kind, NewArtifact, comment_text, from_comment, from_comments, kept_as, reading, talk,
+};
 use murdock_core::forge::fake::opens;
 use proptest::prelude::*;
 
@@ -129,6 +131,37 @@ proptest! {
         for w in &words {
             prop_assert!(alone.body.contains(w.as_str()));
         }
+    }
+
+    /// What only keeps an artifact is no talk, and nothing else is left out of it.
+    #[test]
+    fn an_artifact_is_talked_about_once_somebody_answers_it(
+        roots in proptest::collection::vec((any::<bool>(), 0usize..4), 0..6),
+        order in any::<prop::sample::Index>(),
+    ) {
+        let made = NewArtifact { name: "Perf".into(), kind: Kind::Markdown, body: "Fast".into(), commit: None };
+        let (mut all, mut talked) = (Vec::new(), Vec::new());
+        for (n, (artifact, answers)) in roots.iter().enumerate() {
+            let root = 100 * (n as u64 + 1);
+            let first = if *artifact { comment_text(&made, None) } else { "Why?".into() };
+            all.push(said(root, first));
+            // Each answers the one before it.
+            all.extend((1..=*answers as u64).map(|k| Comment { parent: Some(root + k - 1), ..said(root + k, "So".into()) }));
+            if !artifact || *answers > 0 {
+                talked.extend(root..=root + *answers as u64);
+            }
+        }
+        if !all.is_empty() {
+            let by = order.index(all.len());
+            all.rotate_left(by);
+        }
+        // Each listed under a name of its own, and what is in no list stays in the talk.
+        let kept = kept_as(&all.iter().filter_map(from_comment).collect::<Vec<_>>());
+        let every: Vec<&Comment> = all.iter().collect();
+        prop_assert_eq!(talk(&every, &Default::default()).len(), all.len());
+        let mut got: Vec<u64> = talk(&every, &kept).iter().map(|c| c.id).collect();
+        got.sort();
+        prop_assert_eq!(got, talked);
     }
 
     #[test]

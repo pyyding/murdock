@@ -6,14 +6,11 @@ export type Held = { comment: CommentRow; at: Thread['at']; lost: boolean; to: s
 
 export const isOpen = (t: Thread) => t.at !== null && !t.resolved && !!t.comments.length && !t.comments[0].pending;
 
-const announces = (t: Thread) => t.at === null && t.comments.length === 1 && t.comments[0].artifact;
-
 export const openThreads = (ch: Pick<Change, 'threads'>) => ch.threads.filter(isOpen).length;
 
 export function threadsSay(ch: Pick<Change, 'threads'>): { says: string; link: string | null; waits: boolean } | null {
-  const all = ch.threads.filter((t) => t.comments.some((k) => !k.pending));
-  const said = all.filter((t) => !announces(t));
-  if (!said.length) return all.length ? { says: 'None open', link: null, waits: false } : null;
+  const said = ch.threads.filter((t) => t.comments.some((k) => !k.pending));
+  if (!said.length) return null;
   const open = openThreads(ch);
   if (open) return { says: `${open} open`, link: count(open, 'open thread'), waits: true };
   const left = said.filter((t) => !t.resolved).length;
@@ -31,7 +28,7 @@ export const heldCount = (ch: Pick<Change, 'threads'>) => ch.threads.reduce((n, 
 export function inOrder(ch: Said): Thread[] {
   const file = new Map(ch.files.map((f, n) => [f.path, n]));
   const key = (t: Thread): [number, number] =>
-    t.at ? [file.get(t.at.path) ?? file.size, t.at.new ?? t.at.old ?? 0] : [announces(t) ? file.size + 1 : -1, 0];
+    t.at ? [file.get(t.at.path) ?? file.size, t.at.new ?? t.at.old ?? 0] : [-1, 0];
   return ch.threads
     .map((t, n) => ({ t, n, k: key(t) }))
     .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.n - b.n)

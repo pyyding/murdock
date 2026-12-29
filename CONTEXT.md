@@ -23,8 +23,8 @@ This page and `docs/` are limits, not a design. How the app looks and is laid ou
   read as a page of the change it belongs to.
 - No team dashboards, insights or billing.
 - No Electron, web view or React layer for the desktop app, but one web view: on macOS an HTML
-  artifact's page runs in the system's WKWebView inside the artifacts panel (`docs/artifacts.md`). Zed's own
-  `editor` crate is GPL-3.0: never depend on it.
+  artifact's page runs in the system's WKWebView inside the artifacts panel, and once for the picture on its
+  tile (`docs/artifacts.md`). Zed's own `editor` crate is GPL-3.0: never depend on it.
 
 ## Hard rules
 

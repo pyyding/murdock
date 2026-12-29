@@ -932,7 +932,7 @@ pub(super) fn change(s: &Session, r: &Reading, can_act: bool) -> Change {
                 .chain(unbuilt)
                 .collect()
         },
-        threads: threads(&r.comments, &r.diff, r.ahead.as_deref()),
+        threads: threads(r),
         tasks: tasks(&r.tasks),
         commits: r.commits.clone(),
         more: match here.filter(|i| can_act && i.state.mine()) {
@@ -1080,29 +1080,31 @@ pub(super) fn from_phone_id(id: u64) -> u64 {
     id.checked_sub(PHONE_PENDING_ID_BASE).map_or(id, |i| PENDING_ID_BASE + i)
 }
 
-pub(super) fn threads(comments: &[Comment], diff: &Diff, ahead: Option<&Ahead>) -> Vec<Thread> {
+fn threads(r: &Reading) -> Vec<Thread> {
+    let Reading { comments, diff, .. } = r;
+    let ahead = r.ahead.as_deref();
+    let kept = forge::artifacts::kept_as(r.artifacts.iter().flatten());
     let all: Vec<&Comment> = comments.iter().collect();
     let mut out = Vec::new();
-    for (root, said) in &crate::forge::conversations(&all) {
+    let talks = crate::forge::conversations(&all).into_iter();
+    for (root, said) in talks.filter(|(_, said)| !forge::artifacts::announces(said, &kept)) {
         let said: Vec<CommentRow> = said
             .iter()
             .filter(|c| !c.deleted)
-            .map(|c| (c, forge::artifacts::without_marker(c)))
-            .map(|(c, kept)| CommentRow {
+            .map(|c| CommentRow {
                 id: to_phone_id(c.id),
                 author: c.author.clone(),
                 face: face(&c.author_avatar),
                 mine: c.author_is_me,
-                body: kept.unwrap_or(&c.body).into(),
+                body: forge::artifacts::without_marker(c).unwrap_or(&c.body).into(),
                 created: c.created_on.clone(),
                 pending: c.pending,
-                artifact: kept.is_some(),
             })
             .collect();
         if said.is_empty() {
             continue;
         }
-        let first = comments.iter().find(|c| c.id == *root);
+        let first = comments.iter().find(|c| c.id == root);
         let inline = first.and_then(|c| c.inline.as_ref());
         let here = inline
             .and_then(|a| match ahead {
@@ -1112,7 +1114,7 @@ pub(super) fn threads(comments: &[Comment], diff: &Diff, ahead: Option<&Ahead>) 
             .filter(|a| diff.locate(&a.path, a.to, a.from).is_some());
         let at = here.as_ref().or(inline);
         out.push(Thread {
-            id: to_phone_id(*root),
+            id: to_phone_id(root),
             at: at.map(|a| At {
                 path: a.path.clone(),
                 new: a.to,

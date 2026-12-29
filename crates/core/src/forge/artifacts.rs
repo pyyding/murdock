@@ -1,6 +1,6 @@
 pub mod page;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -214,6 +214,28 @@ pub fn without_marker(c: &Comment) -> Option<&str> {
     (from_comment(c).is_some() && read_marker(last).is_some()).then(|| said.trim_end())
 }
 
+/// The comments that `all`, which the change lists, are kept as.
+pub fn kept_as<'a>(all: impl IntoIterator<Item = &'a Artifact>) -> HashSet<u64> {
+    all.into_iter().filter_map(|a| a.comment).collect()
+}
+
+/// Whether a conversation is no more than the comment an artifact is kept as: nobody waits for an answer to
+/// it, and the artifact is listed. Once somebody answers, it is a talk like any other.
+pub fn announces(said: &[&Comment], kept: &HashSet<u64>) -> bool {
+    let mut there = said.iter().filter(|c| !c.deleted);
+    there.next().is_some_and(|one| kept.contains(&one.id)) && there.next().is_none()
+}
+
+/// `comments` without those that only keep an artifact.
+pub fn talk<'a>(comments: &[&'a Comment], kept: &HashSet<u64>) -> Vec<&'a Comment> {
+    let alone: Vec<u64> = super::conversations(comments)
+        .iter()
+        .filter(|(_, said)| announces(said, kept))
+        .map(|(root, _)| *root)
+        .collect();
+    comments.iter().copied().filter(|c| !alone.contains(&c.id)).collect()
+}
+
 pub fn from_comment(c: &Comment) -> Option<Artifact> {
     if c.deleted || c.parent.is_some() || c.inline.is_some() || c.pending {
         return None;
@@ -269,6 +291,11 @@ fn page_line(body: &str) -> Option<(String, &str)> {
     }
     let href = line.strip_prefix("[Open the page](")?.strip_suffix(')')?;
     (on_the_web(href) && !href.contains(char::is_whitespace)).then(|| (href.to_string(), after))
+}
+
+/// Those the host's comments keep. None: the host keeps artifacts itself.
+pub fn in_comments(forge: &dyn Forge, comments: &[Comment]) -> Option<Vec<Artifact>> {
+    (!forge.native_artifacts()).then(|| from_comments(comments))
 }
 
 pub fn from_comments(comments: &[Comment]) -> Vec<Artifact> {
