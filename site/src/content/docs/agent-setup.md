@@ -15,7 +15,7 @@ Copy one prompt to your coding agent. From then on, each change it finishes gets
 Set up Murdock for the repositories I picked. Run `murdock setup` and follow the steps. Show me the plan and wait for my yes.
 ```
 
-Paste it in any folder. The same prompt is in Settings › Agents, and under your list the first time. It works with Claude Code, Codex and any agent that can run a command and has an instruction file of its own.
+Paste it in any folder. The same prompt is under your list the first time, where **See what it does** opens Settings › Agents. That page has the prompt too, and says in short what is on this one. It works with Claude Code, Codex and any agent that can run a command and has an instruction file of its own.
 
 One setup covers the repositories you pick across all your connections, including any you add later.
 

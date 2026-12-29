@@ -72,6 +72,7 @@ const BACK: &str = "Back to app";
 
 pub fn back_item(t: &Theme, cx: &mut gpui::Context<crate::app::Main>) -> Control {
     let item = item("settings-back")
+        .debug_selector(|| "settings-back".into())
         .gap_2()
         .text_color(t.text)
         .font_weight(FontWeight::MEDIUM)

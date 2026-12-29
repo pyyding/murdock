@@ -294,6 +294,11 @@ impl Main {
         crate::frames::notify(cx);
     }
 
+    pub(super) fn open_agent_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings(None, window, cx);
+        self.show_settings(Section::Agents, cx);
+    }
+
     pub(super) fn open_repo_settings(&mut self, repo: RepoRef, window: &mut Window, cx: &mut Context<Self>) {
         self.open_settings(None, window, cx);
         self.show_settings(Section::Repositories, cx);
@@ -577,6 +582,9 @@ impl Main {
         self.tell_settings_trunks();
         if section == Section::Requests {
             self.read_requests(cx);
+        }
+        if section == Section::Agents {
+            self.read_agent_line(cx);
         }
         if section == Section::Developer {
             self.with_settings(|s| s.sync_usage(cx));

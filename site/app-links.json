@@ -2,6 +2,7 @@
   "url": "https://getmurdock.com",
   "open": "/open",
   "artifacts": "/docs/artifact-adapters",
+  "agents": "/docs/agent-setup",
   "stacks": {
     "github": "/docs/stacks#github",
     "gitlab": "/docs/stacks#gitlab",

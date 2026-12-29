@@ -14,7 +14,7 @@ const fileOf = (path: string) =>
 
 const broken: string[] = [];
 const appOrigin = (process.env.MURDOCK_SITE_URL?.trim() || links.url).replace(/\/+$/, '');
-for (const path of [links.artifacts, ...Object.values(links.stacks)]) {
+for (const path of [links.artifacts, links.agents, ...Object.values(links.stacks)]) {
   const url = new URL(path, links.url);
   const target = fileOf(url.pathname);
   if (target && !pages.get(target)?.includes(`<link rel="canonical" href="${appOrigin}${url.pathname}">`)) {

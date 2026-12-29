@@ -27,6 +27,7 @@ fn main() {
     println!("cargo:rustc-env=BUILT_SITE_URL={}", site.trim_end_matches('/'));
     println!("cargo:rustc-env=BUILT_OPEN={}", links["open"].as_str().expect("the page that opens a link"));
     println!("cargo:rustc-env=BUILT_ARTIFACTS={}", links["artifacts"].as_str().expect("artifacts guide"));
+    println!("cargo:rustc-env=BUILT_AGENTS={}", links["agents"].as_str().expect("agents guide"));
     for (host, path) in links["stacks"].as_object().expect("stack guides") {
         println!(
             "cargo:rustc-env=BUILT_STACKS_{}={}",

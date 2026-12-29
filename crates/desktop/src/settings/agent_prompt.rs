@@ -1,9 +1,9 @@
 use crate::off::Off;
 use crate::select;
-use gpui::{ClickEvent, Context, Div, div, prelude::*};
+use gpui::{ClickEvent, Context, Div, SharedString, div, prelude::*, px};
 
-use murdock_core::brand::NAME;
-use murdock_core::setup::{self, mine::Mine, plan::Planned};
+use murdock_core::brand::{Guide, NAME};
+use murdock_core::setup::{self, lines::SAID, mine::Mine, plan::Planned};
 
 use super::widgets::{card, pane, pane_header};
 use super::{Section, Settings};
@@ -11,7 +11,7 @@ use crate::app::Main;
 use crate::icon::Icon;
 use crate::theme::Theme;
 use crate::typo::{Role, Typeset};
-use crate::ui::{Tone, button};
+use crate::ui::{BUTTON_PAD, Tone, button};
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct AgentPrompt {
@@ -35,6 +35,15 @@ impl AgentPrompt {
     pub fn read() -> AgentPrompt {
         let now = Mine::read().ok().and_then(|m| m.now());
         AgentPrompt { copied: false, command: setup::command(), picked: false, now, clearing: Clearing::No }
+    }
+
+    /// Takes what is set up now, and says whether that is news. A plan to clear was made for what stood before.
+    pub fn stands(&mut self, now: Option<String>) -> bool {
+        let news = self.now != now;
+        if news {
+            (self.now, self.clearing) = (now, Clearing::No);
+        }
+        news
     }
 
     pub fn command(&self) -> &str {
@@ -122,8 +131,46 @@ impl Settings {
     }
 }
 
+struct Explained {
+    get: String,
+    you_do: &'static str,
+    changes: String,
+    undo: String,
+}
+
+/// All the page says of the setup, in one place. `docs/agent-setup.md` says it at length.
+fn explained() -> Explained {
+    Explained {
+        get: format!(
+            "Each change your agent finishes in the repositories you picked becomes a local pull request: a title, \
+             a description and the code, here in {NAME}. You read it before any push, unless you choose otherwise."
+        ),
+        you_do: "Paste the prompt into Claude Code, Codex or another agent, in any folder. It shows you a plan. \
+                 Nothing changes until you say yes.",
+        changes: format!(
+            "Setup adds {SAID} to your agent's own instruction file, and your answers to {NAME}'s \
+             settings. It leaves your repositories untouched.\nFrom then on, your agent commits finished work to \
+             its own branch without asking. It never pushes by itself unless you choose that."
+        ),
+        undo: format!(
+            "Ask your agent to clear {NAME} out. Once it is set up, you can also press Clear at the top of this page."
+        ),
+    }
+}
+
+fn part(t: &Theme, title: &'static str, says: impl Into<SharedString>) -> Div {
+    let says: SharedString = says.into();
+    let lines = says.lines().map(|l| select::read(l.to_string()).apart()).collect::<Vec<_>>();
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(div().typeset(t, Role::Label).child(select::label(title)))
+        .child(div().flex().flex_col().gap_1().typeset(t, Role::SmallMuted).children(lines))
+}
+
 fn draw(p: &AgentPrompt, t: &Theme, cx: &mut Context<Main>) -> Div {
-    let sentence = div()
+    let prompt = div()
         .flex()
         .items_end()
         .gap_3()
@@ -136,20 +183,34 @@ fn draw(p: &AgentPrompt, t: &Theme, cx: &mut Context<Main>) -> Div {
                 .icon(if p.copied { Icon::Check } else { Icon::Copy })
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.copy_agent_prompt(cx))),
         );
-    let under = match &p.now {
-        Some(now) => format!("{now} Paste the prompt again to change your choices."),
-        None => {
-            "Paste this into Claude Code, Codex or another agent in any folder. Your agent will show you \
-                 a plan first. You can ask it to clear your setup at any time."
-                .into()
-        }
-    };
-    let mut out = div()
+    let says = explained();
+    let docs = Guide::Agents.url();
+    let more = button("settings-agent-docs", "Read more")
+        .tone(Tone::Accent)
+        .tooltip(docs.clone())
+        .on_click(move |_: &ClickEvent, _, cx: &mut gpui::App| cx.open_url(&docs));
+    div()
         .flex()
         .flex_col()
-        .gap_2()
-        .child(card().heading("Set up your coding agent").row(sentence).draw(t))
-        .child(div().typeset(t, Role::SmallMuted).child(select::read(under).apart()));
+        .gap_5()
+        .children(now(p, t, cx))
+        .child(part(t, "What you get", says.get))
+        .child(part(t, "What you do", says.you_do).child(div().pt_1().child(card().row(prompt).draw(t))))
+        .child(part(t, "What it changes", says.changes))
+        .child(part(t, "How to undo it", says.undo))
+        .child(div().flex().ml(px(-BUTTON_PAD)).child(more))
+}
+
+/// What is set up, and the way to clear it.
+fn now(p: &AgentPrompt, t: &Theme, cx: &mut Context<Main>) -> Option<Div> {
+    if p.now.is_none() && matches!(p.clearing, Clearing::No) {
+        return None;
+    }
+    let mut out = div().flex().flex_col().gap_2();
+    if let Some(now) = &p.now {
+        let says = format!("{now} Paste the prompt again to change your choices.");
+        out = out.child(div().typeset(t, Role::Small).child(select::read(says).apart()));
+    }
     match &p.clearing {
         Clearing::No if p.now.is_some() => {
             out = out.child(
@@ -178,7 +239,7 @@ fn draw(p: &AgentPrompt, t: &Theme, cx: &mut Context<Main>) -> Div {
             );
         }
     }
-    out
+    Some(out)
 }
 
 fn shown(planned: &Planned, t: &Theme, cx: &mut Context<Main>) -> Div {
@@ -208,4 +269,17 @@ fn shown(planned: &Planned, t: &Theme, cx: &mut Context<Main>) -> Div {
         );
     }
     card().heading("Clear your agent setup?").row(plan).row(buttons).draw(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_an_agent_set_up_meanwhile_replaces_what_the_page_said() {
+        let mut p = AgentPrompt { copied: true, clearing: Clearing::Done(Ok(())), ..Default::default() };
+        assert!(!p.stands(None) && matches!(p.clearing, Clearing::Done(_)), "nothing new");
+        assert!(p.stands(Some("On.".into())) && p.now.is_some() && p.copied);
+        assert!(matches!(p.clearing, Clearing::No), "it is not cleared any more");
+    }
 }

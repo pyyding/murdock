@@ -54,15 +54,17 @@ impl super::languages::Languages {
 }
 
 impl Main {
-    /// Whether an agent is set up already, read off the window's thread.
+    /// Whether an agent is set up already, for the line and for its page in Settings. It is read off the window's thread.
     pub(super) fn read_agent_line(&mut self, cx: &mut Context<Self>) {
-        let wanted = cx.background_executor().off(|| {
-            !crate::window_state::agent_line_closed() && Mine::read().is_ok_and(|mine| mine.now().is_none())
+        let read = cx.background_executor().off(|| {
+            let now = Mine::read().map(|mine| mine.now());
+            (!crate::window_state::agent_line_closed() && matches!(now, Ok(None)), now.ok().flatten())
         });
         cx.spawn(async move |this, cx| {
-            let wanted = wanted.await;
+            let (wanted, now) = read.await;
             this.update(cx, |this, cx| {
-                if this.home.agent_line != wanted {
+                let page = this.settings.as_mut().is_some_and(|s| s.agent_prompt.stands(now));
+                if this.home.agent_line != wanted || page {
                     this.home.agent_line = wanted;
                     crate::frames::notify(cx);
                 }
@@ -93,6 +95,9 @@ impl Main {
         });
         let agent = self.home.agent_line.then(|| {
             let says = "Set up your coding agent, so you can read what it made before you push.";
+            let see = button("agent-see", "See what it does").tone(Tone::Accent).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| this.open_agent_settings(window, cx)),
+            );
             let copy = button("agent-copy", "Copy prompt").tone(Tone::Accent).on_click(cx.listener(
                 |this, _: &ClickEvent, _, cx| {
                     let picked = !this.repos.is_empty();
@@ -103,14 +108,20 @@ impl Main {
                 .icon(Icon::Close)
                 .tooltip("Close. The prompt stays in Settings, under Agents")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_agent_line(cx)));
-            line(t, Icon::Terminal, t.text_muted, says, Some(copy)).child(div().flex_1()).child(flush(close))
+            line(t, Icon::Terminal, t.text_muted, says, [see, copy]).child(div().flex_1()).child(flush(close))
         });
         let lines: Vec<Div> = colours.into_iter().chain(agent).collect();
         (!lines.is_empty()).then(|| div().flex_none().flex().flex_col().pt_2().pb_3().children(lines))
     }
 }
 
-fn line(t: &Theme, icon: Icon, ink: gpui::Hsla, says: impl Into<SharedString>, way: Option<Button>) -> Div {
+fn line(
+    t: &Theme,
+    icon: Icon,
+    ink: gpui::Hsla,
+    says: impl Into<SharedString>,
+    ways: impl IntoIterator<Item = Button>,
+) -> Div {
     let mark = div().flex_none().w(px(MARK)).flex().justify_center();
     div()
         .flex()
@@ -121,10 +132,52 @@ fn line(t: &Theme, icon: Icon, ink: gpui::Hsla, says: impl Into<SharedString>, w
         .typeset(t, Role::SmallMuted)
         .child(mark.child(icon::draw(icon, ink).size(px(icon::SIZE))))
         .child(div().min_w_0().child(select::read(says)))
-        .children(way.map(|way| div().ml_1().child(flush(way))))
+        .children(ways.into_iter().map(|way| div().flex_none().ml_1().child(flush(way))))
 }
 
 /// Its words stand where the lines around it begin and end, and its ground reaches past them.
 pub(super) fn flush(button: Button) -> Div {
     div().flex_none().mx(px(-BUTTON_PAD)).child(button)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::{detail::read::follows_writes::page_up, keyboard::tests::as_the_window};
+    use crate::settings::Section;
+    use gpui::Modifiers;
+
+    #[test]
+    fn what_the_agent_setup_does_opens_from_home_and_leads_back() {
+        as_the_window(|cx| {
+            let (main, cx, _, _, _dir) = page_up(cx);
+            cx.update(|_, cx| {
+                cx.bind_keys(crate::keys::bindings(&crate::keys::resolve(&Default::default())))
+            });
+            let clicks = |cx: &mut gpui::VisualTestContext, what: &'static str| {
+                let at = cx.debug_bounds(what).unwrap_or_else(|| panic!("{what} is drawn")).center();
+                cx.simulate_click(at, Modifiers::none());
+                cx.run_until_parked();
+            };
+            for way in ["escape", "settings-back"] {
+                main.update_in(cx, |m, window, cx| {
+                    window.focus(&m.focus.clone(), cx);
+                    m.switch_tab(None, cx);
+                    m.settings = None;
+                    m.home.agent_line = true;
+                    crate::frames::notify(cx);
+                });
+                cx.run_until_parked();
+                clicks(cx, "button agent-see");
+                main.read_with(cx, |m, _| {
+                    assert!(m.settings.as_ref().is_some_and(|s| s.section == Section::Agents), "{way}");
+                });
+                match way {
+                    "escape" => cx.simulate_keystrokes("escape"),
+                    back => clicks(cx, back),
+                }
+                cx.run_until_parked();
+                main.read_with(cx, |m, _| assert!(m.settings.is_none() && m.at_home(), "{way}"));
+            }
+        });
+    }
 }

@@ -59,7 +59,7 @@ You can read and review a pull request without a clone. You need one to stack, r
 
 ## Set up your coding agent
 
-Under your list is a prompt for Claude Code, Codex or another coding agent. Press **Copy prompt** and paste it into your agent in any folder. Your agent shows you a plan. Once you agree, each change it finishes gets a local pull request. [Set up your coding agent](/docs/agent-setup) says what it changes. Close the line if you do not use an agent. The prompt stays in Settings › Agents.
+Under your list is a prompt for Claude Code, Codex or another coding agent. **See what it does** says what you get, what it changes and how to undo it. Press **Copy prompt** and paste it into your agent in any folder. Your agent shows you a plan. Once you agree, each change it finishes gets a local pull request. [Set up your coding agent](/docs/agent-setup) has the details. Close the line if you do not use an agent. The prompt and the explanation stay in Settings › Agents.
 
 ## Or set up from a terminal
 

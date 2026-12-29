@@ -199,6 +199,8 @@ and people, with the mark on the row that was opened.
 - A row's card says what has no room on its line: its pull requests one by one, who said what, and the same task in
   other repositories. It comes up where the pointer rests, and on the row the keys are on with Space. It then goes
   along with the keys, and Escape or Space puts it away.
+- What asks for a setup at the foot of the list has a way to what it does before the way to do it, and Back or
+  Escape from there is the list again.
 - Comments of mine that are not sent yet count among a row's comments, whose sign is then amber and says how many.
 - A review is asked of a person until they answer, and again when the host asks again
   (`Reviewer::unanswered`, `hosts.md`).

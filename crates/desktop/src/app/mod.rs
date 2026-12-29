@@ -952,6 +952,9 @@ impl Main {
             self.on_focus(cx);
             self.look_at_pages_where_wanted(cx);
             self.fold_looks_again(cx);
+            if self.home.agent_line || self.settings.is_some() {
+                self.read_agent_line(cx);
+            }
         }
     }
 

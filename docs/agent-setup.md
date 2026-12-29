@@ -8,6 +8,10 @@ now) or **Make choices** (a few questions, one at a time, each with its default)
 Laws: `desktop/tests/oracle_cli_setup.rs`. The commands (`setup`, `setup apply`, `setup clear`,
 `setup share`, `setup unshare`, `rules`) are in `docs/cli.md`.
 
+The line under the list says it in one sentence, and "See what it does" opens Settings › Agents, which says what a
+person gets, does and can undo. Its words stand together in `explained()` (`settings/agent_prompt.rs`): they change
+with this page.
+
 ## 1. The prompt and the yes
 
 - The prompt (`setup::prompt`) is one text for every agent. All that can change with a version is behind a

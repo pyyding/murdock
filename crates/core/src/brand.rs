@@ -37,6 +37,7 @@ pub const ENV_PREFIX: &str = env_var!("");
 pub const SITE_URL: &str = env!("BUILT_SITE_URL");
 
 pub enum Guide {
+    Agents,
     Artifacts,
     Stacks(crate::forge::ProviderKind),
 }
@@ -45,6 +46,7 @@ impl Guide {
     pub fn url(self) -> String {
         use crate::forge::ProviderKind;
         let path = match self {
+            Self::Agents => env!("BUILT_AGENTS"),
             Self::Artifacts => env!("BUILT_ARTIFACTS"),
             Self::Stacks(ProviderKind::GitHub) => env!("BUILT_STACKS_GITHUB"),
             Self::Stacks(ProviderKind::GitLab) => env!("BUILT_STACKS_GITLAB"),
@@ -317,7 +319,7 @@ mod tests {
     }
 
     #[test]
-    fn stack_guides_use_the_host_paths_checked_by_the_site() {
+    fn guides_use_the_host_paths_checked_by_the_site() {
         use crate::forge::ProviderKind;
 
         let links: serde_json::Value =
@@ -331,6 +333,7 @@ mod tests {
             let path = links["stacks"][host.to_string()].as_str().unwrap();
             assert_eq!(Guide::Stacks(host).url(), format!("{origin}{path}"));
         }
+        assert_eq!(Guide::Agents.url(), format!("{origin}{}", links["agents"].as_str().unwrap()));
     }
 
     #[test]

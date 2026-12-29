@@ -160,7 +160,7 @@ impl Settings {
             Section::Agents,
             id("settings-agent-copy".into()),
             "Set up your coding agent",
-            "prompt local pull requests workflow rules clear",
+            "prompt local pull requests workflow rules clear undo what it does changes",
         ));
         out.push(pane(Section::Appearance, "theme dark light colours"));
         for th in crate::theme::all() {
