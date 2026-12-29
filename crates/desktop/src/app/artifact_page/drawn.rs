@@ -353,7 +353,7 @@ impl Drawn {
             y,
             dx: f32::from(d.x) as f64,
             dy: f32::from(d.y) as f64,
-            wheel: matches!(ev.delta, ScrollDelta::Lines(_)),
+            wheel: !matches!(ev.delta, ScrollDelta::Pixels(_)),
             ended: matches!(ev.touch_phase, TouchPhase::Ended | TouchPhase::Cancelled),
             mods,
         });

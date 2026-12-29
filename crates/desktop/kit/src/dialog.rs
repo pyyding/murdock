@@ -498,7 +498,7 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
         let (Some(now), was) = (self.front.clone(), self.on.take()) else { return };
         if let Some(at) = self.left.iter().position(|(page, _)| *page == now) {
             let had = self.left.drain(at..).next().and_then(|(_, had)| had);
-            self.seeks = had.filter(|_| window.last_input_was_keyboard());
+            self.seeks = had.filter(|_| crate::control::by_keys(window));
         } else if let Some(was) = was {
             let had = self.had.it.borrow().clone().filter(|had| *had != self.window);
             self.left.push((was, had));

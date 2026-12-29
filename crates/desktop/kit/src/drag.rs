@@ -326,8 +326,13 @@ pub fn shield(priority: usize) -> Option<impl IntoElement> {
 /// Hears Escape, the keys of what the keyboard holds, and the window that loses the keyboard.
 pub fn watch<T: 'static>(window: &mut Window, cx: &mut Context<T>) -> Subscription {
     let mine = window.window_handle();
+    crate::control::keyed(false);
     let keys = cx.intercept_keystrokes(move |ev, window, cx| {
         if window.window_handle() == mine {
+            // Ctrl let go after a click comes as a key of its own.
+            if !ev.keystroke.is_modifier_key() {
+                crate::control::keyed(true);
+            }
             heard(&ev.keystroke, window, cx);
         }
     });

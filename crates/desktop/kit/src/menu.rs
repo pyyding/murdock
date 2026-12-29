@@ -247,7 +247,7 @@ impl Menu {
             also: None,
             here: cx.focus_handle(),
             holds: None,
-            keyed: window.last_input_was_keyboard(),
+            keyed: crate::control::by_keys(window),
             drawn: false,
         }));
         MENUS.with_borrow_mut(|menus| menus.push((popup.clone(), Rc::downgrade(&state))));
@@ -1024,8 +1024,6 @@ mod tests {
         /// The button is down: on what, since when, and whether that press opened the menu that is up.
         down: Option<(Where, u64, bool)>,
         slid: bool,
-        /// A key came after the pointer last moved. gpui then takes a release for no click.
-        typed: bool,
         /// The key that is down, and whether a menu took it.
         key: Option<(&'static str, bool)>,
         now: u64,
@@ -1056,7 +1054,6 @@ mod tests {
 
         fn goes(&mut self, to: Where, items: &[Item]) {
             let to = self.point(to);
-            self.typed = false;
             if to != self.pointer {
                 self.pointer = to;
                 self.slid |= self.down.is_some();
@@ -1112,7 +1109,6 @@ mod tests {
                         }
                     } else if let (Where::Item(a), Some(b)) = (on, over)
                         && a == b
-                        && !self.typed
                         && items[b].on
                     {
                         self.picks(b)
@@ -1120,7 +1116,6 @@ mod tests {
                 }
                 Act::KeyUp => self.key = None,
                 Act::Key(key) => {
-                    self.typed = true;
                     let again = self.key.is_some_and(|(was, _)| was == key);
                     let taken = self.up && key != "tab" || again && self.key.is_some_and(|(_, taken)| taken);
                     self.key = Some((key, taken));

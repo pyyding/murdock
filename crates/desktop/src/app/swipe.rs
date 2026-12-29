@@ -272,7 +272,7 @@ fn step(ev: &ScrollEvent, cx: &App) -> Step {
     Step {
         phase: system::phase().unwrap_or(phase),
         by: (f32::from(by.x), f32::from(by.y)),
-        wheel: matches!(ev.delta, ScrollDelta::Lines(_)),
+        wheel: !matches!(ev.delta, ScrollDelta::Pixels(_)),
         taken: swipe::taken(),
         at: cx.background_executor().now(),
     }

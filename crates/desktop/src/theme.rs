@@ -109,7 +109,7 @@ pub const SANS: &str = ".SystemUIFont";
 /// before it is drawn measures with it, so a measured width is the drawn one.
 pub fn font(family: &'static str) -> gpui::Font {
     gpui::Font {
-        features: gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
+        features: gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]),
         ..gpui::font(family)
     }
 }

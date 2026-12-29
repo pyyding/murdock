@@ -6,13 +6,13 @@ use std::rc::Rc;
 
 use gpui::{
     Action, AnyElement, App, Context, Div, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    Global, Hsla, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Stateful, Window,
-    div, prelude::*, px,
+    Global, Hsla, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, ScrollEvent, SharedString,
+    Stateful, Window, div, prelude::*, px,
 };
 use gpui_base::input::{
     Backspace, Copy, Cut, Enter, IndentInline, Input, InputContextMenuCapabilities, InputEditorStyle,
     InputState, MoveDown, MoveEnd, MoveHome, MovePageDown, MovePageUp, MoveToEnd, MoveToStart, MoveUp,
-    OutdentInline, Redo, SelectAll, Textarea, TextareaState,
+    OutdentInline, Redo, SelectAll, Textarea, TextareaState, Undo,
 };
 pub use gpui_base::input::{Escape, Paste};
 
@@ -105,16 +105,19 @@ pub(crate) fn completes(window: &Window, cx: &App) -> bool {
 
 /// Judges the keyboard's place once the frame being drawn is up, so a field it draws for the first time
 /// counts as drawn. gpui draws a frame that is due before it hands on a key, in the same update: what
-/// that key then gives the keyboard to is in no frame yet, and the frame it asks for judges it.
+/// that key then gives the keyboard to is in no frame yet, and the next one, asked for here, judges it.
+/// A view that two windows draw is handed back in either, whose keyboard says nothing of the other's.
 pub fn once_drawn<V: 'static>(
     window: &Window,
     cx: &mut Context<V>,
     judge: impl FnOnce(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) {
-    let held = window.focused(cx);
+    let (held, mine) = (window.focused(cx), window.window_handle());
     cx.defer_in(window, move |view, window, cx| {
         if window.focused(cx) == held {
             judge(view, window, cx);
+        } else if window.window_handle() == mine {
+            window.refresh();
         }
     });
 }
@@ -569,6 +572,27 @@ impl TextField {
         self.complete(Completion::Erase, cx);
     }
 
+    /// A line copied whole brings its end with it, which the library would write as a space.
+    fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Inner::Line(s)) = &self.inner else { return };
+        let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else { return };
+        let line = text.trim_end_matches(['\r', '\n']);
+        if line.len() < text.len() {
+            cx.stop_propagation();
+            let line = line.replace("\r\n", " ").replace(['\r', '\n'], " ");
+            s.update(cx, |s, cx| s.replace(line, window, cx));
+        }
+    }
+
+    /// The library lets a wheel go at the end of its text. A field that scrolls keeps it, as every scroll here does.
+    fn keeps(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Inner::Area(s)) = &self.inner else { return };
+        let (s, by) = (s.read(cx), ev.delta.pixel_delta(window.line_height()));
+        if by.y.abs() >= by.x.abs() && s.content_height_f64() > f64::from(s.input_bounds().size.height) {
+            cx.stop_propagation();
+        }
+    }
+
     fn composes(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(inner) = &self.inner else { return false };
         each!(inner, s => s.update(cx, |s, cx| s.marked_text_range(window, cx).is_some()))
@@ -664,9 +688,13 @@ impl Render for TextField {
             .capture_action(cx.listener(Self::walks::<MoveToEnd>(Step::Last)))
             .capture_action(cx.listener(Self::escape_down))
             .capture_action(cx.listener(Self::backspace))
+            .capture_action(cx.listener(Self::paste))
             .capture_action(cx.listener(Self::tab))
             .capture_action(cx.listener(Self::back_tab))
             .on_action(cx.listener(Self::escape))
+            // The library passes them on where there is nothing to take back, and the page would act on them.
+            .on_action(|_: &Undo, _, _| {})
+            .on_action(|_: &Redo, _, _| {})
             .on_mouse_down(MouseButton::Left, crate::text::keep_off)
             .on_mouse_down(MouseButton::Right, cx.listener(Self::raise_from_frame))
             .capture_any_mouse_down(cx.listener(|f, ev: &MouseDownEvent, _, cx| {
@@ -699,6 +727,7 @@ impl Render for TextField {
                     .flex_1()
                     .min_w_0()
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                    .on_scroll(cx.listener(Self::keeps))
                     .child(field),
             )
             .child(crate::edge::from_here())
@@ -797,6 +826,7 @@ mod tests {
                 .on_action(took::<page::Undo>("undo-strike"))
                 .on_action(took::<page::Redo>("redo-strike"))
                 .on_mouse_down(MouseButton::Right, took::<gpui::MouseDownEvent>("right-click"))
+                .on_scroll(took("scroll"))
                 .when(self.shown, |d| {
                     d.child(div().w(px(300.)).on_press_outside(took("outside")).child(self.field.clone()))
                 })
@@ -860,6 +890,56 @@ mod tests {
         cx.simulate_keystrokes("secondary-enter");
         assert_eq!(said(&heard), [InputEvent::Submit]);
         assert_eq!(field.read_with(cx, |f, cx| f.text(cx)), "one\ntwo", "sending adds no line");
+    }
+
+    #[gpui::test]
+    fn a_line_copied_whole_is_pasted_without_its_end(cx: &mut TestAppContext) {
+        let (field, _, cx) = open(cx, TextField::single_line);
+        cx.simulate_input("old");
+        for (copied, want) in [("foo\n", "foo"), ("a b\r\n", "a b"), ("one\ntwo\n", "one two"), ("c", "c")] {
+            cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(copied.into())));
+            cx.simulate_keystrokes("secondary-a secondary-v");
+            assert_eq!(field.read_with(cx, |f, cx| f.text(cx)), want);
+            cx.simulate_keystrokes("secondary-z");
+            assert_eq!(field.read_with(cx, |f, cx| f.text(cx)), "old", "one step takes it back");
+        }
+    }
+
+    #[gpui::test]
+    fn a_field_longer_than_its_room_keeps_the_wheel_at_its_ends(cx: &mut TestAppContext) {
+        let (field, _, cx) = open(cx, |f| f);
+        for (lines, heard) in [(1, true), (60, false)] {
+            field.update(cx, |f, cx| f.set_text(&"line\n".repeat(lines), cx));
+            cx.run_until_parked();
+            for by in [-4000., -40., 4000., 40.] {
+                stolen();
+                let delta = gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(by)));
+                cx.simulate_event(ScrollEvent { position: on_the_text(), delta, ..Default::default() });
+                cx.run_until_parked();
+                assert_eq!(!stolen().is_empty(), heard, "{lines} lines, by {by}");
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn a_field_gone_back_to_is_as_it_was_left(cx: &mut TestAppContext) {
+        let (host, field, _, cx) = open_in(cx, |f| f);
+        cx.simulate_input("one two three");
+        cx.simulate_keystrokes("shift-left shift-left shift-left");
+        assert_eq!(field.read_with(cx, |f, cx| f.selected(cx)), 10..13);
+        let shows = |cx: &mut VisualTestContext, shown| {
+            host.update(cx, |h, cx| {
+                h.shown = shown;
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        shows(cx, false);
+        shows(cx, true);
+        cx.update(|window, cx| window.focus(&field.read(cx).focus_handle.clone(), cx));
+        cx.run_until_parked();
+        cx.simulate_input("x");
+        assert_eq!(field.read_with(cx, |f, cx| f.text(cx)), "one two thx");
     }
 
     #[gpui::test]
@@ -1220,6 +1300,32 @@ mod tests {
         cx.run_until_parked();
         let root = page.read_with(cx, |p, _| p.focus.clone());
         assert!(cx.update(|window, _| root.is_focused(window)), "put away, it gives the keyboard back");
+    }
+
+    /// A field that asks for the keyboard as it is drawn, as the find box does on its first frame.
+    struct Asks {
+        field: FocusHandle,
+        asked: bool,
+        judged: usize,
+    }
+
+    impl Render for Asks {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            once_drawn(window, cx, |this, _, _| this.judged += 1);
+            if !std::mem::replace(&mut self.asked, true) {
+                window.focus(&self.field, cx);
+            }
+            div().size_full().track_focus(&self.field)
+        }
+    }
+
+    #[gpui::test]
+    fn a_frame_in_which_the_keyboard_moved_is_judged_with_no_key_pressed_since(cx: &mut TestAppContext) {
+        start(cx);
+        let (page, cx) =
+            cx.add_window_view(|_, cx| Asks { field: cx.focus_handle(), asked: false, judged: 0 });
+        cx.run_until_parked();
+        assert!(page.read_with(cx, |p, _| p.judged) > 0);
     }
 
     struct Named {

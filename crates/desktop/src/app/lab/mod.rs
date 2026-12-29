@@ -66,7 +66,7 @@ fn scene() -> String {
 
 pub(crate) fn open(cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
-    cx.open_window(
+    let opened = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             app_id: Some(format!("{}-lab", crate::instance::app_id())),
@@ -77,8 +77,11 @@ pub(crate) fn open(cx: &mut App) {
             ..Default::default()
         },
         |_, cx| cx.new(|_| Lab::new()),
-    )
-    .expect("open the lab window");
+    );
     cx.on_window_closed(|cx, _| cx.quit()).detach();
-    cx.activate(true);
+    cx.spawn(async move |cx| {
+        opened.await.expect("open the lab window");
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
 }

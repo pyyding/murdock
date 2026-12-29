@@ -12,8 +12,8 @@ use std::{
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, Global, GlobalElementId, Hsla,
     Interactivity, KeyDownEvent, KeyboardButton, KeyboardClickEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, StyleRefinement, WeakFocusHandle,
-    Window, WindowId, canvas, div, prelude::*, px,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, StyleRefinement,
+    WeakFocusHandle, Window, WindowId, canvas, div, prelude::*, px,
 };
 
 use crate::{
@@ -97,6 +97,8 @@ struct Stand {
     seeks: Rc<Cell<bool>>,
     /// The pointer went down on it and is held.
     down: Rc<Cell<bool>>,
+    /// `at` is where it stands now: it held the press, or was measured since. Else it may be from another page.
+    measured: Rc<Cell<bool>>,
     /// What the press on it is, settled as the button went down: a control that is turned on or shown under it
     /// makes it no other.
     press: Rc<Cell<Press>>,
@@ -115,6 +117,8 @@ thread_local! {
     static SPACE: RefCell<Option<FocusHandle>> = const { RefCell::new(None) };
     /// The control that the pointer is down on.
     static PRESSED: RefCell<Option<Stand>> = const { RefCell::new(None) };
+    /// A key came after the pointer last did anything.
+    static KEYED: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -312,6 +316,7 @@ fn stand(id: &ElementId, window: &mut Window, cx: &mut App) -> Stand {
                 shows: Rc::default(),
                 at: Spot::default(),
                 down: Rc::default(),
+                measured: Rc::default(),
                 press: Rc::default(),
                 seeks: Rc::default(),
             });
@@ -339,7 +344,7 @@ impl RenderOnce for Control {
         }
 
         let here = keys.is_focused(window);
-        if here && !stand.shows.get() && window.last_input_was_keyboard() {
+        if here && !stand.shows.get() && by_keys(window) {
             stand.shows.set(true);
             stand.seeks.set(true);
         } else if !here {
@@ -373,6 +378,7 @@ impl RenderOnce for Control {
             PRESSED.with_borrow_mut(|on| {
                 if on.is_none() {
                     pressed.down.set(true);
+                    pressed.measured.set(Place::By(pressed.at.clone()).covers(ev.position));
                     *on = Some(pressed.clone());
                 }
             });
@@ -412,10 +418,11 @@ impl RenderOnce for Control {
         if !here && !stand.down.get() {
             return el;
         }
-        let Stand { at, seeks, shows, .. } = stand;
+        let Stand { at, seeks, shows, measured, .. } = stand;
         let measures = canvas(
             move |bounds, window, _| {
                 at.lies(bounds);
+                measured.set(true);
                 if seeks.take() {
                     edge::brings(bounds, window);
                 }
@@ -430,6 +437,18 @@ impl RenderOnce for Control {
         .child(measures.absolute().inset_0())
         .children(shows.get().then(|| self.ring.drawn()))
     }
+}
+
+/// Whether a key came last, and not the pointer. gpui by itself leaves out what is held with Ctrl or Cmd, and going
+/// back by Ctrl+[ then lost the keyboard's place.
+#[allow(clippy::disallowed_methods)]
+pub fn by_keys(window: &Window) -> bool {
+    KEYED.get() || window.last_input_was_keyboard()
+}
+
+/// For `drag::watch`, which hears every key first.
+pub(crate) fn keyed(is: bool) {
+    KEYED.set(is);
 }
 
 /// Whether a control has the keyboard.
@@ -506,20 +525,28 @@ pub(crate) fn left() {
 
 /// The window's half, for `edge::watch`, before anything else hears the press.
 pub(crate) fn listen(window: &mut Window) {
+    window.on_mouse_event(|_: &MouseMoveEvent, _, _, _| keyed(false));
     window.on_mouse_event(|ev: &MouseUpEvent, phase, window, cx| {
+        if phase.capture() {
+            keyed(false);
+            window.refresh();
+        }
         if !phase.capture() || ev.button != MouseButton::Left {
             return;
         }
         // A press that left its control does nothing: what the control stands in took it for a click.
         let Some(on) = PRESSED.take() else { return };
         let at = Place::By(on.at);
-        if on.down.take() && at.was_drawn() && !at.covers(ev.position) && !drag::held() {
+        if on.down.take() && on.measured.get() && !at.covers(ev.position) && !drag::held() {
             cx.stop_propagation();
             window.defer(cx, drag::let_go_nowhere);
         }
     });
-    window.on_mouse_event(|ev: &MouseDownEvent, phase, _, cx| {
+    window.on_mouse_event(|ev: &MouseDownEvent, phase, window, cx| {
         if phase.capture() {
+            // What is pressed is measured as it is drawn, and gpui draws nothing for a press alone.
+            window.refresh();
+            keyed(false);
             PRESSED.take();
             if only_wakes(ev, cfg!(target_os = "macos")) {
                 cx.stop_propagation();
@@ -626,6 +653,17 @@ mod tests {
         (page, cx)
     }
 
+    /// Down at one place and up at the other, with no frame between.
+    fn tap(from: Point<Pixels>, to: Point<Pixels>, cx: &mut VisualTestContext) {
+        let (button, click_count) = (MouseButton::Left, 1);
+        let down = MouseDownEvent { button, position: from, click_count, ..Default::default() };
+        let up = MouseUpEvent { button, position: to, click_count, ..Default::default() };
+        cx.update(|window, cx| {
+            window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+            window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+        });
+    }
+
     #[derive(Debug, Clone, Copy, PartialEq)]
     enum Where {
         On(usize),
@@ -637,6 +675,8 @@ mod tests {
         Press(Where),
         Move(Where),
         Release,
+        /// Down and up with no frame between.
+        Tap(Where),
         Key(&'static str),
         KeyUp,
         Turn(usize),
@@ -666,6 +706,7 @@ mod tests {
             4 => place().prop_map(Act::Press),
             2 => place().prop_map(Act::Move),
             4 => Just(Act::Release),
+            2 => place().prop_map(Act::Tap),
             6 => keys.prop_map(Act::Key),
             4 => Just(Act::KeyUp),
             1 => (0..ALL).prop_map(Act::Turn),
@@ -685,8 +726,6 @@ mod tests {
         down: Option<Where>,
         /// What the press was as the button went down. What changes under it makes it no other.
         press: Press,
-        /// A key came after the pointer last moved. gpui then takes a release for no click.
-        typed: bool,
         on: Option<usize>,
         key: Option<&'static str>,
         space: Option<usize>,
@@ -695,9 +734,9 @@ mod tests {
     impl Model {
         fn does(&mut self, act: Act) {
             match act {
-                Act::Move(to) => (self.pointer, self.typed) = (Some(to), false),
+                Act::Move(to) => self.pointer = Some(to),
                 Act::Press(to) if self.down.is_none() => {
-                    (self.pointer, self.typed, self.down) = (Some(to), false, Some(to));
+                    (self.pointer, self.down) = (Some(to), Some(to));
                     self.press = match to {
                         _ if !self.meant => Press::Passes,
                         Where::On(ix) if !self.off[ix] && ix != RAISES => Press::Acts,
@@ -709,10 +748,14 @@ mod tests {
                     }
                 }
                 Act::Press(_) => {}
+                Act::Tap(_) if self.down.is_some() => {}
+                Act::Tap(to) => {
+                    self.does(Act::Press(to));
+                    self.does(Act::Release);
+                }
                 Act::Release => {
                     let Some(down) = self.down.take() else { return };
                     match (down, self.pointer) {
-                        _ if self.typed => {}
                         (Where::On(ix), Some(Where::On(now))) if ix == now => match self.press {
                             Press::Passes => self.clicked += 1,
                             Press::Acts => self.acted[ix] += usize::from(!self.off[ix]),
@@ -732,7 +775,6 @@ mod tests {
                     }
                 }
                 Act::Key(key) => {
-                    self.typed = true;
                     let again = self.key.replace(key) == Some(key);
                     let space = self.space.take();
                     match (key, self.on) {
@@ -788,7 +830,11 @@ mod tests {
                         cx.simulate_mouse_down(at, MouseButton::Left, none);
                     }
                     Act::Release if !free => cx.simulate_mouse_up(at, MouseButton::Left, none),
-                    Act::Press(_) | Act::Release => {}
+                    Act::Tap(_) if free => {
+                        cx.simulate_mouse_move(at, None, none);
+                        tap(at, at, cx);
+                    }
+                    Act::Press(_) | Act::Release | Act::Tap(_) => {}
                     Act::Key(key) => cx.simulate_event(KeyDownEvent {
                         keystroke: Keystroke::parse(key).expect("a key"),
                         is_held: false,
@@ -906,6 +952,78 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(cx.debug_bounds("ring"), cx.debug_bounds(at), "{at}");
         }
+    }
+
+    #[gpui::test]
+    fn a_shortcut_is_the_keyboard_as_any_key_is(app: &mut TestAppContext) {
+        let (_, cx) = page(app, [false; ALL], true);
+        for key in ["q", "ctrl-q", "cmd-q", "ctrl-[", "tab"] {
+            cx.simulate_mouse_move(place(0).center(), None, Modifiers::none());
+            assert!(!cx.update(|window, _| by_keys(window)), "the pointer was last");
+            cx.simulate_keystrokes(key);
+            assert!(cx.update(|window, _| by_keys(window)), "{key} was last");
+        }
+        let (at, held) = (place(0).center(), Modifiers::control());
+        cx.simulate_modifiers_change(held);
+        cx.simulate_click(at, held);
+        cx.simulate_modifiers_change(Modifiers::none());
+        assert!(!cx.update(|window, _| by_keys(window)), "Ctrl held for a click is no key");
+    }
+
+    /// One control that stands elsewhere on the next page.
+    struct Moves {
+        left: f32,
+        clicked: usize,
+        focus: FocusHandle,
+    }
+
+    impl Render for Moves {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            edge::new_frame();
+            let el = div().id("it").absolute().left(px(self.left)).top_0().size(px(20.));
+            let control = Control::new(el, Ring::within(gpui::black(), 0.));
+            div()
+                .size_full()
+                .track_focus(&self.focus)
+                .child(edge::watch())
+                .on_key_down(|ev, window, cx| {
+                    tab(ev, window, cx);
+                })
+                .child(control.on_click(cx.listener(|page, _, _, _| page.clicked += 1)))
+        }
+    }
+
+    /// A tap goes down and up with no frame between, so where the control stood is what an earlier page measured.
+    #[gpui::test]
+    fn a_tap_is_a_click_where_the_control_has_moved(app: &mut TestAppContext) {
+        let (page, cx) =
+            app.add_window_view(|_, cx| Moves { left: 0., clicked: 0, focus: cx.focus_handle() });
+        let focus = page.read_with(cx, |page, _| page.focus.clone());
+        cx.update(|window, cx| window.focus(&focus, cx));
+        cx.simulate_keystrokes("tab");
+        assert!(cx.debug_bounds("ring").is_some(), "it has the keyboard, and is measured");
+        cx.update(|window, cx| window.focus(&focus, cx));
+        page.update(cx, |page, cx| {
+            page.left = 200.;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let position = point(px(210.), px(10.));
+        cx.simulate_mouse_move(position, None, Modifiers::none());
+        tap(position, position, cx);
+        cx.run_until_parked();
+        assert_eq!(page.read_with(cx, |page, _| page.clicked), 1);
+    }
+
+    #[gpui::test]
+    fn a_flick_off_a_control_is_no_press_of_the_row(app: &mut TestAppContext) {
+        let (page, cx) = page(app, [false; ALL], true);
+        let (on, off) = (place(0).center(), point(px(30.), px(100.)));
+        cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(on, MouseButton::Left, Modifiers::none());
+        tap(on, off, cx);
+        cx.run_until_parked();
+        assert_eq!(page.read_with(cx, |page, _| (page.acted[0], page.clicked)), (1, 0));
     }
 
     #[test]

@@ -63,7 +63,7 @@ It's even nicer if you make a custom frontend that opens `murdock://` links, the
 
 Downloads for macOS and Linux are coming soon at [getmurdock.com](https://getmurdock.com). Until then, build it from source.
 
-You need `git`, `cmake` and [Rust](https://rustup.rs) 1.95 or later.
+You need `git`, `cmake` and [Rust](https://rustup.rs) 1.100 or later.
 
 **macOS.** Install the Xcode Command Line Tools, then:
 

@@ -331,7 +331,7 @@ impl Main {
         self.go_to_commit(to, cx);
         let ends = self.commits_line().is_some_and(|line| to == if on { line.all.len() - 1 } else { 0 });
         // The arrow is off now, and the keyboard would be on nothing.
-        if ends && window.last_input_was_keyboard() && control::here(window) {
+        if ends && control::by_keys(window) && control::here(window) {
             window.focus(&self.nav.commits.keys(cx), cx);
         }
     }

@@ -9,8 +9,9 @@ disallowed-methods = [
   { path = "std::thread::Scope::spawn", reason = "use `murdock_core::work::spawn_scoped`: a thread the app sized" },
   { path = "gpui::BackgroundExecutor::spawn", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
   { path = "gpui::BackgroundExecutor::spawn_with_priority", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
-  { path = "gpui::BackgroundExecutor::scoped", reason = "use `murdock_core::work::spawn_scoped`: a Mac runs this on 512 KiB of stack" },
-  { path = "gpui::BackgroundExecutor::scoped_priority", reason = "use `murdock_core::work::spawn_scoped`: a Mac runs this on 512 KiB of stack" },
+  { path = "gpui::BackgroundExecutor::dedicated", reason = "use `murdock_core::work::spawn`: a thread the app sized" },
+  { path = "gpui::BackgroundExecutor::dedicated_executor", reason = "use `murdock_core::work::spawn`: a thread the app sized" },
   { path = "std::env::current_exe", reason = "use `murdock_core::brand::program`: it answers a dead path once the file was replaced" },
+  { path = "gpui::Window::last_input_was_keyboard", reason = "use `murdock_kit::control::by_keys`: gpui leaves shortcuts out" },
   { path = "gpui::AppContext::background_spawn", reason = "use `crate::off::Off::off`: a Mac runs this on 512 KiB of stack" },
 ]

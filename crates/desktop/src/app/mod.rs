@@ -1445,7 +1445,7 @@ impl Render for Main {
         let page_keys = artifact_page::has_keyboard(self.media.page.as_ref(), window, cx);
         self.window.bare_keys = !typing && !page_keys && self.bare_letters_live();
         self.window.on_page = self.focus.is_focused(window);
-        self.window.by_keys |= window.last_input_was_keyboard();
+        self.window.by_keys |= control::by_keys(window);
         if self.window.bare_keys {
             key_context.set(keys::MODE.0, keys::MODE.1);
         }
@@ -1897,7 +1897,7 @@ impl Main {
         let mut ways = self.strip_ways(t, most, cx);
         let lead = if ways.is_some() { start } else { lead };
         if let Some(room) = room {
-            ways = ways.map(|ways| ways.w(px(room)).flex_none().child(window_grip().flex_1()));
+            ways = ways.map(|ways| ways.w(px(room)).h_full().flex_none().child(window_grip().flex_1()));
         }
         div()
             .flex()

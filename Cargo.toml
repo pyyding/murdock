@@ -19,15 +19,15 @@ anyhow = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
-# GPUI is `gpui-fast`: longbridge's build of Zed's weekly `gpui-pre` snapshot (0.1.20 is 0.3.15,
-# which needs Rust 1.100) with their rendering and layout work on top, pinned exactly.
+# GPUI is `gpui-fast`: longbridge's build of Zed's GPUI (0.1.24 is `gpui` 0.3.0 and what came after, and
+# needs Rust 1.100) with their rendering and layout work on top, pinned exactly.
 # gpui-base pins the same one and the two move together.
 # On frame-bench (2026-12-03) it took the slowest scroll frames from 21 ms to 6 ms, hover from 13
-# to 4 and typing from 11 to 3; `gpui-pre` is the fallback, the same API under its own name.
+# to 4 and typing from 11 to 3; `gpui` itself is the fallback, the same API under its own name.
 # `runtime_shaders`: compile Metal shaders at startup instead of via `xcrun metal`,
 # which the Command Line Tools do not ship.
-gpui = { package = "gpui-fast", version = "=0.1.20", default-features = false }
-gpui_platform = { package = "gpui-fast-platform", version = "=0.1.20", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+gpui = { package = "gpui-fast", version = "=0.1.24", default-features = false }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.24", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 # Every dependency is optimised, and the workspace's own crates are not, so an edit still
 # rebuilds in seconds. A frame's cost is mostly layout (taffy), and text shaping,
 # neither of which is gpui itself: with only gpui optimised a frame on a 230-file change was 18 ms of

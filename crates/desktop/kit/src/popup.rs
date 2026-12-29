@@ -141,10 +141,6 @@ impl Place {
         }
     }
 
-    pub(crate) fn was_drawn(&self) -> bool {
-        self.trigger().size.width > px(0.)
-    }
-
     pub(crate) fn covers(&self, at: Point<Pixels>) -> bool {
         self.trigger().contains(&at)
     }

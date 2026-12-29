@@ -468,7 +468,7 @@ fn run_window() {
         })
         .detach();
         crate::boot::mark("gpui");
-        cx.open_window(
+        let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(window_bounds),
                 app_id: Some(instance::app_id()),
@@ -486,17 +486,20 @@ fn run_window() {
                 window.focus(&focus, cx);
                 view
             },
-        )
-        .expect("open main window");
-        crate::boot::mark("window");
-        keep_presses_off_the_frame();
+        );
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
             }
         })
         .detach();
-        cx.activate(true);
+        cx.spawn(async move |cx| {
+            opened.await.expect("open main window");
+            crate::boot::mark("window");
+            keep_presses_off_the_frame();
+            cx.update(|cx| cx.activate(true));
+        })
+        .detach();
     });
 }
 

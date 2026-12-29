@@ -297,7 +297,7 @@ impl super::state::Media {
                 match ev.delta {
                     ScrollDelta::Pixels(_) => v.stands(cx, |f, s| f.moved(s, (by.x.into(), by.y.into()))),
                     // A wheel has no two fingers to pinch with.
-                    ScrollDelta::Lines(_) => {
+                    ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => {
                         let by = (f32::from(by.y) * 0.003).exp();
                         v.stands(cx, |f, s| f.zoomed(s, by, pair(ev.position)));
                     }
