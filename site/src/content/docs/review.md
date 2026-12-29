@@ -25,6 +25,12 @@ A recording plays where it is. Space plays or pauses it.
 
 ![A recording that fills the window, paused, with the other artifacts of the pull request below it](./media/recording.webp)
 
+## Change the title or the description
+
+Click your own title or description to edit it. While the branch has commits you haven't pushed, the new text waits on your computer and goes out with the next push, so reviewers don't read about code they can't see. The page says so. Press **See what changed** to compare the two, or **Send now** if you only fixed a typo.
+
+If somebody changed the text on the host after you wrote yours, nothing is overwritten. Press **Compare**, then **Use mine** or **Keep theirs**.
+
 ## Read the diff
 
 The reviewers, the stack, linked Jira tasks and builds sit beside the description. Press **Code** to read the diff on a page of its own, with a file tree on the left. Esc takes you back to the description.

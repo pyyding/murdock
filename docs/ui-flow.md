@@ -147,6 +147,10 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - While the host has not said whose a token is, what is written stays with the token.
 - What is typed is never thrown away by Escape, a closed tab or a restart. Only Discard or Cancel does it.
 - A title or description that could not be saved opens again as it was typed, or waits for its page and says so.
+- A new title or description of an open pull request waits here while its branch has commits that are not pushed,
+  and every push from here takes it along (`review::words`). **Send now** sends it before them.
+- It never goes over what somebody else wrote on the host since. Then both stay, and the person picks.
+- Leaving the title's field sends nothing.
 - A picture is uploaded when its comment is sent, before it. If it cannot be, nothing is sent.
 - Only the author's own title, description and comments open for writing.
 

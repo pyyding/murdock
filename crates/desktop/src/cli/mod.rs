@@ -25,6 +25,7 @@ mod teach;
 mod tests;
 mod typed;
 mod update;
+mod waiting;
 mod workspace;
 
 pub(crate) use change::{ChangeAt, change_of};

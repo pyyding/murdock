@@ -39,4 +39,7 @@ murdock pr TARGET description edit --file FILE
 A branch that is not tracked yet has no pull request to write:
 `murdock track PARENT --title "…" --description-file FILE` makes the local one.
 
+On an open pull request with commits that are not pushed, the text waits and goes out with the push. When the command
+says that somebody changed it on the host, show the user both (`murdock pr N waiting`) and let them pick.
+
 When a command refuses, nothing was changed: say what it said. Then tell the user the title you gave it.

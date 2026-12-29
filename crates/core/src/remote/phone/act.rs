@@ -14,7 +14,7 @@ use crate::forge::{
 use crate::git::Git;
 use crate::git::journal::{self, By, Entry, Journal, Recording, Way};
 use crate::git::undo::Undo;
-use crate::review;
+use crate::review::{self, words};
 use crate::session::{Answer, PartSent, Session, Shown};
 use crate::stack::bases::Keep;
 use crate::stack::effect::{After, Agreed, Effect, after_merge};
@@ -1516,23 +1516,60 @@ fn now_of(s: &Session, id: u64) -> Result<PullRequest> {
     unsent(s.pr_now(id))
 }
 
+fn write_words(s: &Session, id: u64, field: stack::PrField, was: &str, text: &str) -> Result<String> {
+    let (git, f, pr) = (s.review_git()?, s.forge.as_ref(), now_of(s, id)?);
+    let held = words::unsent(&git, f, &pr)?;
+    let stands = held.as_ref().map_or_else(|| words::on_host(&pr, field), |u| u.stands(&pr, field));
+    still(was, stands)?;
+    let edit = words::Edit { field, text, read: &[was], now: false, cwd: git.root() };
+    let wrote = words::write(&git, f, id, &edit, &mut |_| {}).map_err(moved_text)?;
+    let saved = format!("{} saved", crate::text::capital(field.label()));
+    Ok(match wrote {
+        words::Wrote::Waits(u) if u.changed() => u.says(),
+        words::Wrote::Waits(_) => format!("{saved} here. It goes out when you push"),
+        words::Wrote::Sent { pr, .. } if field == stack::PrField::Description => {
+            [&[saved], &*crate::forge::charts::left_here(pr.written())].concat().join(". ")
+        }
+        words::Wrote::Sent { .. } | words::Wrote::Same(_) => saved,
+    })
+}
+
+/// Another text was written here since the one the phone showed.
+fn moved_text(e: anyhow::Error) -> anyhow::Error {
+    if e.is::<words::WrittenSince>() { moved(format!("{e:#}")) } else { e }
+}
+
+fn waiting(s: &Session, id: u64, act: WaitingAct, texts: &[WaitingText]) -> Result<String> {
+    let (git, f) = (s.review_git()?, s.forge.as_ref());
+    let field = |what: &str| words::BOTH.into_iter().find(|f| f.label() == what);
+    let seen = texts.iter().map(|t| {
+        let field = field(&t.what).ok_or_else(|| no(400, format!("no text is called {}", t.what)))?;
+        Ok(words::Seen { field, mine: &t.mine, host: &t.host })
+    });
+    let seen: Vec<words::Seen> = seen.collect::<Result<_>>()?;
+    let went = match act {
+        WaitingAct::Discard => {
+            words::discard(&git, f, id, &seen).map_err(moved_text)?;
+            return Ok("Thrown away. It says what reviewers see".into());
+        }
+        WaitingAct::Send => words::send(&git, f, id)?,
+        WaitingAct::UseMine => {
+            let pr = now_of(s, id)?;
+            words::use_mine(&git, f, &pr, &seen).map_err(moved_text)?
+        }
+    };
+    Ok(went.map_or_else(|| "Yours goes out when you push".into(), |w| w.lines().join(". ")))
+}
+
 pub(super) fn edit(s: &Session, q: EditRequest) -> Result<Done> {
     let Some(id) = q.pr else { return edit_local(s, q) };
     let f = s.forge.as_ref();
     let said = match q.edit {
         Edit::Title { was, now } => {
-            let now = filled(&now, "the title")?;
-            still(&was, &now_of(s, id)?.title)?;
-            f.update_pr_text(id, Some(now), None)?;
-            "Title saved".into()
+            write_words(s, id, stack::PrField::Title, &was, filled(&now, "the title")?)?
         }
-        Edit::Description { was, now } => {
-            still(&was, now_of(s, id)?.written())?;
-            let pr = f.update_pr_text(id, None, Some(now.trim()))?;
-            [&["Description saved".to_string()], &*crate::forge::charts::left_here(pr.written())]
-                .concat()
-                .join(". ")
-        }
+        Edit::Description { was, now } => write_words(s, id, stack::PrField::Description, &was, now.trim())?,
+        Edit::Waiting { act, texts } => waiting(s, id, act, &texts)?,
         Edit::Draft { on } => match f.set_draft(id, on)?.draft {
             true => "It is a draft".into(),
             false => "Ready for review".into(),

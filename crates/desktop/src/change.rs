@@ -297,6 +297,10 @@ pub struct Change {
     whence: SharedString,
     pub author: SharedString,
     pub description: markdown::Described,
+    /// Its new title or description that goes out with the push: the page shows them, and reviewers do not see them.
+    pub words: Option<murdock_core::review::words::Unsent>,
+    /// What `RepoStamp::words` was as they were read.
+    pub words_at: Option<std::time::SystemTime>,
     pub pr: Option<PullRequest>,
     /// When all of it was read, in Unix seconds, where the host did not answer and this is its last read.
     pub last_read: Option<u64>,
@@ -800,7 +804,13 @@ impl Change {
             named: SharedString::default(),
             whence: SharedString::default(),
             author: d.pr.author.clone().into(),
-            description: d.pr.description.clone().into(),
+            description: match d.words.as_ref().and_then(|w| w.description.as_ref()) {
+                Some(new) => new.text.clone(),
+                None => d.pr.description.clone(),
+            }
+            .into(),
+            words: d.words,
+            words_at: d.words_at,
             files,
             added,
             removed,
@@ -1575,6 +1585,8 @@ impl Change {
             whence: SharedString::default(),
             author: SharedString::default(),
             description: Default::default(),
+            words: None,
+            words_at: None,
             pr: None,
             last_read: None,
             waiting: Vec::new(),
@@ -1704,6 +1716,9 @@ impl Change {
     /// The title as drawn: a pull request's own, drawn from the one copy of its facts and the presses
     /// out (`Main::draw_prs`), so the page has no second copy of it.
     pub fn title(&self) -> SharedString {
+        if let Some(new) = self.words.as_ref().and_then(|w| w.title.as_ref()) {
+            return new.text.clone().into();
+        }
         match &self.pr {
             Some(pr) => pr.title.clone().into(),
             None => self.named.clone(),
@@ -3695,6 +3710,8 @@ pub(crate) mod tests {
             me: None,
             last_read: None,
             waiting: Vec::new(),
+            words: None,
+            words_at: None,
             uncommitted: 0,
             summary: String::new(),
             drafts: Vec::new(),

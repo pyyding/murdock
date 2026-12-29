@@ -144,11 +144,44 @@ pub fn since(git: &Git, branch: &str, asset: &Asset) -> Since {
 pub struct Published {
     pub sent: Vec<String>,
     pub waiting: Option<String>,
+    /// They are in the description that goes out with the push (`words`).
+    pub held: bool,
 }
 
 pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Published> {
     let mut all = list(git, branch)?;
     let mut out = Published::default();
+    let wait: Vec<Asset> = all.iter().filter(|a| a.queued()).cloned().collect();
+    if wait.is_empty() {
+        return Ok(out);
+    }
+    // One whose stored file is gone holds up no other.
+    let mut told = Vec::new();
+    let lines = || {
+        for asset in &wait {
+            match local_line(git, asset) {
+                Ok(line) => told.push((asset, line)),
+                Err(e) => match &asset.uploaded {
+                    Some(href) => told.push((asset, sent_line(git, forge, asset, href))),
+                    None => out.waiting = Some(format!("{e:#}")),
+                },
+            }
+        }
+        told.iter().map(|(_, line)| line.clone()).collect()
+    };
+    if super::words::add_lines(git, forge, pr, lines)? {
+        // Sent and noted as the description's own once that goes.
+        edit(git, branch, |now| {
+            for (asset, _) in &told {
+                if let Some(a) = queued(now, asset, asset.uploaded.as_deref()) {
+                    a.describe = false;
+                }
+            }
+            Ok(())
+        })?;
+        out.held = !told.is_empty();
+        return Ok(out);
+    }
     for asset in &mut all {
         if !asset.queued() || asset.uploaded.is_some() {
             continue;
@@ -180,10 +213,7 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
     for &i in &ready {
         let href = all[i].uploaded.clone().unwrap_or_default();
         if !text.contains(&href) {
-            // The kind is the name's; a stored file gone only loses the picture's width.
-            let file = path(git, &all[i]).unwrap_or_else(|_| PathBuf::from(&all[i].name));
-            let caption = all[i].caption.as_deref().unwrap_or("");
-            lines.push(crate::artifact_files::description_line(forge.kind(), &file, &href, caption, caption));
+            lines.push(sent_line(git, forge, &all[i], &href));
             out.sent.push(href);
         }
     }
@@ -210,17 +240,24 @@ pub fn local_href(git: &Git, asset: &Asset) -> Result<String> {
 pub fn attach_local(git: &Git, branch: &str, src: &Path, caption: Option<&str>) -> Result<(Asset, String)> {
     description_media(src)?;
     let asset = add(git, branch, src, caption, false)?;
-    let href = local_href(git, &asset)?;
-    let file = path(git, &asset)?;
-    let caption = caption.unwrap_or("");
-    let line = crate::artifact_files::description_line(
-        crate::forge::ProviderKind::Local,
-        &file,
-        &href,
-        caption,
-        caption,
-    );
+    let line = local_line(git, &asset)?;
     Ok((asset, line))
+}
+
+/// What shows it in a description, from where it was sent to.
+fn sent_line(git: &Git, forge: &dyn Forge, asset: &Asset, href: &str) -> String {
+    // The kind is the name's; a stored file gone only loses the picture's width.
+    let file = path(git, asset).unwrap_or_else(|_| PathBuf::from(&asset.name));
+    let caption = asset.caption.as_deref().unwrap_or("");
+    crate::artifact_files::description_line(forge.kind(), &file, href, caption, caption)
+}
+
+/// What shows it in a description that is still here.
+fn local_line(git: &Git, asset: &Asset) -> Result<String> {
+    let (href, file) = (local_href(git, asset)?, path(git, asset)?);
+    let caption = asset.caption.as_deref().unwrap_or("");
+    let kind = crate::forge::ProviderKind::Local;
+    Ok(crate::artifact_files::description_line(kind, &file, &href, caption, caption))
 }
 
 /// A description takes pictures and recordings, by what the file holds and not by its name

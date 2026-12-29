@@ -12,7 +12,7 @@ A merge takes a host about seven seconds. This is the rule for what a write show
    does, can be taken back in the running card.
 3. **A guess only where the answer is all but certain.** It is laid over what was read and never written into it: one pull request's
    merge, a decline, a push to an open pull request, a verdict, draft, reviewers, a comment posted or edited, a title or description
-   written, a merged branch's worktree removed. A guess is laid on the row and on every page of it alike, and goes with the
+   written (one that waits for the push is laid on its page alone), a merged branch's worktree removed. A guess is laid on the row and on every page of it alike, and goes with the
    write that made it (`OpSpec::guesses`): a write refused before it starts, cancelled or out of time takes its own off and leaves a
    second write's. One that nothing holds and nothing confirmed comes off 15 seconds after it was made.
    - **"Not pushed" is a local fact**, this machine's commits against `origin/<branch>`, so it is no guess. A page holds it apart from its

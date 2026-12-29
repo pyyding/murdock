@@ -183,7 +183,7 @@ fn half(cx: &mut TestAppContext) {
     let mut w = Window::up(cx);
     let key = w.key.clone();
     w.main.update(w.cx, |m, cx| {
-        let [first, second] = ["First", "Second"].map(|text| m.text_is_saved(&key, Description, text));
+        let [first, second] = ["First", "Second"].map(|text| m.text_is_saved(&key, Description, text, false));
         m.text_went(first);
         m.text_stayed(second, &anyhow::anyhow!("the host is down"), cx);
     });

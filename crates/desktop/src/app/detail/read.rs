@@ -29,7 +29,7 @@ const PART_GAP: f32 = 40.;
 pub(in crate::app) const END: f32 = 72.;
 const RULES_HELD_MOST: usize = 24;
 /// The title's line.
-const TITLE_LINE: f32 = FONT_PAGE * 1.25;
+pub(super) const TITLE_LINE: f32 = FONT_PAGE * 1.25;
 /// A line of where it stands, under the title.
 const STATUS_LINE: f32 = crate::theme::FONT_UI * 1.6;
 
@@ -845,7 +845,7 @@ impl Main {
             self.verdict_line(c, t),
             self.newer_line(c, t, cx),
         );
-        head.on_mouse_down(MouseButton::Right, move |ev, window, cx| {
+        head.children(self.waiting_band(c, t, cx)).on_mouse_down(MouseButton::Right, move |ev, window, cx| {
             cx.stop_propagation();
             raise(&(MenuFor::Change, ev.position), window, cx)
         })

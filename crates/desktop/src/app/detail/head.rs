@@ -166,6 +166,19 @@ impl Main {
             .as_ref()
             .filter(|e| e.field == PrField::Title && Some(&e.key) == self.reading.detail_key.as_ref())
             .map(|e| e.input.clone());
+        let buttons =
+            editing.is_some().then(|| {
+                // As tall as the title's first line.
+                let row = div().flex().flex_none().items_center().gap_1().h(px(super::read::TITLE_LINE));
+                row.child(button("title-cancel", "Cancel").small().shortcut("back").on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.escape_pr_edit(window, cx)),
+                ))
+                .child(
+                    button("title-save", "Save").primary().small().on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| this.save_pr_edit(window, cx)),
+                    ),
+                )
+            });
         let title_text = match editing {
             Some(input) => {
                 // grid: the box's 6 px padding taken back, so its text stays flush with the page.
@@ -189,7 +202,7 @@ impl Main {
             )
             .text_color(t.text),
         };
-        div().flex().items_start().gap_2().child(title_text)
+        div().flex().items_start().gap_2().child(title_text).children(buttons)
     }
 
     pub(in crate::app) fn change_description(
@@ -232,44 +245,56 @@ impl Main {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let asking = self.editing.pr_edit.as_ref().is_some_and(|e| e.asking);
+        let waits = matches!(self.reading.detail(), Some(crate::app::Load::Ready(c))
+            if Self::text_waits_for_push(c, PrField::Description));
         let note = self.editing.pr_edit.as_ref().and_then(|e| {
             let (key, note) = self.editing.media_note.as_ref()?;
             (key == &e.key).then(|| note.clone())
         });
-        let actions =
-            match asking {
-                true => {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(meta(t, "Discard your changes?"))
-                        .child(div().flex_1())
-                        .child(button("describe-keep", "Keep editing").small().on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.editing.keep_pr_edit(cx)),
-                        ))
-                        .child(
-                            button("describe-discard", "Discard")
-                                .small()
-                                .tone(Tone::Danger)
-                                .shortcut("back")
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.close_pr_edit(window, cx)
-                                })),
-                        )
-                }
-                false => div()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(div().flex_1())
-                    .child(button("describe-cancel", "Cancel").small().shortcut("back").on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.escape_pr_edit(window, cx)),
-                    ))
-                    .child(button("describe-save", "Save").primary().small().sends().on_click(
+        let actions = match asking {
+            true => div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(meta(t, "Discard your changes?"))
+                .child(div().flex_1())
+                .child(
+                    button("describe-keep", "Keep editing")
+                        .small()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.editing.keep_pr_edit(cx))),
+                )
+                .child(
+                    button("describe-discard", "Discard")
+                        .small()
+                        .tone(Tone::Danger)
+                        .shortcut("back")
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| this.close_pr_edit(window, cx)),
+                        ),
+                ),
+            false => div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(div().flex_1())
+                .child(button("describe-cancel", "Cancel").small().shortcut("back").on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.escape_pr_edit(window, cx)),
+                ))
+                .children(waits.then(|| {
+                    button("describe-now", "Send now")
+                        .small()
+                        .tooltip("Reviewers see it at once, before the commits it is about")
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.save_pr_edit_as(true, window, cx)
+                        }))
+                }))
+                .child({
+                    let save = button("describe-save", "Save").primary().small().sends();
+                    save.when(waits, |b| b.tooltip("Kept here, and goes out when you push")).on_click(
                         cx.listener(|this, _: &ClickEvent, window, cx| this.save_pr_edit(window, cx)),
-                    )),
-            };
+                    )
+                }),
+        };
         head.child(
             div()
                 .flex()
@@ -1044,7 +1069,12 @@ mod tests {
             .unwrap();
         assert!(made.success());
         let forge = Arc::new(FakeForge::new(ProviderKind::GitHub));
-        let id = forge.open_as("me", "feat", "main");
+        let asked = murdock_core::forge::CreatePr {
+            title: "feat".into(),
+            description: text.into(),
+            ..murdock_core::forge::fake::opens("feat", "main")
+        };
+        let id = murdock_core::forge::Forge::create_pr(&*forge, &asked).unwrap().id;
         let session = Arc::new(Session::over(Git::open(dir.path()).unwrap(), forge.clone()).unwrap());
         let mut first = cx.clone();
         let (main, app) = first.add_window_view(Main::new);

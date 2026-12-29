@@ -639,9 +639,12 @@ murdock pr 12 comment add "Why 30 s?" --at src/cache.rs:14 --commit 3f9c2ab41d07
 | `murdock pr conventions` | How titles and descriptions are written here | reads |
 | `murdock pr PR show [--json]` | Title, description, branches and state | reads |
 | `murdock pr PR title [--json]` | Its title | reads |
-| `murdock pr PR title edit TEXT\|-` | Write the title | on the host |
+| `murdock pr PR title edit TEXT\|- [--now]` | Write the title | on the host |
 | `murdock pr PR description [--json]` | Its description | reads |
-| `murdock pr PR description edit --file FILE\|-`<br>`murdock pr PR description edit TEXT\|-` | Write the description | on the host |
+| `murdock pr PR description edit --file FILE\|- [--now]`<br>`murdock pr PR description edit TEXT\|- [--now]` | Write the description | on the host |
+| `murdock pr PR waiting [--json]` | The new title or description that waits here, beside what reviewers see | reads |
+| `murdock pr PR waiting send [--over] [--yes]` | Send it now, before the commits | on the host |
+| `murdock pr PR waiting discard [--yes]` | Throw it away; reviewers keep what they see | asks first |
 | `murdock pr PR approve [HEAD] [--yes]` | Approve it, optionally requiring the reviewed commit | asks first |
 | `murdock pr PR unapprove` | Take your approval back | on the host |
 | `murdock pr PR request-changes [HEAD] [--yes]` | Ask for changes on the reviewed commit | asks first |

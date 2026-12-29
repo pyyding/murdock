@@ -46,7 +46,7 @@ murdock pr BRANCH description edit --file pr.md   # or: track main --title … -
 - Pictures (png, jpg, gif, webp) and recordings (mp4, mov, webm) go in, and the file's bytes must
   be what its name says; any other file is refused. Names inside code are left alone.
 - Each named file becomes an asset of the branch and goes up through the connection's artifact storage where
-  it stands: at once for a pull request on the host, at `murdock push` for a local PR. The command
+  it stands: at `murdock push` for a local PR, and for one on the host whose commits are not all pushed; else at once. The command
   prints each file as it goes up, so if one fails part way you know which are on the host already;
   run it again and those are not sent twice. Only the branch's own assets are ever sent.
   Only its link changes, and a caption moves to the host's form; every other byte stays as written.

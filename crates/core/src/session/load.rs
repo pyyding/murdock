@@ -22,6 +22,10 @@ pub struct PrDetail {
     pub pr: PullRequest,
     /// Reviewers chosen for it whom nobody has asked yet (`stack::asked::waiting`).
     pub waiting: Vec<crate::forge::Member>,
+    /// Its new title or description that goes out with the push.
+    pub words: Option<crate::review::words::Unsent>,
+    /// As `RepoStamp::words` had it then.
+    pub words_at: Option<std::time::SystemTime>,
     pub uncommitted: usize,
     pub comments: Vec<Comment>,
     /// When the host was asked for them: of two reads, the one asked later says what is there.
@@ -210,13 +214,27 @@ pub(super) fn host_head(git: &Git, pr: &PullRequest) -> Option<String> {
     }
 }
 
+/// Whether the branch of `pr` has a commit here that the host lacks.
+pub(crate) fn has_unpushed(git: &Git, pr: &PullRequest) -> bool {
+    let branch = &pr.source_branch;
+    if pr.is_strangers() || !git.branch_exists(branch) {
+        return false;
+    }
+    let Ok(tip) = git.rev_parse(branch) else { return false };
+    host_head(git, pr).is_some_and(|host| lacks(git, &host, &tip))
+}
+
+fn lacks(git: &Git, host: &str, tip: &str) -> bool {
+    tip != host && !git.is_ancestor(tip, host)
+}
+
 pub(super) fn read_ahead(git: &Git, pr: &PullRequest, host: &str, host_diff: &Diff) -> Option<LocalRead> {
     let branch = &pr.source_branch;
     if pr.is_strangers() || !git.branch_exists(branch) {
         return None;
     }
     let tip = git.rev_parse(branch).ok()?;
-    if tip == host || git.is_ancestor(&tip, host) {
+    if !lacks(git, host, &tip) {
         return None;
     }
     let read = || -> Result<(Compared, Ahead)> {
@@ -696,6 +714,8 @@ impl Session {
         let drafts = self.carry_drafts(&git, &pr, on_host);
         let uncommitted = self.uncommitted_files(&pr.source_branch);
         let waiting = self.git.as_ref().map(|g| crate::stack::asked::waiting(g, &pr));
+        let words_at = crate::review::words::moved(git.git_common_dir());
+        let words = crate::review::words::unsent_or_none(&git, self.forge.as_ref(), &pr);
         drop(_review);
         let (builds, unbuilt) = match online {
             true => self.newest_builds(&pr, builds).unwrap_or_else(|e| {
@@ -711,6 +731,8 @@ impl Session {
         pr.source_commit = named.or(pr.source_commit);
         Ok(PrDetail {
             waiting: waiting.transpose()?.unwrap_or_default(),
+            words,
+            words_at,
             pr,
             uncommitted,
             comments,

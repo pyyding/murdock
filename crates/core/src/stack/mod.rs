@@ -37,6 +37,7 @@ use crate::git::gone::Heard;
 use crate::git::journal::Recording;
 use crate::git::{CommitMessage, Git, Holdings, Reach, Refs, Unfinished, twelve};
 use crate::progress;
+use crate::review::words::{self, Went};
 use asked::{Asks, Does, Goes};
 use deed::Deed;
 use effect::Effect;
@@ -1813,7 +1814,8 @@ fn update_if(
     let (mut done, stop) = restacked.split(if shown.is_some() { "Merge" } else { "Restack" });
     // One that was on it already and is on origin as it is.
     done.retain(|b| look.sends(b));
-    let mut report = push_restacked(git, forge, &mut look, &done);
+    let along = if shown.is_some() { Words::Stay } else { Words::Go };
+    let mut report = push_restacked(git, forge, &mut look, &done, along);
     report.stopped = report.stopped.into_iter().chain(stop).reduce(Stopped::and);
     Ok(report)
 }
@@ -1889,7 +1891,7 @@ fn merge_parent_in(git: &Recording, forge: &dyn Forge, branch: &str, may: &mut M
     )?;
     look.moved(branch, &git.rev_parse(branch)?)?;
     let goes: Vec<String> = look.sends(branch).then(|| branch.to_string()).into_iter().collect();
-    Ok(push_restacked(git, forge, &mut look, &goes))
+    Ok(push_restacked(git, forge, &mut look, &goes, Words::Go))
 }
 
 /// Where an open pull request of mine goes whose branch is here and was never tracked.
@@ -1911,9 +1913,22 @@ fn adopt_open_pr(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<()>
     Ok(())
 }
 
+/// Whether the text that waits for a pull request goes with its commits. A merge that runs has read them already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Words {
+    Go,
+    Stay,
+}
+
 /// What of `done` goes to origin, which is what has an open pull request of mine: each stack in a push of its
 /// own, so that one origin refuses keeps back no other.
-pub(super) fn push_restacked(git: &Git, forge: &dyn Forge, look: &mut Look, done: &[String]) -> Report {
+pub(super) fn push_restacked(
+    git: &Git,
+    forge: &dyn Forge,
+    look: &mut Look,
+    done: &[String],
+    along: Words,
+) -> Report {
     if done.is_empty() {
         return Report::ok(Vec::new());
     }
@@ -1962,6 +1977,10 @@ pub(super) fn push_restacked(git: &Git, forge: &dyn Forge, look: &mut Look, done
     let of = |b: &String| effect::in_log(numbers.get(b.as_str()).copied(), b);
     let mut said: Vec<String> = done.iter().map(|b| format!("{}: restacked{}", of(b), pushed(b))).collect();
     said.extend(new.into_iter().filter(|(b, _)| went.contains(&b.as_str())).map(|(_, first)| first));
+    if along == Words::Go {
+        let sent = went.iter().filter_map(|b| words::send_along(git, forge, *numbers.get(b)?));
+        said.extend(sent.flat_map(|w| w.lines()));
+    }
     if why.is_empty() {
         said.extend(look.unasked().map(unasked_note));
         return Report::ok(said);
@@ -2190,7 +2209,9 @@ fn push_unverified_pr(
     held_to_plan(git, &store, &look, vec![adds_to(&look, branch, &pr)?], asks)?;
     let yes = Yes { puts_back: &asks.puts_back, ..Yes::default() };
     progress::run(plan::title::push_plain(branch), || upload(git, &mut look, &[branch], &yes))?;
-    Ok(Report::ok(vec![Submitted::Open { pr, sent: true }]))
+    let mut done = vec![Submitted::Open { pr, sent: true }];
+    done.extend(words_along(git, forge, &done));
+    Ok(Report::ok(done))
 }
 
 pub fn push_branch(git: &Recording, branch: &str) -> Result<String> {
@@ -2209,7 +2230,8 @@ pub fn push_branch_with(
     let mut look = Look::ask(git, &[branch])?;
     spare_merged(git, forge, &mut look)?;
     upload(git, &mut look, &[branch], yes)?;
-    Ok(format!("{branch}: pushed {}", look.pair(branch).map_or("", |(at, _)| twelve(at))))
+    let pushed = format!("{branch}: pushed {}", look.pair(branch).map_or("", |(at, _)| twelve(at)));
+    Ok(with_words(git, forge, branch, pushed))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2291,6 +2313,8 @@ pub enum Submitted {
         prs: Vec<String>,
         refused: Option<String>,
     },
+    /// The title or description that waited for the push.
+    Words(Went),
 }
 
 impl Submitted {
@@ -2299,13 +2323,15 @@ impl Submitted {
             Submitted::Created(Opened { pr, .. })
             | Submitted::Open { pr, .. }
             | Submitted::Retargeted { pr, .. } => Some(pr),
-            Submitted::Kept { .. } | Submitted::Linked { .. } => None,
+            Submitted::Kept { .. } | Submitted::Linked { .. } | Submitted::Words(_) => None,
         }
     }
 
+    /// What did not go as asked, a sentence each.
     pub fn unasked(&self) -> &[String] {
         match self {
             Submitted::Created(o) => &o.unasked,
+            Submitted::Words(w) => &w.stays,
             _ => &[],
         }
     }
@@ -2316,7 +2342,7 @@ impl Submitted {
             | Submitted::Open { pr, .. }
             | Submitted::Retargeted { pr, .. } => Some(&pr.source_branch),
             Submitted::Kept { branch, .. } => Some(branch),
-            Submitted::Linked { .. } => None,
+            Submitted::Linked { .. } | Submitted::Words(_) => None,
         }
     }
 }
@@ -2705,10 +2731,18 @@ fn submit_chain(
             Intent::Standing(pr) if sent => Some(Submitted::Open { pr, sent }),
             _ => None,
         }));
+        out.extend(words_along(git, forge, &out));
         return Ok(Report::stopped(out, Stopped::at(branch, stops.0, stops.1)));
     }
+    out.extend(words_along(git, forge, &out));
     out.extend(links::tell(forge, &asks.links, chain, &out));
     Ok(Report::ok(out))
+}
+
+/// Sends what waits here for each open pull request of a push that went.
+fn words_along(git: &Git, forge: &dyn Forge, went: &[Submitted]) -> Vec<Submitted> {
+    let open = went.iter().filter(|s| !matches!(s, Submitted::Created(_))).filter_map(Submitted::pr);
+    open.filter_map(|pr| words::send_along(git, forge, pr.id)).map(Submitted::Words).collect()
 }
 
 /// What a push of `chain` does with each branch, as a plan keeps it.
@@ -3032,7 +3066,15 @@ pub fn push_over_seen(
     let step = progress::step(plan::title::push_over(branch));
     upload_over(git, &mut look, branch, yes)?;
     step.done();
-    Ok(format!("Pushed {branch} over origin's {}", twelve(&remote)))
+    Ok(with_words(git, forge, branch, format!("Pushed {branch} over origin's {}", twelve(&remote))))
+}
+
+/// `said` of a push of `branch`, and what became of the text that waited for it.
+fn with_words(git: &Git, forge: Option<&dyn Forge>, branch: &str, said: String) -> String {
+    let Some(forge) = forge else { return said };
+    let open = pr_of(git, forge, branch).ok().flatten().filter(|pr| pr.state == PrState::Open);
+    let went = open.and_then(|pr| words::send_along(git, forge, pr.id));
+    [vec![said], went.map(|w| w.lines()).unwrap_or_default()].concat().join(". ")
 }
 
 pub fn delete_branch(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<String> {
@@ -4192,7 +4234,7 @@ impl Syncing<'_> {
         let more = go(store, &order, &mut look)?;
         done.extend(more.into_iter().filter(|b| !done.contains(b)).collect::<Vec<_>>());
         let mut report = Report::ok(self.log);
-        report.extend(push_restacked(git, self.forge, &mut look, &done));
+        report.extend(push_restacked(git, self.forge, &mut look, &done, Words::Go));
         report.stopped = report.stopped.into_iter().chain(held).chain(stops).reduce(Stopped::and);
         report.moved = shown.map(|shown| shown.tips).unwrap_or_default();
         let settled = |b: &str, p: &PullRequest| {

@@ -8,7 +8,7 @@ import { Stack, useLocalSearchParams, useRouter } from '@/ui/navigation';
 import { createContext, memo, useContext, useEffect, useMemo, useState } from 'react';
 import { useWindowDimensions, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Home, Change as ChangeT, FileRow, KindRow, OpKind, Tone } from '@/api/types';
+import type { Home, Change as ChangeT, Edit, FileRow, KindRow, OpKind, Tone, Waiting as WaitingT, WaitingAct } from '@/api/types';
 import { mayAnswer, useWithdraw } from '@/api/next';
 import { useEditHere } from '@/api/edit';
 import { machine } from '@/api/machine';
@@ -87,7 +87,7 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
   const key = about('change', target);
   const many = ch.kinds.length > 1;
   const kinds = shownKinds(ch.kinds, useKinds(key));
-  const { press } = useEditHere(target);
+  const { busy, press } = useEditHere(target);
   const some = kinds.length < ch.kinds.length;
   const sum = (of: { added: number; removed: number }[]) => {
     const [added, removed] = [of.reduce((n, k) => n + k.added, 0), of.reduce((n, k) => n + k.removed, 0)];
@@ -120,6 +120,8 @@ const Body = memo(function Body({ ch, target }: { ch: ChangeT; target: Target })
           </Row>
         ))}
       </Section>
+
+      {ch.words ? <Waiting words={ch.words} press={press} busy={busy} /> : null}
 
       {ch.waits ? (
         <Section title="Merge not known yet">
@@ -353,6 +355,29 @@ function Why({ ch, target }: { ch: ChangeT; target: Target }) {
         </Button>
       ) : null}
     </Stacked>
+  );
+}
+
+function Waiting({ words, press, busy }: { words: WaitingT; press: (edit: Edit) => unknown; busy: boolean }) {
+  const canAct = machine.useNow()?.canAct ?? false;
+  const [both, setBoth] = useState(false);
+  const pick = words.changed && words.open;
+  const act = (a: WaitingAct) => () => { if (!busy) void press({ type: 'waiting', act: a, texts: words.texts }); };
+  return (
+    <Section title={pick ? 'Two texts' : 'Not sent yet'}>
+      <T as="subheadline">{words.says}</T>
+      {both ? words.texts.map((t) => (
+        <Stacked key={t.what} gap={4}>
+          <T as="footnote" color={c.text2}>{`Reviewers see this ${t.what}:`}</T>
+          <T as="subheadline" select>{t.host || 'Nothing'}</T>
+          <T as="footnote" color={c.text2}>Yours:</T>
+          <T as="subheadline" select>{t.mine}</T>
+        </Stacked>
+      )) : null}
+      <Button label={both ? 'Hide' : pick ? 'Compare' : 'See what reviewers see'} onPress={() => setBoth(!both)} />
+      {!canAct ? null : pick ? <Button label="Use mine" onPress={act('use_mine')} /> : words.open ? <Button label="Send now" onPress={act('send')} /> : null}
+      {canAct ? <Button label={pick ? 'Keep theirs' : 'Discard'} onPress={act('discard')} /> : null}
+    </Section>
   );
 }
 

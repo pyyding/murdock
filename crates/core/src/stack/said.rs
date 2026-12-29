@@ -34,6 +34,10 @@ impl Submitted {
                     if *sent { format!("Pushed {branch}") } else { format!("{NOTHING_NEW} from {branch}") };
                 format!("{went}; {STAYS_LOCAL} it stays a local pull request")
             }
+            Submitted::Words(w) => match w.what() {
+                Some(what) => format!("Reviewers see the new {what} of #{}", w.id),
+                None => String::new(),
+            },
             Submitted::Linked { prs, refused: None } => format!("Linked {}", one_stack(prs)),
             Submitted::Linked { prs, refused: Some(why) } => {
                 format!("The host did not link {}: {why}", one_stack(prs))
@@ -44,7 +48,10 @@ impl Submitted {
 
 /// A line for each pull request something was done with.
 pub fn push_lines(done: &[Submitted]) -> Vec<String> {
-    let line = |s: &Submitted| [&[s.says()], s.unasked()].concat().join(". ");
+    let line = |s: &Submitted| {
+        let said = [&[s.says()], s.unasked()].concat();
+        said.into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join(". ")
+    };
     done.iter().filter(|s| s.did_something()).map(line).collect()
 }
 
@@ -55,7 +62,7 @@ pub fn push_sentence(done: &[Submitted]) -> Option<String> {
         return Some(one.says());
     }
     let (mut pushed, mut opened, mut moved, mut kept) = (vec![], vec![], vec![], vec![]);
-    let (mut linked, mut refused) = (vec![], vec![]);
+    let (mut linked, mut updated, mut refused) = (vec![], vec![], vec![]);
     for s in did {
         match s {
             Submitted::Created(o) => opened.push(format!("#{}", o.pr.id)),
@@ -70,6 +77,14 @@ pub fn push_sentence(done: &[Submitted]) -> Option<String> {
                 linked.push("them as one stack".into())
             }
             Submitted::Linked { prs, .. } => linked.push(one_stack(prs)),
+            Submitted::Words(w) => {
+                let Some(what) = w.what() else { continue };
+                let id = format!("#{}", w.id);
+                match pushed.iter_mut().find(|p| **p == id) {
+                    Some(p) => p.push_str(&format!(" with its new {what}")),
+                    None => updated.push(format!("the {what} of {id}")),
+                }
+            }
         }
     }
     let all = |of: &[String]| and(&of.iter().map(String::as_str).collect::<Vec<_>>());
@@ -78,7 +93,8 @@ pub fn push_sentence(done: &[Submitted]) -> Option<String> {
             if kept.len() == 1 { "it stays a local pull request" } else { "they stay local pull requests" };
         return Some(format!("Pushed {}; {STAYS_LOCAL} {stay}", all(&kept)));
     }
-    let clauses = [("pushed", pushed), ("opened", opened), ("moved", moved), ("linked", linked)];
+    let clauses =
+        [("pushed", pushed), ("opened", opened), ("moved", moved), ("updated", updated), ("linked", linked)];
     let clauses: Vec<String> = clauses
         .iter()
         .filter(|(_, of)| !of.is_empty())

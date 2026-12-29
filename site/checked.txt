@@ -19,7 +19,7 @@ agents.md cli:help 3bb457348f4a
 agents.md cli:link b9bb002b5643
 agents.md cli:members 6ad0d124ae97
 agents.md cli:merge d5348a122a47
-agents.md cli:pr 06cf45c90a9c
+agents.md cli:pr fd0d51377c5a
 agents.md cli:push 93b1dba9e88c
 agents.md cli:remote d62ee5c1aebe
 agents.md cli:repos 141975001b7f
@@ -48,7 +48,7 @@ bitbucket/cli.md cli:create f64adba63f4f
 bitbucket/cli.md cli:diff 1f57653d2d87
 bitbucket/cli.md cli:help 3bb457348f4a
 bitbucket/cli.md cli:merge d5348a122a47
-bitbucket/cli.md cli:pr 06cf45c90a9c
+bitbucket/cli.md cli:pr fd0d51377c5a
 bitbucket/cli.md cli:prs 9a0fa071670e
 bitbucket/cli.md cli:push 93b1dba9e88c
 bitbucket/cli.md cli:repos 141975001b7f
@@ -60,7 +60,7 @@ bitbucket/graphite-alternative.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 3ee0bd229be1
 bitbucket/images-in-pull-requests.md cli:artifact 7d0b9a5f2415
 bitbucket/images-in-pull-requests.md cli:asset a8447d23696c
-bitbucket/images-in-pull-requests.md cli:pr 06cf45c90a9c
+bitbucket/images-in-pull-requests.md cli:pr fd0d51377c5a
 bitbucket/images-in-pull-requests.md cli:push 93b1dba9e88c
 bitbucket/images-in-pull-requests.md crates/core/src/artifact_files/protocol.rs 27d06aa7fd0a
 bitbucket/images-in-pull-requests.md docs/artifact-adapters.md#the-protocol-version-1 2615bb43b296
@@ -72,7 +72,7 @@ bitbucket/large-pull-requests.md cli:diff 1f57653d2d87
 bitbucket/large-pull-requests.md crates/core/src/review/kinds.rs 986aa18d215a
 bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts 0e3f233c83d9
 bitbucket/merge-a-stack.md cli:merge d5348a122a47
-bitbucket/merge-a-stack.md cli:pr 06cf45c90a9c
+bitbucket/merge-a-stack.md cli:pr fd0d51377c5a
 bitbucket/merge-a-stack.md docs/stack-merge.md#carrying-a-build 6f152ebfaec5
 bitbucket/merge-a-stack.md docs/stack-merge.md#setting-it-up 5f5989ec7af6
 bitbucket/merge-a-stack.md docs/stack-merge.md#what-it-is-not d4076ede130c
@@ -80,7 +80,7 @@ bitbucket/stacked-pull-requests.md cli:create f64adba63f4f
 bitbucket/stacked-pull-requests.md cli:diff 1f57653d2d87
 bitbucket/stacked-pull-requests.md cli:doctor 6b84fcc8c352
 bitbucket/stacked-pull-requests.md cli:help 3bb457348f4a
-bitbucket/stacked-pull-requests.md cli:pr 06cf45c90a9c
+bitbucket/stacked-pull-requests.md cli:pr fd0d51377c5a
 bitbucket/stacked-pull-requests.md cli:push 93b1dba9e88c
 bitbucket/stacked-pull-requests.md cli:restack 199160b26d28
 bitbucket/stacked-pull-requests.md cli:stack 5442b27ba469
@@ -89,7 +89,7 @@ bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:top 7278ad237aa6
 bitbucket/stacked-pull-requests.md cli:track d8e0d18231f6
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs 06c8db15793d
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs b92168f41bdb
 bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 3ee0bd229be1
 connect/bitbucket.md cli:auth bcef94b8ac7e
 connect/bitbucket.md cli:doctor 6b84fcc8c352
@@ -135,7 +135,7 @@ stacks.md cli:down f45d8462fab4
 stacks.md cli:fold cca5181ba63a
 stacks.md cli:history 87b84d535c2c
 stacks.md cli:merge d5348a122a47
-stacks.md cli:pr 06cf45c90a9c
+stacks.md cli:pr fd0d51377c5a
 stacks.md cli:push 93b1dba9e88c
 stacks.md cli:rename 7bbf91f9d067
 stacks.md cli:restack 199160b26d28

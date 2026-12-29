@@ -2508,7 +2508,13 @@ impl Ready {
         look.moved(&step.branch, &moved.to).map_err(e)?;
         r.stands.insert(step.branch.clone(), plain.clone());
         r.tips[i] = plain;
-        let pushed = super::push_restacked(git, forge, &mut look, std::slice::from_ref(&step.branch));
+        let pushed = super::push_restacked(
+            git,
+            forge,
+            &mut look,
+            std::slice::from_ref(&step.branch),
+            super::Words::Stay,
+        );
         if let Some(stopped) = pushed.stopped {
             return Err(format!("#{}: {}", step.pr, stopped.reason));
         }

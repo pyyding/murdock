@@ -14,6 +14,7 @@ MAY = {
     "intel/exact/session.rs": 1, "intel/exact/tool.rs": 3, "intel/exact/yes.rs": 1, "intel/framework.rs": 3,
     "intel/listed.rs": 5, "intel/pack.rs": 1, "intel/ready.rs": 2, "intel/taught.rs": 1, "review/assets.rs": 2,
     "review/attachments.rs": 2, "review/drawn.rs": 1, "review/library.rs": 1, "review/private.rs": 3, "review/viewed.rs": 1,
+    "review/words.rs": 1,
 }
 
 

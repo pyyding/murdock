@@ -29,6 +29,9 @@ pub(super) fn asset_cmd(args: &Args) -> Result<()> {
                 for href in &done.sent {
                     println!("#{}: in the description: {href}", pr.id);
                 }
+                if done.held {
+                    println!("in the new description of #{}, which goes out when you push", pr.id);
+                }
                 if let Some(why) = done.waiting {
                     println!("queued: {why}");
                 }

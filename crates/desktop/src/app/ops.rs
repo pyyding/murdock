@@ -2377,6 +2377,10 @@ impl Main {
         let mut card = dialog("merge", DialogWidth::Medium)
             .title(head)
             .children(self.running.nothing_merged_line(t))
+            .children(c.words.as_ref().map(|w| {
+                let says = format!("The new {} waits here for a push. The merge does not send it.", w.what());
+                div().typeset(t, Role::Small).text_color(t.warning).child(select::read(says))
+            }))
             .child(
                 div()
                     .flex()
@@ -3404,6 +3408,7 @@ pub(super) mod asked_merge_wiring {
             }],
             puts_back: Vec::new(),
             news: Vec::new(),
+            words: Vec::new(),
             link: None,
             deleted: false,
         };
@@ -3753,7 +3758,7 @@ pub(super) mod asked_merge_wiring {
     }
 
     /// `branches`, one on the other over main, each with a commit, and the last checked out.
-    fn stacked_here(dir: &tempfile::TempDir, branches: &[&str]) -> Git {
+    pub(in crate::app) fn stacked_here(dir: &tempfile::TempDir, branches: &[&str]) -> Git {
         use murdock_core::git::journal::{By, recorded};
         let git = Git::open(dir.path()).unwrap();
         let who = ["-c", "user.name=T", "-c", "user.email=t@example.com"];

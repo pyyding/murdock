@@ -26,6 +26,7 @@ use crate::forge::{CreatePr, Forge, PrState, ProviderKind, PullRequest};
 use crate::git::journal::{self, Recording};
 use crate::git::{Git, twelve};
 use crate::progress;
+use crate::review::words::{self, Unsent};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -54,6 +55,8 @@ pub struct Plan {
     pub upstream: bool,
     /// The commits it sends that were never pushed, a sentence for what gets them.
     pub news: Vec<String>,
+    /// The new title or description that waits for its push, and goes into the new pull request.
+    pub words: Option<Unsent>,
     /// What the host is told is one stack afterwards.
     pub link: Option<Link>,
 }
@@ -71,6 +74,7 @@ pub struct Key {
     children: Vec<String>,
     here_done: bool,
     news: Vec<String>,
+    words: Option<Unsent>,
     link: Option<Link>,
 }
 
@@ -91,6 +95,7 @@ impl Plan {
             children: self.children.clone(),
             here_done: self.here_done,
             news: self.news.clone(),
+            words: self.words.clone(),
             link: self.link.clone(),
         }
     }
@@ -115,6 +120,14 @@ impl Plan {
     /// The open pull request it closes, which only `--replace-pr` (**Replace #N**) agrees to.
     pub fn replaces(&self) -> Option<&PullRequest> {
         self.pr.as_ref()
+    }
+
+    fn of_words(&self) -> Option<String> {
+        let words = self.words.as_ref()?;
+        Some(match words.goes() {
+            Some(what) => format!("The new {what} you wrote here goes into it"),
+            None => format!("The new {} you wrote waits here for it", words.what()),
+        })
     }
 
     /// What closing the pull request loses, said before it is agreed to.
@@ -167,6 +180,7 @@ impl Plan {
                 out.push(format!("  its reviewers asked again{once}: {}", names.join(", ")));
             }
         }
+        out.extend(self.of_words());
         out.extend(self.news.iter().cloned());
         for p in &self.onto {
             out.push(format!("#{} ({}, by {}) now goes to {to}", p.id, p.source_branch, p.author));
@@ -239,6 +253,7 @@ impl Plan {
                 out.push(format!("Bitbucket cannot open #{} again.", pr.id));
             }
         }
+        out.extend(self.of_words().map(|w| format!("{w}.")));
         out.extend(self.news.iter().map(|n| format!("{n}.")));
         out.extend(self.moves().map(|d| d.in_words("")));
         if self.origin_to.as_ref().is_some_and(|at| *at != self.tip) {
@@ -486,6 +501,7 @@ pub fn plan(git: &Git, forge: Option<&dyn Forge>, from: &str, to: &str) -> Resul
         host: None,
         here_done: false,
         news: Vec::new(),
+        words: None,
         link: None,
     };
     if !plan.upstream {
@@ -515,6 +531,9 @@ pub fn plan(git: &Git, forge: Option<&dyn Forge>, from: &str, to: &str) -> Resul
     };
     plan.pr = mine(from)?;
     plan.opened = mine(to)?;
+    if let Some(pr) = &plan.pr {
+        plan.words = words::planned(git, forge, pr.id)?;
+    }
     if let Some(at) = &plan.origin_to
         && *at != plan.tip
     {
@@ -578,6 +597,7 @@ fn rest_of(git: &Git, store: &Store, from: &str, to: &str) -> Result<Plan> {
         here_done: true,
         upstream: git.remote_tip("origin", to).is_some(),
         news: Vec::new(),
+        words: None,
         link: None,
     })
 }
@@ -669,6 +689,9 @@ fn on_host(
         opened = Some(new);
     }
     if let (Some(pr), Some(new)) = (&plan.pr, &opened) {
+        words::carry(git, forge, pr.id, (new.id, to))
+            .map_err(|e| left(&format!("keeping the text that waits for #{}", pr.id), e))?;
+        log.extend(words::send_along(git, forge, new.id).into_iter().flat_map(|w| w.lines()));
         let ids: Vec<&str> = pr.reviewers.iter().filter_map(|r| r.id.as_deref()).collect();
         let asked = |p: &PullRequest| p.reviewers.iter().any(|r| r.id.is_some());
         if !ids.is_empty() && new.draft && forge.kind().tells_on_drafts() {

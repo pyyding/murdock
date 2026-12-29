@@ -31,7 +31,7 @@ You need Murdock [installed](/docs/start) and [Bitbucket connected](/docs/connec
 murdock pr 1 attach after.png "The limit in the admin panel"
 ```
 
-This uploads the file and adds it to the description. Before the pull request exists, `murdock asset add after.png --describe` keeps the picture with the branch, and `murdock push` sends it up with the rest.
+This uploads the file and adds it to the description. Before the pull request exists, `murdock asset add after.png --describe` keeps the picture with the branch, and `murdock push` sends it up with the rest. The same goes for an open pull request with commits you haven't pushed yet.
 
 Whoever can read the repository can open the picture, and anyone if it is public. It stays in Downloads after the pull request closes. To take it back, delete it on Bitbucket, under Downloads.
 

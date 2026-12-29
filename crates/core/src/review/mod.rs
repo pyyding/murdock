@@ -14,6 +14,7 @@ pub mod quote;
 pub mod seen;
 pub mod settings;
 pub mod viewed;
+pub mod words;
 
 use std::fmt;
 use std::sync::Arc;

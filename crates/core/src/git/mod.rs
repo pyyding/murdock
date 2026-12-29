@@ -2858,6 +2858,8 @@ pub use layout::{look_at_work, worked_at};
 pub struct RepoStamp {
     local: Vec<Option<std::time::SystemTime>>,
     remote: Option<std::time::SystemTime>,
+    /// When a text that waits for a push was last written (`words::moved`).
+    pub words: Option<std::time::SystemTime>,
 }
 
 impl RepoStamp {
@@ -2874,6 +2876,7 @@ pub fn repo_stamp(git_dir: &Path, common_dir: &Path) -> RepoStamp {
     RepoStamp {
         remote: layout::remotes_moved(common_dir).max(modified(common_dir.join("FETCH_HEAD"))),
         local,
+        words: crate::review::words::moved(common_dir),
     }
 }
 

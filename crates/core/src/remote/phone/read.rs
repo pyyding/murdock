@@ -17,7 +17,7 @@ use crate::review::pending::PENDING_ID_BASE;
 use crate::review::{self, Diff, LineKind, kinds, viewed};
 use crate::session::{Docs, Session, Tasks};
 use crate::stack::offers::{self, First};
-use crate::stack::{BranchInfo, BranchState, Op};
+use crate::stack::{BranchInfo, BranchState, Op, PrField};
 
 pub(super) const FILE_LINES: usize = 3000;
 const LOG_LINES: usize = 400;
@@ -47,6 +47,8 @@ pub(super) struct Reading {
     destination: Option<String>,
     title: String,
     description: String,
+    /// The two above as they wait here for the push.
+    pub words: Option<crate::review::words::Unsent>,
     updated: String,
     pub diff: Diff,
     pub ahead: Option<Arc<Ahead>>,
@@ -110,14 +112,19 @@ impl Reading {
                 });
                 let d = d?;
                 let kept = d.artifacts.map(Ok);
+                let stands = |field, host: &str| {
+                    let new = d.words.as_ref().and_then(|w| w.of(field));
+                    new.map_or(host, |w| &w.text).to_string()
+                };
                 let artifacts = kept.or(artifacts.ok().flatten()).unwrap_or_else(|| Ok(Vec::new()));
                 Reading {
                     repo: id_of(s),
                     branch: d.pr.source_branch.clone(),
                     destination: Some(d.pr.goes_to().to_string()),
-                    title: d.pr.title.clone(),
-                    description: d.pr.description.clone(),
+                    title: stands(PrField::Title, &d.pr.title),
+                    description: stands(PrField::Description, &d.pr.description),
                     updated: d.pr.updated_on.clone(),
+                    words: d.words,
                     pr: Some(d.pr),
                     waiting: d.waiting,
                     diff: d.diff,
@@ -149,6 +156,7 @@ impl Reading {
                     destination: d.local.parent.clone(),
                     title: d.local.title,
                     description: d.local.description,
+                    words: None,
                     updated: d.local.updated,
                     diff: d.diff,
                     ahead: None,
@@ -176,6 +184,7 @@ impl Reading {
                     destination: None,
                     title: d.commit.message.subject.clone(),
                     description: d.commit.message.body.clone(),
+                    words: None,
                     updated: d.commit.date.clone(),
                     diff: d.diff,
                     ahead: None,
@@ -817,7 +826,24 @@ pub(super) fn change(s: &Session, r: &Reading, can_act: bool) -> Change {
         keys: keys(&r.title, &r.branch),
         title: r.title.clone(),
         description: r.description.clone(),
-        written: pr.map_or(r.description.as_str(), PullRequest::written).to_string(),
+        written: match r.words.as_ref().and_then(|w| w.description.as_ref()) {
+            Some(new) => new.text.clone(),
+            None => pr.map_or(r.description.as_str(), PullRequest::written).to_string(),
+        },
+        words: r.words.as_ref().map(|w| Waiting {
+            says: w.says(),
+            changed: w.changed(),
+            open: w.open,
+            texts: w
+                .asks()
+                .into_iter()
+                .map(|(field, w)| WaitingText {
+                    what: field.label().into(),
+                    mine: w.text.clone(),
+                    host: w.host.clone(),
+                })
+                .collect(),
+        }),
         author: match (pr, &r.commit) {
             (Some(p), _) => p.author.clone(),
             (None, Some(_)) => r.commits.first().map(|c| c.author.clone()).unwrap_or_default(),

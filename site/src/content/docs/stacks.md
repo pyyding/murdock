@@ -146,7 +146,7 @@ In the app the action is the button on the pull request's page, and the first it
 |---|---|
 | `murdock create NAME -m TEXT` | starts a branch on this one, and commits what is staged |
 | `murdock track PARENT` | adds a branch you already have, or moves it to another parent |
-| `murdock push` | pushes this branch and those below it, and opens a pull request for each that has none |
+| `murdock push` | pushes this branch and those below it, with [a new title or description that waits](/docs/review), and opens a pull request for each that has none |
 | `murdock push --all` | the same for every local one, parents first |
 | `murdock push --onto BRANCH` | pushes this branch alone, and opens its pull request onto that branch or points it there |
 | `murdock up`, `murdock down` | checks out the branch above or below |

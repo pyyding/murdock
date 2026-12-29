@@ -170,6 +170,7 @@ fn file_it(s: &Session, r: &Reading, q: &AssetRequest, file: &Path) -> Result<As
         (true, Some(pr)) => {
             assets::add(git, &r.branch, file, caption, true)?;
             let waits = match assets::publish(git, s.forge.as_ref(), &r.branch, pr.id) {
+                Ok(done) if done.held => Some("It goes out with the new description when you push".into()),
                 Ok(done) => done.waiting,
                 Err(e) => Some(format!("{e:#}")),
             };

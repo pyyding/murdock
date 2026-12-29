@@ -168,6 +168,8 @@ pub(super) struct Running {
     pub(super) stack_setup: Option<super::stacksetup::StackSetup>,
     pub(super) rewrite: Option<super::stacksetup::RewriteAsk>,
     pub(super) decline: Option<super::decline::DeclineAsk>,
+    /// The page whose two texts are shown beside each other.
+    pub(super) words: Option<super::DetailKey>,
     pub(super) rewrite_ok: Option<(usize, String, Vec<String>)>,
     pub(super) queue: Vec<super::runner::Queued>,
     /// How many have waited so far.

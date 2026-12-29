@@ -3291,7 +3291,23 @@ fn my_comment(w: &World) -> u64 {
     w.forge.comments(1).unwrap().iter().find(|c| c.author_is_me).unwrap().id
 }
 
+/// Somebody changed the description after I wrote mine, which stays here.
+fn two_texts(w: &World) -> Value {
+    use murdock_core::review::words::{Edit, write};
+    let git = w.session.git().unwrap();
+    let edit = Edit {
+        field: stack::PrField::Description,
+        text: "Mine",
+        read: &["What I read"],
+        now: false,
+        cwd: git.root(),
+    };
+    write(git, w.session.forge.as_ref(), 1, &edit, &mut |_| {}).unwrap();
+    json!([{ "what": "description", "mine": "Mine", "host": w.forge.pr("low").written() }])
+}
+
 every_edit! {
+    Waiting => |w| json!({ "type": "waiting", "act": "use_mine", "texts": two_texts(w) }),
     Title => |_| json!({ "type": "title", "was": "Low", "now": "Lower" }),
     Description => |_| json!({ "type": "description", "was": "", "now": "Why" }),
     Draft => |_| json!({ "type": "draft", "on": true }),
@@ -3422,6 +3438,41 @@ fn no_answer_to_an_edit_is_never_a_refusal() {
         let wrote = never_refused(edit, &make, &press);
         assert_eq!(wrote.is_empty(), edit == "Task", "{edit} wrote {wrote:?}");
     }
+}
+
+/// The phone says the same of a text that waits as the page and the command line do.
+#[test]
+fn a_text_waits_for_the_push_on_the_phone_too() {
+    let w = World::new(true);
+    let edit = |edit: Value| {
+        let r = w.post("edit", json!({ "pr": 1, "edit": edit }));
+        (r.status, serde_json::from_str::<Value>(&r.body).unwrap())
+    };
+    let host = || w.forge.pr("low").written().to_string();
+    let (status, said) = edit(json!({ "type": "description", "was": "", "now": "Two lines more" }));
+    assert_eq!((status, &said["said"]), (200, &json!("Description saved here. It goes out when you push")));
+    let page = w.get("change?pr=1");
+    assert_eq!(page["written"], "Two lines more");
+    assert_eq!(page["words"]["says"], "Reviewers don’t see this description yet. It goes out when you push.");
+    assert_eq!(host(), "");
+    let plan = w.get("plan?pr=1&branch=low&op=push");
+    assert!(plan["steps"].to_string().contains("Update the description of #1"), "{plan}");
+
+    w.forge.update_pr_text(1, None, Some("Astrid was here")).unwrap();
+    w.session.forge.invalidate_pr(1);
+    let page = w.get("change?pr=1");
+    let two = page["words"]["texts"].clone();
+    assert_eq!((&page["words"]["changed"], &two[0]["host"]), (&json!(true), &json!("Astrid was here")));
+    let act = |act: &str| edit(json!({ "type": "waiting", "act": act, "texts": two }));
+    let (_, said) = act("send");
+    assert!(said["said"].to_string().contains("somebody changed the description"), "{said}");
+    assert_eq!(host(), "Astrid was here");
+    assert_eq!(act("use_mine").0, 200);
+    assert_eq!(host(), "Astrid was here", "it goes with the push");
+    assert_eq!(act("send").0, 200);
+    assert_eq!(host(), "Two lines more");
+    assert_eq!(w.get("change?pr=1")["words"], json!(null));
+    assert_eq!(act("discard").0, 409, "nothing waits any more");
 }
 
 /// 18, for every other route of the contract that writes.

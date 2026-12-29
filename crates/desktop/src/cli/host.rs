@@ -3,6 +3,7 @@ use super::{
     safe::{self, Misuse, Plan, kept},
     stack::{print_json, said, write_text_hint},
     typed::{text, text_in},
+    waiting,
     workspace::git,
 };
 use crate::session::connect;
@@ -21,7 +22,7 @@ use murdock_core::{
     review::{Hunk, Line, LineKind, Scope},
     session::{Answer, Session, Shown, pull_request_number},
     stack::{
-        Store,
+        PrField, Store,
         asked::{self, By, ToAsk},
         destinations, new_pr, pr_of,
     },
@@ -775,25 +776,15 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
     let json = args.on("--json");
     match rest {
         [] | ["show"] => print_pr_text(&s, &read_pr(&s, id)?, json)?,
-        ["title"] => {
-            print_field("title", &said(s.pr_or_last(id)?).title, serde_json::json!({ "id": id }), json)?
+        ["title"] => waiting::print(&s, &said(s.pr_or_last(id)?), PrField::Title, json)?,
+        ["description"] => waiting::print(&s, &read_pr(&s, id)?, PrField::Description, json)?,
+        ["title", "edit", ..] => waiting::write(&s, id, PrField::Title, &written, args.on("--now"))?,
+        ["description", "edit", ..] => {
+            waiting::write(&s, id, PrField::Description, &written, args.on("--now"))?
         }
-        ["description"] => {
-            print_field("description", &read_pr(&s, id)?.description, serde_json::json!({ "id": id }), json)?
-        }
-        [field @ ("title" | "description"), "edit", ..] => {
-            let pr = match *field {
-                "title" => forge.update_pr_text(id, Some(&written), None)?,
-                _ => {
-                    let was = forge.get_pr(id)?;
-                    media_up(forge, &was.source_branch, id, was.written(), &written)?
-                }
-            };
-            println!("#{}: {field} saved — {}", pr.id, pr.title);
-            if *field == "description" {
-                say_left_here(pr.written());
-            }
-        }
+        ["waiting"] => waiting::show(&s, id, json)?,
+        ["waiting", "send"] => waiting::send(&s, id, args)?,
+        ["waiting", "discard"] => waiting::discard(&s, id, args)?,
         ["checks"] => print_checks(forge, id, json)?,
         ["commits"] => print_commits(&said(s.load_pr_or_told(id)?).commits, json)?,
         ["auto-merge", "cancel"] => {
@@ -942,6 +933,9 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             for href in &done.sent {
                 println!("#{id}: attached {href}");
             }
+            if done.held {
+                println!("#{id}: in the new description, which goes out when you push");
+            }
             if let Some(why) = done.waiting {
                 bail!("still queued: {why}");
             }
@@ -952,7 +946,7 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
 }
 
 /// Pull request `id` with the charts of its description, read from its attachments where they are kept there.
-fn read_pr(s: &Session, id: u64) -> Result<PullRequest> {
+pub(super) fn read_pr(s: &Session, id: u64) -> Result<PullRequest> {
     let forge = s.forge.as_ref();
     // Looking for charts reads the comments, which are kept by then.
     let comments = || (!forge.kind().draws_charts()).then(|| forge.comments(id));
@@ -968,7 +962,7 @@ fn read_pr(s: &Session, id: u64) -> Result<PullRequest> {
     Ok(pr)
 }
 
-fn say_left_here(text: &str) {
+pub(super) fn say_left_here(text: &str) {
     murdock_core::forge::charts::left_here(text).iter().for_each(|l| println!("{l}"));
 }
 
@@ -976,47 +970,12 @@ fn pr_conventions(s: &crate::session::Session) -> String {
     let own = s.git().ok().and_then(murdock_core::conventions::own);
     let rules = own.unwrap_or_else(|| murdock_core::conventions::OURS.trim().to_string());
     format!(
-        "How to write a pull request's title and description here:\n\n{}\n\nRead what it says now with `{CLI} pr <PR | BRANCH>` (or `… title` / `… description` alone); write them with `{CLI} pr <PR | BRANCH> title edit TEXT` and `{CLI} pr <PR | BRANCH> description edit --file FILE` (a branch is its local PR; an open one is written by its number); a local PR not made yet takes them at birth: `{CLI} track [PARENT] --title TEXT --description-file FILE`.",
+        "How to write a pull request's title and description here:\n\n{}\n\nRead what it says now with `{CLI} pr <PR | BRANCH>` (or `… title` / `… description` alone); write them with `{CLI} pr <PR | BRANCH> title edit TEXT` and `{CLI} pr <PR | BRANCH> description edit --file FILE` (a branch is its local PR; an open one is written by its number, and the text goes out with the commits you have not pushed yet); a local PR not made yet takes them at birth: `{CLI} track [PARENT] --title TEXT --description-file FILE`.",
         rules.trim()
     )
 }
 
-/// A description written to host pull request `pr`, its pictures and recordings named by file or
-/// `asset:N` filed as the branch's assets and sent up through the connection's artifact storage, each where
-/// it stands (`put_description`). Each file is printed as it goes up: an upload cannot be taken
-/// back, even when a later one fails.
-fn media_up(
-    forge: &dyn Forge,
-    branch: &str,
-    pr: u64,
-    before: &str,
-    text: &str,
-) -> Result<murdock_core::forge::PullRequest> {
-    use murdock_core::review::assets;
-    let (_, git) = git()?;
-    let cwd = std::env::current_dir()?;
-    let takes = assets::Takes { cwd: &cwd, before: Some(before) };
-    let mut written = None;
-    assets::put_description(
-        &git,
-        forge,
-        branch,
-        pr,
-        &takes,
-        text,
-        &mut |f| match f.new {
-            true => println!("sent {} to the host: {}", f.name, f.url),
-            false => println!("{} was sent before: {}", f.name, f.url),
-        },
-        |text| {
-            written = Some(forge.update_pr_text(pr, None, Some(text))?);
-            Ok(())
-        },
-    )?;
-    written.context("the description was not written")
-}
-
-/// The same for a local PR: filed now, sent up when `push` makes the pull request.
+/// A description of a local PR, its pictures and recordings named by file or `asset:N`: filed now, sent up when `push` makes the pull request.
 pub(super) fn media_in(
     git: &murdock_core::git::Git,
     branch: &str,
@@ -1037,7 +996,7 @@ fn pr_text_arg(args: &Args) -> Result<String> {
 }
 
 /// One field of a pull request, as it is written or as JSON with what it is of.
-fn print_field(name: &str, text: &str, mut of: serde_json::Value, json: bool) -> Result<()> {
+pub(super) fn print_field(name: &str, text: &str, mut of: serde_json::Value, json: bool) -> Result<()> {
     if json {
         of[name] = text.into();
         return print_json(&of);
@@ -1087,10 +1046,9 @@ fn pr_text_local(branch: &str, args: &Args) -> Result<()> {
         let Ok(Some(pr)) = open_pr_of(git, s.forge.as_ref(), branch) else {
             return read_local_pr(&s, git, branch, rest, json);
         };
-        let of = serde_json::json!({ "id": pr.id });
         return match rest {
-            ["title"] => print_field("title", &pr.title, of, json),
-            ["description"] => print_field("description", &read_pr(&s, pr.id)?.description, of, json),
+            ["title"] => waiting::print(&s, &pr, PrField::Title, json),
+            ["description"] => waiting::print(&s, &read_pr(&s, pr.id)?, PrField::Description, json),
             _ => print_pr_text(&s, &read_pr(&s, pr.id)?, json),
         };
     };
@@ -1241,14 +1199,26 @@ fn print_commits(all: &[murdock_core::session::CommitRow], json: bool) -> Result
 }
 
 fn print_pr_text(s: &Session, pr: &PullRequest, json: bool) -> Result<()> {
+    let unsent = waiting::of(s, pr)?;
+    murdock_core::review::words::BOTH
+        .into_iter()
+        .try_for_each(|field| waiting::printed(s, pr, unsent.as_ref(), field))?;
     if json {
-        return print_json(&pr_json(s, pr));
+        let mut all = pr_json(s, pr);
+        if let Some(u) = &unsent {
+            waiting::add_json(&mut all, u);
+        }
+        return print_json(&all);
     }
     let draft = if pr.draft { ", draft" } else { "" };
-    println!("#{} {}", pr.id, pr.title);
+    let (title, description) = waiting::stand(unsent.as_ref(), pr);
+    println!("#{} {title}", pr.id);
     println!("{} → {}  ({:?}{draft}, by {})", pr.source_branch, pr.goes_to(), pr.state, pr.author);
     println!();
-    println!("{}", if pr.description.trim().is_empty() { "(no description)" } else { pr.description.trim() });
+    println!("{}", if description.trim().is_empty() { "(no description)" } else { description.trim() });
+    if let Some(u) = &unsent {
+        waiting::note(u);
+    }
     Ok(())
 }
 

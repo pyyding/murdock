@@ -3,9 +3,18 @@
 
 use gpui::{Context, Window};
 use murdock_core::forge::PrState;
+use murdock_core::review::words::Unsent;
 use murdock_core::stack::PrField;
 
 use super::{Load, Main, Pane, runner::OpSpec, tabs::DetailKey, toasts::ToastAct};
+
+/// What a page shows of a title or a description, to put it back.
+#[derive(Clone, Default)]
+pub(super) struct Before {
+    pub drawn: String,
+    pub raw: Option<String>,
+    pub words: Option<Unsent>,
+}
 
 pub(super) struct Unsaved {
     /// Among the guesses of its write (`OpSpec::guesses`), by which one that nobody answered is found.
@@ -14,7 +23,11 @@ pub(super) struct Unsaved {
     field: PrField,
     text: String,
     /// What the host has without it.
-    before: (String, Option<String>),
+    before: Before,
+    /// What waits for the push with it, as the page shows it.
+    words: Option<Unsent>,
+    /// It goes out with the push.
+    waits: bool,
     now: Now,
 }
 
@@ -38,6 +51,17 @@ impl Unsaved {
 }
 
 impl super::state::Editing {
+    /// `shown`, and what stands instead where a save that is on its way did not land or has not yet.
+    pub(super) fn may_stand(&self, key: &DetailKey, field: PrField, shown: String) -> Vec<String> {
+        let mut out = vec![shown];
+        for u in self.unsaved.iter().filter(|u| u.is_of(key, field) && u.now != Now::Waits) {
+            let held = u.before.words.as_ref().and_then(|w| w.of(field)).map(|w| w.text.clone());
+            let was = held.or_else(|| u.before.raw.clone()).unwrap_or_else(|| u.before.drawn.clone());
+            out.extend([u.text.clone(), was]);
+        }
+        out
+    }
+
     /// The newest that waits for the editor of `field`, which opens with it.
     pub(super) fn take_waiting(&mut self, key: &DetailKey, field: PrField) -> Option<String> {
         let waits = |u: &Unsaved| u.now == Now::Waits && u.is_of(key, field);
@@ -47,16 +71,20 @@ impl super::state::Editing {
 }
 
 impl Main {
-    /// The page shows `text` as saved.
-    pub(super) fn text_is_saved(&mut self, key: &DetailKey, field: PrField, text: &str) -> u64 {
-        let mut before = self.reading.show_pr_text(field, text);
+    /// The page shows `text` as saved, here (`waits`) or on the host.
+    pub(super) fn text_is_saved(&mut self, key: &DetailKey, field: PrField, text: &str, waits: bool) -> u64 {
+        let mut before = self.reading.show_pr_text(field, text, waits);
         for u in self.editing.unsaved.iter_mut().filter(|u| u.is_of(key, field) && u.now != Now::Waits) {
             before = u.before.clone();
             u.now = Now::Followed;
         }
         let id = self.cards.guesses.carried();
         let (key, text) = (key.clone(), text.to_string());
-        self.editing.unsaved.push(Unsaved { id, key, field, text, before, now: Now::Sent });
+        let words = match self.reading.detail() {
+            Some(Load::Ready(c)) => c.words.clone(),
+            _ => None,
+        };
+        self.editing.unsaved.push(Unsaved { id, key, field, text, before, words, waits, now: Now::Sent });
         id
     }
 
@@ -64,7 +92,8 @@ impl Main {
         let Some(at) = self.editing.unsaved.iter().position(|u| u.id == id) else { return };
         let went = self.editing.unsaved.remove(at);
         for u in self.editing.unsaved.iter_mut().filter(|u| u.is_of(&went.key, went.field)) {
-            u.before = (went.text.clone(), Some(went.text.clone()));
+            let raw = if went.waits { went.before.raw.clone() } else { Some(went.text.clone()) };
+            u.before = Before { drawn: went.text.clone(), raw, words: went.words.clone() };
         }
     }
 
@@ -105,8 +134,8 @@ impl Main {
     /// `text` was never sent, and is wanted again.
     pub(super) fn text_waits(&mut self, key: DetailKey, field: PrField, text: String) {
         let id = self.cards.guesses.carried();
-        let before = Default::default();
-        self.editing.unsaved.push(Unsaved { id, key, field, text, before, now: Now::Waits });
+        let (before, words, waits) = Default::default();
+        self.editing.unsaved.push(Unsaved { id, key, field, text, before, words, waits, now: Now::Waits });
     }
 
     /// To the page of `key`, where what waits opens.

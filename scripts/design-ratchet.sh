@@ -75,7 +75,8 @@ for p in sorted(DRAWN):
             out.append(f"{s}:{i + 1}: {line.strip()}  (say the key of an act: .shortcut(NAME), or app::pressing(NAME))")
         if "/lab/" not in s and not s.endswith(("src/keys.rs", "src/keys/laws.rs", "kit/src/field.rs")) and not re.search(r"simulate|\.keys\(\"|-click", line) and WRITTEN_KEY.search(line):
             out.append(f"{s}:{i + 1}: {line.strip()}  (a key in words comes from the table: app::pressing(NAME))")
-    if not s.endswith(("app/tabs.rs", "app/refresh_keeps.rs")):
+    # The command line has no page.
+    if "/cli/" not in s and not s.endswith(("app/tabs.rs", "app/refresh_keeps.rs")):
         for i, line in enumerate(lines):
             if ".review_git()" in line:
                 out.append(f"{s}:{i + 1}: {line.strip()}  (a page's files are in Main::page_git: a branch has a worktree of its own)")

@@ -47,6 +47,7 @@ fn a_push_refused_on_the_third_pull_request_names_the_two_it_opened_and_finishes
             Submitted::Retargeted { .. } => "retargeted",
             Submitted::Kept { .. } => "kept",
             Submitted::Linked { .. } => "linked",
+            Submitted::Words(_) => "words",
         })
         .collect();
     assert_eq!(kinds, ["open", "open", "created"], "the two already open are found, the third is made");

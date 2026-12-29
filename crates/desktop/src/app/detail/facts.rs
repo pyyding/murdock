@@ -811,14 +811,26 @@ impl Main {
                     if forced {
                         says.push_str(&news(ctx.new));
                     }
+                    let takes = d.words.as_ref().and_then(|w| w.goes());
+                    if let Some(what) = &takes {
+                        says.push_str(&format!(". The new {what} goes out with it"));
+                    }
+                    let takes = takes.map(|what| match what.contains(" and ") {
+                        true => " + new text".to_string(),
+                        false => format!(" + {what}"),
+                    });
                     let picks = self.stack_push_pick(repo, &branch).into_iter().collect();
                     let pushing = self.turn_of(repo, &branch).is_some();
                     let main = button(
                         "push",
                         match forced {
                             true => "Force push".to_string(),
-                            false => label.unwrap_or_else(|| format!("Push {}", commit_count(ahead))),
-                        },
+                            false => match (label, &takes) {
+                                (_, Some(_)) => "Push".to_string(),
+                                (Some(label), None) => label,
+                                (None, None) => format!("Push {}", commit_count(ahead)),
+                            },
+                        } + &takes.unwrap_or_default(),
                     )
                     .icon(Icon::Push)
                     .when(!push_second, |b| b.primary())

@@ -348,8 +348,17 @@ impl World {
     }
 
     fn pending(&self) -> PathBuf {
+        self.mine("pending-comments")
+    }
+
+    /// The new titles that wait for a push.
+    fn waiting(&self) -> PathBuf {
+        self.mine("waiting-text")
+    }
+
+    fn mine(&self, of: &str) -> PathBuf {
         let me = murdock_core::review::private::Owner::made_up("me");
-        self.work().join(".git").join(ID).join("pending-comments").join(me.folder())
+        self.work().join(".git").join(ID).join(of).join(me.folder())
     }
 
     fn run(&self, args: &[&str]) -> Ran {
@@ -432,7 +441,7 @@ impl World {
             all.push(std::fs::read_to_string(file).unwrap_or_default());
         }
         let packs = settings.join("packs");
-        for dir in [self.pending(), packs] {
+        for dir in [self.pending(), packs, self.waiting()] {
             let files = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path());
             let mut names: Vec<_> =
                 files.filter(|f| f.extension().is_none_or(|e| e != "sending" && e != "lock")).collect();
@@ -485,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 36] = [
+const ASKS: [Asks; 38] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -607,7 +616,22 @@ const ASKS: [Asks; 36] = [
             w.shared.push(("a", "carla", "Notes", "Her notes".into()));
         },
     },
+    Asks { command: "pr waiting discard", typed: "pr 1 waiting discard", ready: words_wait },
+    Asks {
+        command: "pr waiting send",
+        typed: "pr 1 waiting send --over",
+        ready: |w| {
+            words_wait(w);
+            happens(w, Titled("a"));
+        },
+    },
 ];
+
+/// A new title of #1 waits here for its commit.
+fn words_wait(w: &mut World) {
+    w.here("a");
+    w.ok(&["pr", "1", "title", "edit", "Says more"]);
+}
 
 /// The comment that holds artifact `Perf` on a host with none of its own, saying `words`.
 fn artifact(words: &str) -> String {
@@ -646,6 +670,8 @@ enum Between {
     Here(&'static str),
     /// A teammate's, on origin alone.
     There(&'static str),
+    /// Another new title of #1, from here.
+    Reworded,
     /// A teammate takes the last commit of it off origin again.
     Rewound(&'static str),
     /// What is here goes up, and nothing else changes.
@@ -698,7 +724,8 @@ enum Between {
 }
 use Between::*;
 
-const BETWEEN: [Between; 63] = [
+const BETWEEN: [Between; 64] = [
+    Reworded,
     Here("a"),
     Here("b"),
     Here("c"),
@@ -782,7 +809,7 @@ impl Between {
             | Stacked(b) => Some(b),
             OnTop => Some("b"),
             Opened | Worded => Some("d"),
-            Chat | Answered | Edited => Some("a"),
+            Chat | Answered | Edited | Reworded => Some("a"),
             Held | Unheld => Some("t"),
             Fetched | Another | Elsewhere | Pack | SetUp | TeamClaude | TeamGone | Refiled | Republished
             | Revised | Uploads | Cloned => None,
@@ -864,6 +891,13 @@ fn happens(w: &mut World, what: Between) {
             let ran = w.run(&["track", "main", "--title", &format!("Says it {n}")]);
             assert_eq!((ran.code != 0, ran.err.contains("d is open as #")), (open, open), "{ran:?}");
             w.go(&was);
+        }
+        Reworded => {
+            w.put();
+            w.run(&["pr", "1"]);
+            w.run(&["pr", "1", "title", "edit", &format!("Says it {n}")]);
+            // Where it did not wait it went to the host, which `put` makes anew.
+            let _ = std::fs::remove_file(w.tmp.path().join("keep.json"));
         }
         Chat => w.said.push(("a", Some("Teammate Two"), "By the way".into(), None)),
         Answered => w.said.push(("a", Some("Teammate Two"), "Agreed".into(), Some(1))),
@@ -1061,7 +1095,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 36] = [
+const CHANGES: [(&str, &[Between]); 38] = [
     (
         "merge b",
         &[
@@ -1139,6 +1173,8 @@ const CHANGES: [(&str, &[Between]); 36] = [
     ("artifact remove Perf 1", &[Republished]),
     ("artifact add ARTIFACT --name Perf 1", &[Republished, Refiled]),
     ("artifact add ARTIFACT --name Notes 1", &[Revised, Refiled]),
+    ("pr 1 waiting discard", &[Titled("a"), Reworded]),
+    ("pr 1 waiting send --over", &[Titled("a"), Reworded]),
 ];
 
 fn changes(a: &Asks) -> &'static [Between] {
@@ -1620,6 +1656,7 @@ fn every_command_that_asks_is_judged() {
         ("setup.rs", 1),
         ("stack.rs", 13),
         ("update.rs", 2),
+        ("waiting.rs", 2),
     ];
     let known: Vec<(String, usize)> = known.iter().map(|(f, n)| (f.to_string(), *n)).collect();
     assert_eq!(asks.into_iter().collect::<Vec<_>>(), known, "a plan is asked somewhere new");
@@ -1750,7 +1787,7 @@ fn is_open(w: &World, b: &str) -> bool {
 }
 
 /// Whether a push of `top` is one the yes at setup was to: it sends commits, on top of what origin has where it opens
-/// anything, opens `top` alone where it was never there, and leaves every pull request where it goes.
+/// anything, opens `top` alone where it was never there, and leaves every pull request where it goes, and its text.
 fn adds_only(w: &World, top: &str) -> bool {
     let (there, stack) = (w.there_now(), chain(top));
     let opens = stack.iter().any(|(b, _)| !is_open(w, b));
@@ -1763,9 +1800,16 @@ fn adds_only(w: &World, top: &str) -> bool {
             "Open" => p.author.is_none() && p.into == parent,
             _ => p.state != "Declined",
         });
-        let goes_alone = b == top || is_open(w, b);
+        let goes_alone = (b == top || is_open(w, b)) && !(b == "a" && title_goes(w));
         (!opens || on_origin.is_none_or(|at| w.holds(&here, at))) && nothing_taken_off && mine && goes_alone
     })
+}
+
+/// Whether the new title of #1 goes with a push of it.
+fn title_goes(w: &World) -> bool {
+    let Ok(text) = std::fs::read_to_string(w.waiting().join("pull-request-1.json")) else { return false };
+    let held: Value = serde_json::from_str(&text).unwrap();
+    w.prs.iter().any(|p| p.branch == "a" && p.state == "Open" && held["title"]["was"] == p.title)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

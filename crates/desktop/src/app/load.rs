@@ -1271,6 +1271,23 @@ impl Main {
         self.peeking.let_go_when_idle();
     }
 
+    /// An agent wrote a title or a description of the page's: nobody was told, so the page reads it.
+    fn follow_words(&mut self, seen: &[(usize, Option<RepoStamp>, Option<u64>)], cx: &mut Context<Self>) {
+        let (Some(DetailKey::Pr { repo, .. }), Some(Load::Ready(c))) =
+            (&self.reading.detail_key, self.reading.detail())
+        else {
+            return;
+        };
+        let stamp = seen.iter().find(|(ix, ..)| ix == repo).and_then(|(_, stamp, _)| stamp.as_ref());
+        let busy =
+            self.ops.busy_in(*repo) || self.reading.rereading.is_some() || self.editing.pr_edit.is_some();
+        // New commits are offered first, and the text comes with them.
+        let offered = self.reading.moved_on.is_some();
+        if !busy && !offered && c.last_read.is_none() && stamp.is_some_and(|s| s.words != c.words_at) {
+            self.reload_detail(cx);
+        }
+    }
+
     fn check_repository(
         &mut self,
         seen: Vec<(usize, Option<RepoStamp>, Option<u64>)>,
@@ -1278,6 +1295,7 @@ impl Main {
         cx: &mut Context<Self>,
     ) {
         let now = std::time::Instant::now();
+        self.follow_words(&seen, cx);
         let stamps: Vec<(usize, Option<RepoStamp>)> = seen
             .into_iter()
             .filter(|(ix, stamp, tips)| {

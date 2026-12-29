@@ -160,6 +160,7 @@ mod unpicked;
 mod unsaved;
 mod update;
 mod viewer;
+mod waiting;
 mod way_back;
 #[cfg(test)]
 mod worktree_page;
@@ -397,7 +398,7 @@ macro_rules! layers {
 
 layers! {
     Dropdown, Menu, TableCell,
-    Onboarding, Viewer, DemoFull, TableFull, Palette, Keys, Opening, About, Report, Review, Rewrite, Decline,
+    Onboarding, Viewer, DemoFull, TableFull, Palette, Keys, Opening, About, Report, Review, Rewrite, Decline, Words,
     StackSetup, Leave, FlowCard, Merge,
     Peek, ReviewerPick, Against, Reviewer, Composer,
 }
@@ -804,6 +805,7 @@ impl Main {
                 stack_setup: None,
                 rewrite: None,
                 decline: None,
+                words: None,
                 rewrite_ok: None,
                 queue: Vec::new(),
                 queued: 0,
@@ -1232,6 +1234,7 @@ impl Main {
             Layer::Review => self.review_up(),
             Layer::Rewrite => self.running.rewrite.is_some(),
             Layer::Decline => self.running.decline.is_some(),
+            Layer::Words => self.words_shown().is_some(),
             Layer::StackSetup => self.running.stack_setup.is_some(),
             Layer::Leave => self.cards.leave_up(),
             Layer::FlowCard => self.cards.flow_card_up(),
@@ -1277,6 +1280,7 @@ impl Main {
                 crate::frames::notify(cx);
             }
             Layer::Decline => self.close_decline(cx),
+            Layer::Words => self.close_words(cx),
             Layer::StackSetup => self.close_stack_setup(cx),
             Layer::Merge => self.running.close_merge_preview(cx),
             Layer::Peek => self.peeking.close_peek(cx),
@@ -1865,6 +1869,7 @@ impl Render for Main {
                 Layer::Decline,
                 crate::frames::region("decline_ask", || self.decline_modal(&t, cx)),
             ))
+            .children(card(Layer::Words, crate::frames::region("words_modal", || self.words_modal(&t, cx))))
             .children(card(
                 Layer::Review,
                 crate::frames::region("review_modal", || self.review_modal(&t, cx)),

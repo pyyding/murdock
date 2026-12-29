@@ -115,7 +115,7 @@ export const contract: Contract = {
     "BuildStep": {"id":"string","name":"string","seconds":"number?","state":"RunState"},
     "BuildView": {"name":"string","note":"string?","state":"RunState","steps":"BuildStep[]","tests":"FailedTest[]"},
     "Can": {"add_assets":"boolean","approve":"boolean","ask_again":"boolean","browse":"boolean","comment":"boolean","comment_lines":"boolean","edit":"boolean","mark_viewed":"boolean","move_tasks":"boolean","request_changes":"boolean","review":"boolean"},
-    "Change": {"added":"number","artifacts":"ArtifactRow[]","artifacts_unread":"string?","assets":"AssetRow[]","author":"string","auto_merge":"boolean","below":"BelowRow?","branch":"string","builds":"BuildRow[]","can":"Can","cancel_auto_merge":"OpButton?","commit":"string?","commits":"CommitRow[]","description":"string","destination":"string?","draft":"boolean","files":"FileRow[]","gates":"NoteView[]","head":"string?","keys":"string[]","kinds":"KindRow[]","mine":"boolean","more":"OpButton[]","op":"OpButton?","pictures":"PictureRow[]","pr":"number?","removed":"number","repo":"string","rev":"string","reviewers":"ReviewerRow[]","says":"string?","stack":"StackRow[]","state":"ChangeState","tasks":"TaskRow[]","threads":"Thread[]","title":"string","tone":"Tone","undo":"OpButton?","unpushed":"number","updated":"string","url":"string?","verdict":"VerdictKind?","waits":"string?","written":"string"},
+    "Change": {"added":"number","artifacts":"ArtifactRow[]","artifacts_unread":"string?","assets":"AssetRow[]","author":"string","auto_merge":"boolean","below":"BelowRow?","branch":"string","builds":"BuildRow[]","can":"Can","cancel_auto_merge":"OpButton?","commit":"string?","commits":"CommitRow[]","description":"string","destination":"string?","draft":"boolean","files":"FileRow[]","gates":"NoteView[]","head":"string?","keys":"string[]","kinds":"KindRow[]","mine":"boolean","more":"OpButton[]","op":"OpButton?","pictures":"PictureRow[]","pr":"number?","removed":"number","repo":"string","rev":"string","reviewers":"ReviewerRow[]","says":"string?","stack":"StackRow[]","state":"ChangeState","tasks":"TaskRow[]","threads":"Thread[]","title":"string","tone":"Tone","undo":"OpButton?","unpushed":"number","updated":"string","url":"string?","verdict":"VerdictKind?","waits":"string?","words":"Waiting?","written":"string"},
     "ChangeState": ["open","merged","declined","local"],
     "ClientInfo": {"id":"string","name":"string"},
     "CommentRequest": {"at":"At?","body":"string","key":"string","parent":"number?","pr":"number","repo":"string","rev":"string?"},
@@ -123,7 +123,7 @@ export const contract: Contract = {
     "CommitRow": {"author":"string","date":"string","sha":"string","subject":"string","unpushed":"boolean"},
     "DeclaredRow": {"line":"number","lines":"LineView[]","name":"string","path":"string?","place":"string","why":"string"},
     "Done": {"said":"string"},
-    "Edit": {"ask_again":{"who":"string"},"comment":{"comment":"number","now":"string","was":"string"},"decline":{},"delete_comment":{"comment":"number"},"description":{"now":"string","was":"string"},"draft":{"on":"boolean"},"reviewers":{"add":"string[]","remove":"string[]"},"task":{"task":"string","to":"string"},"title":{"now":"string","was":"string"}},
+    "Edit": {"ask_again":{"who":"string"},"comment":{"comment":"number","now":"string","was":"string"},"decline":{},"delete_comment":{"comment":"number"},"description":{"now":"string","was":"string"},"draft":{"on":"boolean"},"reviewers":{"add":"string[]","remove":"string[]"},"task":{"task":"string","to":"string"},"title":{"now":"string","was":"string"},"waiting":{"act":"WaitingAct","texts":"WaitingText[]"}},
     "EditRequest": {"branch":"string?","edit":"Edit","key":"string","pr":"number?","repo":"string"},
     "FailedTest": {"message":"string?","name":"string","step":"string"},
     "FileRow": {"added":"number","kind":"string","old_path":"string?","path":"string","removed":"number","status":"FileStatus","viewed":"boolean"},
@@ -181,6 +181,9 @@ export const contract: Contract = {
     "VerdictKind": ["approved","changes_requested"],
     "VerdictRequest": {"body":"string?","head":"string?","held":"number?","key":"string","pr":"number","repo":"string","verdict":"VerdictKind?"},
     "ViewedRequest": {"branch":"string?","key":"string","on":"boolean","path":"string","pr":"number?","repo":"string","rev":"string"},
+    "Waiting": {"changed":"boolean","open":"boolean","says":"string","texts":"WaitingText[]"},
+    "WaitingAct": ["send","use_mine","discard"],
+    "WaitingText": {"host":"string","mine":"string","what":"string"},
     "WayView": {"id":"string","label":"string","on":"boolean"},
     "WritesView": {"label":"string","may_edit":"boolean","text":"string"}
   }

@@ -24,7 +24,11 @@ export type VerdictKind = "approved" | "changes_requested";
 
 export type ChangeState = "open" | "merged" | "declined" | "local";
 
-export type Change = { repo: string, pr: number | null, branch: string, destination: string | null, title: string, description: string, written: string, author: string, mine: boolean, state: ChangeState, commit: string | null, draft: boolean, url: string | null, updated: string,
+export type Change = { repo: string, pr: number | null, branch: string, destination: string | null, title: string, description: string, written: string,
+/**
+ * The title or description above is new, and reviewers do not see it yet.
+ */
+words: Waiting | null, author: string, mine: boolean, state: ChangeState, commit: string | null, draft: boolean, url: string | null, updated: string,
 /**
  * Names the lines this was read with. `file` is asked with it, and answers 409 once the
  * change has moved on.
@@ -42,6 +46,20 @@ below: BelowRow | null, more: Array<OpButton>, undo: OpButton | null, says: stri
  * Why the host's artifacts are not here, where it did not say them.
  */
 artifacts_unread: string | null, };
+
+export type Waiting = { says: string,
+/**
+ * Somebody changed it on the host, and a person picks one of the two.
+ */
+changed: boolean, open: boolean, texts: Array<WaitingText>, };
+
+export type WaitingText = {
+/**
+ * `title` or `description`.
+ */
+what: string, mine: string, host: string, };
+
+export type WaitingAct = "send" | "use_mine" | "discard";
 
 export type ArtifactRow = { key: string, name: string,
 /**
@@ -202,7 +220,7 @@ export type FoundRow = { repo: string, pr: number, title: string, author: string
 
 export type EditRequest = { key: string, repo: string, pr: number | null, branch: string | null, edit: Edit, };
 
-export type Edit = { "type": "title", was: string, now: string, } | { "type": "description", was: string, now: string, } | { "type": "draft", on: boolean, } | { "type": "reviewers", add: Array<string>, remove: Array<string>, } | { "type": "ask_again", who: string, } | { "type": "comment", comment: number, was: string, now: string, } | { "type": "delete_comment", comment: number, } | { "type": "task", task: string, to: string, } | { "type": "decline" };
+export type Edit = { "type": "title", was: string, now: string, } | { "type": "description", was: string, now: string, } | { "type": "waiting", act: WaitingAct, texts: Array<WaitingText>, } | { "type": "draft", on: boolean, } | { "type": "reviewers", add: Array<string>, remove: Array<string>, } | { "type": "ask_again", who: string, } | { "type": "comment", comment: number, was: string, now: string, } | { "type": "delete_comment", comment: number, } | { "type": "task", task: string, to: string, } | { "type": "decline" };
 
 export type ResolveRequest = { key: string, repo: string, pr: number, thread: number, resolved: boolean, };
 

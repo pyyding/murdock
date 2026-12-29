@@ -6,7 +6,7 @@ use super::{
     runner::{OpKind, OpSpec},
     tabs::DetailKey,
     toasts::ToastAct,
-    unsaved::saving,
+    unsaved::{Before as WasShown, saving},
 };
 use crate::off::Off;
 use crate::session::Session;
@@ -26,7 +26,13 @@ use murdock_core::{
     diagram::kept,
     forge::{AsOf, Before, Comment, InlineAnchor, NewComment, PrState, ProviderKind, ReadAt, Unsure},
     notice::{self, Tone},
-    review::{Scope, assets::PictureStayed, drafts::Place, pending},
+    review::{
+        Scope,
+        assets::PictureStayed,
+        drafts::Place,
+        pending,
+        words::{self, Edit, Unsent, WrittenSince},
+    },
     stack::{PrField, refuse_open, set_pr_text},
     text::plural,
 };
@@ -75,6 +81,8 @@ pub(super) struct PrEdit {
     pub(super) style: murdock_core::artifact_files::caption::Style,
     pub(super) focused: usize,
     pub(super) start: String,
+    /// What the page had as it was opened: the page may read another under it.
+    read: String,
     pub(super) asking: bool,
     /// It is here because it could not be saved.
     pub(super) unsaved: bool,
@@ -561,7 +569,14 @@ impl Main {
         if !Self::pr_text_editable(c) {
             return;
         }
-        self.save_pr_text(&key, PrField::Description, text, cx);
+        self.save_pr_text(&key, PrField::Description, (text, None), false, cx);
+    }
+
+    /// Whether a new `field` of the page waits for the push of its commits (`review::words`).
+    pub(super) fn text_waits_for_push(c: &Change, field: PrField) -> bool {
+        let ahead = c.source.as_ref().is_some_and(|s| s.ahead.is_some());
+        let changed = c.words.as_ref().and_then(|w| w.of(field)).is_some_and(|w| w.changed);
+        c.pr.as_ref().is_some_and(|p| p.state == PrState::Open) && (ahead || changed)
     }
 
     pub(super) fn toggle_task(&mut self, nth: usize, cx: &mut Context<Self>) {
@@ -634,8 +649,7 @@ impl Main {
         // Out, not blur: the keyboard sits in gpui-base's field inside this handle, so the handle
         // itself is never the one that loses it.
         if field == PrField::Title {
-            events
-                .push(cx.on_focus_out(&handle, window, |this, _, window, cx| this.save_pr_edit(window, cx)));
+            events.push(cx.on_focus_out(&handle, window, |this, _, _, cx| this.leave_title(cx)));
         }
         self.code.selection = None;
         window.focus(&handle, cx);
@@ -647,6 +661,7 @@ impl Main {
             style,
             focused: 0,
             start: String::new(),
+            read: pr_text(c, field),
             asking: false,
             unsaved: text.is_some(),
             _events: events,
@@ -732,17 +747,20 @@ impl Main {
                     crate::frames::notify(cx);
                 }
             }
-            // Leaving the field saves a title, and this one could not be.
-            false if edit.unsaved => self.close_pr_edit(window, cx),
-            // One that was kept while its page was read has no keyboard to leave: it gets it back first.
-            false if !edit.input.read(cx).focus_handle.is_focused(window) => {
-                let field = edit.input.read(cx).focus_handle.clone();
-                window.focus(&field, cx);
-            }
             false => {
-                self.leave_field(window, cx);
-                crate::frames::notify(cx);
+                let act = ToastAct::RestoreEdit { key: edit.key.clone(), field: edit.field, text: typed };
+                self.close_pr_edit(window, cx);
+                self.warn("Changes to the title discarded", Some(act));
             }
+        }
+    }
+
+    /// Leaving the title's field sends nothing: with nothing typed it closes, else it stays open.
+    fn leave_title(&mut self, cx: &mut Context<Self>) {
+        let same =
+            |e: &mut PrEdit| e.field == PrField::Title && !e.unsaved && e.text(cx).trim() == e.start.trim();
+        if self.editing.pr_edit.take_if(same).is_some() {
+            crate::frames::notify(cx);
         }
     }
 
@@ -755,6 +773,11 @@ impl Main {
     }
 
     pub(super) fn save_pr_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_pr_edit_as(false, window, cx);
+    }
+
+    /// `now`: it does not wait for the push.
+    pub(super) fn save_pr_edit_as(&mut self, now: bool, window: &mut Window, cx: &mut Context<Self>) {
         // Where its page cannot be saved to now it stays open, and one whose page was left is taken by
         // `drop_moved_pr_edit`, which offers it again.
         let Some(edit) = self.editing.pr_edit.take_if(|e| {
@@ -768,19 +791,29 @@ impl Main {
         crate::frames::notify(cx);
         let Some(Load::Ready(c)) = self.reading.detail() else { return };
         let text = edit.text(cx).trim().to_string();
-        if text != pr_text(c, edit.field) && text != edit.start.trim() {
-            self.save_pr_text(&edit.key, edit.field, text, cx);
+        let wrote = text != pr_text(c, edit.field) && text != edit.start.trim();
+        if wrote || (now && c.words.as_ref().is_some_and(|w| w.of(edit.field).is_some())) {
+            self.save_pr_text(&edit.key, edit.field, (text, Some(edit.read)), now, cx);
         }
     }
 
-    /// Writes the title or the description of the page in front, which is that of `key`.
-    fn save_pr_text(&mut self, key: &DetailKey, field: PrField, text: String, cx: &mut Context<Self>) {
+    /// Writes the title or the description of the page in front, which is that of `key`. `on`: the text it was
+    /// written on, where that is not what the page has now.
+    fn save_pr_text(
+        &mut self,
+        key: &DetailKey,
+        field: PrField,
+        (text, on): (String, Option<String>),
+        now: bool,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(Load::Ready(c)), Some(session), Some(repo)) =
             (self.reading.detail(), self.detail_session(), self.reading.detail_repo())
         else {
             return;
         };
         let current = pr_text(c, field);
+        let read = self.editing.may_stand(key, field, on.unwrap_or_else(|| current.clone()));
         let mut spec = OpSpec {
             guesses: Vec::new(),
             also: Vec::new(),
@@ -791,12 +824,12 @@ impl Main {
             repo,
             branch: None,
         };
-        let host = c.pr.as_ref().map(|p| p.id);
-        let on_host = c.pr.as_ref().map(|p| (p.id, p.source_branch.clone()));
+        let (host, page) = (c.pr.as_ref().map(|p| p.id), key.clone());
         let local = c.local.as_ref().map(|l| (l.branch.clone(), l.parent.clone().unwrap_or_default()));
-        let typed = self.text_is_saved(key, field, &text);
+        let waits = !now && Self::text_waits_for_push(c, field);
+        let typed = self.text_is_saved(key, field, &text, waits);
         let ticket = match (field, host) {
-            (PrField::Title, Some(id)) => {
+            (PrField::Title, Some(id)) if !waits => {
                 Some(self.edit_pr(repo, id, super::guess::PrEdit::Title(text.clone())))
             }
             _ => None,
@@ -805,21 +838,10 @@ impl Main {
         spec.guesses.extend(ticket.as_ref().map(|t| t.guess()));
         self.run_op(
             spec,
-            move || match (field, host, local) {
-                (PrField::Description, _, local) => {
-                    write_description(&session, on_host, local, &current, &text)
-                }
-                (PrField::Title, Some(id), _) => {
-                    session.forge.update_pr_text(id, Some(&text), None)?;
-                    Ok(format!("#{id}: {} saved", field.label()))
-                }
-                (PrField::Title, None, Some((branch, parent))) => {
-                    undo::recorded(session.git()?, format!("title {branch}"), |git| {
-                        refuse_open(git, session.forge.as_ref(), &branch)?;
-                        set_pr_text(git, &branch, &parent, field, &text)
-                    })
-                }
-                (PrField::Title, None, None) => anyhow::bail!("nothing to write the {} to", field.label()),
+            move || match (host, local) {
+                (Some(id), _) => write_text(&page.git(&session)?, &session, id, (field, &text), &read, now),
+                (None, Some(local)) => write_local(&session, local, (field, &text), &current),
+                (None, None) => anyhow::bail!("nothing to write the {} to", field.label()),
             },
             move |this, result, cx| match result {
                 Ok(msg) => {
@@ -835,7 +857,11 @@ impl Main {
                     if let Some(t) = ticket {
                         this.settle_pr(t, false);
                     }
-                    this.text_stayed(typed, &e, cx)
+                    this.text_stayed(typed, &e, cx);
+                    // The page was read before the one it was not written on.
+                    if e.is::<WrittenSince>() {
+                        this.reload_detail(cx);
+                    }
                 }
             },
             cx,
@@ -992,7 +1018,6 @@ impl Main {
             return;
         }
         let host = c.pr.as_ref().map(|p| p.id);
-        let on_host = c.pr.as_ref().map(|p| (p.id, p.source_branch.clone()));
         // A host that takes no upload from here: the file is kept as the change's asset, to go
         // up once it can, and the editor says so rather than putting in a line that shows nothing.
         let nowhere = || Goes::Nowhere(Why::NoPlace { tries: false });
@@ -1040,12 +1065,19 @@ impl Main {
                 if refused || editing {
                     return Ok((lines, None));
                 }
-                let was = match host {
-                    Some(id) => session.forge.get_pr(id)?.written().trim().to_string(),
-                    None => raw,
+                let put = |was: &str| crate::markdown::put_chunks(was, at, &lines);
+                let field = PrField::Description;
+                let said = match (host, local) {
+                    (Some(id), _) => {
+                        let pr = session.forge.get_pr(id)?;
+                        let unsent = words::unsent(git, session.forge.as_ref(), &pr)?;
+                        let was =
+                            unsent.as_ref().map_or_else(|| pr.written(), |u| u.stands(&pr, field)).trim();
+                        write_text(git, &session, id, (field, &put(was)), &[was.to_string()], false)?
+                    }
+                    (None, Some(local)) => write_local(&session, local, (field, &put(&raw)), &raw)?,
+                    (None, None) => anyhow::bail!("nothing to write the description to"),
                 };
-                let text = crate::markdown::put_chunks(&was, at, &lines);
-                let said = write_description(&session, on_host, local, &was, &text)?;
                 Ok((lines, Some(said)))
             },
             move |this, result, cx| {
@@ -1681,6 +1713,9 @@ pub(super) struct Caret {
 }
 
 pub(super) fn written_description(c: &Change) -> String {
+    if let Some(new) = c.words.as_ref().and_then(|w| w.description.as_ref()) {
+        return new.text.clone();
+    }
     c.pr.as_ref().and_then(|p| p.description_raw.clone()).unwrap_or_else(|| c.description.to_string())
 }
 
@@ -1946,34 +1981,42 @@ impl Main {
 }
 
 impl super::state::OnScreen {
-    pub(super) fn show_pr_text(&mut self, field: PrField, text: &str) -> (String, Option<String>) {
+    /// Shows `text` as what stands, for the push to take along where it `waits`.
+    pub(super) fn show_pr_text(&mut self, field: PrField, text: &str, waits: bool) -> WasShown {
         let Some(Load::Ready(c)) = self.detail_mut() else { return Default::default() };
+        let mut before = WasShown { words: c.words.clone(), ..WasShown::default() };
         match field {
-            // A pull request's title is pressed through `Main::edit_pr`, onto the page's copy.
+            // The host's title is pressed through `Main::edit_pr`, onto the page's copy.
             PrField::Title => {
-                let old = c.title().to_string();
+                before.drawn = c.title().to_string();
                 if c.pr.is_none() {
                     c.name(text.to_string());
                 }
-                (old, None)
             }
             PrField::Description => {
-                let old = std::mem::replace(&mut c.description, text.to_string().into());
-                let raw = c.pr.as_mut().map(|p| p.description_raw.replace(text.to_string()));
-                (old.to_string(), raw.flatten())
+                before.drawn = std::mem::replace(&mut c.description, text.to_string().into()).to_string();
+                before.raw = c.pr.as_ref().and_then(|p| p.description_raw.clone());
+                if let Some(p) = c.pr.as_mut().filter(|_| !waits) {
+                    p.description_raw = Some(text.to_string());
+                }
             }
         }
+        if let Some(pr) = &c.pr {
+            c.words = Unsent::after(c.words.as_ref(), pr, field, waits.then_some(text));
+        }
+        before
     }
 
-    pub(super) fn put_pr_text_back(&mut self, field: PrField, (old, raw): (String, Option<String>)) {
+    pub(super) fn put_pr_text_back(&mut self, field: PrField, before: WasShown) {
         let Some(Load::Ready(c)) = self.detail_mut() else { return };
+        c.words = before.words;
         match field {
-            PrField::Title if c.pr.is_none() => c.name(old),
+            PrField::Title if c.pr.is_none() => c.name(before.drawn),
             PrField::Title => {}
             PrField::Description => {
-                c.description = old.into();
+                c.description = before.drawn.into();
                 if let Some(p) = c.pr.as_mut() {
-                    p.description_raw = raw;
+                    p.description_raw = before.raw;
                 }
             }
         }
@@ -2081,61 +2124,59 @@ fn pr_text(c: &Change, field: PrField) -> String {
     }
 }
 
-/// The one way the app writes a description, the command line's too: to a host pull request
-/// through `put_description`, so its media go up only now, all checked first, and are noted as in
-/// the description once it is written; to a local PR with its media filed as the branch's assets,
-/// to go up when it is pushed. What went up is named, even when a later file stopped the rest.
-fn write_description(
+/// To the pull request `id`, or here until its commits are pushed (`review::words`). What went up with a description
+/// is named, even when a later file stopped the rest.
+fn write_text(
+    git: &murdock_core::git::Git,
     session: &Session,
-    on_host: Option<(u64, String)>,
-    local: Option<(String, String)>,
+    id: u64,
+    (field, text): (PrField, &str),
+    read: &[String],
+    now: bool,
+) -> anyhow::Result<String> {
+    let mut sent: Vec<String> = Vec::new();
+    let read: Vec<&str> = read.iter().map(String::as_str).collect();
+    let edit = Edit { field, text, read: &read, now, cwd: git.root() };
+    let wrote = words::write(git, session.forge.as_ref(), id, &edit, &mut |f| {
+        if f.new {
+            sent.push(f.name.clone())
+        }
+    });
+    match wrote {
+        Ok(wrote) => {
+            let here = match field {
+                PrField::Title => Vec::new(),
+                PrField::Description => murdock_core::forge::charts::left_here(text),
+            };
+            let here: String = here.iter().map(|l| format!("; {l}")).collect();
+            Ok(format!("{}{here}", wrote.says(id, field)))
+        }
+        Err(e) if sent.is_empty() => Err(e),
+        Err(e) => {
+            Err(e.context(format!("the description was not saved; sent to the host: {}", sent.join(", "))))
+        }
+    }
+}
+
+/// To a local PR, with its media filed as the branch's assets, to go up when it is pushed.
+fn write_local(
+    session: &Session,
+    (branch, parent): (String, String),
+    (field, text): (PrField, &str),
     before: &str,
-    text: &str,
 ) -> anyhow::Result<String> {
     use murdock_core::review::assets;
     let git = session.git()?;
-    let takes = assets::Takes { cwd: git.root(), before: Some(before) };
-    match (on_host, local) {
-        (Some((id, branch)), _) => {
-            let mut sent: Vec<String> = Vec::new();
-            let put = assets::put_description(
-                git,
-                session.forge.as_ref(),
-                &branch,
-                id,
-                &takes,
-                text,
-                &mut |f| {
-                    if f.new {
-                        sent.push(f.name.clone())
-                    }
-                },
-                |t| {
-                    session.forge.update_pr_text(id, None, Some(t))?;
-                    Ok(())
-                },
-            );
-            let said = match sent.as_slice() {
-                [] => String::new(),
-                names => format!("; sent to the host: {}", names.join(", ")),
-            };
-            match put {
-                Ok(_) => {
-                    let here = murdock_core::forge::charts::left_here(text);
-                    let here: String = here.iter().map(|l| format!("; {l}")).collect();
-                    Ok(format!("#{id}: description saved{said}{here}"))
-                }
-                Err(e) if said.is_empty() => Err(e),
-                Err(e) => Err(e.context(format!("the description was not saved{said}"))),
-            }
-        }
-        (None, Some((branch, parent))) => undo::recorded(git, format!("describe {branch}"), |git| {
-            refuse_open(git, session.forge.as_ref(), &branch)?;
-            let taken = assets::take_in(git, &branch, text, &takes)?;
-            set_pr_text(git, &branch, &parent, PrField::Description, &taken)
-        }),
-        (None, None) => anyhow::bail!("nothing to write the description to"),
-    }
+    let what = if field == PrField::Title { "title" } else { "describe" };
+    undo::recorded(git, format!("{what} {branch}"), |git| {
+        refuse_open(git, session.forge.as_ref(), &branch)?;
+        let takes = assets::Takes { cwd: git.root(), before: Some(before) };
+        let text = match field {
+            PrField::Title => text.to_string(),
+            PrField::Description => assets::take_in(git, &branch, text, &takes)?,
+        };
+        set_pr_text(git, &branch, &parent, field, &text)
+    })
 }
 
 #[cfg(test)]

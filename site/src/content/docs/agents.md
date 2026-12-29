@@ -96,6 +96,10 @@ Your agent can read a thread with `murdock comments 12 COMMENT`, check whether i
 
 To name a person in a comment, take their handle from `murdock members`. A typed name notifies nobody.
 
+## Write the description
+
+`murdock pr 12 description edit --file FILE` writes the description. While the branch has commits that aren't pushed, the new text waits and `murdock push` sends it with them. Add `--now` to send it at once. If somebody changed the description on the host meanwhile, both are kept: `murdock pr 12 waiting` shows them, and you pick.
+
 ## Save a picture or a file
 
 `murdock asset add FILE --caption TEXT` keeps a screenshot, a recording or a report with the change. The app shows it there, and it stays on your computer. `murdock asset add FILE --describe` also puts the picture in the pull request's description. Recordings play in the app, without sound, if `ffmpeg` is installed. Otherwise they open in your system's player.

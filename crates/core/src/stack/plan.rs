@@ -46,6 +46,8 @@ struct Stood {
     branch: String,
     here: Option<String>,
     on_origin: Option<String>,
+    /// The title or description that waits for its push.
+    words: Option<String>,
 }
 
 /// Something a plan acts on moved since it was made, so it was not run.
@@ -54,7 +56,9 @@ pub struct Moved;
 
 impl std::fmt::Display for Moved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("a branch moved since this was planned, so nothing was done; look again")
+        f.write_str(
+            "a branch or its new text changed since this was planned, so nothing was done; look again",
+        )
     }
 }
 
@@ -65,6 +69,7 @@ impl Stood {
         Stood {
             here: git.branch_exists(&branch).then(|| git.rev_parse(&branch).ok()).flatten(),
             on_origin: git.remote_tip("origin", &branch),
+            words: crate::review::words::mark(git, &branch),
             branch,
         }
     }
@@ -124,7 +129,10 @@ impl Pin {
 
     pub fn said(&self) -> impl Iterator<Item = String> + '_ {
         let at = |tip: &Option<String>| tip.clone().unwrap_or_default();
-        self.stood.iter().map(move |s| format!("{} {} {}", s.branch, at(&s.here), at(&s.on_origin)))
+        self.stood.iter().map(move |s| {
+            let words = s.words.as_ref().map(|w| format!(" {w}")).unwrap_or_default();
+            format!("{} {} {}{words}", s.branch, at(&s.here), at(&s.on_origin))
+        })
     }
 }
 
@@ -219,6 +227,11 @@ pub mod title {
 
     pub fn retarget(id: u64, destination: &str) -> String {
         format!("Point #{id} at {destination}")
+    }
+
+    /// `what`: "description", or "title and description".
+    pub fn words(id: u64, what: &str) -> String {
+        format!("Update the {what} of #{id}")
     }
 
     pub fn link(prs: &[String]) -> String {
@@ -829,6 +842,7 @@ fn restacks(git: &Git, forge: &dyn Forge, store: &Store, branch: &str) -> Result
         plan.notes
             .extend(first_seen(git, &moves, &Sent::known(git, &open), &[])?.into_iter().map(First::note));
         plan.notes.extend(force_note(&push));
+        plan.takes_words(git, forge, open.iter().map(|(_, pr)| pr.id))?;
     }
     let unpushed: Vec<&str> = rebased.into_iter().filter(|b| !push.contains(b)).collect();
     if !unpushed.is_empty() {
@@ -901,6 +915,7 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                     let pushed: Vec<&str> = open.iter().map(|(b, _)| *b).collect();
                     if !pushed.is_empty() {
                         plan.steps.push(sends(git, &moves, &pushed));
+                        plan.takes_words(git, forge, open.iter().map(|(_, pr)| pr.id))?;
                     }
                     plan.moves = !changed.is_empty();
                     match plan.steps.is_empty() {
@@ -949,6 +964,7 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                     true => title::upload_as(&[], &one),
                     false => title::upload_as(&one, &[]),
                 });
+                plan.takes_words(git, forge, [pr.id])?;
                 plan.moves = merges;
                 plan.notes.extend(leaves_base(merges, onto));
                 plan.notes.extend(ahead_notes(git, std::slice::from_ref(&first)));
@@ -1038,6 +1054,22 @@ fn brings(
     Ok((!new.is_empty()).then(|| gets(&To::Pr(pr.id), &new)))
 }
 
+impl Plan {
+    /// The text that waits here for these pull requests goes along.
+    fn takes_words(
+        &mut self,
+        git: &Git,
+        forge: &dyn Forge,
+        prs: impl IntoIterator<Item = u64>,
+    ) -> Result<()> {
+        for unsent in crate::review::words::planned_all(git, forge, prs)? {
+            self.steps.extend(unsent.step());
+            self.notes.extend(unsent.stays());
+        }
+        Ok(())
+    }
+}
+
 /// The step that sends them, if any has something to send.
 pub(super) fn upload_step(look: &super::Look, branches: &[&str]) -> Option<String> {
     let goes: Vec<&str> = branches.iter().copied().filter(|b| look.sends(b)).collect();
@@ -1073,6 +1105,15 @@ fn pushes(
             Intent::Kept => {}
         }
     }
+    let open = intents.iter().filter_map(|i| match i {
+        Intent::Standing(pr) | Intent::Retarget(pr) => Some(pr.id),
+        Intent::Create | Intent::Kept => None,
+    });
+    let mut words = Plan::default();
+    words.takes_words(git, forge, open)?;
+    let writes = !words.steps.is_empty();
+    steps.extend(words.steps);
+    notes.extend(words.notes);
     notes.extend(kept_note(chain, intents));
     if let Some((top, _)) = chain.last().filter(|_| opens == Opens::Every) {
         notes.extend(stays_behind(git, store, top));
@@ -1091,6 +1132,7 @@ fn pushes(
     let unheard = look.unasked().is_some();
     let adds = opens == Opens::Every
         && !unheard
+        && !writes
         && asks.puts_back.is_empty()
         && !asks.links.iter().any(links::Link::has_theirs)
         && intents.iter().all(|i| matches!(i, Intent::Create | Intent::Standing(_)));
@@ -1209,6 +1251,7 @@ fn push_as(
             let whose = format!("#{} was opened by {}", pr.id, pr.author);
             let brings = brings(git, &store, &look, &pr, &pr.destination_branch)?;
             plan.notes.splice(0..0, [whose].into_iter().chain(brings));
+            plan.takes_words(git, forge, [pr.id])?;
             plan.asks.goes = vec![super::adds_to(&look, branch, &pr)?];
             return Ok(plan);
         }
@@ -1348,6 +1391,13 @@ pub fn push_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<P
         let steps = vec![title::fetch(branch), title::push_over(branch)];
         let mut plan = plain(git, &Store::load(git)?, &look_for_push(git, forge, &[branch])?, branch, steps)?;
         plan.notes.extend(notes);
+        let open = match forge {
+            Some(forge) => open_of(git, forge, &[branch])?.pop().map(|(_, pr)| (forge, pr.id)),
+            None => None,
+        };
+        if let Some((forge, id)) = open {
+            plan.takes_words(git, forge, [id])?;
+        }
         Ok(plan)
     })
 }

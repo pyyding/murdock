@@ -121,6 +121,8 @@ wire! {
         pub title: String,
         pub description: String,
         pub written: String,
+        /// The title or description above is new, and reviewers do not see it yet.
+        pub words: Option<Waiting>,
         pub author: String,
         pub mine: bool,
         pub state: ChangeState,
@@ -164,6 +166,25 @@ wire! {
         /// Why the host's artifacts are not here, where it did not say them.
         pub artifacts_unread: Option<String>,
     }
+
+    pub struct Waiting {
+        pub says: String,
+        /// Somebody changed it on the host, and a person picks one of the two.
+        pub changed: bool,
+        pub open: bool,
+        pub texts: Vec<WaitingText>,
+    }
+
+    pub struct WaitingText {
+        /// `title` or `description`.
+        pub what: String,
+        pub mine: String,
+        pub host: String,
+    }
+
+    #[derive(Copy)]
+    #[serde(rename_all = "snake_case")]
+    pub enum WaitingAct { Send, UseMine, Discard }
 
     pub struct ArtifactRow {
         pub key: String,
@@ -619,6 +640,7 @@ wire! {
     pub enum Edit {
         Title { was: String, now: String },
         Description { was: String, now: String },
+        Waiting { act: WaitingAct, texts: Vec<WaitingText> },
         Draft { on: bool },
         Reviewers { add: Vec<String>, remove: Vec<String> },
         AskAgain { who: String },

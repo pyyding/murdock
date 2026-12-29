@@ -204,6 +204,8 @@ const CONNECTION: Flag = val(
 );
 const REBUILD: Flag = on(&["--rebuild"], "index the repository again first");
 
+const NOW: Flag = on(&["--now"], "send it at once, also while its commits wait");
+const WAITS: &str = "On an open pull request it waits here while the branch has commits you have not pushed, and goes out with them. It never goes over a text somebody else changed: then both stay, and a person picks (`waiting`).";
 const HELD: &str = "Comments held back in your review go with it: they are shown first and wait for a yes.";
 const TARGET_NOTE: &str =
     "A target is a pull request number, a branch or commit, base..head, staged, unstaged or uncommitted.";
@@ -571,15 +573,25 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .after()
                     .forms(&["[--json]"])
                     .flags(&[JSON])
-                    .subs(&[s(&["edit"], Shown, "Write the title").forms(&["TEXT|-"])]),
+                    .subs(&[s(&["edit"], Shown, "Write the title").forms(&["TEXT|- [--now]"]).flags(&[NOW]).notes(&[WAITS])]),
                 s(&["description"], Reads, "Its description")
                     .after()
                     .forms(&["[--json]"])
                     .flags(&[JSON])
                     .subs(&[s(&["edit"], Shown, "Write the description")
-                        .forms(&["--file FILE|-", "TEXT|-"])
-                        .flags(&[val(&["--file"], "FILE|-", "take it from a file, or - for stdin")])
-                        .notes(&["An empty text is refused, so this does not clear a description.", "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."])]),
+                        .forms(&["--file FILE|- [--now]", "TEXT|- [--now]"])
+                        .flags(&[val(&["--file"], "FILE|-", "take it from a file, or - for stdin"), NOW])
+                        .notes(&[WAITS, "An empty text is refused, so this does not clear a description.", "A line `![alt](FILE)` or `![alt](asset:N)` in a description puts that picture or recording there: it is kept as an asset and goes up through the connection's artifact storage, now or at push, and only its link changes. `asset:N` with no caption of its own shows the asset's `--caption` under it."])]),
+                s(&["waiting"], Reads, "The new title or description that waits here, beside what reviewers see")
+                    .after()
+                    .forms(&["[--json]"])
+                    .flags(&[JSON])
+                    .subs(&[
+                        s(&["send"], Shown, "Send it now, before the commits")
+                            .forms(&["[--over] [--yes]"])
+                            .flags(&[on(&["--over"], "where somebody changed the text on the host, yours takes its place, after a yes"), YES]),
+                        s(&["discard"], Asks, "Throw it away; reviewers keep what they see").forms(&["[--yes]"]).flags(&[YES]),
+                    ]),
                 s(&["approve"], Asks, "Approve it, optionally requiring the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),
                 s(&["unapprove"], Shown, "Take your approval back").after(),
                 s(&["request-changes"], Asks, "Ask for changes on the reviewed commit").after().forms(&["[HEAD] [--yes]"]).flags(&[YES]).notes(&[HELD]),

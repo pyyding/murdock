@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 
 use super::attachments::Store;
 use super::library::{Document, Library};
-use super::{drafts::Drafts, pending::PendingComments, seen::Seen};
+use super::{drafts::Drafts, pending::PendingComments, seen::Seen, words::Words};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
@@ -65,6 +65,7 @@ impl Owner {
                 self.carry::<Drafts>(git_dir, &token)?;
                 self.carry::<PendingComments>(git_dir, &token)?;
                 self.carry::<Seen>(git_dir, &token)?;
+                self.carry::<Words>(git_dir, &token)?;
             }
         }
         Ok(self)

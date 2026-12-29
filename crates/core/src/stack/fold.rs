@@ -17,6 +17,7 @@ use crate::git::journal::Recording;
 use crate::git::{CommitMessage, Git, Move, twelve};
 use crate::notice::GitSaid;
 use crate::progress::{self, Progress};
+use crate::review::words::{self, Unsent};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shape {
@@ -62,6 +63,8 @@ pub struct Plan {
     pub deleted: bool,
     /// The commits it sends that were never pushed, a sentence for what gets them.
     pub news: Vec<String>,
+    /// The new titles and descriptions that go with what it pushes, or stay.
+    pub words: Vec<Unsent>,
     /// What the host is told is one stack afterwards.
     pub link: Option<Link>,
 }
@@ -105,6 +108,7 @@ impl Plan {
             Act::Move { to } => title::retarget(d.pr, to),
             _ => title::close_folded(d.pr),
         }));
+        steps.extend(self.words.iter().filter_map(Unsent::step));
         steps.extend(self.link.as_ref().map(Link::title));
         steps
     }
@@ -116,7 +120,15 @@ impl Plan {
             format!("{} is gone from origin, and what it has goes into {}", self.branch, self.parent)
         });
         let first = first.chain(self.puts_back.iter().map(Back::to_string)).chain(deleted);
-        first.chain(self.news.iter().cloned()).chain(self.link.as_ref().map(Link::title)).collect()
+        first
+            .chain(self.news.iter().cloned())
+            .chain(self.of_words())
+            .chain(self.link.as_ref().map(Link::title))
+            .collect()
+    }
+
+    fn of_words(&self) -> impl Iterator<Item = String> + '_ {
+        self.words.iter().flat_map(|u| u.step().into_iter().chain(u.stays()))
     }
 
     /// Every branch it moves with where that is, a line each.
@@ -145,7 +157,8 @@ impl Plan {
             let (branch, parent) = (&self.branch, &self.parent);
             format!("Somebody deleted {branch} on origin. What it has still goes into {parent}.")
         });
-        let new = self.news.iter().map(|n| format!("{n}."));
+        let new = self.news.iter().cloned().chain(self.words.iter().filter_map(Unsent::step));
+        let new = new.map(|n| format!("{n}.")).chain(self.words.iter().filter_map(Unsent::stays));
         deeds.chain(approved).chain(back).chain(deleted).chain(new).collect()
     }
 
@@ -449,6 +462,7 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
         puts_back: Vec::new(),
         deleted: look.is_gone(branch),
         news: Vec::new(),
+        words: Vec::new(),
         link: None,
         tip,
         parent_tip: base,
@@ -526,6 +540,8 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
         })
         .collect();
     plan.news = news(git, &store, &sent, Some((&parent, branch)))?;
+    let gets = plan.moves.iter().filter(|m| m.pushed).filter_map(|m| m.pr);
+    plan.words = words::planned_all(git, forge, gets)?;
     if plan.moves.len() > 1 {
         let does =
             links::Does { from: branch, to: &parent, closes: closes.as_ref(), replaced: None, through: None };
@@ -748,6 +764,8 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
             Ok(false) => format!("#{id} closed by the host: {body}"),
         });
     }
+    let went = plan.words.iter().filter_map(|u| words::send_along(git, forge, u.id));
+    log.extend(went.flat_map(|w| w.lines()));
     log.extend(links::told(forge, plan.link.as_ref(), None));
     Ok(match wrong.is_empty() {
         true => Report::ok(log),
