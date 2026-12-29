@@ -253,6 +253,7 @@ fn link(project: &Project, import: &str, name: &str, signs: &[usize]) -> Option<
         from_dir: root.join(Path::new(project.from).parent().unwrap()),
         root,
         home: Some(dir.path().join("home")),
+        machine: dir.path().join("machine"),
         env: BTreeMap::from(
             [("JAVA_HOME", "java"), ("DOTNET_ROOT", "dotnet")]
                 .map(|(name, folder)| (name.to_string(), dir.path().join(folder).display().to_string())),

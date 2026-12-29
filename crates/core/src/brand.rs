@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -206,6 +207,30 @@ pub fn claim() -> anyhow::Result<()> {
 /// Under a test or on the fake host.
 pub fn rehearsed() -> bool {
     tested().is_some() || fake_host()
+}
+
+/// What stands for `/` in the paths where the languages' own files are looked for: under a test, a folder in its home.
+pub fn machine() -> PathBuf {
+    match tested() {
+        None => PathBuf::from("/"),
+        Some(_) => home().map_or_else(|| PathBuf::from("/nonexistent"), |home| home.join("machine")),
+    }
+}
+
+/// The variables that may be believed: under a test, none of the places they name is outside its home.
+pub fn believed(all: BTreeMap<String, String>) -> BTreeMap<String, String> {
+    if tested().is_none() {
+        return all;
+    }
+    let home = home();
+    let ours = |value: String| {
+        if !value.starts_with('/') {
+            return Some(value);
+        }
+        let parts = std::env::split_paths(&value).filter(|at| home.as_ref().is_some_and(|h| is_in(at, h)));
+        std::env::join_paths(parts).ok()?.into_string().ok().filter(|left| !left.is_empty())
+    };
+    all.into_iter().filter_map(|(name, value)| Some((name, ours(value)?))).collect()
 }
 
 /// Under a test, on the fake host, or in a home that is not the person's own.

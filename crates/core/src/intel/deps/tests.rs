@@ -18,6 +18,7 @@ fn ctx(dir: &Path, from: &str) -> Ctx {
         root,
         from_dir,
         home: Some(dir.join("home")),
+        machine: dir.join("machine"),
         env,
         shell: Default::default(),
         cache: dir.join("cache"),

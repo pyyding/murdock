@@ -48,6 +48,7 @@ fn ctx(dir: &Path) -> Ctx {
         root: dir.join("repo"),
         from_dir: dir.join("repo/packages/a"),
         home: Some(dir.join("home")),
+        machine: dir.join("machine"),
         env: BTreeMap::from([
             ("CARGO_HOME".into(), dir.join("home/.cargo").display().to_string()),
             ("GOROOT".into(), dir.join("go").display().to_string()),

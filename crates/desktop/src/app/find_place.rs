@@ -10,7 +10,8 @@
 //!                   around a hunk; windows of three widths; steps, scrolls and another file. Held apart: a push that
 //!                   moves a line past another, or writes two lines side by side anew; a match that lines come to the
 //!                   base push out of sight; where a match comes back once there was none; and how far the page is
-//!                   scrolled where no line on the screen is left, or a bracket is the first of them.
+//!                   scrolled where no line on the screen but brackets is left, or a bracket over the first other one may be
+//!                   another between the same two lines.
 //! Reference:        [`Page`] below: every line and comment there ever was, in order, dead ones too.
 //! Production path:  `Hits::search` and `Hits::carry`, through `Main` as the app calls them.
 //! Prove it rejects: with `find.rs`, `diffview.rs`, `app/tabs.rs`, `page/lines.rs` of 821160778 both tests fail. With
@@ -525,6 +526,27 @@ fn grown(was: &Screen<Item>, now: &Screen<Item>, above: bool) -> f32 {
     }
 }
 
+/// How far down the page may stand: the first row on the screen that is still there has not moved. A bracket over it,
+/// there or gone, may be taken for any that stands now between the same two rows, since all brackets read alike.
+/// `None` where only brackets are left.
+fn may_stand(was: &Screen<Item>, now: &Screen<Item>) -> Option<Vec<f32>> {
+    let is_bracket = |item: &&Item| item.3 == "}";
+    let there = |item: &Item| now.rows.iter().position(|now| now.as_ref() == Some(item));
+    let (first, _) = was.on().next()?;
+    let (at, to) = was.on().filter(|(_, i)| !is_bracket(i)).find_map(|(at, i)| Some((at, there(i)?)))?;
+    let over = was.rows[..first].iter().rev().flatten().filter(|i| !is_bracket(i)).find_map(there);
+    let others = (over.map_or(0, |over| over + 1)..to)
+        .filter(|&to| now.rows[to].as_ref().is_some_and(|i| is_bracket(&i)))
+        .flat_map(|to| {
+            was.on()
+                .take_while(|(on, _)| *on < at)
+                .filter(|(_, i)| is_bracket(i))
+                .map(move |(on, _)| (on, to))
+        });
+    let down = |(at, to): (usize, usize)| was.down + (to as f32 - at as f32) * crate::theme::DIFF_ROW_H;
+    Some(std::iter::once((at, to)).chain(others).map(|moved| down(moved).max(0.)).collect())
+}
+
 fn keeps_its_place(cx: &mut TestAppContext, acts: &[Act]) {
     let mut page = Page::new();
     let mut w = searched(cx, &page);
@@ -701,9 +723,9 @@ fn keeps_its_place(cx: &mut TestAppContext, acts: &[Act]) {
         // An open box is itself held where it is on the screen.
         if !shifts && !w.does(|m, _, _| m.composer.is_some()) {
             let (now, end) = w.screen(&page);
-            // A bracket among others may be another of them.
-            if let Some((down, _)) = screen.stays(&now, |_| false).filter(|(_, (.., text))| text != "}") {
-                assert_eq!(now.down, down.min(end), "{said}: the page scrolled by itself");
+            if let Some(stands) = may_stand(&screen, &now) {
+                let stands: Vec<f32> = stands.into_iter().map(|down| down.min(end)).collect();
+                assert!(stands.contains(&now.down), "{said}: it scrolled to {} of {stands:?}", now.down);
             }
         }
         (stood, shown) = (now, there);
@@ -787,6 +809,8 @@ fn each_way_the_code_is_laid_out_anew_keeps_the_match() {
         ],
         // The foot of a comment is the first row on the screen, over the thread that folds.
         vec![Act::Says(Aim::Near(0), true), Act::Expands(35, true), Act::Resolves(Aim::Any(92))],
+        // The brackets at the top of the screen go, and others come in their place.
+        vec![Act::Says(Aim::Near(1), false), Act::Scrolls(11), Act::Steps(4), Act::Merges(Aim::Near(0), 23)],
     ];
     for acts in ways.into_iter().map(from_there).chain(screens) {
         let acts: Vec<Act> = acts;

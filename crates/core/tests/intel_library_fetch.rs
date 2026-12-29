@@ -51,6 +51,7 @@ fn a_library_comes_from_its_registry_and_from_nowhere_else() {
         root: dir.path().join("repo"),
         from_dir: dir.path().join("repo"),
         home: Some(dir.path().join("home")),
+        machine: dir.path().join("machine"),
         env: BTreeMap::from([("CARGO_HOME".into(), dir.path().join("home/.cargo").display().to_string())]),
         shell: Default::default(),
         cache: dir.path().join("cache"),

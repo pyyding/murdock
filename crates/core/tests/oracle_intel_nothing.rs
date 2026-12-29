@@ -12,12 +12,12 @@
 mod oracle;
 mod support;
 
-use murdock_core::brand::NAME;
+use murdock_core::brand::{self, NAME};
 use murdock_core::intel::index::Index;
 use murdock_core::intel::peek::{self, LINES, Peeked, Spot};
 use proptest::prelude::*;
 use support::tool::{files_of, spot_at};
-use support::{repo, sh};
+use support::{own_home, repo, sh};
 
 const FILES: [(&str, &str); 12] = [
     (
@@ -237,4 +237,24 @@ fn a_module_is_said_to_be_the_library_itself() {
         let found = peek::peek(&git, &index, name, Some(from), None, None, LINES);
         assert_eq!(found.nothing.as_deref(), Some(want), "{name} in {from}");
     }
+}
+
+/// GitHub's machine has a JDK, and `String` was found in it.
+#[test]
+fn a_test_finds_nothing_of_the_machine_it_runs_on() {
+    let home = own_home();
+    assert!(brand::machine().starts_with(home));
+    let bin = home.join("bin").display().to_string();
+    let all = [
+        ("JAVA_HOME", "/usr/lib/jvm/21"),
+        ("PATH", &format!("{bin}:/usr/bin")),
+        ("GOROOT", &bin),
+        ("GOPROXY", "https://go.example"),
+    ];
+    let believed = brand::believed(all.map(|(name, value)| (name.to_string(), value.to_string())).into());
+    let left = [("GOPROXY", "https://go.example"), ("GOROOT", &bin), ("PATH", &bin)];
+    assert_eq!(
+        believed.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect::<Vec<_>>(),
+        left
+    );
 }

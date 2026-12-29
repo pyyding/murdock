@@ -18,6 +18,8 @@ pub struct Ctx {
     /// The folder of the file the name was clicked in, inside `root`.
     pub from_dir: PathBuf,
     pub home: Option<PathBuf>,
+    /// What a path from `/` in a spec starts at: `/`, and a folder of its own in a test.
+    pub machine: PathBuf,
     pub env: BTreeMap<String, String>,
     /// What the person's login shell said of its variables, as far as anybody asked it.
     pub shell: Shell,
@@ -34,10 +36,16 @@ impl Ctx {
             root: root.to_path_buf(),
             from_dir,
             home: crate::brand::home(),
-            env: std::env::vars_os()
-                .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-                .collect(),
-            shell: exact::shell_said(),
+            machine: crate::brand::machine(),
+            env: crate::brand::believed(
+                std::env::vars_os()
+                    .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+                    .collect(),
+            ),
+            shell: match exact::shell_said() {
+                Shell::Said(env) => Shell::Said(crate::brand::believed(env)),
+                unsaid => unsaid,
+            },
             cache: crate::brand::cache_dir().unwrap_or_else(std::env::temp_dir).join("deps"),
         }
     }
@@ -62,13 +70,17 @@ impl Ctx {
     /// A spec's path with `~`, `{env:…}` and `{root}` filled. One string for each folder that stands for `{up}`, from the
     /// file's to the checkout, for `{above}`, over the checkout, and for `{prefix}`, whose `bin` is in the `PATH`.
     pub fn fixed(&self, template: &str) -> Vec<String> {
-        let mut t = template.to_string();
+        let on_machine = |path: &str| match path.strip_prefix('/') {
+            Some(rest) => self.machine.join(rest).display().to_string(),
+            None => path.to_string(),
+        };
+        let mut t = on_machine(template);
         while let Some(start) = t.find("{env:") {
             let Some(len) = t[start..].find('}') else { break };
             let inner = &t[start + 5..start + len];
             let (var, fallback) = inner.split_once('|').unwrap_or((inner, ""));
             let value =
-                self.env.get(var).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| fallback.to_string());
+                self.env.get(var).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| on_machine(fallback));
             t.replace_range(start..=start + len, &value);
         }
         if let Some(rest) = t.strip_prefix("~/") {
@@ -481,6 +493,7 @@ mod tests {
             root: root.join("repo"),
             from_dir: root.join("repo/web/src"),
             home: Some(root.join("home")),
+            machine: root.join("machine"),
             env: BTreeMap::new(),
             shell: Default::default(),
             cache: root.join("cache"),
@@ -489,6 +502,20 @@ mod tests {
 
     fn rule(path: &str) -> SourceRule {
         SourceRule { path: path.into(), package: None, inner: String::new(), version: None, group: None }
+    }
+
+    /// GitHub's machine has a JDK in `/usr/lib/jvm`, and two tests found it there.
+    #[test]
+    fn a_path_of_the_machine_is_the_machine_s_and_in_a_test_the_test_s_own() {
+        let at =
+            |machine: &str, path: &str| Ctx { machine: machine.into(), ..ctx(Path::new("/x")) }.fixed(path);
+        for path in ["/usr/lib/jvm/*/lib/src.zip", "{env:JAVA_HOME|/usr/lib/jvm/*}/lib/src.zip"] {
+            assert_eq!(at("/", path), ["/usr/lib/jvm/*/lib/src.zip"]);
+            assert_eq!(at("/x/machine", path), ["/x/machine/usr/lib/jvm/*/lib/src.zip"]);
+        }
+        let ctx = Ctx::new(Path::new("/x"), "a.java");
+        assert_ne!(ctx.machine, Path::new("/"));
+        assert_eq!(ctx.env.get("PATH"), None, "nor is a variable believed that names a place of the machine");
     }
 
     #[test]

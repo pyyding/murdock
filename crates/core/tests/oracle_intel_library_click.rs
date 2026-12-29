@@ -65,6 +65,7 @@ fn ctx(dir: &Path) -> Ctx {
         root: dir.join("repo"),
         from_dir: dir.join("repo"),
         home: Some(dir.join("home")),
+        machine: dir.join("machine"),
         env: BTreeMap::new(),
         shell: Shell::Said(BTreeMap::new()),
         cache: dir.join("cache"),

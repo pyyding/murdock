@@ -39,7 +39,7 @@ start_xvfb 1280x900x24
 export GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1
 
 python3 -I - "$WORK" <<'PY' &
-import socket, sys, threading, os
+import socket, struct, sys, threading, os
 work = sys.argv[1]
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(("127.0.0.1", 0)); s.listen(64)
@@ -67,12 +67,22 @@ threading.Thread(target=hear, daemon=True).start()
 # The services that look names up for others, by what asks them: glibc, nss-resolve, nss-mdns, and any of
 # them through the system's bus. What is asked has the name in it.
 asked = open(os.path.join(work, "asked"), "a", buffering=1)
+# glibc asks nscd who a user or a group is too, on Ubuntu for every program, and no name on the network is in
+# that. By the numbers of its nscd-client.h: GETPW*, GETGR*, GETFDPW, GETFDGR, INITGROUPS. All else counts.
+USERS = {0, 1, 2, 3, 11, 12, 15}
+def about_users(said):
+    if len(said) < 12:
+        return False
+    _, kind, size = struct.unpack("=iii", said[:12])
+    return kind in USERS and len(said) == 12 + size
 def answer(who, s):
     while True:
         c, _ = s.accept()
         c.settimeout(2)
         try:
-            asked.write(f"{who}: {c.recv(4096)!r}\n")
+            said = c.recv(4096)
+            if who != "nscd/socket" or not about_users(said):
+                asked.write(f"{who}: {said!r}\n")
         except Exception:
             asked.write(f"{who}: a connection, nothing asked\n")
         c.close()
@@ -90,6 +100,20 @@ PY
 for _ in $(seq 50); do [ -s "$WORK/port" ] && break; sleep 0.1; done
 PORT="$(cat "$WORK/port")"
 : > "$WORK/hits"
+
+# As Ubuntu's glibc asks nscd: who the user is does not count, and a name on the network does.
+python3 -I - "$WORK/run/nscd/socket" <<'PY'
+import socket, struct, sys
+for kind, key in [(11, b"passwd"), (1, b"1001"), (13, b"hosts"), (14, b"planted.invalid")]:
+    with socket.socket(socket.AF_UNIX) as s:
+        s.connect(sys.argv[1])
+        s.sendall(struct.pack("=iii", 2, kind, len(key) + 1) + key + b"\0")
+        s.recv(1)  # It is written down once this is closed.
+PY
+if [ "$(grep -c . "$WORK/asked")" != 2 ] || ! grep -q hosts "$WORK/asked" || ! grep -q planted "$WORK/asked"; then
+  echo "FAILED: of two names on the network and two users asked for, this check saw:"; sed 's/^/  /' "$WORK/asked"; exit 1
+fi
+: > "$WORK/asked"
 
 page_line() {
   python3 -I -c 'import json, sys
@@ -169,6 +193,7 @@ sys.exit(box[0].wait())' "$WORK/out-$name" "$PROGRAM" "$@" < "$WORK/in-$name" > 
   fi
   tr '\0' '\n' < "${window%comm}environ" > "$WORK/env-$name"
   grep '^hosts:' "${window%comm}root/etc/nsswitch.conf" > "$WORK/names-$name"
+  ls "${window%comm}root/run" > "$WORK/run-$name"
   exec 5>&-
   for _ in $(seq 50); do [ -z "$(stays "$name")" ] && return; sleep 0.1; done
   "$HERE/scripts/page-end.py" "$WORK/$name"
@@ -187,6 +212,9 @@ fi
 if [ -s "$WORK/asked" ]; then
   echo "FAILED: cut off from the network, a service that looks names up was asked:"; sed 's/^/  /' "$WORK/asked"; exit 1
 fi
+if grep -qx 'nscd\|avahi-daemon\|dbus' "$WORK/run-cut-off"; then
+  echo "FAILED: cut off from the network, the page can reach a service that looks names up"; exit 1
+fi
 if [ "$(cat "$WORK/names-cut-off")" != "hosts: files" ]; then
   echo "FAILED: cut off from the network, names are looked up by more than files: $(cat "$WORK/names-cut-off")"; exit 1
 fi
@@ -204,6 +232,9 @@ if [ "$remote_hits" -eq 0 ]; then
 fi
 if ! grep -q 'leak-[0-9]*\.invalid' "$WORK/asked"; then
   echo "FAILED: with the network no name was looked up either, so this check proves nothing"; exit 1
+fi
+if ! grep -qx nscd "$WORK/run-remote"; then
+  echo "FAILED: with the network the page's own /run was not seen, so this check proves nothing"; exit 1
 fi
 # The app is gone while the page is in a loop without an end: all of it goes too. Without the program
 # outside, WebKit's process of the page stayed for half a minute.
