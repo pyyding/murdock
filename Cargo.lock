@@ -4260,12 +4260,14 @@ dependencies = [
  "block2 0.6.2",
  "chrono",
  "dirs 7.0.0",
+ "gif",
  "gpui-fast",
  "gpui-fast-platform",
  "icu_segmenter",
  "image",
  "libc",
  "murdock-core",
+ "murdock-frames",
  "murdock-kit",
  "murdock-page-lines",
  "objc2 0.6.5",
@@ -4342,6 +4344,15 @@ dependencies = [
  "ttf-parser",
  "ureq",
  "uuid",
+]
+
+[[package]]
+name = "murdock-frames"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gif",
+ "image",
 ]
 
 [[package]]

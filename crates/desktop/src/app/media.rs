@@ -1,6 +1,7 @@
 use super::{Load, Main, artifact_page, diff::DIFF_PAD};
 use crate::off::Off;
 use crate::pictures::img;
+use crate::pictures::still;
 use crate::select;
 use crate::typo::{Role, Size, Typeset};
 use crate::{
@@ -790,7 +791,7 @@ impl Main {
             .size_full()
             .relative()
             .children(
-                shown.map(|file| img(file).absolute().inset_0().size_full().rounded_lg().object_fit(fit)),
+                shown.map(|file| still(file).absolute().inset_0().size_full().rounded_lg().object_fit(fit)),
             )
             .child(ask.absolute().size_full())
             .into_any_element()

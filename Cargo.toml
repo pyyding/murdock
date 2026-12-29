@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bitbucket", "crates/core", "crates/desktop", "crates/desktop/kit", "crates/host-text", "crates/http", "crates/jira", "crates/page", "crates/page-inline", "crates/page-lines", "crates/ratchet", "crates/release"]
+members = ["crates/bitbucket", "crates/core", "crates/desktop", "crates/desktop/kit", "crates/frames", "crates/host-text", "crates/http", "crates/jira", "crates/page", "crates/page-inline", "crates/page-lines", "crates/ratchet", "crates/release"]
 
 [workspace.package]
 # The one place the version is written: every crate, the bundle, the archives and the tag
@@ -51,6 +51,9 @@ opt-level = 3
 # Every row and button is drawn through it: unoptimised, a list of 300 took 3.5 ms a frame and not 3.0.
 [profile.dev.package.murdock-kit]
 opt-level = 2
+# A GIF is unpacked while it plays: unoptimised, a frame of one took 72 ms and not 3.
+[profile.dev.package.murdock-frames]
+opt-level = 3
 # A demo's still is a JPEG to decode on every seek: unoptimised, one took 170 ms.
 [profile.dev.package.image]
 opt-level = 3

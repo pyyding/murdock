@@ -1,7 +1,7 @@
 use super::{Load, Main, composer::Composer};
 use crate::field::Paste;
 use crate::off::Off;
-use crate::pictures::img;
+use crate::pictures::still;
 use crate::rule::{Parts, Ruled as _, Side};
 use crate::session::Session;
 use crate::{
@@ -285,7 +285,9 @@ impl Main {
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.media.open_viewer(vec![file.clone()], file.clone(), cx)
                         }))
-                        .child(img(p.file().to_path_buf()).size_full().object_fit(gpui::ObjectFit::Contain)),
+                        .child(
+                            still(p.file().to_path_buf()).size_full().object_fit(gpui::ObjectFit::Contain),
+                        ),
                 )
                 .child(remove.on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                     field.update(cx, |f, cx| {

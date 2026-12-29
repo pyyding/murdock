@@ -15,6 +15,7 @@ use gpui::{
 
 use crate::icon::{self, Icon};
 use crate::pictures::img;
+use crate::pictures::still;
 use crate::select::{self, Place as At, Selection};
 use crate::theme::{FONT_SM, FONT_XS, ROW_H, SANS, Theme, mono};
 use murdock_core::diagram::kept;
@@ -1545,7 +1546,7 @@ pub fn popover(t: &Theme, card: &Popup, body: Div) -> AnyElement {
 }
 
 pub fn picture(size: f32, path: &Arc<Path>, fallback: impl Fn() -> AnyElement + 'static) -> AnyElement {
-    img(path.clone())
+    still(path.clone())
         .w(px(size))
         .h(px(size))
         .flex_shrink_0()
@@ -1674,7 +1675,7 @@ pub fn face_of(url: Option<&str>) -> Option<Arc<Path>> {
 pub fn avatar(t: &Theme, name: &str, size: f32, picture: Option<&Arc<Path>>) -> AnyElement {
     let Some(path) = picture else { return initials(t, name, size).into_any_element() };
     let (theme, name) = (*t, name.to_string());
-    img(path.clone())
+    still(path.clone())
         .w(px(size))
         .h(px(size))
         .flex_shrink_0()

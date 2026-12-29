@@ -5,7 +5,7 @@ pub(super) use super::place::{ConnectionScope, Place};
 use super::{Main, OrGone, menu::MenuFor, top::More};
 use crate::menu::{Item, Menu};
 use crate::off::Off;
-use crate::pictures::img;
+use crate::pictures::still;
 use crate::typo::{Role, Size, Typeset};
 use crate::{
     icon::{self, Icon},
@@ -894,7 +894,7 @@ pub(super) fn logo(t: &Theme, name: &str, picture: Option<&Arc<std::path::Path>>
     };
     let Some(path) = picture else { return placeholder(t).into_any_element() };
     let theme = *t;
-    img(path.clone())
+    still(path.clone())
         .w(px(LOGO))
         .h(px(LOGO))
         .flex_shrink_0()

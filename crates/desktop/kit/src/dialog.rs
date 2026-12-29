@@ -24,6 +24,15 @@ const MOST_LEFT: usize = 32;
 type Shuts = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 type Ground = Rc<dyn Fn() -> Div>;
 
+thread_local! {
+    static DRAWN: Cell<usize> = const { Cell::new(0) };
+}
+
+/// How many dialogs were drawn so far, in any frame. What was drawn before the last of its frame is under it.
+pub fn drawn() -> usize {
+    DRAWN.get()
+}
+
 /// What is drawn of one.
 pub struct Dialog {
     layer: usize,
@@ -627,6 +636,7 @@ impl<L> Card<L> {
             .occlude()
             .bg(dim.opacity(level))
             .when_some(shuts, |room, shuts| room.on_mouse_down(MouseButton::Left, shuts))
+            .child(canvas(|_, _, _| DRAWN.set(DRAWN.get() + 1), |_, _, _, _| ()).absolute().size_0())
             .child(card);
         div()
             .absolute()

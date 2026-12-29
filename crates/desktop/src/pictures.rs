@@ -5,16 +5,23 @@
 //!
 //! On the screen is what a scroll or a crop leaves of the page, and as much again on each side of it. The pictures of a
 //! page beyond that are read ahead as long as there is room, and are the last to go.
+//!
+//! One that moves plays while it is seen (`reel`): on the screen, under no dialog, in the window in front. One timer
+//! asks for the frame in which the next of them is due, and with none seen there is no timer.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use crate::reel::{self, Opened, Reel};
 use gpui::{
-    AnyElement, App, Bounds, Element, GlobalElementId, Img, ImgResourceLoader, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Refineable, Resource, Style, StyleRefinement, Styled, StyledImage, Window,
+    AnyElement, App, Asset, Bounds, Element, EntityId, GlobalElementId, ImageCacheError, ImageSource, Img,
+    ImgResourceLoader, InspectorElementId, IntoElement, LayoutId, Pixels, Refineable, RenderImage, Resource,
+    Style, StyleRefinement, Styled, StyledImage, Task, Window,
 };
+use murdock_kit::dialog;
 
 /// Decoded bytes, and as many again in textures: some seven screenshots of a large window.
 const MOST: usize = 64 << 20;
@@ -22,6 +29,12 @@ const MOST: usize = 64 << 20;
 const SMALL: usize = 1 << 20;
 /// What one is taken for until it is decoded: a large screenshot of a phone.
 const UNREAD: usize = 14 << 20;
+/// What those that play may take together: one of 4K, or some 25 of an ordinary size.
+const PLAYING: usize = 288 << 20;
+/// One not seen for this long begins anew.
+const FORGOTTEN: Duration = Duration::from_secs(10);
+/// How soon a frame that was due and not unpacked is looked for again.
+const SOON: Duration = Duration::from_millis(8);
 
 struct Shown {
     most: usize,
@@ -44,14 +57,79 @@ thread_local! {
         RefCell::new(Shown { most: MOST, small: SMALL, frame: 1, pictures: HashMap::new() });
 }
 
+#[derive(Default)]
+struct Playing {
+    reels: HashMap<Arc<Path>, Runs>,
+    /// Those that move in the frame being drawn, and how many dialogs were drawn before each.
+    drawn: Vec<(Arc<Path>, usize)>,
+    /// Pressed, where nothing moves by itself.
+    asked: HashSet<Arc<Path>>,
+    /// Asks for the next frame.
+    next: Option<Task<()>>,
+    /// Somebody waits for `FORGOTTEN` to be over.
+    forgets: bool,
+}
+
+struct Runs {
+    reel: Reel,
+    weight: usize,
+    /// It plays in the frame drawn last.
+    seen: bool,
+    /// It is in that frame, if only standing under a dialog.
+    drawn: bool,
+    /// Since when it is not.
+    left: Instant,
+}
+
+thread_local! {
+    static MOVING: RefCell<Playing> = RefCell::default();
+}
+
+/// A picture as it is read. gpui's own reader unpacks every frame of one that moves before it shows the first.
+enum Read {}
+
+impl Asset for Read {
+    type Source = Arc<Path>;
+    type Output = Result<Opened, ImageCacheError>;
+
+    fn load(file: Arc<Path>, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
+        let others = ImgResourceLoader::load(Resource::Path(file.clone()), cx);
+        async move {
+            match reel::open(&file) {
+                Ok(Some(opened)) => Ok(opened),
+                Ok(None) => others.await.map(|still| Opened { still, moves: None }),
+                Err(e) => {
+                    tracing::warn!(target: "murdock::ui", "picture {}: {e:#}", file.display());
+                    Err(e.into())
+                }
+            }
+        }
+    }
+}
+
 /// The picture in a file. Its size is its style's to say, as it may not be read yet.
 pub fn img(file: impl Into<Arc<Path>>) -> Picture {
-    let file = file.into();
-    Picture { img: Some(gpui::img(file.clone())), style: StyleRefinement::default(), file }
+    picture(file.into(), true)
+}
+
+/// The same without its movement: a face, or a small picture that leads to the large one.
+pub fn still(file: impl Into<Arc<Path>>) -> Picture {
+    picture(file.into(), false)
+}
+
+fn picture(file: Arc<Path>, moves: bool) -> Picture {
+    let of = file.clone();
+    let source = ImageSource::Custom(Arc::new(move |window, cx| {
+        let read = window.use_asset::<Read>(&of, cx)?;
+        let frame = || MOVING.with_borrow(|m| m.reels.get(&of)?.reel.shown().cloned()).filter(|_| moves);
+        Some(read.map(|opened| frame().unwrap_or(opened.still)))
+    }));
+    Picture { img: Some(gpui::img(source)), style: StyleRefinement::default(), file, moves }
 }
 
 pub struct Picture {
     file: Arc<Path>,
+    moves: bool,
     style: StyleRefinement,
     /// Until it is drawn.
     img: Option<Img>,
@@ -110,10 +188,13 @@ impl Element for Picture {
         let near = around.intersects(&bounds);
         let drawn = near && !bounds.is_empty() && mask.intersects(&bounds);
         if SHOWN.with_borrow_mut(|shown| shown.wants(&self.file, near)) && !drawn {
-            window.use_asset::<ImgResourceLoader>(&Resource::Path(self.file.clone()), cx);
+            window.use_asset::<Read>(&self.file, cx);
         }
         if !drawn {
             return None;
+        }
+        if self.moves {
+            seen(&self.file, window, cx);
         }
         let mut img = self.img.take()?;
         *img.style() = std::mem::take(&mut self.style);
@@ -143,8 +224,198 @@ impl Element for Picture {
     }
 }
 
+/// `file` is drawn, on the screen. Once all of the frame is, those that move play on.
+fn seen(file: &Arc<Path>, window: &mut Window, cx: &mut App) {
+    let Some(Ok(Opened { moves: Some(_), .. })) = cx.fetch_asset::<Read>(file) else { return };
+    let first = MOVING.with_borrow_mut(|m| {
+        m.drawn.push((file.clone(), dialog::drawn()));
+        m.drawn.len() == 1
+    });
+    if first {
+        let view = window.current_view();
+        window.defer(cx, move |window, cx| play_on(view, window, cx));
+    }
+}
+
+fn play_on(view: EntityId, window: &mut Window, cx: &mut App) {
+    let now = cx.background_executor().now();
+    let in_front = window.is_window_active() && window.is_visible();
+    let mut drawn = MOVING.with_borrow_mut(|m| std::mem::take(&mut m.drawn));
+    MOVING.with_borrow_mut(|m| {
+        for (file, _) in &drawn {
+            if let Some(runs) = m.reels.get_mut(file) {
+                runs.drawn = true;
+            }
+        }
+    });
+    drawn.retain(|(_, under)| in_front && *under == dialog::drawn());
+    let mut plays: Vec<(Arc<Path>, reel::Moves)> = Vec::new();
+    for (file, _) in drawn {
+        let Some(Ok(Opened { moves: Some(moves), .. })) = cx.fetch_asset::<Read>(&file) else { continue };
+        let still = cx.reduce_motion() && !MOVING.with_borrow(|m| m.asked.contains(&file));
+        if !still && !reel::too_large(moves) {
+            plays.push((file, moves));
+        }
+    }
+    let gone = MOVING.with_borrow_mut(|m| m.play(&plays, now));
+    gone.into_iter().for_each(|image| cx.drop_image(image, Some(window)));
+    let due = |now| MOVING.with_borrow(|m| m.seen().filter_map(|runs| runs.reel.due(now)).min());
+    if due(now).is_none() {
+        return;
+    }
+    let next = window.spawn(cx, async move |cx| {
+        loop {
+            let now = cx.background_executor().now();
+            if MOVING.with_borrow_mut(|m| m.reels.values_mut().any(|r| r.seen && r.reel.ready(now))) {
+                let _ = cx.update(|_, cx| cx.notify(view));
+                return;
+            }
+            let Some(due) = due(now) else { return };
+            cx.background_executor().timer(due.saturating_duration_since(now).max(SOON)).await;
+        }
+    });
+    MOVING.with_borrow_mut(|m| m.next = Some(next));
+}
+
+impl Playing {
+    fn seen(&self) -> impl Iterator<Item = &Runs> {
+        self.reels.values().filter(|runs| runs.seen)
+    }
+
+    fn weight(&self) -> usize {
+        self.reels.values().map(|runs| runs.weight).sum()
+    }
+
+    /// These are seen: each plays on, or begins if there is room. The frames of those that went for it.
+    fn play(&mut self, files: &[(Arc<Path>, reel::Moves)], now: Instant) -> Vec<Arc<RenderImage>> {
+        // First those that play: none of them makes room for another.
+        for (file, _) in files {
+            if let Some(runs) = self.reels.get_mut(file) {
+                (runs.seen, runs.drawn) = (true, true);
+            }
+        }
+        let mut gone = Vec::new();
+        for (file, moves) in files {
+            let weight = reel::weight(*moves);
+            if self.reels.contains_key(file) {
+                continue;
+            }
+            gone.extend(self.make_room(weight));
+            if self.weight() + weight <= PLAYING {
+                let reel = Reel::start(file, *moves);
+                self.reels.insert(file.clone(), Runs { reel, weight, seen: true, drawn: true, left: now });
+            }
+        }
+        gone
+    }
+
+    /// Ends those longest unseen until there is room for `more`, and gives back the frames they showed.
+    fn make_room(&mut self, more: usize) -> Vec<Arc<RenderImage>> {
+        let mut gone = Vec::new();
+        while self.weight() + more > PLAYING {
+            let unseen = self.reels.iter().filter(|(_, runs)| !runs.drawn).min_by_key(|(_, runs)| runs.left);
+            let Some(file) = unseen.map(|(file, _)| file.clone()) else { break };
+            gone.extend(self.end(&file));
+        }
+        gone
+    }
+
+    fn end(&mut self, file: &Arc<Path>) -> Option<Arc<RenderImage>> {
+        self.asked.remove(file);
+        self.reels.remove(file)?.reel.into_shown()
+    }
+
+    /// As a frame begins: what was seen in the last one goes on. The frames that no longer show.
+    fn step(&mut self, now: Instant) -> Vec<Arc<RenderImage>> {
+        self.next = None;
+        self.drawn.clear();
+        let step = |runs: &mut Runs| {
+            if std::mem::take(&mut runs.drawn) {
+                runs.left = now;
+            }
+            std::mem::take(&mut runs.seen).then(|| runs.reel.step(now)).flatten()
+        };
+        self.reels.values_mut().filter_map(step).collect()
+    }
+
+    /// Ends what was not drawn for `FORGOTTEN`. The frames it showed, and when the next is to end.
+    fn forget(&mut self, now: Instant) -> (Vec<Arc<RenderImage>>, Option<Instant>) {
+        let gone = |runs: &Runs| (!runs.drawn).then(|| runs.left + FORGOTTEN);
+        let over = self.reels.iter().filter(|(_, runs)| gone(runs).is_some_and(|at| at <= now));
+        let over: Vec<_> = over.map(|(file, _)| file.clone()).collect();
+        let frames = over.iter().filter_map(|file| self.end(file)).collect();
+        (frames, self.reels.values().filter_map(gone).min())
+    }
+}
+
+/// Once a frame is drawn: whatever is not in it ends after a while, whether or not another is ever drawn.
+fn forget_the_unseen(window: &mut Window, cx: &mut App) {
+    if MOVING.with_borrow(|m| m.forgets || m.reels.values().all(|runs| runs.drawn)) {
+        return;
+    }
+    MOVING.with_borrow_mut(|m| m.forgets = true);
+    let waits = window.spawn(cx, async move |cx| {
+        loop {
+            let now = cx.background_executor().now();
+            let (gone, next) = MOVING.with_borrow_mut(|m| m.forget(now));
+            let _ = cx.update(|window, cx| {
+                gone.into_iter().for_each(|image| cx.drop_image(image, Some(window)));
+            });
+            let Some(next) = next else { break };
+            cx.background_executor().timer(next.saturating_duration_since(now)).await;
+        }
+        MOVING.with_borrow_mut(|m| m.forgets = false);
+    });
+    waits.detach();
+}
+
+/// What a press on a picture does before what else it is for.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Press {
+    Opens,
+    /// It stood still, as nothing here moves by itself, and plays now.
+    Plays,
+    /// It moves, and is too large to do so here.
+    TooLarge,
+}
+
+/// What a press would do.
+pub fn hears(file: &Path, cx: &mut App) -> Press {
+    match moves(file, cx) {
+        Some(moves) if reel::too_large(moves) => Press::TooLarge,
+        Some(_) if cx.reduce_motion() && !MOVING.with_borrow(|m| m.asked.contains(file)) => Press::Plays,
+        _ => Press::Opens,
+    }
+}
+
+pub fn pressed(file: &Path, cx: &mut App) -> Press {
+    let press = hears(file, cx);
+    if press == Press::Plays {
+        plays(file);
+    }
+    press
+}
+
+/// It was asked for: it plays where nothing moves by itself, too.
+pub fn plays(file: &Path) {
+    MOVING.with_borrow_mut(|m| m.asked.insert(Arc::from(file)));
+}
+
+fn moves(file: &Path, cx: &mut App) -> Option<reel::Moves> {
+    // One that is not here is not read for this.
+    SHOWN.with_borrow(|shown| shown.pictures.get(file).filter(|seen| seen.held).map(|_| ()))?;
+    cx.fetch_asset::<Read>(&Arc::from(file))?.ok()?.moves
+}
+
 /// As a frame begins: what the last one drew is what is on the screen.
 pub fn begin(window: &mut Window, cx: &mut App) {
+    let now = cx.background_executor().now();
+    for image in MOVING.with_borrow_mut(|m| m.step(now)) {
+        cx.drop_image(image, Some(window));
+    }
+    if MOVING.with_borrow(|m| !m.reels.is_empty()) {
+        window.defer(cx, forget_the_unseen);
+    }
     let gone = SHOWN.with_borrow_mut(|shown| {
         for (file, seen) in shown.pictures.iter_mut().filter(|(_, seen)| seen.held && seen.weight.is_none()) {
             seen.weight = weight(file, cx);
@@ -154,20 +425,17 @@ pub fn begin(window: &mut Window, cx: &mut App) {
         gone
     });
     for file in gone {
-        let source = Resource::Path(file);
-        let picture = cx.fetch_asset::<ImgResourceLoader>(&source);
-        cx.remove_asset::<ImgResourceLoader>(&source);
+        let picture = cx.fetch_asset::<Read>(&file);
+        cx.remove_asset::<Read>(&file);
         if let Some(Ok(picture)) = picture {
-            cx.drop_image(picture, Some(window));
+            cx.drop_image(picture.still, Some(window));
         }
     }
 }
 
 fn weight(file: &Arc<Path>, cx: &mut App) -> Option<usize> {
-    let picture = cx.fetch_asset::<ImgResourceLoader>(&Resource::Path(file.clone()))?;
-    let bytes =
-        |p: Arc<gpui::RenderImage>| (0..p.frame_count()).filter_map(|n| p.as_bytes(n)).map(<[u8]>::len).sum();
-    Some(picture.map_or(0, bytes))
+    let picture = cx.fetch_asset::<Read>(file)?;
+    Some(picture.ok().and_then(|p| p.still.as_bytes(0).map(<[u8]>::len)).unwrap_or(0))
 }
 
 impl Shown {
@@ -263,9 +531,7 @@ mod tests {
                 });
                 cx.run_until_parked();
             }
-            let held = |n: &usize| {
-                cx.read(|cx| cx.has_asset::<ImgResourceLoader>(&Resource::Path(files[*n].clone())))
-            };
+            let held = |n: &usize| cx.read(|cx| cx.has_asset::<Read>(&files[*n]));
             (0..files.len()).filter(held).collect::<Vec<_>>()
         };
         assert_eq!(held_after(&[0]), [0]);
@@ -301,9 +567,7 @@ mod tests {
                 });
                 cx.run_until_parked();
             }
-            let held = |n: &usize| {
-                cx.read(|cx| cx.has_asset::<ImgResourceLoader>(&Resource::Path(files[*n].clone())))
-            };
+            let held = |n: &usize| cx.read(|cx| cx.has_asset::<Read>(&files[*n]));
             (0..files.len()).filter(held).collect::<Vec<_>>()
         };
         assert_eq!(held_at(0.), [0, 1], "the one in the box and the next");
@@ -417,10 +681,10 @@ mod tests {
                 if page.update(cx, |p, _| p.frames) - before > 60 {
                     loops += 1;
                 }
-                let source = Resource::Path(files[(at / 50.) as usize].clone());
-                match cx.update(|_, cx| cx.fetch_asset::<ImgResourceLoader>(&source)) {
+                let source = files[(at / 50.) as usize].clone();
+                match cx.update(|_, cx| cx.fetch_asset::<Read>(&source)) {
                     Some(Ok(got)) => {
-                        if !cx.update(|w, _| w.has_image_atlas_entry(&got)) {
+                        if !cx.update(|w, _| w.has_image_atlas_entry(&got.still)) {
                             empty += 1
                         }
                     }
@@ -430,6 +694,175 @@ mod tests {
             }
         }
         assert_eq!((loops, empty), (0, 0));
+    }
+
+    /// A GIF 100 wide in a box of 50, which may be scrolled past it, under a dialog or not.
+    struct Film {
+        file: Arc<Path>,
+        scrolled: f32,
+        dialog: bool,
+        frames: usize,
+        dialogs: dialog::Dialogs<usize, usize>,
+    }
+    impl Render for Film {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            begin(window, cx);
+            self.frames += 1;
+            let card = dialog::Dialog::new(1, gpui::black(), div().size(px(9.)), div).still();
+            self.dialogs.frame(self.dialog.then_some(0).into_iter().collect(), 0);
+            let card = self.dialogs.draws(cx)(0, self.dialog.then_some(card));
+            let picture = img(self.file.clone()).size(px(50.)).flex_shrink_0();
+            let page = div().relative().top(px(-self.scrolled)).child(picture);
+            div().size(px(50.)).overflow_hidden().child(page).children(card)
+        }
+    }
+
+    struct Watched<'a> {
+        film: gpui::Entity<Film>,
+        cx: &'a mut gpui::VisualTestContext,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Watched<'_> {
+        /// Lets `ms` go by, and says how many frames the window drew in it.
+        fn after(&mut self, ms: u64) -> usize {
+            let before = self.film.update(self.cx, |film, _| film.frames);
+            for _ in 0..ms / 10 {
+                self.cx.executor().advance_clock(Duration::from_millis(10));
+                // The decoder is a thread of the system's, and the clock is not: it stands until what is due is there.
+                let now = self.cx.executor().now();
+                let waits = |runs: &mut Runs| {
+                    runs.seen && runs.reel.due(now).is_some_and(|due| due <= now) && !runs.reel.ready(now)
+                };
+                for _ in 0..20_000 {
+                    if !MOVING.with_borrow_mut(|m| m.reels.values_mut().any(waits)) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_micros(100));
+                }
+                self.cx.run_until_parked();
+            }
+            self.film.update(self.cx, |film, _| film.frames) - before
+        }
+
+        fn now(&mut self, change: impl FnOnce(&mut Film)) {
+            self.film.update(self.cx, |film, cx| {
+                change(film);
+                cx.notify();
+            });
+            self.after(50);
+        }
+
+        fn shown(&self) -> bool {
+            MOVING.with_borrow(|m| m.reels.values().any(|runs| runs.reel.shown().is_some()))
+        }
+    }
+
+    fn watch(cx: &mut TestAppContext, still: bool, bytes: Vec<u8>) -> Watched<'_> {
+        SHOWN.set(Shown { most: MOST, small: SMALL, frame: 1, pictures: HashMap::new() });
+        MOVING.set(Playing::default());
+        cx.update(|cx| cx.set_reduce_motion(still));
+        let dir = tempfile::tempdir().unwrap();
+        let file: Arc<Path> = Arc::from(dir.path().join("a.gif"));
+        std::fs::write(&file, bytes).unwrap();
+        let (film, cx) = cx.add_window_view(|window, cx| Film {
+            file,
+            scrolled: 0.,
+            dialog: false,
+            frames: 0,
+            dialogs: dialog::Dialogs::new(0..1, cx.focus_handle(), |_, _| false, window, cx),
+        });
+        cx.update(|window, _| window.activate_window());
+        let mut watched = Watched { film, cx, _dir: dir };
+        watched.after(100);
+        watched
+    }
+
+    /// Ten frames a second, for ever.
+    fn tenth(times: usize) -> Vec<u8> {
+        reel::tests::gif(8, &vec![10; times], Some(gif::Repeat::Infinite))
+    }
+
+    #[gpui::test]
+    fn a_gif_plays_while_it_is_seen_and_asks_for_no_frame_when_it_is_not(cx: &mut TestAppContext) {
+        let mut film = watch(cx, false, tenth(5));
+        let drawn = film.after(1000);
+        assert!((9..=11).contains(&drawn), "{drawn} frames for the ten that were due");
+        film.now(|film| film.scrolled = 60.);
+        assert_eq!(film.after(1000), 0, "scrolled away");
+        film.now(|film| film.scrolled = 0.);
+        assert!(film.after(500) >= 4, "and back");
+        film.now(|film| film.dialog = true);
+        assert_eq!(film.after(1000), 0, "under a dialog");
+        film.now(|film| film.dialog = false);
+        assert!(film.after(500) >= 4, "and out of it");
+        film.cx.deactivate_window();
+        film.now(|_| ());
+        assert_eq!(film.after(1000), 0, "in a window behind another");
+    }
+
+    #[gpui::test]
+    fn one_that_is_long_unseen_is_let_go_of(cx: &mut TestAppContext) {
+        let mut film = watch(cx, false, tenth(5));
+        assert!(film.shown());
+        film.now(|film| film.scrolled = 60.);
+        assert!(film.shown(), "it goes on from there, if it is soon back");
+        assert_eq!(film.after(11_000), 0);
+        assert_eq!(MOVING.with_borrow(|m| m.weight()), 0, "without another frame");
+        film.now(|film| film.scrolled = 0.);
+        film.now(|film| film.dialog = true);
+        film.after(11_000);
+        assert!(film.shown(), "one under a dialog is still on the screen, with the frame it stopped at");
+    }
+
+    #[test]
+    fn what_plays_stays_within_its_limit_and_none_that_is_seen_makes_room() {
+        let dir = tempfile::tempdir().unwrap();
+        let moves = reel::Moves { times: None, pixels: 3840 * 2160 };
+        let all: Vec<_> = (0..3)
+            .map(|n| {
+                let file = dir.path().join(format!("{n}.gif"));
+                std::fs::write(&file, tenth(3)).unwrap();
+                (Arc::from(file), moves)
+            })
+            .collect();
+        let (mut playing, now) = (Playing::default(), Instant::now());
+        let held = |p: &Playing| all.iter().map(|(file, _)| p.reels.contains_key(file)).collect::<Vec<_>>();
+        playing.play(&all, now);
+        assert_eq!(held(&playing), [true, false, false], "one of 4K, and no room for another");
+        playing.step(now);
+        playing.play(&[all[1].clone(), all[0].clone()], now);
+        assert_eq!(held(&playing), [true, false, false], "the first is seen still");
+        playing.step(now);
+        playing.play(&all[1..], now);
+        assert_eq!(held(&playing), [false, true, false]);
+        assert!(playing.weight() <= PLAYING);
+    }
+
+    #[gpui::test]
+    fn with_reduce_motion_it_plays_once_it_is_pressed(cx: &mut TestAppContext) {
+        let mut film = watch(cx, true, tenth(5));
+        assert_eq!((film.after(1000), film.shown()), (0, false));
+        let file = film.film.update(film.cx, |film, _| film.file.clone());
+        let press = |film: &mut Watched| film.cx.update(|_, cx| pressed(&file, cx));
+        assert_eq!(press(&mut film), Press::Plays);
+        film.now(|_| ());
+        assert!(film.after(1000) >= 9);
+        assert_eq!(press(&mut film), Press::Opens, "and the next press is what a press on a picture is");
+    }
+
+    #[gpui::test]
+    fn a_still_picture_and_one_too_large_ask_for_no_frame(cx: &mut TestAppContext) {
+        let mut film = watch(cx, false, tenth(1));
+        let file = film.film.update(film.cx, |film, _| film.file.clone());
+        assert_eq!(film.after(1000), 0);
+        assert_eq!(film.cx.update(|_, cx| pressed(&file, cx)), Press::Opens);
+        let mut large = tenth(3);
+        large[6..10].copy_from_slice(&[0, 32, 0, 4]);
+        let mut film = watch(film.cx, false, large);
+        let file = film.film.update(film.cx, |film, _| film.file.clone());
+        assert_eq!((film.after(1000), film.shown()), (0, false));
+        assert_eq!(film.cx.update(|_, cx| pressed(&file, cx)), Press::TooLarge);
     }
 
     /// Over the counts alone, so any sizes will do: pages after one another, some with a picture larger than the limit or

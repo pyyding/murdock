@@ -468,6 +468,18 @@ the still that is cut without a press. Ordinary 8K takes 650 MB. The kernel keep
 reason. A Mac keeps no such limit: there a recording of more than 6016 × 3384 pixels is not decoded, a file made for
 it can still take about 2.4 GB, and a killed app's `ffmpeg` ends at the next frame it writes.
 
+## A picture that moves
+
+A GIF or an animated WebP plays by itself wherever a picture is drawn (`pictures::img`), at the times and as often as
+its file says. A small one that leads to the large one, and a face, stand still (`pictures::still`). It plays only on
+the screen, under no dialog, in the window in front; elsewhere it asks for no frame. Where the system reduces motion it
+stands still until it is pressed, and the next press opens it.
+
+**No sound and no player**: it is unpacked in the app (`reel.rs`, `crates/frames`), two frames ahead and never all of it, and
+all of them together on one core. One of more than 3840 × 2160 pixels stands still, and a press opens it in the
+system's viewer and says why. Those that play may hold 288 MB together; past that the next one stands still. A file
+that is cut off or broken shows its first frame.
+
 ## A link opens a change
 
 `murdock://diff/<absolute path>[:<line>][?base=<branch>]` opens the change of the branch checked out at that

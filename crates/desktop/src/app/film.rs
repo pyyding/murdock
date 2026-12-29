@@ -433,18 +433,20 @@ impl super::state::Media {
     }
 }
 
-/// `file` under a name that says what it is. A recording of a description is kept without one, and a Mac
-/// picks the player by the name.
+/// `file` under a name that says what it is. What a description shows is kept without one, and a Mac picks the app
+/// by the name.
 pub(super) fn named(file: &Path) -> PathBuf {
-    let ext = match std::fs::File::open(file).and_then(|mut f| {
-        let mut head = [0u8; 8];
-        f.read_exact(&mut head).map(|()| head)
-    }) {
-        _ if file.extension().is_some() => return file.to_path_buf(),
-        Ok([_, _, _, _, b'f', b't', b'y', b'p']) => "mp4",
-        Ok([0x1a, 0x45, 0xdf, 0xa3, ..]) => "webm",
-        _ => return file.to_path_buf(),
+    if file.extension().is_some() {
+        return file.to_path_buf();
+    }
+    let mut head = Vec::new();
+    let _ = std::fs::File::open(file).and_then(|f| f.take(12).read_to_end(&mut head));
+    let ext = match head[..] {
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => Some("mp4"),
+        [0x1a, 0x45, 0xdf, 0xa3, ..] => Some("webm"),
+        _ => crate::clip::picture_kind(file, &head),
     };
+    let Some(ext) = ext else { return file.to_path_buf() };
     let with = file.with_extension(ext);
     match with.exists() || std::fs::hard_link(file, &with).is_ok() {
         true => with,
@@ -468,6 +470,8 @@ mod tests {
         for (kept, bytes, opened) in [
             ("a", &b"\0\0\0\x18ftypisom"[..], "a.mp4"),
             ("b", b"\x1a\x45\xdf\xa3 webm", "b.webm"),
+            ("g", b"GIF89a", "g.gif"),
+            ("w", b"RIFF\0\0\0\0WEBPVP8X", "w.webp"),
             ("c.mov", b"\0\0\0\x18ftypqt  ", "c.mov"),
             ("d", b"not a recording", "d"),
         ] {

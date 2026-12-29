@@ -32,8 +32,9 @@ dirs = "7"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter", "fmt"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-# A frame of a recording (`app/player.rs`) is handed to gpui as this crate's type, so it is gpui's version.
+# A frame of a recording (`app/player.rs`) or of a GIF (`reel.rs`) is handed to gpui as this crate's type, so it is gpui's version.
 image = { version = "0.25", default-features = false }
+murdock-frames = { path = "../frames" }
 
 qrcode = { version = "0.15.0", default-features = false }
 
@@ -66,6 +67,9 @@ gpui = { workspace = true, features = ["x11"] }
 murdock-page-lines = { path = "../page-lines" }
 
 [dev-dependencies]
+# Makes the GIFs that `reel` and `pictures` are tried on.
+gif = "0.14"
+image = { version = "0.25", default-features = false, features = ["webp"] }
 # Every language bundled for the tests, the catalog's own packs included (`core/build.rs`).
 murdock-core = { workspace = true, features = ["test-packs", "test-guard"] }
 tempfile = "3"

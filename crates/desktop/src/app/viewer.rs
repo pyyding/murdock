@@ -1,5 +1,6 @@
 use super::{Load, Main, detail::artifacts::Zoom};
 use crate::pictures::img;
+use crate::pictures::{self, Press};
 use crate::typo::{Size, Typeset};
 use crate::ui::{Modal, Tips};
 use gpui::prelude::*;
@@ -103,6 +104,9 @@ impl Main {
     pub(super) fn view_picture(&mut self, url: &str, of: Option<u64>, cx: &mut Context<Self>) {
         use murdock_core::artifact_files::{Found, cached, found};
         let Some(path) = cached(url) else { return };
+        if self.picture_hears(&path, cx) {
+            return;
+        }
         let all = match (of, self.reading.detail()) {
             (Some(id), Some(Load::Ready(c))) => {
                 let all = crate::markdown::picture_urls(&super::menu::comment_body(c, id));
@@ -112,6 +116,21 @@ impl Main {
             _ => self.reading.description_pictures().into_iter().map(|(_, p)| p).collect(),
         };
         self.media.open_viewer(all, path, cx);
+    }
+
+    /// A press on a picture that moves, if it is for that: it plays where nothing does by itself, and one too large
+    /// to play here opens in the system's viewer.
+    pub(super) fn picture_hears(&mut self, path: &std::path::Path, cx: &mut Context<Self>) -> bool {
+        match pictures::pressed(path, cx) {
+            Press::Opens => return false,
+            Press::Plays => {}
+            Press::TooLarge => {
+                self.open_outside(path, cx);
+                self.answer("opened in the system's viewer: this picture is too large to play here");
+            }
+        }
+        crate::frames::notify(cx);
+        true
     }
 
     pub(super) fn picture_menu(
@@ -168,12 +187,13 @@ fn dirs_download() -> PathBuf {
 
 impl super::state::Media {
     pub(super) fn open_viewer(&mut self, all: Vec<PathBuf>, path: PathBuf, cx: &mut Context<Main>) {
-        let (pictures, at) = match all.iter().position(|p| *p == path) {
+        let (shown, at) = match all.iter().position(|p| *p == path) {
             Some(at) => (all, at),
             None => (vec![path], 0),
         };
-        tracing::info!(target: "murdock::ui", "view picture {} of {}", at + 1, pictures.len());
-        self.view(pictures.into_iter().map(Shown::Picture).collect(), at, cx);
+        tracing::info!(target: "murdock::ui", "view picture {} of {}", at + 1, shown.len());
+        pictures::plays(&shown[at]);
+        self.view(shown.into_iter().map(Shown::Picture).collect(), at, cx);
     }
 
     pub(super) fn open_chart(&mut self, chart: Arc<Drawing>, cx: &mut Context<Main>) {
@@ -214,6 +234,9 @@ impl super::state::Media {
             return;
         }
         v.at = (v.at as isize + by).rem_euclid(n) as usize;
+        if let Shown::Picture(path) = &v.shown[v.at] {
+            pictures::plays(path);
+        }
         v.reset();
         crate::frames::notify(cx);
     }

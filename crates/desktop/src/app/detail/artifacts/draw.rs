@@ -10,6 +10,7 @@ use crate::app::{Load, Main, artifact_page};
 use crate::change::{Change, ShownArtifact};
 use crate::icon::{self, Icon};
 use crate::page;
+use crate::pictures::Press;
 use crate::pictures::img;
 use crate::rule::{Parts, Ruled as _, Side};
 use crate::scroll::{self, Ground};
@@ -324,6 +325,14 @@ impl Main {
             None => return blank(fitted(UNKNOWN, room), t).into_any_element(),
         };
         let filled = self.reading.artifact_fills();
+        let (pressed, hears) = (file.clone(), crate::pictures::hears(&file, cx));
+        // Filled, the presses on a still one are for its zoom.
+        let first = !filled || hears == Press::Plays;
+        let tip = match hears {
+            Press::Opens => "Fill the window",
+            Press::Plays => "Play",
+            Press::TooLarge => "Open it in the system's viewer",
+        };
         let close = &self.reading.arts.close;
         let (w, h) = zoomed::frame(size, room, !filled).size(close.times(&p.id));
         let picture = div()
@@ -333,10 +342,13 @@ impl Main {
             .flex_none()
             .w(px(w))
             .h(px(h))
-            .when(!filled, |d| d.cursor_pointer().tip("Fill the window"))
+            .when(!filled, |d| d.cursor_pointer().tip(tip))
             .child(img(file).size_full().object_fit(ObjectFit::Contain).rounded_lg())
             .child(div().absolute().inset_0().rounded_lg().border_1().border_color(t.border_variant))
             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
+                if first && this.picture_hears(&pressed, cx) {
+                    return;
+                }
                 let close = &mut this.reading.arts.close;
                 let before = std::mem::replace(&mut close.pressed, filled);
                 if !filled {

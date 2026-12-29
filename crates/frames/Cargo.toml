@@ -1,0 +1,13 @@
+[package]
+name = "murdock-frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Unpacks a GIF or an animated WebP, one frame after another. Apart from the app, as a build of ours without optimising takes 72 ms for a frame and not 3."
+
+[dependencies]
+anyhow.workspace = true
+# gpui's version: a frame is handed to it as this crate's type.
+image = { version = "0.25", default-features = false, features = ["gif", "webp"] }
+# Whether a GIF is whole and how often it plays, without unpacking it: the one `image` reads them with.
+gif = "0.14"

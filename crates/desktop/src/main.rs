@@ -30,6 +30,7 @@ mod peek;
 mod pictures;
 mod reach;
 mod recent;
+mod reel;
 mod released;
 mod remote_cli;
 mod repo_page;
