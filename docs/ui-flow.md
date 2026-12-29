@@ -351,6 +351,7 @@ History, in **Show git commands** and in what the copy button takes.
 The page a merge was pressed on stays open and says that it merged (owner, 2026-12-28).
 A merge is told in one toast, the sync after it included. What merged is first ("Merged #7. Stopped at #8"), then why
 it stopped, by the name of who pushed, then where the checkout went if its branch was deleted. It stands for ten seconds.
+What a merge leaves here is no failure: one plain sentence each, never red, with **Clean up** where a sync would take it.
 
 A title starts with what was done ("Pulled export-2"). A name in front of it stays as it is spelled.
 

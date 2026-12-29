@@ -98,7 +98,7 @@ pub fn plan(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
 
 pub fn land(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<Report> {
     let r = read(git, forge, branch, true)?;
-    let mut done = Vec::new();
+    let (mut done, mut left) = (Vec::new(), Vec::new());
     if r.rebase {
         let holder = git.holder_of(branch)?;
         let at = match &holder {
@@ -152,8 +152,9 @@ pub fn land(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<Report> 
         match git.fast_forward_branch("origin", &r.trunk) {
             Ok(()) => step.done(),
             Err(e) => {
-                step.done_with(format!("left as it is: {e:#}"));
-                done.push(format!("{} here left as it is: {e:#}", r.trunk));
+                let stays = super::not_updated(&r.trunk, e, "sync");
+                step.done_with(stays.says.clone());
+                left.push(stays);
             }
         }
     } else {
@@ -161,17 +162,15 @@ pub fn land(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<Report> 
         done.push(format!("Brought {n} commit{} from {branch} into {}", crate::text::plural(n), r.trunk));
     }
     if let Some(why) = r.stays {
-        done.push(why);
-        return Ok(Report::ok(done));
+        left.push(crate::flow::Left::of(branch, why));
+        return Ok(Report { left, ..Report::ok(done) });
     }
     match drop_branch(git, None, (branch, &tip), Some(&r.trunk)) {
         Ok(line) => done.push(line),
         Err(e) => {
-            return Ok(Report::stopped(
-                done,
-                Stopped::at(branch, format!("landed, but {branch} was kept: {e:#}"), Next::ByHand),
-            ));
+            let stop = Stopped::at(branch, format!("landed, but {branch} was kept: {e:#}"), Next::ByHand);
+            return Ok(Report { left, ..Report::stopped(done, stop) });
         }
     }
-    Ok(Report::ok(done))
+    Ok(Report { left, ..Report::ok(done) })
 }

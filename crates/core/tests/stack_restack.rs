@@ -287,7 +287,7 @@ fn a_worktree_with_uncommitted_work_on_a_moving_file_keeps_its_branch() {
     assert_eq!((branch.as_str(), with), ("feat-a", vec!["feat-b".to_string()]));
     let murdock_core::stack::Stays::Held { why, .. } = why else { panic!("{why:?}") };
     let why = why.to_string();
-    assert!(why.contains("uncommitted c.txt"), "{why}");
+    assert!(why.contains("c.txt is not in git"), "{why}");
     assert_eq!(std::fs::read_to_string(held.join("c.txt")).unwrap(), "mine\n");
     assert_eq!((sh(&work, &["rev-parse", "feat-a"]), sh(&work, &["rev-parse", "feat-b"])), (a, b));
 }

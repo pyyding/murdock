@@ -153,9 +153,7 @@ fn tidy_keeps_a_merged_branch_a_worktree_holds_and_retires_the_rest() {
 
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     let log = tidy(&git, &forge).unwrap();
-    // git prints the worktree's canonical path, which on macOS is not the one the test made.
-    let kept = "feat-a: merged, kept — checked out in the worktree at ";
-    assert!(log.iter().any(|l| l.starts_with(kept) && l.ends_with("wt-a")), "{log:?}");
+    assert_eq!(log.left[0].says, "feat-a stays: it is open in another worktree");
     assert!(git.branch_exists("feat-a"));
     assert!(held.join("a2.txt").exists());
     assert!(log.iter().any(|l| l == "feat-b: merged, branch deleted"), "{log:?}");
@@ -223,7 +221,10 @@ fn sync_carries_on_when_trunk_has_commits_of_its_own() {
     forge.set_state("feat-a", PrState::Merged);
 
     let log = sync(&git, &forge).unwrap();
-    assert!(log.iter().any(|l| l.contains("main has commits that are not on origin/main")), "{log:?}");
+    assert!(
+        log.left[0].says == "main was not updated: it has commits that are not on origin/main",
+        "{log:?}"
+    );
     assert!(log.iter().any(|l| l.contains("feat-a: merged, branch deleted")), "{log:?}");
     assert!(!git.branch_exists("feat-a"));
     assert!(Store::load(&git).unwrap().get("feat-a").is_none());
@@ -324,7 +325,7 @@ fn a_declined_parent_with_commits_its_pull_request_never_had_is_kept() {
     let log = sync_agreed(&git, &forge, &asks).unwrap();
     assert_eq!(forge.declined(), vec![1]);
     assert!(
-        log.iter().any(|l| l == "feat-a: merged, but kept — the local branch has commits the PR did not"),
+        log.left.iter().any(|l| l.says == "feat-a stays: it has commits here that its pull request did not"),
         "{log:?}"
     );
     assert_eq!(sh(&work, &["rev-parse", "feat-a"]), unpushed);
@@ -348,7 +349,7 @@ fn a_merged_branch_behind_its_pull_request_is_not_said_to_have_commits_of_its_ow
     sh(&work, &["fetch", "-q", "origin"]);
 
     let log = sync(&git, &forge).unwrap();
-    assert!(!log.iter().any(|l| l.contains("the local branch has commits the PR did not")), "{log:?}");
+    assert!(log.left.is_empty(), "{log:?}");
     // Everything on it is in what was merged, so it goes as any merged branch does.
     assert!(!git.branch_exists("feat-a"), "{log:?}");
 }
@@ -362,8 +363,7 @@ fn a_merged_branch_whose_pull_request_ended_on_a_commit_not_here_is_kept_and_say
     let log = sync(&git, &forge).unwrap();
     assert!(git.branch_exists("feat-a"), "{log:?}");
     assert!(
-        log.iter()
-            .any(|l| l.contains("feat-a: merged, but kept — #1 ended on 1234567890ab, which is not here")),
+        log.left.iter().any(|l| l.says == "feat-a stays: #1 merged at 1234567890ab, which is not here"),
         "{log:?}"
     );
 }
@@ -380,7 +380,7 @@ fn the_record_of_a_merged_branch_that_is_not_here_goes_without_a_word() {
         sh(&work, &["branch", "-qD", gone]);
 
         let log = tidy(&git, &forge).unwrap().lines();
-        assert!(!log.iter().any(|l| l.contains("merged, but kept")), "{log:?}");
+        assert!(!log.iter().any(|l| l.contains("stays")), "{log:?}");
         let store = Store::load(&git).unwrap();
         // Where what sits on it goes is not decided: it stays as it is.
         assert_eq!(store.is_tracked(gone), above, "{log:?}");
@@ -411,8 +411,9 @@ fn a_sync_after_a_merge_says_nothing_of_another_stack_that_merged() {
     agreed.tips.remove("feat-a");
     forge.set_state("feat-a", PrState::Merged);
     let synced = sync_after_merge(&git, &forge, &agreed, true).unwrap();
-    let why = synced.stopped.map(|s| s.reason).unwrap_or_default();
-    assert!(why.contains("the merge was shown without it") && !why.contains("other"), "{why}");
+    assert!(synced.stopped.is_none(), "{:?}", synced.lines());
+    let left: Vec<&str> = synced.left.iter().map(|l| l.says.as_str()).collect();
+    assert_eq!(left, ["feat-a merged earlier and is still here"]);
 
     tidy(&git, &forge).unwrap();
     assert!(!git.branch_exists("other"), "the next tidy follows it");
@@ -440,8 +441,7 @@ fn a_sync_after_a_merge_names_what_joined_on_a_base_that_merged() {
     let synced = sync_after_merge(&git, &forge, &agreed, true).unwrap();
     let lines = synced.lines();
     assert!(git.branch_exists("release"), "a base stays: {lines:?}");
-    let why = synced.stopped.map(|s| format!("{} {}", s.at.unwrap_or_default(), s.reason));
-    assert!(why.as_ref().is_some_and(|w| w.contains("fix")), "{why:?} {lines:?}");
+    assert!(synced.left.iter().any(|l| l.branch == "fix" && l.cleans), "{lines:?}");
 }
 
 #[test]
@@ -536,8 +536,8 @@ fn a_rehearsed_sync_says_what_the_real_one_does_and_changes_nothing() {
     assert_eq!(pushed, [("feat-b", 2)], "feat-a's commit and its own");
 
     let real = sync(&git, &forge).unwrap();
-    assert!(real.done.iter().any(|l| l.contains("wt-held")), "{:?}", real.done);
-    assert_eq!(rehearsed.report.done, real.done);
+    assert!(real.left.iter().any(|l| l.branch == "held"), "{:?}", real.left);
+    assert_eq!((rehearsed.report.done, rehearsed.report.left), (real.done, real.left));
 }
 
 /// A clone beside `work`, where a branch is rebased on main and trunk moves on, as somebody else has it.
@@ -688,7 +688,7 @@ fn each_stack_that_stops_a_sync_is_said() {
     std::fs::write(work.join("two.txt"), "mine\n").unwrap();
 
     let stopped = sync(&git, &FakeForge::new(ProviderKind::Bitbucket)).unwrap().stopped.unwrap();
-    assert!(stopped.reason.contains("uncommitted two.txt"), "{stopped:?}");
+    assert!(stopped.reason.contains("two.txt is not in git"), "{stopped:?}");
     assert!(
         stopped.reason.contains("high does not apply onto low: “high” conflicts in l.txt"),
         "{stopped:?}"
@@ -713,7 +713,7 @@ fn a_commit_made_on_a_merged_branch_while_sync_runs_keeps_the_branch() {
     });
     let log = tidy_agreed(&git, &forge, &tidy(&git, &forge).unwrap().asks).unwrap();
     assert_eq!(forge.pr("feat-b").destination_branch, "main", "{log:?}");
-    assert!(log.iter().any(|l| l == "feat-a: merged, but kept — it has a commit since"), "{log:?}");
+    assert!(log.left.iter().any(|l| l.says == "feat-a stays: it has a commit since"), "{log:?}");
     assert_eq!(sh(&work, &["log", "-1", "--format=%s", "feat-a"]), "since");
 }
 

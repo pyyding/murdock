@@ -1052,6 +1052,7 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         waits,
         lines: (report.done.iter().filter_map(|l| said::receipt(l)))
             .chain(report.asks.iter().map(|deed| deed.waits()))
+            .chain(report.left.iter().map(|left| crate::notice::plain(&left.says).into_owned()))
             .collect(),
         undo: back && undo_button(s, &q.branch).is_some(),
         gone: !by_number && s.git().is_ok_and(|g| !g.branch_exists(&q.branch)),
@@ -1099,7 +1100,7 @@ fn carry_out(
         if done.is_empty() && r.stopped.is_none() {
             done.push(said::NOTHING_NEW.into());
         }
-        Report { done, stopped: r.stopped, asks: r.asks, moved: r.moved }
+        Report { done, stopped: r.stopped, asks: r.asks, left: r.left, moved: r.moved }
     };
     match run {
         Run::Nothing => Err(no(409, "there is nothing to run")),
@@ -1182,7 +1183,7 @@ fn carry_out(
                 match gone {
                     Err(e) => done.done.push(format!("its worktree stays: {e:#}")),
                     Ok(()) => {
-                        done.done.retain(|l| !l.starts_with(&format!("{branch}: merged, kept")));
+                        done.left.retain(|l| l.branch != branch);
                         done.done.push(Effect::RemoveWorktree { branch: branch.clone(), path }.to_string());
                         if held && !stays {
                             let on_host = Effect::DeleteOnHost { branch: branch.clone() }.to_string();
@@ -1232,6 +1233,10 @@ fn merge_one(
     }
     merge.one()?;
     did.merged.push(id);
+    // Where what follows was not read, the merge itself says what it went into.
+    if did.agreed.into.is_empty() {
+        did.agreed.into.push(into.to_string());
+    }
     landed(s, branch, 1);
     Ok(())
 }

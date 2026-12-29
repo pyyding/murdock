@@ -171,6 +171,7 @@ impl Main {
         let mut act = after.again.map(|pr| ToastAct::Resume(Resume::Merge { repo, pr }));
         if !report.is_nothing() {
             self.record(report.told().into(), report.is_partial());
+            self.has_left(report);
         }
         match report.stopped.as_ref().map(|s| &s.next) {
             Some(next @ Next::Resolve { brief, .. }) => {
@@ -183,6 +184,13 @@ impl Main {
                 let resume = Resume::Op(repo, again);
                 self.carry_on(resume.clone());
                 act = Some(ToastAct::Resume(resume));
+            }
+            None if act.is_none() => {
+                if let Some(left) = report.left.iter().find(|l| l.cleans) {
+                    let resume = Resume::CleanUp { repo, branch: left.branch.clone() };
+                    self.carry_on(resume.clone());
+                    act = Some(ToastAct::Resume(resume));
+                }
             }
             _ => {}
         }

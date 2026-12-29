@@ -21,6 +21,10 @@ pub fn and(names: &[&str]) -> String {
     }
 }
 
+pub fn one_or<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
+    if n == 1 { one } else { many }
+}
+
 /// The same with no more than `most` of them by name, and the rest counted.
 pub fn some(names: &[String], most: usize) -> String {
     let named = if names.len() > most { most - 1 } else { names.len() };

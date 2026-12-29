@@ -184,7 +184,9 @@ impl Landed {
         };
         let mut rest: Vec<String> = self.stopped.iter().map(|(.., why)| why.clone()).collect();
         rest.extend((names.len() > NAMED).then(|| format!("Merged {named}")));
-        rest.extend(synced.map(|r| self.after(r)).unwrap_or_else(|| receipts(&self.also)));
+        rest.extend(
+            synced.map(|r| self.after(r)).unwrap_or_else(|| receipts(&still_open(&self.prs, &self.also))),
+        );
         let rest: Vec<String> =
             rest.iter().map(|s| crate::notice::plain_sentence(s.trim_end_matches('.'))).collect();
         Said { title, detail: (!rest.is_empty()).then(|| rest.join(". ")) }
@@ -198,7 +200,7 @@ impl Landed {
     /// Where the checkout is, what the sync could not do, what it did, and at the end the branches that went, as
     /// a toast has room for only so much.
     fn after(&self, synced: &Report) -> Vec<String> {
-        let lines: Vec<String> = self.also.iter().chain(&synced.done).cloned().collect();
+        let lines: Vec<String> = still_open(&self.prs, self.also.iter().chain(&synced.done));
         let (on, lines): (Vec<_>, Vec<_>) = lines.into_iter().partition(|l| l.starts_with(ON));
         let (mut gone, did): (Vec<_>, Vec<_>) =
             lines.into_iter().partition(|l| matches!(Effect::of(l), Some(Effect::Delete { .. })));
@@ -232,16 +234,22 @@ impl Landed {
             true => crate::notice::plain(&s.reason).split_once('\n').map(|(_, more)| more.to_string()),
             false => Some(s.told()),
         });
-        // What the card said it would leave is for a person to do.
-        let (todo, did): (Vec<_>, Vec<_>) = did.into_iter().partition(|l| is_left(l));
-        [on, stop.into_iter().collect(), receipts(&todo), receipts(&did), receipts(&gone)].concat()
+        let left = synced.left.iter().map(|l| l.says.clone()).collect();
+        [on, stop.into_iter().collect(), left, receipts(&did), receipts(&gone)].concat()
     }
+}
+
+/// The lines without where one of `merged` was pointed on its way.
+fn still_open<'a>(merged: &[u64], lines: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let on_its_way =
+        |l: &str| matches!(Effect::of(l), Some(Effect::Retarget { pr, .. }) if merged.contains(&pr));
+    lines.into_iter().filter(|l| !on_its_way(l)).cloned().collect()
 }
 
 /// The lines of a stack's merge into `into` with the window's sentence for those it merged, in place of the log's.
 pub fn merged_in_one(prs: &[u64], into: &str, done: &[String]) -> Vec<String> {
     let said = (!prs.is_empty()).then(|| Landed::all(prs.to_vec(), into).says(None));
-    let rest = done.iter().filter(|l| !l.starts_with(super::merge::MERGED)).cloned();
+    let rest = still_open(prs, done.iter().filter(|l| !l.starts_with(super::merge::MERGED)));
     said.into_iter().flat_map(|s| [Some(s.title), s.detail]).flatten().chain(rest).collect()
 }
 
@@ -249,11 +257,6 @@ const ADOPTED: &str = ": tracked onto ";
 
 /// How a line of a run ends for a branch that was restacked and whose push did not go through.
 pub(crate) const NOT_PUSHED: &str = ", not pushed";
-
-/// Whether the line is of a branch that a run left as its card said it would.
-pub fn is_left(line: &str) -> bool {
-    line.contains(super::STAYS) && !line.starts_with("Stopped")
-}
 
 /// A line of a run as a person is told it, or none where only what is written down here changed.
 pub fn receipt(line: &str) -> Option<String> {
@@ -270,11 +273,7 @@ pub fn receipt(line: &str) -> Option<String> {
     if line.ends_with(", base updated") || line.contains(ADOPTED) {
         return None;
     }
-    let kept = line.split_once(": merged, kept — ").or_else(|| line.split_once(": merged, but kept — "));
-    Some(match kept {
-        Some((b, why)) => format!("{b} stays here: {why}"),
-        None => line.into(),
-    })
+    Some(line.into())
 }
 
 /// The lines of a run as the window tells them: what was restacked together is in one, and a branch the stack took
@@ -334,6 +333,13 @@ mod tests {
             said.detail.unwrap(),
             "Carla Mendes pushed to it. The checkout is on main now, as export-1 is deleted. #8 now targets main"
         );
+        let moved = ["#8 export-2: destination export-1 → test", "#9 export-3: destination export-2 → test"]
+            .map(String::from)
+            .to_vec();
+        let both = Landed { also: moved.clone(), ..Landed::all(vec![7, 8], "test") };
+        let one = "#9 now targets test";
+        assert_eq!(both.says(None).detail.unwrap(), one, "#8 merged, and #9 is open");
+        assert_eq!(both.says(Some(&Report::ok(Vec::new()))).detail.unwrap(), one);
         let all = Landed::all(vec![7, 8, 9, 10], "main").says(None);
         assert_eq!(
             (&*all.title, all.detail.as_deref()),
@@ -343,7 +349,8 @@ mod tests {
         assert_eq!(one.title, "Merged #7 into main");
         assert!(one.detail.unwrap().contains("Stopped at export-2: export-2 is not restacked"));
         let mut agreed = synced.clone();
-        agreed.done.push(format!("export-2{}Carla pushed to it. Pull export-2 first", super::super::STAYS));
+        let stays = format!("export-2{}Carla pushed to it. Pull export-2 first", super::super::STAYS);
+        agreed.left.push(crate::flow::Left::of("export-2", stays));
         agreed.stopped = None;
         let all = Landed::all(vec![7], "main").says(Some(&agreed)).detail.unwrap();
         let first = "The checkout is on main now, as export-1 is deleted. export-2 is not restacked: ";
@@ -372,8 +379,8 @@ mod tests {
     #[test]
     fn a_stacks_merge_is_told_the_phone_in_the_windows_words() {
         let log = |id: u64| format!("merged #{id} b{id} → main (1 commit)");
-        let moved = "#8 b8: destination b7 → main".to_string();
-        let done = [log(7), moved.clone(), log(8)];
+        let moved = "#9 b9: destination b8 → main".to_string();
+        let done = [log(7), "#8 b8: destination b7 → main".to_string(), log(8), moved.clone()];
         let said = merged_in_one(&[7, 8], "main", &done);
         assert_eq!(said, ["Merged #7 and #8 into main".to_string(), moved]);
         let many: Vec<u64> = (7..=10).collect();
@@ -470,7 +477,6 @@ mod tests {
             "feat-a: already rebased onto main, base updated",
             "#2 feat-b: destination feat-a → main",
             "feat-a: merged, branch deleted",
-            "feat-q: merged, but kept — it has a commit since",
             "#2 feat-b: restacked and pushed",
             "feat-c: restacked and pushed",
             "#4 feat-d: restacked",
@@ -482,7 +488,6 @@ mod tests {
             "feat-z stacks on main, as #9 says",
             "#2 now targets main",
             "Deleted feat-a",
-            "feat-q stays here: it has a commit since",
             "Restacked and pushed #2 and feat-c",
             "Restacked #4",
             "Restacked #5, not pushed",

@@ -1330,8 +1330,15 @@ impl Main {
         let chain = murdock_core::stack::merge::chain(&infos, target);
         let members: Vec<BranchInfo> =
             chain.iter().filter_map(|b| murdock_core::stack::merge::row_of(&infos, b).cloned()).collect();
-        let trunk = self.repos.trunk_of(repo).unwrap_or_default();
-        crate::app::stackcard::from_rows(&trunk, &members)
+        crate::app::stackcard::from_rows(&self.foot_of(repo, target), &members)
+    }
+
+    /// The branch that the stack of `target` goes into.
+    pub(in crate::app) fn foot_of(&self, repo: usize, target: &str) -> String {
+        use murdock_core::stack::merge::{chain, landing};
+        let infos = self.home.infos(repo).unwrap_or_default();
+        let trunk = self.repos.trunk_of(repo).unwrap_or_else(|| "trunk".to_string());
+        landing(&infos, &chain(&infos, target), trunk)
     }
 }
 

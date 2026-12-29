@@ -131,6 +131,7 @@ pub(super) struct Ended {
     text: SharedString,
     prompt: Option<AgentPrompt>,
     resume: Option<Resume>,
+    left: Vec<String>,
     /// The host was asked and has not said how it went. Nothing failed, and nothing is to be run
     /// again: the card waits, with the pull request on the host to open.
     waits: Option<Option<(String, String)>>,
@@ -356,6 +357,7 @@ impl Main {
                 text: "Not started".into(),
                 prompt: None,
                 resume: None,
+                left: Vec::new(),
                 waits: None,
             });
         } else {
@@ -424,9 +426,17 @@ impl Main {
                     )),
                 }),
                 resume: a.resume.clone(),
+                left: a.left,
                 waits: None,
             },
-            None => Ended { ok, text: "Finished".into(), prompt: None, resume: None, waits: None },
+            None => Ended {
+                ok,
+                text: "Finished".into(),
+                prompt: None,
+                resume: None,
+                left: Vec::new(),
+                waits: None,
+            },
         };
         if let Some(stop) = &stop {
             ended.text = stop.clone().into();
@@ -434,7 +444,14 @@ impl Main {
         // A merge the host may still make: its sentence once, no error to copy, nothing to resume.
         let waiting = waits.is_some();
         if let Some((says, open)) = waits {
-            ended = Ended { ok: false, text: says.into(), prompt: None, resume: None, waits: Some(open) };
+            ended = Ended {
+                ok: false,
+                text: says.into(),
+                prompt: None,
+                resume: None,
+                left: Vec::new(),
+                waits: Some(open),
+            };
         }
         card.ended = Some(ended);
         if stop.is_some() {
@@ -836,10 +853,10 @@ impl super::state::Cards {
             .tip(title.clone())
             .child(select::read(title));
         let mut body = dialog("flow", DialogWidth::Medium).title(head).about({
-            // What the card said it would leave is no failure.
+            let left = card.ended.as_ref().map(|e| &e.left[..]).unwrap_or_default();
             let ink = |line: &str| match (&waits, bad) {
                 (Some(_), _) => t.warning,
-                (None, true) if !murdock_core::stack::said::is_left(line) => t.error,
+                (None, true) if !left.iter().any(|l| l == line) => t.error,
                 (None, _) => t.text_muted,
             };
             let line = div().type_size(Size::Small).whitespace_normal().flex().flex_col().gap_1();
@@ -1059,8 +1076,14 @@ impl super::state::Cards {
                 progress.settle_asked(refused);
             }
             let ok = refused.is_none();
-            card.ended =
-                Some(Ended { ok, text: says.to_string().into(), prompt: None, resume: None, waits: None });
+            card.ended = Some(Ended {
+                ok,
+                text: says.to_string().into(),
+                prompt: None,
+                resume: None,
+                left: Vec::new(),
+                waits: None,
+            });
         }
         if refused.is_none() {
             self.cards_behind.retain(|c| c.id != id);
@@ -1152,7 +1175,14 @@ mod tests {
                      repository.";
         for (text, quiet) in [("Stopped: pushing b: origin does not answer", true), ("Stopped: no", false)] {
             main.update(cx, |m, _| {
-                let ended = Ended { ok: false, text: text.into(), prompt: None, resume: None, waits: None };
+                let ended = Ended {
+                    ok: false,
+                    text: text.into(),
+                    prompt: None,
+                    resume: None,
+                    left: Vec::new(),
+                    waits: None,
+                };
                 m.cards.run_behind(0, "Sync b".into(), Vec::new());
                 m.cards.live_card(0).unwrap().ended = Some(ended);
                 m.cards.raise_failed_card();
@@ -1213,7 +1243,8 @@ mod tests {
         let host = Some(Some(("Open it".to_string(), "https://host".to_string())));
         for (ok, prompt, waits) in [(false, brief, None), (true, None, host), (true, None, None)] {
             main.update(cx, |m, cx| {
-                let ended = Ended { ok, text: "It ended".into(), prompt, resume: None, waits };
+                let ended =
+                    Ended { ok, text: "It ended".into(), prompt, resume: None, left: Vec::new(), waits };
                 m.cards.flow_card =
                     Some(FlowCard { ended: Some(ended), ..FlowCard::new(1, 0, String::new()) });
                 crate::frames::notify(cx);

@@ -30,6 +30,9 @@ pub fn rehearse_sync(git: &Git, forge: &dyn Forge) -> Result<Rehearsal> {
     for line in &mut report.done {
         *line = copy.named(line);
     }
+    for left in &mut report.left {
+        left.says = copy.named(&left.says);
+    }
     if let Some(stop) = &mut report.stopped {
         stop.reason = copy.named(&stop.reason);
     }

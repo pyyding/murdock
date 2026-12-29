@@ -1135,6 +1135,7 @@ impl Main {
                                 this.said_done(repo, msg, made, cx)
                             }
                         }
+                        this.has_left(&report);
                         }
                         if let (StackOp::Land(_), None) = (&which, &report.stopped) {
                             this.ask_land_default(repo, cx);
@@ -2081,7 +2082,7 @@ impl Main {
         if let Some(shown) = merge.agreed.clone() {
             let _ = agreed.set(shown);
         }
-        let pin = agreed.clone();
+        let (pin, into) = (agreed.clone(), merge.into.clone());
         let queued = self.running.queued;
         if merge.again {
             self.cards.let_go(repo, &[id]);
@@ -2128,7 +2129,8 @@ impl Main {
                     Ok(git) => undo::recorded(git, format!("merge #{id}"), |_| {
                         pin.get_or_init(|| {
                             let goes = req.close_source_branch.then_some(id);
-                            Agreed::standing(git, session.forge.as_ref(), goes).unwrap_or_default()
+                            let stands = Agreed::standing(git, session.forge.as_ref(), goes);
+                            Agreed { into: vec![into], ..stands.unwrap_or_default() }
                         });
                         merge()
                     }),
@@ -2505,7 +2507,7 @@ impl Main {
         if full.len() < 2 {
             return None;
         }
-        let trunk = self.repos.trunk_of(m.repo).unwrap_or_else(|| "trunk".to_string());
+        let foot = self.foot_of(m.repo, &m.branch);
         let to = m.lands_to().unwrap_or_else(|| m.branch.clone());
         let reach = full.iter().position(|i| i.branch == to).map_or(full.len(), |i| i + 1);
         let mut says = says;
@@ -2609,10 +2611,11 @@ impl Main {
                 .child(lane(t.text_placeholder, t.text_placeholder, true, false))
                 .child(
                     div()
+                        .debug_selector(|| format!("foot {foot}"))
                         .font_family(mono())
                         .typeset(t, Role::Meta)
                         .text_color(t.text_placeholder)
-                        .child(select::read(trunk)),
+                        .child(select::read(foot.clone())),
                 ),
         );
         Some(col)
@@ -2968,7 +2971,7 @@ impl Main {
         let planning = f.plan.is_none();
         let plan = f.plan.as_ref().and_then(|p| p.as_ref().ok());
         let failed = f.plan.as_ref().and_then(|p| p.as_ref().err());
-        let trunk = self.repos.trunk_of(repo).unwrap_or_else(|| "trunk".to_string());
+        let trunk = self.foot_of(repo, &target);
         let head = div()
             .flex()
             .items_center()
@@ -3467,6 +3470,35 @@ pub(super) mod asked_merge_wiring {
             );
             cx.run_until_parked();
             assert_eq!(begun(cx), at + 1);
+        }
+    }
+
+    /// The card draws the base under a stack that goes into one, and not trunk.
+    #[gpui::test]
+    fn a_stack_is_drawn_on_the_branch_it_goes_into(cx: &mut TestAppContext) {
+        use murdock_core::stack::of_pull_request;
+        let (main, cx, fake, ..) = crate::app::detail::read::follows_writes::page_up(cx);
+        fake.set_draft("feat", false);
+        let feat = fake.pr("feat").id;
+        fake.open_as("ann", "over", "feat");
+        for into in ["test", "main"] {
+            fake.update_pr_destination(feat, into).unwrap();
+            let mut infos = ["feat", "over"].map(|b| of_pull_request(&fake.pr(b), "main")).to_vec();
+            infos[1].stacked = true;
+            main.update(cx, |m, cx| {
+                m.settings = None;
+                m.repos[0].read = Read::held(Load::Ready(infos));
+                m.nav.place = crate::app::selector::Place::repo(0);
+                m.home.top = vec![0];
+                m.reread_list();
+                assert_eq!(m.foot_of(0, "over"), into);
+                m.running.merge = None;
+                m.open_merge_preview(cx);
+                crate::frames::notify(cx);
+            });
+            cx.run_until_parked();
+            let drawn = ["foot test", "foot main"].map(|foot| cx.debug_bounds(foot).is_some());
+            assert_eq!(drawn, [into == "test", into == "main"]);
         }
     }
 

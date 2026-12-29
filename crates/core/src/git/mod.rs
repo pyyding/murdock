@@ -31,7 +31,8 @@ mod replay;
 pub(crate) mod rev;
 pub mod tags;
 pub mod undo;
-pub use replay::{Clash, InTheWay, Move, Replay};
+pub(crate) use replay::not_in_git;
+pub use replay::{Clash, InTheWay, Move, NotUpdated, Replay};
 pub mod scan;
 use plumbing::literal;
 pub use rev::on_origin;
@@ -1619,10 +1620,11 @@ impl Git {
         }
         if !self.is_ancestor(branch, to) {
             let to = to.strip_prefix("refs/remotes/").unwrap_or(to);
-            bail!("{branch} has commits that are not on {to}; not fast-forwarding");
+            return Err(NotUpdated::ahead(branch, to).into());
         }
-        self.move_branches(&[Move { branch: branch.to_string(), from: at, to: want }])
-            .map_err(|e| anyhow::anyhow!("{e:#}; left as it is"))
+        self.move_branches(&[Move { branch: branch.to_string(), from: at, to: want }]).map_err(|e| {
+            e.downcast::<replay::Held>().map_or_else(|e| e, |by| NotUpdated::held(self, by).into())
+        })
     }
 
     pub fn branches_holding(&self, sha: &str) -> Result<std::collections::HashSet<String>> {
@@ -3237,7 +3239,7 @@ mod tests {
         land("theirs too");
         let before = clone.rev_parse("main").unwrap();
         let err = format!("{:#}", here.fast_forward_branch("origin", "main").unwrap_err());
-        assert!(err.contains("uncommitted wip") && err.contains("left as it is"), "{err}");
+        assert!(err.contains("main was not updated: you have uncommitted changes in wip"), "{err}");
         assert_eq!(clone.rev_parse("main").unwrap(), before);
         assert_eq!(std::fs::read_to_string(dir.path().join("wip")).unwrap(), "x");
     }

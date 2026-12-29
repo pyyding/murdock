@@ -323,7 +323,10 @@ fn a_trunk_checked_out_with_an_edit_the_landing_changes_stays_where_it_is() {
     assert_eq!(sh(&work, &["rev-parse", "origin/main"]), fix);
     assert_eq!(sh(&work, &["rev-parse", "main"]), main);
     assert_eq!(std::fs::read_to_string(work.join("a.txt")).unwrap(), "mine, not committed\n");
-    assert!(report.done.iter().any(|l| l.starts_with("main here left as it is")), "{report:?}");
+    assert!(
+        report.left[0].says.starts_with("main was not updated: you have uncommitted changes in a.txt"),
+        "{report:?}"
+    );
 }
 
 #[test]
@@ -369,7 +372,7 @@ fn a_base_stays_once_it_landed_or_merged() {
     let p = plan::land(&git, &forge, "develop").unwrap();
     assert!(p.notes.contains(&says) && !p.steps.iter().any(|s| s.contains("Delete")), "{p:?}");
     let done = land(&git, &forge, "develop").unwrap();
-    assert!(done.done.contains(&says) && git.branch_exists("develop"), "{done:?}");
+    assert!(done.left.iter().any(|l| l.says == says) && git.branch_exists("develop"), "{done:?}");
     let on_origin = sh(&work, &["ls-remote", "origin", "refs/heads/main"]);
     assert!(on_origin.starts_with(&git.rev_parse("develop").unwrap()), "it landed");
 

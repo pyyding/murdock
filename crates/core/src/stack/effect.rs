@@ -182,6 +182,8 @@ pub struct Agreed {
     pub then_gone: Vec<String>,
     /// What merged and stays all the same, here and on the host.
     pub stay: super::bases::Stay,
+    /// The bases that the merge goes into. Empty where that was not read.
+    pub into: Vec<String>,
 }
 
 impl Agreed {
@@ -313,8 +315,19 @@ pub fn after_merge(
     }
     let then = landing(git, &store, &trunk, (open, landed), strategy)?;
     let held = git.checkouts()?;
-    if git.branch_exists(&trunk) && git.is_ancestor(&trunk, &then[&trunk]) {
-        after.notes.extend(left_behind(git, &held, &trunk, &then[&trunk], &[]));
+    for p in open.iter().filter(|p| lands_too(p)).map(|p| &p.destination_branch) {
+        if !landed.contains(&p.as_str()) && !after.agreed.into.contains(p) {
+            after.agreed.into.push(p.clone());
+        }
+    }
+    // A merge into another base leaves trunk here as it is.
+    let trunk_moves = after.agreed.into.is_empty() || after.agreed.into.contains(&trunk);
+    let loose = after.agreed.into.iter().filter(|b| **b != trunk && !store.is_tracked(b));
+    let bases: Vec<String> = trunk_moves.then(|| trunk.clone()).into_iter().chain(loose.cloned()).collect();
+    for b in &bases {
+        if let Some(to) = then.get(b).filter(|to| git.branch_exists(b) && git.is_ancestor(b, to)) {
+            after.notes.extend(left_behind(git, &held, b, to, &[]));
+        }
     }
     after.effects.extend(landed.iter().filter(|b| !store.is_tracked(b)).filter_map(|b| on_host(b)));
     let lands_in = |b: &str| open.iter().any(|p| lands_too(p) && p.destination_branch == b);
@@ -464,7 +477,8 @@ pub fn after_merge(
         } else if goes {
             None
         } else if here
-            && let Some(why) = super::cannot_leave(git, &b, &trunk, &leaves_to(git, &trunk, &then)?)?
+            && let Some(why) =
+                super::cannot_leave(git, &b, &trunk, &leaves_to(git, &trunk, &then, trunk_moves)?)?
         {
             match why {
                 InTheWay::Other(why) => Some(format!("it is checked out here, and {why}")),
@@ -476,14 +490,14 @@ pub fn after_merge(
                 edits => Some(edits.to_string()),
             }
         } else if !here && tree.is_some() {
-            Some("a worktree has it checked out".to_string())
+            Some(ELSEWHERE.to_string())
         } else {
             None
         };
         match (stays, tree.filter(|_| goes)) {
             (Some(why), _) if now => {
                 after.effects.extend(on_host(&b));
-                after.notes.push(format!("{b} stays here: {why}"));
+                after.notes.push(format!("{b} stays: {why}"));
             }
             (Some(_), _) => {}
             (None, Some(path)) => {
@@ -660,7 +674,10 @@ fn checkouts_hold(
 }
 
 /// Where trunk will be here for a checkout that goes to it.
-fn leaves_to(git: &Git, trunk: &str, then: &HashMap<String, String>) -> Result<String> {
+fn leaves_to(git: &Git, trunk: &str, then: &HashMap<String, String>, moves: bool) -> Result<String> {
+    if !moves && git.branch_exists(trunk) {
+        return git.rev_parse(trunk);
+    }
     match then.get(trunk) {
         // Trunk here does not follow where it has commits of its own.
         Some(to) if !git.branch_exists(trunk) || git.is_ancestor(trunk, to) => Ok(to.clone()),
@@ -690,25 +707,22 @@ fn folder(git: &Git, path: &Path) -> Option<PathBuf> {
     super::elsewhere(git, path).or_else(linked)
 }
 
-/// How a plan says that `branch` does not move, `with` what sits on it.
-fn stays_put(branch: &str, with: &[String], why: &InTheWay, at: Option<&Path>) -> String {
+/// Why a branch that merged stays, where a linked worktree has it.
+pub(super) const ELSEWHERE: &str = "it is open in another worktree";
+
+/// How a plan and what follows it say that `branch` does not move, `with` what sits on it.
+pub(super) fn stays_put(branch: &str, with: &[String], why: &InTheWay, at: Option<&Path>) -> String {
     let on = match with {
         [] => String::new(),
         all => format!(", with {} on it", crate::text::and(&super::strs(all))),
     };
-    let at = at.map(|at| at.display().to_string());
+    let at = at.map(crate::config::home_short);
     let within = |sep: &str| at.as_ref().map(|at| format!("{sep}in {at}")).unwrap_or_default();
     let why = match why {
         InTheWay::Edits(files) | InTheWay::Deleted(files) => {
             format!("you have uncommitted changes in {}{}", crate::text::some(files, 3), within(", "))
         }
-        InTheWay::Ignored(files) => {
-            format!(
-                "the move would write over {}{}, which git does not track",
-                crate::text::some(files, 3),
-                within(" ")
-            )
-        }
+        InTheWay::Untracked(files) => crate::git::not_in_git(files, &within(" ")),
         InTheWay::Other(why) => format!("{}{}", why.strip_suffix(" there").unwrap_or(why), within(", ")),
     };
     format!("{branch} stays where it is{on}: {why}")

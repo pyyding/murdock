@@ -543,7 +543,7 @@ fn a_merged_branch_that_got_a_commit_since_stays_on_origin_and_is_named() {
     sh(&origin, &["update-ref", "refs/heads/b0", &sh(&work, &["rev-parse", "b0"])]);
     let made = mates_commit(&origin, "b0", "a teammate's commit", &CARLA);
     let synced = sync_after(&git, &forge, &report, &after.agreed).unwrap();
-    let says = format!("b0: stays on origin, as it got commits after #1 merged: it is at {}", &made[..12]);
+    let says = format!("b0 stays on origin: it got commits after #1 merged, and is at {}", &made[..12]);
     assert!(synced.lines().contains(&says), "{:?}", synced.lines());
     assert_eq!(git_at(&origin, &["rev-parse", "b0"]), made);
 }
@@ -606,8 +606,8 @@ fn a_merge_with_nothing_to_go_by_leaves_the_checkout_and_says_so() {
     let was = git_at(&work, &["for-each-ref", "refs/heads/b0", "refs/heads/b1", "refs/heads/c"]);
     let synced = sync_after_merge(&git, &forge, &Agreed::default(), true).unwrap();
     assert_eq!(git_at(&work, &["for-each-ref", "refs/heads/b0", "refs/heads/b1", "refs/heads/c"]), was);
-    let why = synced.stopped.as_ref().map(|s| s.reason.clone()).unwrap_or_default();
-    assert!(why.contains("it merged, and stays here with what sits on it"), "{:?}", synced.lines());
+    let says = synced.left.iter().any(|l| l.says == "b0 merged earlier and is still here");
+    assert!(says, "{:?}", synced.lines());
 }
 
 /// A branch on top that was never pushed moves with what it sits on, and the plan says it stays here.

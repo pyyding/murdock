@@ -303,7 +303,13 @@ impl Git {
         let out = at.output(&args!["read-tree", "-m", "-u", "-n", not_a_rev(from), not_a_rev(to)])?;
         if !out.status.success() {
             return Ok(Some(match in_its_way(&out.stderr) {
-                InTheWay::Edits(named) => InTheWay::Edits(at.all_edited(named, from, to)?),
+                InTheWay::Edits(named) => {
+                    let (all, untracked) = (at.all_edited(named, from, to)?, at.in_the_way(from, &[to])?);
+                    match all.iter().all(|f| untracked.contains(f)) {
+                        true => InTheWay::Untracked(untracked),
+                        false => InTheWay::Edits(all),
+                    }
+                }
                 other => other,
             }));
         }
@@ -312,7 +318,7 @@ impl Git {
             return Ok(Some(InTheWay::Deleted(deleted)));
         }
         let ignored = at.in_the_way(from, &[to])?;
-        Ok((!ignored.is_empty()).then_some(InTheWay::Ignored(ignored)))
+        Ok((!ignored.is_empty()).then_some(InTheWay::Untracked(ignored)))
     }
 
     /// `named` and what else is edited of what the move changes: git stops at the first.
@@ -383,8 +389,8 @@ impl Git {
         let mut follow: Vec<(&Move, Git)> = Vec::new();
         for m in moves {
             if let Some(path) = held.get(&m.branch) {
-                if let Some(why) = Git::cannot_follow(path, &m.from, &m.to)? {
-                    bail!("{} is checked out at {}, and {why}", m.branch, path.display());
+                if let Some(why) = Git::stopped_by(path, &m.from, &m.to)? {
+                    return Err(Held { branch: m.branch.clone(), path: path.clone(), why }.into());
                 }
                 let at = Git::open(path)?;
                 at.refresh_index();
@@ -538,8 +544,8 @@ pub enum InTheWay {
     Edits(Vec<String>),
     /// These are deleted there and nobody committed that, and the move brings them back.
     Deleted(Vec<String>),
-    /// Git ignores these there, and the move writes over them.
-    Ignored(Vec<String>),
+    /// These are in no commit there, ignored or not, and the move writes over them.
+    Untracked(Vec<String>),
     /// Something was begun there, or git says something else.
     Other(String),
 }
@@ -558,12 +564,7 @@ impl std::fmt::Display for InTheWay {
                 first(files),
                 more(files)
             ),
-            InTheWay::Ignored(files) => write!(
-                f,
-                "its {}{}, which git does not track, would be written over by a tracked one",
-                first(files),
-                more(files)
-            ),
+            InTheWay::Untracked(files) => f.write_str(&not_in_git(files, "")),
             InTheWay::Other(why) => f.write_str(why),
         }
     }
@@ -583,6 +584,90 @@ fn in_its_way(said: &[u8]) -> InTheWay {
         false => InTheWay::Other(format!("git would not move its files: {}", said.trim())),
     }
 }
+
+/// `at`: " in FOLDER", where that has to be said.
+pub(crate) fn not_in_git(files: &[String], at: &str) -> String {
+    use crate::text::{one_or, some};
+    let (are, them) = (one_or(files.len(), "is", "are"), one_or(files.len(), "it", "them"));
+    format!("{}{at} {are} not in git, and the move would write over {them}", some(files, 3))
+}
+
+/// A branch cannot move, as the checkout that has it cannot go along.
+#[derive(Debug)]
+pub(super) struct Held {
+    branch: String,
+    path: PathBuf,
+    why: InTheWay,
+}
+
+impl std::fmt::Display for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} is checked out at {}, and {}", self.branch, self.path.display(), self.why)
+    }
+}
+
+impl std::error::Error for Held {}
+
+/// Why [`Git::advance`] left a branch where it is: nothing broke, and it is a person's to put right.
+#[derive(Debug)]
+pub struct NotUpdated {
+    branch: String,
+    why: Behind,
+}
+
+#[derive(Debug)]
+enum Behind {
+    /// It has commits that this one does not.
+    Ahead(String),
+    /// Its files, and the linked worktree they are in, where that is not the one this ran in.
+    Held(InTheWay, Option<PathBuf>),
+}
+
+impl NotUpdated {
+    pub(super) fn ahead(branch: &str, of: &str) -> Self {
+        Self { branch: branch.into(), why: Behind::Ahead(of.into()) }
+    }
+
+    pub(super) fn held(git: &Git, by: Held) -> Self {
+        let linked = Git::open(&by.path).is_ok_and(|at| at.git_dir != at.common_dir && at.root != git.root);
+        Self { branch: by.branch, why: Behind::Held(by.why, linked.then_some(by.path)) }
+    }
+
+    /// `again`: what brings it up to date once that is put right.
+    pub fn says(&self, again: &str) -> String {
+        use crate::text::{one_or, some};
+        let b = &self.branch;
+        let there = |at: &Option<PathBuf>| {
+            Some(format!(" in the worktree at {}", crate::config::home_short(at.as_ref()?)))
+        };
+        match &self.why {
+            Behind::Ahead(of) => format!("{b} was not updated: it has commits that are not on {of}"),
+            Behind::Held(InTheWay::Edits(files) | InTheWay::Deleted(files), at) => format!(
+                "{b} was not updated: you have uncommitted changes in {}{}. Commit them or put them away, then {again}",
+                some(files, 3),
+                there(at).unwrap_or_default()
+            ),
+            Behind::Held(InTheWay::Untracked(files), at) => format!(
+                "{b} was not updated: {}{} {} not in git, and {b} now brings its own. Move {} away, then {again}",
+                some(files, 3),
+                there(at).unwrap_or_else(|| " in your checkout".into()),
+                one_or(files.len(), "is", "are"),
+                one_or(files.len(), "it", "them")
+            ),
+            Behind::Held(InTheWay::Other(why), at) => {
+                format!("{b} was not updated{}: {why}", there(at).unwrap_or_default())
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for NotUpdated {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.says("try again"))
+    }
+}
+
+impl std::error::Error for NotUpdated {}
 
 fn more_files(n: usize) -> String {
     if n == 0 { String::new() } else { format!(" and {n} more file{}", crate::text::plural(n)) }

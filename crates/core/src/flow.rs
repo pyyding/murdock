@@ -10,8 +10,34 @@ pub struct Report<S = String> {
     pub stopped: Option<Stopped>,
     /// What it left undone, because nobody has said yes to it.
     pub asks: Vec<Deed>,
+    /// What stays as it was and is no failure, where a person may wonder.
+    pub left: Vec<Left>,
     /// Where a merge left the branches that it moved here.
     pub moved: Tips,
+}
+
+/// A branch that a run kept on purpose, or could not bring up to date. What broke is a [`Stopped`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Left {
+    pub branch: String,
+    /// One sentence for a person, with no full stop.
+    pub says: String,
+    /// Whether a sync that somebody asks for follows it.
+    pub cleans: bool,
+}
+
+impl Left {
+    pub fn of(branch: impl Into<String>, says: impl Into<String>) -> Self {
+        Self { branch: branch.into(), says: says.into(), cleans: false }
+    }
+
+    /// The same where no button stands beside it.
+    pub fn typed(&self) -> String {
+        match self.cleans {
+            true => format!("{}. `{} sync` cleans it up", self.says, crate::brand::CLI),
+            false => self.says.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,11 +122,11 @@ pub struct ByHand {
 
 impl<S> Report<S> {
     pub fn ok(done: Vec<S>) -> Self {
-        Self { done, stopped: None, asks: Vec::new(), moved: Tips::new() }
+        Self { done, stopped: None, asks: Vec::new(), left: Vec::new(), moved: Tips::new() }
     }
 
     pub fn stopped(done: Vec<S>, stopped: Stopped) -> Self {
-        Self { done, stopped: Some(stopped), asks: Vec::new(), moved: Tips::new() }
+        Self { done, stopped: Some(stopped), asks: Vec::new(), left: Vec::new(), moved: Tips::new() }
     }
 
     pub fn is_partial(&self) -> bool {
@@ -127,6 +153,7 @@ impl<S> Report<S> {
     pub fn extend(&mut self, other: Report<S>) {
         self.done.extend(other.done);
         self.asks.extend(other.asks);
+        self.left.extend(other.left);
         self.moved.extend(other.moved);
         if self.stopped.is_none() {
             self.stopped = other.stopped;
@@ -147,9 +174,10 @@ impl Report<String> {
             why.is_some_and(|(_, why)| shown.iter().any(|s| s == why))
         };
         let (left, mut stays): (Vec<&str>, Vec<&str>) = lines.partition(agreed);
-        let left: Vec<String> = left.iter().filter_map(|l| Some(l.split_once(": ")?.1.to_string())).collect();
+        let named = |why: &str| Left::of(why.split(' ').next().unwrap_or_default(), why);
+        let left: Vec<Left> = left.iter().filter_map(|l| Some(named(l.split_once(": ")?.1))).collect();
         if stays.is_empty() && stop.next == Next::ByHand && shown.contains(&first) {
-            self.done.push(first);
+            self.left.push(named(&first));
         } else {
             stays.insert(0, &first);
             let mut reason = stays.join("\n");
@@ -158,12 +186,13 @@ impl Report<String> {
             }
             self.stopped = Some(Stopped { at: stop.at.clone(), reason, next: stop.next.clone() });
         }
-        self.done.extend(left);
+        self.left.extend(left);
         self
     }
 
     pub fn lines(&self) -> Vec<String> {
         let mut out = self.done.clone();
+        out.extend(self.left.iter().map(Left::typed));
         if let Some(s) = &self.stopped {
             out.push(s.describe());
         }
@@ -174,12 +203,11 @@ impl Report<String> {
         self.lines().join("; ")
     }
 
-    /// What a person is told of it, where `lines` is the run's own log. What stopped it, and each that it left as it
-    /// said it would, has a line of its own.
+    /// What a person is told of it, where `lines` is the run's own log. What stopped it, and each that it left,
+    /// has a line of its own.
     pub fn told(&self) -> String {
         use crate::stack::said;
-        let (left, mut done): (Vec<String>, Vec<String>) =
-            self.done.iter().cloned().partition(|l| said::is_left(l));
+        let mut done = self.done.clone();
         // The stop says it, with why.
         if self.stopped.as_ref().is_some_and(|s| s.next == Next::Push) {
             done.retain(|l| !l.ends_with(said::NOT_PUSHED));
@@ -187,14 +215,14 @@ impl Report<String> {
         let whole = |s: &str| s.trim_end_matches('.').to_string();
         let done: Vec<String> = said::receipts(&done).iter().map(|s| whole(s)).collect();
         let stop = self.stopped.as_ref().map(|s| crate::notice::capitalised(&whole(&s.told())));
-        let left = left.iter().map(|l| whole(l));
+        let left = self.left.iter().map(|l| whole(&l.says));
         let lines = [done.join(". ")].into_iter().chain(stop).chain(left);
         let lines = lines.filter(|l| !l.is_empty());
         lines.reduce(|all, line| crate::notice::joined(&all, &line)).unwrap_or_default()
     }
 
     pub fn is_nothing(&self) -> bool {
-        self.done.is_empty() && self.stopped.is_none()
+        self.done.is_empty() && self.left.is_empty() && self.stopped.is_none()
     }
 }
 
@@ -269,7 +297,8 @@ mod tests {
             crate::notice::plain(&untold.told()).ends_with("\nStopped at b: b is not restacked: it moved")
         );
         let all = Report::stopped(Vec::new(), left("b").and(left("c"))).as_shown(&shown);
-        assert_eq!((all.done, all.stopped), (shown.to_vec(), None));
+        let left: Vec<String> = all.left.iter().map(|l| l.says.clone()).collect();
+        assert_eq!((left, all.stopped), (shown.to_vec(), None));
     }
 
     #[test]

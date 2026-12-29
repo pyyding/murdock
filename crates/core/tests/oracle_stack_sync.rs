@@ -470,9 +470,10 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         let since =
             fresh && l.starts_with(&names[k]) && (l.ends_with("a new draft") || l.ends_with(": restacked"));
         let astray = l.starts_with('#') && l.contains(" goes to ");
-        since || astray || l.ends_with("base updated") || l.contains(": merged, but kept")
+        since || astray || l.ends_with("base updated")
     };
     prop_assert!(again.done.iter().all(notes), "a second run did more: {again:?}; the first: {report:?}");
+    prop_assert!(again.left.iter().all(|l| report.left.contains(l)), "it left more: {again:?}; {report:?}");
     prop_assert_eq!(refs(), before);
     prop_assert_eq!((forge.calls("decline"), forge.calls("update_pr_destination")), calls);
 

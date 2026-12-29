@@ -217,6 +217,7 @@ pub(super) fn moving_on(
     });
     let steps = done.collect();
     would.asks.iter().for_each(|deed| told.note(deed.waits(), Tone::Warn));
+    would.left.iter().for_each(|left| told.note(crate::notice::plain(&left.says), Tone::Warn));
     Ok(plans::Plan { steps, blocked: would.stopped.map(|s| s.describe()), ..Default::default() })
 }
 

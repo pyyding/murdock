@@ -1097,6 +1097,7 @@ impl Main {
             Resume::Settings => "The host rejected the credentials; the fix is in Settings",
             Resume::Token(_) => "Settings on this connection, its token and what it may do",
             Resume::Undo { .. } => "Put back what it did before it stopped",
+            Resume::CleanUp { .. } => "Delete here what merged, and restack what sits on it",
             Resume::Op(_, StackOp::Agree(_)) => "Undo cannot take it back",
             _ => "Run it again; it carries on from where it stopped",
         };

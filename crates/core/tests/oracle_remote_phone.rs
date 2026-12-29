@@ -1161,10 +1161,10 @@ proptest! {
         told.retain(|l| kind == ProviderKind::Bitbucket || !l.contains(" now targets ") || receipt.contains(l));
         // A branch the plan says stays is named too (`stacking-model.md` 31: uncommitted edits
         // keep only the checked-out branch whose files they are on).
-        told.extend(plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str()).filter(|n| n.contains(" stays here: ")).map(str::to_string));
+        told.extend(plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str()).filter(|n| n.contains(" stays: ")).map(str::to_string));
         let stays = plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str());
         told.extend(stays.filter_map(|n| n.split_once(" stays where it is: you have uncommitted changes in ")).map(|(b, file)| {
-            format!("{b} stays here: it is checked out here, and its uncommitted {file} would have to change with it")
+            format!("{b} stays where it is: you have uncommitted changes in {file}")
         }));
         // A commit a push shows for the first time is named before and after, with a way to keep it back only before.
         let notes = plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str());
@@ -1172,7 +1172,7 @@ proptest! {
         let mut lines = all(&did["lines"]);
         // `test` is not checked out anywhere: uncommitted edits in this checkout never keep it.
         prop_assert_eq!(told.contains(&"Brought test up to date here".into()), mine && (asks || met) && !squashed, "{}", plan);
-        let left = lines.iter().position(|l| l.starts_with("test: left as it is"));
+        let left = lines.iter().position(|l| l.starts_with("test was not updated: "));
         prop_assert_eq!(left.is_some(), squashed, "{}", r.body);
         prop_assert_eq!(plan["notes"].to_string().contains("test is not brought up to date"), left.is_some(), "{}", plan);
         left.map(|at| lines.remove(at));

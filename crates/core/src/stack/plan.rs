@@ -1396,11 +1396,8 @@ pub fn delete(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
         }
         if git.branch_here().ok().as_deref() == Some(branch) {
             guard_rebase(git)?;
-            if let Some(path) = git.holder_of(&trunk)? {
-                anyhow::bail!(
-                    "{branch} is checked out here, and {trunk} is checked out at {}",
-                    path.display()
-                );
+            if git.holder_of(&trunk)?.is_some() {
+                anyhow::bail!("{branch} is checked out here, and {trunk} is open in another worktree");
             }
             if let Some(why) = Git::cannot_follow(git.root(), branch, &trunk)? {
                 anyhow::bail!("{branch} is checked out here, and {why}");

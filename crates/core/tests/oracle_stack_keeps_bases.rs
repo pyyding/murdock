@@ -153,9 +153,9 @@ proptest! {
         let by_us = matches!(door, Door::Stack | Door::One);
         prop_assert_eq!(there(&work, "develop"), stays || !by_us, "on the host: {:?}", done);
         if stays && life != Life::Silent {
-            prop_assert!(done.done.contains(&SAYS.to_string()), "{:?}", done);
+            prop_assert!(done.left.iter().any(|l| l.says == SAYS), "{:?}", done);
             let again = sync(&git, &forge).unwrap();
-            prop_assert!(!again.done.contains(&SAYS.to_string()), "said once: {:?}", again);
+            prop_assert!(!again.left.iter().any(|l| l.says == SAYS), "said once: {:?}", again);
         }
         if child {
             let on = Store::load(&git).unwrap().get("feat").unwrap().parent.clone();
@@ -188,7 +188,7 @@ fn no_checkout_and_no_sync_delete_a_base() {
     let plan = murdock_core::stack::plan::clean_up(&git, &forge, &named).unwrap();
     assert!(plan.steps.is_empty() && plan.notes[0] == SAYS, "{plan:?}");
     let done = murdock_core::stack::clean_up(&git, &forge, &named).unwrap();
-    assert!(git.branch_exists("develop") && done.done == [SAYS], "{done:?}");
+    assert!(git.branch_exists("develop") && done.lines() == [SAYS], "{done:?}");
 }
 
 /// A reviewer kept for later puts a draft in the store by its pull request: no person made it a link.

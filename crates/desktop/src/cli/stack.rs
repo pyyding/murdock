@@ -22,9 +22,10 @@ use murdock_core::{
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_remote, rename, residue, restack_explain, restack_seen, stack_of, stale_below,
-        submit_all, submit_current_branch, submit_stack, sync_agreed, to_adopt, track, track_known,
-        trunk_ahead, unasked_note, untrack, untracked_onto,
+        pr_of, pr_text, pull_remote, rename, residue, restack_explain, restack_seen,
+        said::Landed,
+        stack_of, stale_below, submit_all, submit_current_branch, submit_stack, sync_agreed, to_adopt, track,
+        track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
     },
 };
 
@@ -648,10 +649,16 @@ fn merge_as_shown(rec: Option<&Recording>, args: &Args) -> Result<bool> {
     for line in merged.lines() {
         println!("{line}");
     }
-    let synced = merge::sync_after(git, s.forge.as_ref(), &merged, &after.agreed)?;
+    let mut synced = merge::sync_after(git, s.forge.as_ref(), &merged, &after.agreed)?;
+    let left = std::mem::take(&mut synced.left);
     for line in synced.lines() {
         println!("{line}");
     }
+    if !merged.is_partial() {
+        let prs = plan.steps.iter().map(|s| s.pr).collect();
+        println!("{}", Landed::all(prs, &*plan.trunk).says(None).title);
+    }
+    left.iter().for_each(|left| println!("{}", left.typed()));
     for ask in &synced.asks {
         println!("{}; `{CLI} sync` asks about it", ask.waits());
     }

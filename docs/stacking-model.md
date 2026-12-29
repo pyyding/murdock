@@ -34,6 +34,7 @@ The base is never worked out from history.
    merged too, is gone from origin and has commits since here, it goes to where that one ended (2026-12-23). Sync
    says of each open one that goes to another branch than it sits on here, or shows commits that are not its own,
    and names one that the host closed with the branch under it.
+   After a merge into another base, that base is brought up to date here and trunk is left alone.
 6. **Merged is the host's word, then git's.** Where there is a pull request, its state decides. Without one,
    or with no host, the branch is merged when its changes are in trunk, which squashes pass too.
    - **Subsumed parent:** a child squash-merged onto the stack's base, with the parent's head inside what was

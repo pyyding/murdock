@@ -543,6 +543,8 @@ struct Activity {
     /// The host has not answered yet. Nothing failed: the line is said in the colour of a warning.
     waits: bool,
     resume: Option<Resume>,
+    /// The lines of it that say what was left, and are no failure.
+    left: Vec<String>,
 }
 
 impl Activity {
@@ -554,6 +556,7 @@ impl Activity {
             failed: n.failed,
             waits: false,
             resume: None,
+            left: Vec::new(),
         }
     }
 }
@@ -561,9 +564,26 @@ impl Activity {
 #[derive(Clone)]
 enum Resume {
     Op(usize, StackOp),
-    Merge { repo: usize, pr: u64 },
-    Push { repo: usize, branch: (String, Option<String>), draft: bool, stack: bool },
-    Undo { repo: usize, what: String, entry: Box<murdock_core::git::journal::Entry> },
+    Merge {
+        repo: usize,
+        pr: u64,
+    },
+    /// The sync that a merge left for a person to ask for.
+    CleanUp {
+        repo: usize,
+        branch: String,
+    },
+    Push {
+        repo: usize,
+        branch: (String, Option<String>),
+        draft: bool,
+        stack: bool,
+    },
+    Undo {
+        repo: usize,
+        what: String,
+        entry: Box<murdock_core::git::journal::Entry>,
+    },
     Settings,
     Token(String),
 }
@@ -576,6 +596,7 @@ impl Resume {
                 Act::Close { .. } => "Close it",
             },
             Resume::Op(..) | Resume::Push { .. } | Resume::Merge { .. } => "Resume",
+            Resume::CleanUp { .. } => "Clean up",
             Resume::Undo { entry, .. } => entry.undo_label(),
             Resume::Settings => "Open settings",
             Resume::Token(id) => token_fix(id),
@@ -1171,6 +1192,9 @@ impl Main {
     fn resume(&mut self, resume: Resume, window: &mut Window, cx: &mut Context<Self>) {
         match resume {
             Resume::Op(repo, op) => self.stack_op(repo, op, cx),
+            Resume::CleanUp { repo, branch } => {
+                self.stack_op(repo, StackOp::Sync { branch, agreed: None, after: None }, cx)
+            }
             Resume::Merge { repo, pr } => {
                 self.running.pending_merge = Some((repo, pr));
                 self.open_pr(repo, pr, cx);

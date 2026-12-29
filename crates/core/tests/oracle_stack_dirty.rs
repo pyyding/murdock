@@ -336,6 +336,9 @@ fn paths(work: &Work) -> BTreeSet<String> {
 
 fn said(report: &Report) -> String {
     let mut all = report.done.join("\n");
+    for l in &report.left {
+        all.push_str(&format!("\n{}", l.says));
+    }
     if let Some(s) = &report.stopped {
         all.push('\n');
         all.push_str(&s.reason);
@@ -348,8 +351,8 @@ fn said(report: &Report) -> String {
 fn stays(report: &Report) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in said(report).lines() {
-        let kept = line.split_once(": merged, kept — it is checked out here, and ");
-        let trunk = line.strip_suffix("; left as it is").and_then(|l| l.split_once(" is checked out at "));
+        let kept = line.split_once(" stays where it is: ");
+        let trunk = line.split_once(" was not updated: ");
         let left =
             line.split(". ").filter_map(|s| s.split_once(" is not restacked: it is checked out, and "));
         for (b, why) in kept.into_iter().chain(trunk).chain(left) {

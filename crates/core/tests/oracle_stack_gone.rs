@@ -416,13 +416,12 @@ proptest! {
         };
 
         let said = stack::sync_after_merge(&git, &forge, &agreed, true).unwrap();
-        let told = said.stopped.as_ref().map(|s| s.describe().to_lowercase()).unwrap_or_default();
         let (after, store) = (tips(&work), Store::load(&git).unwrap());
         for n in (0..of.len()).filter(|n| !of[*n].shown) {
             let kin = below(n).into_iter().any(|b| of[b].shown)
                 || (0..of.len()).any(|a| of[a].shown && below(a).contains(&n));
-            let named = told.contains(&format!("stopped at {}: it merged, and stays here", name(n)));
-            prop_assert_eq!(named, of[n].merged && tracked(n) && kin, "{}: {}", name(n), told);
+            let named = said.left.iter().any(|l| l.branch == name(n) && l.cleans);
+            prop_assert_eq!(named, of[n].merged && tracked(n) && kin, "{}: {:?}", name(n), said.lines());
             prop_assert_eq!(after.get(&name(n)), before.get(&name(n)), "{} moved", name(n));
             prop_assert_eq!(store.is_tracked(&name(n)), tracked(n), "{}", name(n));
         }

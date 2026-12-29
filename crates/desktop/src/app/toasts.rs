@@ -247,6 +247,7 @@ impl ToastAct {
             | ToastAct::StackPrefs { .. }
             | ToastAct::Unhold { .. }
             | ToastAct::KeepDraft { .. }
+            | ToastAct::Resume(Resume::CleanUp { .. })
             | ToastAct::WhatsNew => Button::TakesBack,
             // It goes as the host is asked ([`Notices::deleted`]), and never by a clock of its own.
             ToastAct::KeepComment { .. }
@@ -370,6 +371,14 @@ impl Main {
             crate::frames::notify(cx);
         }
         self.notices.offered.extend(asks.iter().map(|d| (repo, d.clone())));
+    }
+
+    /// The lines of the newest that say what a run left.
+    pub(super) fn has_left(&mut self, report: &murdock_core::flow::Report) {
+        if let Some(last) = self.history.activity.last_mut() {
+            last.left =
+                report.left.iter().map(|l| notice::plain(&l.says).trim_end_matches('.').into()).collect();
+        }
     }
 
     pub(super) fn carry_on(&mut self, resume: Resume) {
@@ -686,6 +695,41 @@ mod tests {
             assert_eq!(offered(true), Some((says.clone(), "Move it")));
             assert_eq!(offered(true), None);
             assert_eq!(offered(false), Some((says, "Move it")));
+        });
+    }
+
+    /// A branch that a worktree has, and one that merged earlier: the toast is that of a merge that worked, with the
+    /// way to clean up, and nothing to copy for a diagnosis.
+    #[gpui::test]
+    fn what_a_merge_leaves_is_no_failure(cx: &mut gpui::TestAppContext) {
+        use crate::app::mergeasked::MergeSaid;
+        use murdock_core::flow::{Left, Next, Report, Stopped};
+        use murdock_core::stack::said::Landed;
+        let (main, cx, _fake, _id, _dir) = crate::app::ops::asked_merge_wiring::window(cx);
+        let stays = "typed-api stays: it is open in another worktree";
+        let earlier = "event-scope merged earlier and is still here";
+        let left =
+            vec![Left::of("typed-api", stays), Left { cleans: true, ..Left::of("event-scope", earlier) }];
+        let after = MergeSaid { landed: Landed::all(vec![1, 2], "test"), again: None };
+        let again = StackOp::Sync { branch: "error-changes".into(), agreed: None, after: None };
+        let title = "Merged #1 and #2 into test";
+        main.update(cx, |m, cx| {
+            let ok = Report { left: left.clone(), ..Report::ok(Vec::new()) };
+            m.landed_and_synced(0, &after, &ok, again.clone(), cx);
+            let all = format!("{title}. {stays}. {earlier}");
+            let told = m
+                .notices
+                .toasts
+                .told(&all, |t| (t.tone, t.prompt.is_some(), t.action.as_ref().map(ToastAct::label)));
+            assert_eq!(told, Some((Tone::Success, false, Some("Clean up"))));
+            assert!(m.history.activity.iter().all(|a| !a.failed));
+
+            let stop = Stopped::at("error-changes", "the host said no", Next::ByHand);
+            let broke = Report { left, ..Report::stopped(Vec::new(), stop) };
+            m.landed_and_synced(0, &after, &broke, again, cx);
+            let all = format!("{title}. Stopped at error-changes: the host said no. {stays}. {earlier}");
+            let told = m.notices.toasts.told(&all, |t| (t.tone, t.prompt.is_some()));
+            assert_eq!(told, Some((Tone::Error, true)), "what broke is still a failure");
         });
     }
 
