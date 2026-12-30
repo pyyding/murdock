@@ -265,6 +265,12 @@ impl super::state::Cards {
     }
 }
 
+/// What asks before the window closes over a merge that goes on.
+pub(super) struct LeaveSays {
+    count: String,
+    one_request: bool,
+}
+
 impl Main {
     pub(super) fn follow_run(
         &mut self,
@@ -579,17 +585,24 @@ impl Main {
     }
 
     pub(super) fn leave_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let run = self.cards.runs.iter().find(|r| r.going()).filter(|_| self.cards.leave_up())?;
+        if !self.draws_layer(super::Layer::Leave, cx) {
+            return None;
+        }
+        let now = || {
+            let run = self.cards.runs.iter().find(|r| r.going())?;
+            Some(LeaveSays { count: run.count(), one_request: run.plan.one_request })
+        };
+        let says = self.cards.leave_drawn.shows(self.cards.leave_up(), now)?;
         let stay = |this: &mut Self, cx: &mut Context<Self>| {
             this.cards.leaving = false;
             crate::frames::notify(cx);
         };
-        let about = match run.plan.one_request {
+        let about = match says.one_request {
             true => "The host was asked, and goes on without this window.",
             false => "Quitting ends it here. What has not merged stays open.",
         };
         let body = dialog("leave", DialogWidth::Narrow)
-            .title(format!("A stack is merging: {}", run.count()))
+            .title(format!("A stack is merging: {}", says.count))
             .about(div().typeset(t, Role::Small).whitespace_normal().child(select::read(about)))
             .actions([
                 button("leave-quit", "Quit")

@@ -78,7 +78,7 @@ impl Main {
                 if this.dialog().is_some() {
                     return;
                 }
-                this.about = Some(About { facts, licences });
+                this.about.open(About { facts, licences });
                 crate::frames::notify(cx);
             })
             .ok();
@@ -87,13 +87,13 @@ impl Main {
     }
 
     pub(super) fn close_about(&mut self, cx: &mut Context<Self>) {
-        if self.about.take().is_some() {
+        if self.about.shut().is_some() {
             crate::frames::notify(cx);
         }
     }
 
     pub(super) fn about_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let about = self.about.as_ref()?;
+        let about = self.about.drawn()?;
         let main = cx.entity().downgrade();
         let press: Press = Rc::new(move |act, window, cx| {
             main.update(cx, |this, cx| {

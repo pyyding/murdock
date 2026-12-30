@@ -4391,6 +4391,7 @@ dependencies = [
 name = "murdock-kit"
 version = "0.1.0"
 dependencies = [
+ "accesskit",
  "gpui-base",
  "gpui-fast",
  "proptest",

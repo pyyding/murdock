@@ -184,7 +184,11 @@ impl Main {
     }
 
     pub(super) fn words_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let u = self.words_shown()?;
+        if !self.draws_layer(super::Layer::Words, cx) {
+            return None;
+        }
+        let up = self.words_shown();
+        let u = &*self.running.words_drawn.shows(up.is_some(), || up.cloned())?;
         let texts = u.asks();
         let one = texts.len() == 1;
         let act = |id, says, run: fn(&mut Self, &mut Context<Self>)| {

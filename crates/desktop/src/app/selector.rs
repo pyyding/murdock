@@ -56,6 +56,13 @@ impl crate::app::Repos {
     }
 }
 
+/// Where the window was as the menu of the repositories was drawn last while it was up: its rows are marked by it.
+pub(super) struct Stands {
+    pub(super) place: Place,
+    front: Option<usize>,
+    scope: Option<ConnectionScope>,
+}
+
 impl Main {
     pub(super) fn visible_repos(&self) -> Vec<usize> {
         (0..self.repos.len())
@@ -108,6 +115,11 @@ impl Main {
     }
 
     /// The place the picker names: the open page's repository where it stands over a page, else the list's.
+    fn stands_now(&self) -> Stands {
+        let (place, front) = (self.place_shown(), self.front_repo());
+        Stands { place, front, scope: self.nav.connection_scope.clone() }
+    }
+
     pub(super) fn place_shown(&self) -> Place {
         match self.front_repo() {
             Some(ix) => Place::repo(ix),
@@ -254,6 +266,7 @@ impl Main {
         t: &Theme,
         entry: &Repository,
         top: bool,
+        stands: &Stands,
         pointed: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -265,8 +278,8 @@ impl Main {
         let context_repo = repo.clone();
         let key = format!("pick-repo-{}", key_of(&repo));
         let lit = match entry.session {
-            Some(ix) if self.place_shown().has(ix) => Lit::On,
-            Some(ix) if self.front_repo() == Some(ix) => Lit::Near,
+            Some(ix) if stands.place.has(ix) => Lit::On,
+            Some(ix) if stands.front == Some(ix) => Lit::Near,
             _ => Lit::Off,
         };
         let workspace = (!top).then(|| {
@@ -570,13 +583,14 @@ impl Main {
         t: &Theme,
         menu: &Menu,
         (n, pick): (usize, &Pick),
+        stands: &Stands,
         order: Option<(&order::List, usize)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let pointed = menu.lit() == Some(n);
         let row = match pick {
             Pick::All => {
-                let everything = self.place_shown() == Place::ALL && self.nav.connection_scope.is_none();
+                let everything = stands.place == Place::ALL && stands.scope.is_none();
                 let total: usize = self.listed().iter().filter_map(|&ix| self.home.counts.get(ix)).sum();
                 side_item(
                     t,
@@ -589,9 +603,9 @@ impl Main {
                 )
                 .tip("Every connection's top repositories")
             }
-            Pick::Connection(g, scope) => self.connection_row(t, *g, scope, pointed, cx),
+            Pick::Connection(g, scope) => self.connection_row(t, *g, scope, stands, pointed, cx),
             Pick::Repo { entry, top, indent, .. } => {
-                let row = self.repository_row(t, entry, *top, pointed, cx);
+                let row = self.repository_row(t, entry, *top, stands, pointed, cx);
                 if *indent {
                     div().id(("picker-indent", n)).pl(px(PICKER_INDENT)).flex().flex_col().child(row)
                 } else {
@@ -624,10 +638,11 @@ impl Main {
         t: &Theme,
         g: usize,
         scope: &ConnectionScope,
+        stands: &Stands,
         pointed: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let lit = self.place_shown() == Place::ALL && self.nav.connection_scope.as_ref() == Some(scope);
+        let lit = stands.place == Place::ALL && stands.scope.as_ref() == Some(scope);
         let (name, mark) = match scope {
             ConnectionScope::Connection(id) => {
                 (id.clone(), logo(t, id, self.who.connection_picture(id).as_ref()))
@@ -726,6 +741,7 @@ impl Main {
 
     pub(super) fn picker_menu(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (menu, more) = self.home.more.drawn(cx)?;
+        let stands = self.home.more_stands.shows(menu.is_up(), || Some(self.stands_now()))?;
         let searching = !more.query.trim().is_empty();
         let mut rows = crate::menu::rows(menu).max_h(px(PICKER_H));
         for (i, e) in self.notices.shown_expired().into_iter().enumerate() {
@@ -740,7 +756,7 @@ impl Main {
         for (n, pick) in listed.iter().enumerate() {
             let repo = pick.group().is_some();
             let order = order.as_ref().filter(|_| repo).map(|o| (o, at));
-            let el = self.picker_row(t, menu, (n, pick), order, cx);
+            let el = self.picker_row(t, menu, (n, pick), &stands, order, cx);
             at += usize::from(repo);
             // Those of one connection stand in one column, which is what a drag keeps to.
             let one = || div().flex().flex_col().gap(px(crate::menu::GAP));
@@ -760,7 +776,7 @@ impl Main {
         }
         rows = rows.children(under.map(|(_, column)| column));
         let foot = foot.first().map(|pick| {
-            div().flex_none().pt_2().child(self.picker_row(t, menu, (listed.len(), pick), None, cx))
+            div().flex_none().pt_2().child(self.picker_row(t, menu, (listed.len(), pick), &stands, None, cx))
         });
         if searching {
             let found = self.picker_matches(more).len();
@@ -791,14 +807,9 @@ impl Main {
             }
         }
         let unlisted = if searching || more.end { 0 } else { self.unlisted(listed) };
-        // Going, it gives the keyboard back at once.
-        let search = match menu.is_up() {
-            true => more.input.clone().into_any_element(),
-            false => div().child(more.query.clone()).into_any_element(),
-        };
         let body = crate::menu::body(t)
             .w(px(if more.end { END_MENU_W } else { MENU_W }))
-            .child(crate::menu::search(t, search))
+            .child(crate::menu::search(t, more.input.clone()))
             .child(rows)
             .children(crate::menu::more(t, unlisted, "find").map(|says| says.flex_none()))
             .children(foot);

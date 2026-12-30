@@ -149,7 +149,7 @@ impl Main {
             ticked: None,
             picked: Picks::default(),
         };
-        self.running.decline = Some(ask);
+        self.running.decline.open(ask);
         crate::frames::notify(cx);
         let bases = self.bases_of(&session.repo);
         let read = cx
@@ -186,31 +186,37 @@ impl Main {
     }
 
     pub(super) fn close_decline(&mut self, cx: &mut Context<Self>) {
-        self.running.decline = None;
+        self.running.decline.shut();
         crate::frames::notify(cx);
     }
 
     fn decline_asked(&mut self, cx: &mut Context<Self>) {
-        let ready = |ask: &mut DeclineAsk| ask.read.is_some() && ask.behind().is_none();
-        let Some(ask) = self.running.decline.take_if(ready) else { return };
-        let picks = ask.picks();
-        self.decline_pr(ask.repo, ask.plan, picks, cx);
+        let ready = |ask: &DeclineAsk| ask.read.is_some() && ask.behind().is_none();
+        if !self.running.decline.as_ref().is_some_and(ready) {
+            return;
+        }
+        let Some(ask) = self.running.decline.shut() else { return };
+        let (repo, plan, picks) = (ask.repo, ask.plan.clone(), ask.picks());
+        self.decline_pr(repo, plan, picks, cx);
     }
 
     /// Brings the one that lacks the newest commits up to date, by its own plan, and then asks again.
     fn first_asked(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.running.decline.take_if(|ask| ask.behind().is_some()) else { return };
+        if !self.running.decline.as_ref().is_some_and(|ask| ask.behind().is_some()) {
+            return;
+        }
+        let Some(ask) = self.running.decline.shut() else { return };
         let Some(Behind { first, branch, .. }) = ask.behind() else { return };
-        let repo = ask.repo;
+        let (repo, id) = (ask.repo, ask.id);
         match first {
             First::Restack => self.stack_op(repo, StackOp::Update(branch), cx),
             First::Push => self.submit_local(repo, (branch, None), false, cx),
             First::Pull => self.stack_op(repo, StackOp::Pull(branch), cx),
-            First::Unread => self.ask_decline(repo, ask.id, cx),
+            First::Unread => self.ask_decline(repo, id, cx),
             First::CheckOut | First::Fetch => {}
         }
         if let Some(card) = self.cards.flow_card.as_mut().filter(|card| card.planning()) {
-            card.then_decline = Some(ask.id);
+            card.then_decline = Some(id);
         }
         crate::frames::notify(cx);
     }
@@ -329,7 +335,7 @@ impl Main {
     }
 
     pub(super) fn decline_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let ask = self.running.decline.as_ref()?;
+        let ask = self.running.decline.drawn()?;
         let host = self.repos.get(ask.repo)?.session.forge.kind();
         let whose = ask.theirs.as_ref().map(|who| format!("{who} opened it. ")).unwrap_or_default();
         let (picks, reading) = (ask.picks(), ask.read.is_none());

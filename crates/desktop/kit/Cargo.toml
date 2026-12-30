@@ -9,6 +9,8 @@ publish = false
 # Never core, the desktop app, or anything for git or a host: a part that needs one does not belong here.
 [dependencies]
 gpui.workspace = true
+# What gpui hands an element to be told by: its own version.
+accesskit = "0.25"
 # Its text field (`field.rs`): the same gpui snapshot, so its widgets share our window.
 gpui-base = { version = "=1.1.0", default-features = false, features = ["gpui-fast"] }
 tracing = "0.1.45"

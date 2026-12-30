@@ -24,7 +24,7 @@ const WIDE: usize = 86;
 
 #[derive(Default)]
 pub(super) struct Reports {
-    crash: Option<(Report, Lines)>,
+    crash: murdock_kit::dialog::Held<(Report, Lines)>,
 }
 
 pub(super) type Lines = std::sync::Arc<Vec<Said>>;
@@ -94,8 +94,12 @@ pub(super) fn crash_card(t: &Theme, lines: &Lines, press: &Press) -> Div {
 }
 
 impl Reports {
+    pub(super) fn sweep(&mut self, leaves: bool) {
+        self.crash.sweep(leaves);
+    }
+
     pub(super) fn lines(&self) -> Option<&Lines> {
-        self.crash.as_ref().map(|(_, lines)| lines)
+        self.crash.drawn().map(|(_, lines)| lines)
     }
 
     pub(super) fn up(&self) -> bool {
@@ -122,7 +126,7 @@ impl Main {
                     let writing = window.focused(cx).is_some_and(|f| f != this.focus);
                     let free = !writing && this.top_layer().is_none() && this.settings.is_none();
                     if free && crate::reports::asks() {
-                        this.reports.crash = Some((report, lines));
+                        this.reports.crash.open((report, lines));
                         crate::frames::notify(cx);
                     }
                     free || !crate::reports::asks()
@@ -149,12 +153,13 @@ impl Main {
 
     /// Esc answers nothing, and the next start asks again.
     pub(super) fn escape_report(&mut self, cx: &mut Context<Self>) {
-        self.reports.crash = None;
+        self.reports.crash.shut();
         crate::frames::notify(cx);
     }
 
     fn report_act(&mut self, act: Act, cx: &mut Context<Self>) {
-        let (Some((report, _)), Some(issues)) = (self.reports.crash.take(), issues()) else { return };
+        let (Some((report, _)), Some(issues)) = (self.reports.crash.shut(), issues()) else { return };
+        let report = report.clone();
         if act == Act::Open {
             cx.write_to_clipboard(ClipboardItem::new_string(report.shown()));
             cx.open_url(&issues.crash(&report));

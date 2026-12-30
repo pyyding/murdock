@@ -83,6 +83,7 @@ impl Member {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct RewriteAsk {
     pub(super) repo: usize,
     pub(super) branch: String,
@@ -112,10 +113,10 @@ impl Main {
         if let Some(settings) = &mut self.settings {
             settings.bases = None;
         }
-        let was = self.running.stack_setup.take().filter(|s| s.repo == repo);
+        let was = self.running.stack_setup.as_mut().filter(|s| s.repo == repo);
         let merges = was.as_ref().filter(|s| s.target == target).and_then(|s| s.merges);
-        let undo_bases = was.and_then(|s| s.undo_bases);
-        self.running.stack_setup = Some(StackSetup {
+        let undo_bases = was.and_then(|s| s.undo_bases.take());
+        self.running.stack_setup.open(StackSetup {
             merges,
             repo,
             repo_ref: session.repo.clone(),
@@ -265,24 +266,26 @@ impl Main {
         }
     }
 
-    fn take_setup(&mut self) -> Option<StackSetup> {
-        let mut setup = self.running.stack_setup.take()?;
+    fn shut_setup(&mut self) -> Option<&StackSetup> {
+        let setup = self.running.stack_setup.as_mut()?;
         if let Some((before, said)) = setup.undo_bases.take() {
-            self.base_notice(&setup.repo_ref, Some(before), said);
+            let repo = setup.repo_ref.clone();
+            self.base_notice(&repo, Some(before), said);
         }
-        Some(setup)
+        self.running.stack_setup.shut()
     }
 
     pub(super) fn close_stack_setup(&mut self, cx: &mut Context<Self>) {
-        self.take_setup();
+        self.shut_setup();
         crate::frames::notify(cx);
     }
 
     fn save_stack_setup(&mut self, on: bool, cx: &mut Context<Self>) {
-        let Some(s) = self.take_setup() else { return };
+        let Some(s) = self.shut_setup() else { return };
+        let (repo, repo_ref) = (s.repo, s.repo_ref.clone());
         let prefs = StackMergePrefs { on, dismissed: !on, commits: s.commits, checked: s.checked.clone() };
-        let before = self.stack_prefs(s.repo).unwrap_or_default();
-        self.keep_stack_prefs(&s.repo_ref, prefs, "save the stack merge setup", cx, move |this, repo| {
+        let before = self.stack_prefs(repo).unwrap_or_default();
+        self.keep_stack_prefs(&repo_ref, prefs, "save the stack merge setup", cx, move |this, repo| {
             let what = if on { "Stack merges are on" } else { "Stack merges stay off" };
             let title = format!("{what} for {}", repo.full_name());
             if !on {
@@ -349,7 +352,7 @@ impl Main {
     }
 
     pub(super) fn stack_setup_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let s = self.running.stack_setup.as_ref()?;
+        let s = self.running.stack_setup.drawn()?;
         let history = s.history.as_ref().and_then(|h| h.as_ref().ok());
         let native = s.caps.merges_stacks;
         let needs = setup::needs(&s.caps, history, &s.checked, s.commits);
@@ -718,7 +721,7 @@ impl Main {
     }
 
     pub(super) fn rewrite_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let ask = self.running.rewrite.as_ref()?;
+        let ask = self.running.rewrite.drawn()?;
         let r = &ask.refused;
         let mut lost = div().flex().flex_col().gap_0p5().p_3().rounded_md().bg(t.background);
         for l in r.lost.iter().take(8) {
@@ -745,7 +748,7 @@ impl Main {
             .action(
                 button("rewrite-cancel", "Cancel").small().outlined().answers().shortcut("back").on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
-                        this.running.rewrite = None;
+                        this.running.rewrite.shut();
                         crate::frames::notify(cx);
                     },
                 )),
@@ -760,14 +763,14 @@ impl Main {
             .draw(t);
         Some(modal(t, card, crate::layer::INTERRUPT).shuts(cx.listener(
             |this, _: &gpui::MouseDownEvent, _, cx| {
-                this.running.rewrite = None;
+                this.running.rewrite.shut();
                 crate::frames::notify(cx);
             },
         )))
     }
 
     fn confirm_rewrite(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.running.rewrite.take() else { return };
+        let Some(ask) = self.running.rewrite.shut().cloned() else { return };
         tracing::info!(target: "murdock::ui", "rewrite {} confirmed", ask.refused.branch);
         self.running.rewrite_ok = Some((ask.repo, ask.branch.clone(), vec![ask.refused.branch]));
         self.stack_op(ask.repo, super::ops::StackOp::PushOver(ask.branch), cx);

@@ -60,7 +60,8 @@ impl Pressed<'_> {
         self.does(|m, window, cx| {
             m.settings = None;
             m.window.keys_open = false;
-            (m.sheet, m.composer, m.running.merge) = (None, None, None);
+            (m.composer, m.running.merge) = (None, None);
+            m.sheet.shut();
             m.close_palette(cx);
             m.close_history(cx);
             m.history.closed = crate::history::Trail::new(4);

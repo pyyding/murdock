@@ -1039,12 +1039,15 @@ impl Main {
 
     /// The text of `c`, and the people its @ can be. They hang by the text, so they never lie on it.
     pub(super) fn with_mentions(&self, c: &Composer, t: &Theme, cx: &mut Context<Self>) -> Div {
-        let list = self.mention_list(c, t, cx);
-        let list = list.map(|list| {
-            let list = list.font_family(SANS).whitespace_nowrap();
-            crate::popup::under(("people", c.input.entity_id()), crate::ui::raised(t), list)
+        let now = self.mentions(c, cx);
+        let up = now.is_some();
+        let says = c.mentioning.drawn.shows(up, || now);
+        let (t, main, field) = (*t, cx.weak_entity(), c.input.clone());
+        let list = crate::popup::under(("people", c.input.entity_id()), up, move || {
+            let list = super::people::mention_list(&t, &*says?, &field, &main);
+            Some((crate::ui::raised(&t), list.font_family(SANS).whitespace_nowrap()))
         });
-        div().relative().w_full().flex().child(c.input.clone()).children(list)
+        div().relative().w_full().flex().child(c.input.clone()).child(list)
     }
 
     fn insert_code(&mut self, cx: &mut Context<Self>) {

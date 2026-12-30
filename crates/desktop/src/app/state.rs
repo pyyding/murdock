@@ -62,6 +62,7 @@ pub(super) struct Home {
     pub(super) counts: Vec<usize>,
     pub(super) top: Vec<usize>,
     pub(super) more: crate::menu::Shown<super::top::More>,
+    pub(super) more_stands: crate::popup::Kept<super::selector::Stands>,
     /// Where the menu of the repositories hangs: at the place's name, or at the row's end.
     pub(super) picker: crate::popup::Spot,
     pub(super) end: crate::popup::Spot,
@@ -165,11 +166,12 @@ pub(super) struct Frames {
 pub(super) struct Running {
     /// Tidies that failed while their repository's list was still being read.
     pub(super) untidied: Vec<(usize, String, ErrorKind)>,
-    pub(super) stack_setup: Option<super::stacksetup::StackSetup>,
-    pub(super) rewrite: Option<super::stacksetup::RewriteAsk>,
-    pub(super) decline: Option<super::decline::DeclineAsk>,
+    pub(super) stack_setup: murdock_kit::dialog::Held<super::stacksetup::StackSetup>,
+    pub(super) rewrite: murdock_kit::dialog::Held<super::stacksetup::RewriteAsk>,
+    pub(super) decline: murdock_kit::dialog::Held<super::decline::DeclineAsk>,
     /// The page whose two texts are shown beside each other.
     pub(super) words: Option<super::DetailKey>,
+    pub(super) words_drawn: crate::popup::Kept<murdock_core::review::words::Unsent>,
     pub(super) rewrite_ok: Option<(usize, String, Vec<String>)>,
     pub(super) queue: Vec<super::runner::Queued>,
     /// How many have waited so far.
@@ -210,6 +212,7 @@ pub(super) struct Cards {
     pub(super) guesses: super::guess::Guesses,
     pub(super) runs: Vec<super::stackrun::StackRun>,
     pub(super) leaving: bool,
+    pub(super) leave_drawn: crate::popup::Kept<super::stackrun::LeaveSays>,
     /// Merges a host was asked for and has not made, until it shows how they went.
     pub(super) asked: Vec<super::mergeasked::AskedMerge>,
     pub(super) asked_seq: u64,
@@ -248,6 +251,7 @@ pub(super) struct OnScreen {
     pub(super) window_h: f32,
     pub(super) page_w: f32,
     pub(super) person_open: crate::popup::Shown<String>,
+    pub(super) person_drawn: super::people::PersonDrawn,
     /// What a step to another commit takes along.
     pub(super) takes_along: Option<super::commitswitch::Along>,
     pub(super) missed: Option<super::commitswitch::Missed>,
@@ -304,7 +308,7 @@ pub(super) struct Editing {
     pub(super) table_cell: Option<super::tables::TableCell>,
     /// The table that fills the window: the artifact it stands in, or none for the description, and which of the
     /// tables there it is.
-    pub(super) table_full: Option<(Option<gpui::SharedString>, usize)>,
+    pub(super) table_full: murdock_kit::dialog::Held<(Option<gpui::SharedString>, usize)>,
     /// A branch's name open for editing on its row (`rename.rs`).
     pub(super) rename: Option<super::rename::Renaming>,
     /// What the open description's editor says about media its host would not take.
@@ -324,7 +328,7 @@ pub(super) struct Links {
     pub(super) pending_reveal: Option<(String, Option<u32>)>,
     pub(super) pending_land: murdock_core::link::Land,
     pub(super) link_bases: Vec<(usize, String, String)>,
-    pub(super) opening: Option<Opening>,
+    pub(super) opening: murdock_kit::dialog::Held<Opening>,
 }
 
 impl Links {

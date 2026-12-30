@@ -9,6 +9,8 @@ Where the values live: `docs/design.md`. What words and states mean, and when to
 - Draw every menu, select and picker with `crate::menu`, whose keys, place and motion are the kit's, and hang a
   card that a press closes with `ui::popover`. Every other list asks
   `murdock_kit::list` where a key goes.
+- Closed, a dialog or a menu is still drawn while it leaves: hold what it is about in `dialog::Held`, and what it reads
+  off the page in `popup::Kept`.
 - In a dialog, a button that Enter presses as it opens, though it is not its primary one, `answers()`.
 - What is pressed as a whole is a `ui::button` or stands in `ui::control`, which gives it Tab, Enter, Space and the
   ring. A field's label `field::names` it.

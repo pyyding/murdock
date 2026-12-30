@@ -21,6 +21,7 @@ pub(super) struct Renaming {
     asked: Option<String>,
     /// Why the name in the field cannot be.
     wrong: Option<SharedString>,
+    wrong_drawn: crate::popup::Kept<SharedString>,
     _events: Subscription,
 }
 
@@ -62,8 +63,9 @@ impl Main {
             _ => {}
         });
         window.focus(&input.read(cx).focus_handle.clone(), cx);
+        let (wrong, wrong_drawn) = (None, Default::default());
         self.editing.rename =
-            Some(Renaming { repo, branch, input, asked: None, wrong: None, _events: events });
+            Some(Renaming { repo, branch, input, asked: None, wrong, wrong_drawn, _events: events });
         crate::frames::notify(cx);
     }
 
@@ -142,17 +144,19 @@ impl Renaming {
         if self.repo != repo || self.branch != branch {
             return None;
         }
-        let why = self.wrong.clone().map(|why| {
+        let (t, up) = (*t, self.wrong.is_some());
+        let why = self.wrong_drawn.shows(up, || self.wrong.clone());
+        let why = crate::popup::under(("rename-wrong", self.input.entity_id()), up, move || {
             let says = div()
                 .debug_selector(|| "rename-wrong".into())
                 .px_2()
                 .py_1()
-                .typeset(t, Role::Small)
+                .typeset(&t, Role::Small)
                 .text_color(t.error)
-                .child(crate::select::read(why));
-            crate::popup::under(("rename-wrong", self.input.entity_id()), crate::ui::raised(t), says)
+                .child(crate::select::read((*why?).clone()));
+            Some((crate::ui::raised(&t), says))
         });
         let field = div().debug_selector(|| "rename-field".into()).relative().w_full().flex();
-        Some(field.child(self.input.clone()).children(why).into_any_element())
+        Some(field.child(self.input.clone()).child(why).into_any_element())
     }
 }

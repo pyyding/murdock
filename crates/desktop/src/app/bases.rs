@@ -158,7 +158,7 @@ impl Main {
         };
         self.record(title.clone().into(), false);
         let said = notice::Said { title: title.clone(), detail: Some(detail) };
-        if let Some(setup) = &mut self.running.stack_setup
+        if let Some(setup) = self.running.stack_setup.as_mut()
             && Some(setup.repo) == ix
         {
             setup.refreshing = true;
@@ -246,7 +246,7 @@ impl Editor {
 
 impl Main {
     fn base_editor(&mut self) -> Option<&mut Option<Editor>> {
-        if let Some(setup) = &mut self.running.stack_setup {
+        if let Some(setup) = self.running.stack_setup.as_mut() {
             return Some(&mut setup.editor);
         }
         self.settings.as_mut().map(|s| &mut s.bases)
@@ -262,7 +262,7 @@ impl Main {
             return;
         };
         let ix = self.repos.iter().position(|r| r.session.repo.same(&repo));
-        let mut choices = if let Some(s) = &self.running.stack_setup {
+        let mut choices = if let Some(s) = self.running.stack_setup.as_ref() {
             s.choices.clone()
         } else if let Some(ix) = ix {
             let rows = self.home.branches(ix).unwrap_or_default();

@@ -1928,8 +1928,8 @@ pub(in crate::app) mod follows_writes {
         main.update(cx, |m, cx| {
             m.composer.as_ref().unwrap().input.clone().update(cx, |f, cx| f.set_text("so far", cx));
             let refused = RewritesShared { branch: "main".into(), kind: Shared::Trunk, lost: Vec::new() };
-            m.running.rewrite =
-                Some(crate::app::stacksetup::RewriteAsk { repo: 0, branch: "main".into(), refused });
+            let branch = "main".into();
+            m.running.rewrite.open(crate::app::stacksetup::RewriteAsk { repo: 0, branch, refused });
             crate::frames::notify(cx);
         });
         cx.run_until_parked();
@@ -2182,7 +2182,7 @@ pub(in crate::app) mod follows_writes {
             let rows = ["low", "feat"].map(|b| murdock_core::stack::of_pull_request(&mine(b), "main"));
             lists(m, rows.to_vec(), Some(mine("feat")));
             m.open_merge_preview(cx);
-            assert_eq!(m.running.stack_setup.take().and_then(|s| s.merges), Some(id));
+            assert_eq!(m.running.stack_setup.shut().and_then(|s| s.merges), Some(id));
             assert!(m.running.merge.is_none());
             m.running.pending_fold = Some((0, id));
             m.open_merge_preview(cx);

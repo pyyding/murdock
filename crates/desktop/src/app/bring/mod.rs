@@ -81,7 +81,7 @@ pub(super) struct Bringing {
 #[derive(Default)]
 pub(super) struct Asks {
     door: Option<Arc<Door>>,
-    card: Option<Card>,
+    card: murdock_kit::dialog::Held<Card>,
     tell: Option<Tell<Heard>>,
     looking: bool,
     again: bool,
@@ -89,6 +89,12 @@ pub(super) struct Asks {
     set: Option<(bool, bool)>,
     connecting: bool,
     connects_again: bool,
+}
+
+impl Asks {
+    pub(super) fn sweep(&mut self, leaves: bool) {
+        self.card.sweep(leaves);
+    }
 }
 
 struct Card {
@@ -259,7 +265,7 @@ impl Main {
         if asked.as_ref() == self.asks.card.as_ref().map(|c| &c.asked) {
             return;
         }
-        self.asks.card = None;
+        self.asks.card.shut();
         crate::frames::notify(cx);
         let Some(asked) = asked else { return };
         let goes = cx.background_executor().off(goes_from_here);
@@ -269,7 +275,7 @@ impl Main {
                 let stands = this.asks.door.as_ref().and_then(|d| d.asked());
                 if stands.as_ref() == Some(&asked) {
                     let goes = goes.unwrap_or_else(|e| vec![unread(&e)]);
-                    this.asks.card = Some(Card { asked, goes: drawn(&goes), since: Instant::now() });
+                    this.asks.card.open(Card { asked, goes: drawn(&goes), since: Instant::now() });
                     crate::frames::notify(cx);
                 }
             });
@@ -298,7 +304,7 @@ impl Main {
         if yes && self.asks.card.as_ref().is_some_and(|c| c.since.elapsed() < NO_YES_BEFORE) {
             return;
         }
-        let Some(Card { asked, .. }) = self.asks.card.take() else { return };
+        let Some(asked) = self.asks.card.shut().map(|card| card.asked.clone()) else { return };
         crate::frames::notify(cx);
         let said = self.asks.door.as_ref().is_some_and(|d| d.say(asked.id, yes));
         if !said {
@@ -307,7 +313,7 @@ impl Main {
     }
 
     pub(super) fn asked_card(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let Card { asked, goes, .. } = self.asks.card.as_ref()?;
+        let Card { asked, goes, .. } = self.asks.card.drawn()?;
         let me = cx.weak_entity();
         let press: Press = std::rc::Rc::new(move |act, _, cx| {
             me.update(cx, |this, cx| this.answer_ask(act == Act::Send, cx)).ok();
@@ -714,7 +720,7 @@ mod tests {
                 let asked = door.asked().unwrap();
                 assert_eq!((asked.from.as_str(), &asked.number), ("mac", &asking.number));
                 m.asks.door = Some(door);
-                m.asks.card = Some(Card { asked, goes: Vec::new(), since: Instant::now() });
+                m.asks.card.open(Card { asked, goes: Vec::new(), since: Instant::now() });
             });
             cx.update(|window, _| window.refresh());
             cx.run_until_parked();

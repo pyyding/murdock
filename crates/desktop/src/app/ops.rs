@@ -1250,7 +1250,7 @@ impl Main {
                         } else {
                         match e.downcast_ref::<murdock_core::stack::RewritesShared>() {
                             Some(refused) => {
-                                this.running.rewrite = Some(super::stacksetup::RewriteAsk {
+                                this.running.rewrite.open(super::stacksetup::RewriteAsk {
                                     repo,
                                     branch: refused.branch.clone(),
                                     refused: refused.clone(),

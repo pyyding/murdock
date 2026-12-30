@@ -25,6 +25,8 @@ use std::{cell::OnceCell, collections::BTreeSet};
 #[derive(Default)]
 pub(super) struct State {
     pub(super) menu: Shown<()>,
+    /// The one that was in front as the menu was up.
+    here: popup::Kept<Option<usize>>,
     spot: Spot,
     keys: OnceCell<FocusHandle>,
 }
@@ -400,7 +402,8 @@ impl Main {
 
     pub(super) fn commit_menu(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (menu, _) = self.nav.commits.menu.drawn(cx)?;
-        let line = self.commits_line()?;
+        let mut line = self.commits_line()?;
+        line.here = *self.nav.commits.here.shows(menu.is_up(), || Some(line.here))?;
         menu.lists(line.items());
         let len = line.all.len() + 1;
         let seen = if left_out(SEEN, line.all.len()) == 0 { len } else { SEEN + 1 };

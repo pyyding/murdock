@@ -35,6 +35,8 @@ const SAYS_W: f32 = 190.;
 #[derive(Default)]
 pub(super) struct State {
     pub(super) menu: Shown<()>,
+    /// What the menu lists: choosing another turns the page, and the stack in front with it.
+    listed: popup::Kept<Line>,
     spot: Spot,
     /// This page came up before its repository was read. Its strip keeps the control's room until it is known to
     /// have no stack, and where it has one for as long as it is up.
@@ -404,7 +406,7 @@ impl Main {
 
     pub(super) fn stack_menu(&self, t: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (menu, _) = self.nav.stack.menu.drawn(cx)?;
-        let line = self.stack_in_front()?;
+        let line = &*self.nav.stack.listed.shows(menu.is_up(), || self.stack_in_front())?;
         let item = |i: &BranchInfo| Item::new(format!("{} {}", i.title, i.branch));
         menu.lists(line.listed().map(item).collect());
         let number = |i: &BranchInfo| numbered(i).map(|id| SharedString::from(format!("#{id}")));
@@ -579,7 +581,7 @@ pub(super) mod tests {
     use crate::app::{
         Layer, Read,
         detail::{rail::Standing, read::follows_writes::page_up},
-        keyboard::tests::{Still, as_the_window},
+        keyboard::tests::{Still, as_the_window, later},
         list::tests::info,
         selector::Place,
         tabs::KEPT,
@@ -755,7 +757,13 @@ pub(super) mod tests {
             press(cx, "stack-menu");
             assert!(ROWS.windows(2).all(|two| { drawn(cx, two[0]).bottom() <= drawn(cx, two[1]).top() }));
             assert!(cx.debug_bounds("stack-row-4").is_none());
+            later(cx, 300);
+            let stood = ROWS.map(|row| drawn(cx, row));
             press(cx, ROWS[to]);
+            assert_eq!(ROWS.map(|row| drawn(cx, row)), stood, "it goes as it was");
+            let marks =
+                main.read_with(cx, |m, _| m.nav.stack.listed.shows(false, || None).map(|line| line.here));
+            assert_eq!(marks, Some(from), "and marks the page it was opened on");
             assert_eq!((front(&main, cx), menu_up(&main, cx)), (format!("s{}", to + 1), false));
 
             shows(&main, cx, &infos, from);

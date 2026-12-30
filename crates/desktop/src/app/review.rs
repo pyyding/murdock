@@ -520,7 +520,7 @@ impl Main {
         let stop = || cx.focus_handle().tab_stop(true);
         let (verdicts, go) = (stop(), stop());
         tracing::info!(target: "murdock::ui", "review sheet #{id}");
-        self.sheet = Some(Sheet {
+        self.sheet.open(Sheet {
             key,
             repo,
             summary,
@@ -538,11 +538,10 @@ impl Main {
 
     pub(super) fn drop_sheet(&mut self, cx: &mut Context<Self>) -> bool {
         self.keep_summary(Duration::ZERO, cx);
-        let Some(sheet) = self.sheet.take() else { return false };
-        if let Some(saving) = sheet.saving {
+        if let Some(saving) = self.sheet.as_mut().and_then(|sheet| sheet.saving.take()) {
             saving.detach();
         }
-        true
+        self.sheet.shut().is_some()
     }
 
     pub(super) fn close_review(&mut self, cx: &mut Context<Self>) {
@@ -726,7 +725,7 @@ impl Main {
     }
 
     fn focus_summary(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(s) = &self.sheet {
+        if let Some(s) = self.sheet.as_ref() {
             window.focus(&s.summary.input.read(cx).focus_handle.clone(), cx);
         }
     }
@@ -788,8 +787,9 @@ impl Main {
                 if let Some(left) = left {
                     let summary = left.summary.clone();
                     this.lay_pending(&from, &key, left, cx);
-                    if let Some(s) = this.sheet.as_mut().filter(|s| s.key == key && summary.trim().is_empty())
-                    {
+                    // Sent, the sheet goes with what was written on it.
+                    let empties = sent.is_err() && summary.trim().is_empty();
+                    if let Some(s) = this.sheet.as_mut().filter(|s| s.key == key && empties) {
                         s.summary.input.update(cx, |f, cx| f.set_text("", cx));
                         s.summary.blank = true;
                     }
@@ -800,7 +800,7 @@ impl Main {
                 match sent {
                     Ok(_) => {
                         if up {
-                            this.sheet = None;
+                            this.sheet.shut();
                         }
                         if let Some(v) = verdict {
                             this.show_verdict(repo, id, v);
@@ -936,7 +936,7 @@ impl Main {
     }
 
     fn review_view(&self, cx: &mut Context<Self>) -> Option<View> {
-        let sheet = self.sheet.as_ref()?;
+        let sheet = self.sheet.drawn()?;
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
         if self.reading.detail_key.as_ref() != Some(&sheet.key) {
             return None;
@@ -947,10 +947,15 @@ impl Main {
         let offered = std::iter::once(None).chain(verdicts(own, &caps).map(Some)).collect();
         let out = self.review_out(&sheet.key).map(|(items, _)| items);
         let members = self.members_of(sheet.repo);
-        let mut items = out.map_or_else(|| items(c), <[Item]>::to_vec);
-        for i in &mut items {
-            i.body = murdock_core::forge::with_names(&i.body, members);
-        }
+        let now = || {
+            let mut items = out.map_or_else(|| items(c), <[Item]>::to_vec);
+            for i in &mut items {
+                i.body = murdock_core::forge::with_names(&i.body, members);
+            }
+            Some((items, out.is_some()))
+        };
+        let shown = self.sheet_drawn.shows(self.sheet.is_some(), now)?;
+        let (items, sending) = (shown.0.clone(), shown.1);
         use murdock_core::forge::access::Action;
         let mut told = sheet.told.clone();
         if let (Some(by), Some(told)) = (sheet.moved, &mut told) {
@@ -974,7 +979,7 @@ impl Main {
             again: sheet.choice.again,
             offered,
             drafts: self.drafts_waiting(c, cx),
-            sending: out.is_some(),
+            sending,
             owed: sheet.owed,
             told,
             denied: self.repos.denied(sheet.repo, action).map(|w| w.to_string()),
@@ -984,7 +989,7 @@ impl Main {
 
     pub(super) fn review_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
         let mut view = self.review_view(cx)?;
-        let sheet = self.sheet.as_ref()?;
+        let sheet = self.sheet.drawn()?;
         let field = |c: &Composer, pasted: Option<Div>, cx: &mut Context<Self>| {
             let words = self.with_mentions(c, t, cx);
             let column = self.takes_pasted(div().flex().flex_col(), &c.input, t, cx);
@@ -1235,8 +1240,14 @@ pub(super) mod tests {
                 m.review_act(Act::Pick(Some(Verdict::RequestChanges)), window, cx);
             });
             assert_eq!(sheet_says(&mut desk), (Some(Verdict::RequestChanges), false, None, None));
+            let wrote = desk.main.read_with(desk.cx, |m, _| m.sheet.as_ref().unwrap().summary.input.clone());
             send(&mut desk);
             assert!(desk.main.read_with(desk.cx, |m, _| m.sheet.is_none()), "it went");
+            assert_eq!(
+                wrote.read_with(desk.cx, |f, cx| f.text(cx)),
+                "Not yet.",
+                "the sheet goes with its words"
+            );
             assert!(desk.fake.pr("feat").changes_requested_by_me());
         }
     }
@@ -1249,7 +1260,8 @@ pub(super) mod tests {
         let key = desk.main.read_with(desk.cx, |m, _| m.reading.detail_key.clone().unwrap());
         let mut stopped = |by: Moved| {
             desk.main.update_in(desk.cx, |m, window, cx| {
-                (m.chosen, m.sheet) = (None, None);
+                m.chosen = None;
+                m.sheet.shut();
                 m.reading.detail_key = Some(DetailKey::Pr { repo: 0, id: 99 });
                 m.review_stopped(&key, (false, Some(Verdict::Approve)), &by.into(), window, cx);
                 let again = m.chosen.as_ref().map(|(of, c)| (of == &key, c.verdict, c.again));

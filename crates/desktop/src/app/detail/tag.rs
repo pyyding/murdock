@@ -46,6 +46,8 @@ const LEAVING: f32 = 0.5;
 /// What the menu of "What is different from" holds.
 pub(in crate::app) struct AgainstPick {
     input: Entity<TextField>,
+    /// What it is compared with, as the menu was up.
+    now: popup::Kept<Option<Other>>,
     _events: Subscription,
 }
 
@@ -209,7 +211,7 @@ impl Main {
         });
         let at = popup::pressed(window).for_height(PICK_ROOM);
         let menu = Menu::open(at, window, cx, picks).searched(field).starts_at(chosen);
-        self.against.open(menu, AgainstPick { input, _events: events }, cx);
+        self.against.open(menu, AgainstPick { input, now: Default::default(), _events: events }, cx);
         crate::frames::notify(cx);
     }
 
@@ -225,25 +227,22 @@ impl Main {
         let page = self.tag_in_front()?;
         let (found, all) = offered(page, &typed);
         menu.lists(found.iter().map(|o| Item::new(format!("{:?} {}", icon_of(o), o.name()))).collect());
-        let now = page.against();
+        let now = pick.now.shows(menu.is_up(), || Some(page.against()))?;
         let mut rows = crate::menu::rows(menu);
         for (ix, other) in found.iter().enumerate() {
             let mark = crate::menu::mark(t, icon_of(other));
             let name = SharedString::from(other.name().to_string());
             let says = div().font_family(mono()).type_size(Size::Code).truncate().child(name.clone());
             let row = crate::menu::row_with(t, ("against", ix), Some(mark), says, menu.lit() == Some(ix));
-            let row = row.aria_label(name).child(crate::menu::tick(t, now.as_ref() == Some(*other)));
+            let row = row.aria_label(name).child(crate::menu::tick(t, (*now).as_ref() == Some(*other)));
             rows = rows.child(menu.item(ix, row));
         }
         let says = |says: String| {
             div().px_2().py_2().typeset(t, Role::SmallMuted).child(select::label(SharedString::from(says)))
         };
-        let search = match menu.is_up() {
-            true => pick.input.clone().into_any_element(),
-            false => div().child(typed).into_any_element(),
-        };
         // grid: wide enough for the name of a branch.
-        let card = crate::menu::body(t).w(px(320.)).child(crate::menu::search(t, search)).child(rows);
+        let card =
+            crate::menu::body(t).w(px(320.)).child(crate::menu::search(t, pick.input.clone())).child(rows);
         let card = card
             .children(found.is_empty().then(|| says("No tag or branch matches".into())))
             .children((all > OFFERED).then(|| says(format!("{OFFERED} of {all}. Type to find the others"))));
@@ -506,7 +505,11 @@ fn commit_row(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::app::{detail::read::follows_writes::page_up, filter::View, keyboard::tests::as_the_window};
+    use crate::app::{
+        detail::read::follows_writes::page_up,
+        filter::View,
+        keyboard::tests::{as_the_window, later},
+    };
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use murdock_core::git::{Commit, tags::Tag};
     use murdock_core::session::tags::TagDetail;
@@ -559,6 +562,13 @@ pub(crate) mod tests {
         assert_eq!(front(cx), is("api-v2", "api-v1", (1, 0)));
         assert!(cx.debug_bounds("tag-message").is_some() && cx.debug_bounds("tag-lacks").is_none());
 
+        press(cx, "button tag-against");
+        later(cx, 300);
+        let field = "field Find a tag or a branch…";
+        let stood = cx.debug_bounds(field);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(stood.is_some() && cx.debug_bounds(field) == stood, "the picker goes with its field");
         press(cx, "button tag-against");
         cx.simulate_input("prod");
         cx.run_until_parked();

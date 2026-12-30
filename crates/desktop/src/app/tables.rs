@@ -305,7 +305,7 @@ pub(super) struct Place<'a> {
 impl Main {
     /// The table that fills the window, as its text says it now.
     fn full_table(&self, c: &Change) -> Option<Table> {
-        let (of, nth) = self.editing.table_full.as_ref()?;
+        let (of, nth) = self.editing.table_full.drawn()?;
         let document = match of {
             Some(piece) => Some(self.document(piece)?),
             None => None,
@@ -328,7 +328,7 @@ impl Main {
     pub(super) fn table_full_screen(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
         let tb = self.full_table(c)?;
-        let (nth, described) = (tb.nth, matches!(self.editing.table_full, Some((None, _))));
+        let (nth, described) = (tb.nth, matches!(self.editing.table_full.drawn(), Some((None, _))));
         let editable = described && Self::pr_text_editable(c);
         let tracker = c.pr.as_ref().and_then(|p| p.tracker.as_ref()).filter(|_| described);
         let card = large_card(t)
@@ -369,7 +369,7 @@ impl Main {
 
     pub(super) fn close_table_full(&mut self, cx: &mut Context<Self>) {
         self.editing.table_cell = None;
-        self.editing.table_full = None;
+        self.editing.table_full.shut();
         crate::frames::notify(cx);
     }
 
@@ -704,7 +704,7 @@ impl super::state::Editing {
                     .small()
                     .tooltip("Open the table filling the window")
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.editing.table_full = Some((this.reading.piece_read_in(column), nth));
+                        this.editing.table_full.open((this.reading.piece_read_in(column), nth));
                         crate::frames::notify(cx);
                     })),
             ),

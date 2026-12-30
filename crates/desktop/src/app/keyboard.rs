@@ -145,8 +145,8 @@ pub(super) mod tests {
     fn rewrite(m: &mut Main, _: &mut Window, _: &mut Context<Main>) {
         use murdock_core::stack::{RewritesShared, Shared};
         let refused = RewritesShared { branch: "main".into(), kind: Shared::Trunk, lost: Vec::new() };
-        m.running.rewrite =
-            Some(crate::app::stacksetup::RewriteAsk { repo: 0, branch: "main".into(), refused });
+        let branch = "main".into();
+        m.running.rewrite.open(crate::app::stacksetup::RewriteAsk { repo: 0, branch, refused });
     }
 
     const OPENS: [(Layer, Opens); 9] = [
@@ -294,6 +294,88 @@ pub(super) mod tests {
                 cx.run_until_parked();
                 main.read_with(cx, |m, _| assert!(m.top_layer() != Some(layer), "Escape closes {layer:?}"));
             }
+        });
+    }
+
+    /// The next frame, so much later.
+    pub(in crate::app) fn later(cx: &mut VisualTestContext, ms: u64) {
+        cx.executor().advance_clock(std::time::Duration::from_millis(ms));
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.refresh();
+        });
+        cx.run_until_parked();
+    }
+
+    /// The law, for each dialog that comes in with a motion: closed, it is seen to go with what it said, while the
+    /// keyboard is back already, and after its time nothing of it is left.
+    #[test]
+    fn each_dialog_goes_with_what_it_said() {
+        as_the_window(|cx| {
+            let (main, cx, comment, _dir) = up(cx);
+            // The palette has no motion. Of the merge dialog only the ground goes.
+            let goes = |layer: Layer| layer.is_dialog() && ![Layer::Palette, Layer::Merge].contains(&layer);
+            for opens in OPENS.into_iter().filter(|(layer, _)| goes(*layer)) {
+                let layer = opens.0;
+                open(&main, cx, opens);
+                (0..10).for_each(|_| later(cx, 30));
+                assert_eq!(cx.debug_bounds("leaves"), None, "{layer:?} is up");
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
+                assert!(cx.debug_bounds("leaves").is_some(), "{layer:?} is seen to go");
+                assert_eq!(typed(&comment, cx), "x", "{layer:?} gave the keyboard back at once");
+                later(cx, 30);
+                assert!(cx.debug_bounds("leaves").is_some(), "{layer:?} is still on its way");
+                (0..5).for_each(|_| later(cx, 30));
+                assert_eq!(cx.debug_bounds("leaves"), None, "{layer:?} is gone");
+                main.update(cx, |m, cx| {
+                    m.sweep_dialogs(cx);
+                    let left = m.about.drawn().is_some()
+                        || m.sheet.drawn().is_some()
+                        || m.running.rewrite.drawn().is_some()
+                        || m.running.decline.drawn().is_some();
+                    assert!(!left, "nothing is kept of {layer:?}");
+                });
+            }
+        });
+    }
+
+    /// The field of a picker says what it said until the picker is gone.
+    #[test]
+    fn a_picker_goes_with_the_words_of_its_field() {
+        as_the_window(|cx| {
+            let (main, cx, _, _dir) = up(cx);
+            for typed in ["", "bil"] {
+                open(&main, cx, OPENS[4]);
+                (0..10).for_each(|_| later(cx, 30));
+                cx.simulate_input(typed);
+                later(cx, 30);
+                let stood = cx.debug_bounds("field Find a repository");
+                assert!(stood.is_some());
+                cx.simulate_keystrokes("escape");
+                for ms in [0, 30] {
+                    later(cx, ms);
+                    assert_eq!(cx.debug_bounds("field Find a repository"), stood);
+                }
+                (0..5).for_each(|_| later(cx, 30));
+            }
+
+            // A choice turns the window, and the rows of what leaves keep their marks.
+            use super::super::{place::Place, selector::Pick};
+            does(&main, cx, |m, _, cx| {
+                m.switch_tab(None, cx);
+                m.nav.place = Place::repo(0);
+            });
+            open(&main, cx, OPENS[4]);
+            (0..10).for_each(|_| later(cx, 30));
+            let place = |m: &Main| m.home.more_stands.shows(false, || None).unwrap().place.clone();
+            let was = main.read_with(cx, |m, _| place(m));
+            does(&main, cx, |m, window, cx| m.take_pick(Pick::All, window, cx));
+            later(cx, 30);
+            main.read_with(cx, |m, cx| {
+                assert!(m.home.more.drawn(cx).is_some() && !m.home.more.is_up());
+                assert!(m.place_shown() == Place::ALL && was != Place::ALL && place(m) == was);
+            });
         });
     }
 

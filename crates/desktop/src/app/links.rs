@@ -197,7 +197,7 @@ impl Main {
             Which::Branch(branch) => format!("{} · {branch}", at.repo.full_name()),
         };
         self.links.forget_waiting();
-        self.links.opening = Some(Opening::new(url, subject.clone()));
+        self.links.opening.open(Opening::new(url, subject.clone()));
         crate::frames::notify(cx);
         let Some(repo) = self.repos.iter().position(|r| r.session.is_at(&at)) else {
             // The repositories are not opened yet.
@@ -257,7 +257,7 @@ impl Main {
     }
 
     fn open_linked_pr(&mut self, repo: usize, id: u64, cx: &mut Context<Self>) {
-        if let Some(opening) = &mut self.links.opening {
+        if let Some(opening) = self.links.opening.as_mut() {
             opening.pr = Some((repo, id));
         }
         self.open_pr(repo, id, cx);
@@ -379,7 +379,7 @@ impl Main {
             }
         };
         let path = std::fs::canonicalize(&path).unwrap_or(path);
-        self.links.opening = Some(Opening::new(url, path.display().to_string()));
+        self.links.opening.open(Opening::new(url, path.display().to_string()));
         crate::frames::notify(cx);
         let found = self.repos.checkout_at(&path).or_else(|| self.repos.adopt_checkout(&path));
         let Some((repo, branch, root)) = found else {
@@ -461,7 +461,8 @@ impl Main {
         }
         // It takes the place of a link that still waits for its page.
         if self.links.pending_link.take().is_some() {
-            (self.links.opening, self.links.pending_land) = (None, Land::Page);
+            self.links.opening.shut();
+            self.links.pending_land = Land::Page;
         }
         match file {
             Some((file, line)) => {
@@ -516,7 +517,7 @@ impl Main {
     }
 
     pub(super) fn opening_shows(&mut self, cx: &mut Context<Self>) {
-        let Some(opening) = &mut self.links.opening else { return };
+        let Some(opening) = self.links.opening.as_mut() else { return };
         opening.target = self.reading.detail_key.clone();
         if matches!(self.reading.detail(), Some(Load::Ready(_))) {
             self.opening_done();
@@ -526,7 +527,7 @@ impl Main {
 
     pub(super) fn opening_done(&mut self) {
         tracing::info!(target: "murdock::ui", "link's change is on screen");
-        self.links.opening = None;
+        self.links.opening.shut();
         self.code.focus_tree = true;
     }
 
@@ -826,7 +827,7 @@ impl super::state::Links {
     }
 
     pub(super) fn close_opening(&mut self, cx: &mut Context<Main>) {
-        if self.opening.take().is_some_and(|o| o.target.is_none()) {
+        if self.opening.shut().is_some_and(|o| o.target.is_none()) {
             self.pending_link = None;
             self.held.clear();
             self.pending_reveal = None;
@@ -847,7 +848,7 @@ impl super::state::Links {
         (self.pending_reveal, self.pending_land) = (None, Land::Page);
         let mut opening = Opening::new(url, subject.to_string());
         opening.failed = Some(LinkMiss { headline: headline.to_string(), why, mends: Mends::Settings });
-        self.opening = Some(opening);
+        self.opening.open(opening);
         crate::frames::notify(cx);
     }
 }

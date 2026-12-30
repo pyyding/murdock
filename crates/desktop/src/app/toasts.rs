@@ -906,4 +906,29 @@ mod tests {
             assert_eq!(buttons(main, cx), 1, "one is answered");
         });
     }
+
+    /// A button of a toast that goes is pressed once: the keyboard is the window's before it is gone.
+    #[gpui::test]
+    fn the_keyboard_is_out_of_a_toast_that_goes(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        main.update_in(cx, |m, window, cx| {
+            m.settings = None;
+            m.home.boot = None;
+            window.activate_window();
+            window.focus(&m.focus, cx);
+            m.notice_with(Tone::Success, "Renamed a to b", None);
+            crate::frames::notify(cx);
+        });
+        cx.run_until_parked();
+        // Its one button is the last thing in the window.
+        cx.simulate_keystrokes("shift-tab enter");
+        crate::held::tests::up(cx, "enter");
+        cx.run_until_parked();
+        main.update_in(cx, |m, window, _| {
+            assert!(m.notices.toasts.is_empty(), "it was put away");
+            assert!(m.focus.is_focused(window), "it still fades, and the keys are the window's");
+        });
+    }
 }

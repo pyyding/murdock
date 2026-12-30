@@ -1,7 +1,7 @@
 use super::undo;
 use super::{Load, Main, OrGone, composer::Composer, runner::OpSpec, selector::move_to};
 use crate::off::Off;
-use crate::popup::Popup;
+use crate::popup::{Kept, Popup};
 use crate::select;
 use crate::typo::{Role, Typeset};
 use crate::{
@@ -52,6 +52,19 @@ pub(super) struct ReviewerPick {
     _events: Subscription,
 }
 
+/// What the card of a person said while it was up.
+#[derive(Default)]
+pub(super) struct PersonDrawn {
+    asked: Kept<murdock_core::forge::Reviewer>,
+    to_ask: Kept<(Member, String, &'static str)>,
+}
+
+/// What hangs under a text while somebody's name is typed in it.
+pub(super) enum Mentions {
+    Nobody,
+    People { all: Vec<Member>, hidden: usize, lit: usize },
+}
+
 #[derive(Default)]
 pub(super) struct Mentioning {
     nobody: bool,
@@ -59,6 +72,7 @@ pub(super) struct Mentioning {
     /// The handles that stand in the text themselves, where a name would mean somebody else.
     written: Vec<String>,
     open: Option<(usize, usize)>,
+    pub(super) drawn: Kept<Mentions>,
 }
 
 impl Mentioning {
@@ -366,8 +380,9 @@ impl Main {
         let (popup, rid) = self.reading.person_open.drawn(cx).map(|(p, who)| (p.clone(), who.clone()))?;
         let repo = self.reading.detail_repo()?;
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
-        let r =
-            c.pr.as_ref().and_then(|p| p.reviewers.iter().find(|r| r.id.as_deref() == Some(rid.as_str())));
+        let asked =
+            || c.pr.as_ref()?.reviewers.iter().find(|r| r.id.as_deref() == Some(rid.as_str())).cloned();
+        let r = self.reading.person_drawn.asked.shows(popup.is_up(), asked);
         let (Some(pr), Some(r)) = (c.pr.as_ref(), r) else {
             return self.to_ask_popover(repo, c, &rid, &popup, t, cx);
         };
@@ -424,16 +439,20 @@ impl Main {
         t: &Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let (to_ask, when) = match &c.pr {
-            None => (self.to_ask(repo, self.asks_when_pushed(repo, c)?)?, "Asked when you push"),
-            Some(pr) => {
-                let when = if pr.draft { "Asked once it is marked ready" } else { "Not asked yet" };
-                (ToAsk::chosen(&self.still_to_ask(repo, pr.id)), when)
-            }
+        let now = || {
+            let (to_ask, when) = match &c.pr {
+                None => (self.to_ask(repo, self.asks_when_pushed(repo, c)?)?, "Asked when you push"),
+                Some(pr) => {
+                    let when = if pr.draft { "Asked once it is marked ready" } else { "Not asked yet" };
+                    (ToAsk::chosen(&self.still_to_ask(repo, pr.id)), when)
+                }
+            };
+            let who = to_ask.people.iter().find(|m| m.id == id)?.clone();
+            let why = murdock_core::text::capital(&to_ask.why(self.repos.session(repo)?.forge.kind()));
+            Some((who, why, when))
         };
         let pr = c.pr.as_ref().map(|p| p.id);
-        let who = to_ask.people.iter().find(|m| m.id == id)?.clone();
-        let why = murdock_core::text::capital(&to_ask.why(self.repos.session(repo)?.forge.kind()));
+        let (who, why, when) = (*self.reading.person_drawn.to_ask.shows(popup.is_up(), now)?).clone();
         let head = person_head(t, &who.name, who.avatar.as_deref(), when, Tone::Neutral);
         let off = button("to-ask-off", "Remove reviewer").small().on_click(cx.listener(
             move |this, _: &ClickEvent, _, cx| {
@@ -696,13 +715,9 @@ impl Main {
                 .typeset(t, Role::MetaFaint)
                 .child(format!("{} {says}", crate::keys::enter()))
         });
-        // Going, it gives the keyboard back at once.
-        let search = match menu.is_up() {
-            true => pick.input.clone().into_any_element(),
-            false => div().child(written).into_any_element(),
-        };
         // grid: wide enough for a name beside "requested" and the tick.
-        let card = crate::menu::body(t).w(px(280.)).child(crate::menu::search(t, search)).child(body);
+        let card =
+            crate::menu::body(t).w(px(280.)).child(crate::menu::search(t, pick.input.clone())).child(body);
         Some(crate::menu::hung(t, menu, card.children(does)))
     }
 
@@ -779,44 +794,51 @@ impl Main {
         }
     }
 
-    pub(super) fn mention_list(&self, c: &Composer, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn mentions(&self, c: &Composer, cx: &App) -> Option<Mentions> {
         if c.mentioning.nobody {
-            let says = div().px_2().py_1().typeset(t, Role::Meta).child("No matching people");
-            return Some(crate::menu::body(t).child(says));
+            return Some(Mentions::Nobody);
         }
         let lit = c.mentioning.open?.1;
-        let field = c.input.clone();
-        let (choices, hidden) = self.mention_choices(&field, cx);
-        if choices.is_empty() {
-            return None;
-        }
-        Some(
-            crate::menu::body(t)
-                .children(choices.into_iter().enumerate().map(|(ix, m)| {
-                    let field = field.clone();
-                    person_row(t, ("mention", ix), &m, ix == lit)
-                        .when(ix == lit, |row| {
-                            row.child(
-                                icon::draw(Icon::Enter, t.text_muted).size(px(icon::SIZE_SM)).flex_none(),
-                            )
-                        })
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            if let Some(c) = this.writer_mut(&field) {
-                                c.take_mention(m.clone(), cx);
-                            }
-                            window.focus(&field.read(cx).focus_handle.clone(), cx);
-                        }))
-                }))
-                .children(crate::menu::more(t, hidden, "narrow"))
-                .child(
-                    div()
-                        .px_2()
-                        .pt_1()
-                        .typeset(t, Role::MetaFaint)
-                        .child(format!("↑↓ · {} mention · Esc", crate::keys::enter())),
-                ),
-        )
+        let (all, hidden) = self.mention_choices(&c.input, cx);
+        (!all.is_empty()).then_some(Mentions::People { all, hidden, lit })
     }
+}
+
+pub(super) fn mention_list(
+    t: &Theme,
+    says: &Mentions,
+    field: &Entity<TextField>,
+    main: &gpui::WeakEntity<Main>,
+) -> Div {
+    let Mentions::People { all, hidden, lit } = says else {
+        let says = div().px_2().py_1().typeset(t, Role::Meta).child("No matching people");
+        return crate::menu::body(t).child(says);
+    };
+    crate::menu::body(t)
+        .children(all.iter().cloned().enumerate().map(|(ix, m)| {
+            let (field, main) = (field.clone(), main.clone());
+            person_row(t, ("mention", ix), &m, ix == *lit)
+                .when(ix == *lit, |row| {
+                    row.child(icon::draw(Icon::Enter, t.text_muted).size(px(icon::SIZE_SM)).flex_none())
+                })
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    main.update(cx, |this, cx| {
+                        if let Some(c) = this.writer_mut(&field) {
+                            c.take_mention(m.clone(), cx);
+                        }
+                        window.focus(&field.read(cx).focus_handle.clone(), cx);
+                    })
+                    .ok();
+                })
+        }))
+        .children(crate::menu::more(t, *hidden, "narrow"))
+        .child(
+            div()
+                .px_2()
+                .pt_1()
+                .typeset(t, Role::MetaFaint)
+                .child(format!("↑↓ · {} mention · Esc", crate::keys::enter())),
+        )
 }
 
 #[cfg(test)]

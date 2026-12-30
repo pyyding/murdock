@@ -206,7 +206,7 @@ impl Main {
     }
 
     pub(super) fn film_full_screen(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let film = self.media.film.as_ref().filter(|_| self.media.film_full)?;
+        let film = self.media.film.as_ref().filter(|_| self.draws_layer(super::Layer::DemoFull, cx))?;
         let actions = self.file_actions("film", &film.file, false, None, None, cx);
         let body = div().flex().flex_1().min_h_0().children(self.film_stage(true, t, cx));
         Some(self.modal(film.title.clone(), actions, body, t, cx))
@@ -251,7 +251,8 @@ impl Main {
                 }
             }))
             .child(picture)
-            .child(watch);
+            // On its way out it does not say whether the one in the text is seen.
+            .when(large == self.media.film_full, |screen| screen.child(watch));
         let bar = self.film_bar(film, large, t, cx);
         if large {
             let column = div().flex().flex_col().flex_1().min_w_0().min_h_0().gap_2();

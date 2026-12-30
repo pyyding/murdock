@@ -424,7 +424,9 @@ pub struct Main {
     saw: std::collections::HashSet<u64>,
     watching_seen: bool,
     composer: Option<Composer>,
-    sheet: Option<review::Sheet>,
+    sheet: murdock_kit::dialog::Held<review::Sheet>,
+    /// What the review lists, and whether it is on its way.
+    sheet_drawn: crate::popup::Kept<(Vec<review::Item>, bool)>,
     reviews_out: Vec<(DetailKey, Vec<review::Item>, Option<murdock_core::forge::Verdict>)>,
     pending_review: Option<(DetailKey, Option<murdock_core::forge::Verdict>)>,
     choosing: Option<review::Choosing>,
@@ -446,7 +448,7 @@ pub struct Main {
     updates: update::Updates,
     update_card: update::UpdateCard,
     reports: reports::Reports,
-    about: Option<about::About>,
+    about: murdock_kit::dialog::Held<about::About>,
     _appearance: Subscription,
     _activation: Subscription,
     _focus_lost: Subscription,
@@ -688,7 +690,8 @@ impl Main {
             saw: Default::default(),
             watching_seen: false,
             composer: None,
-            sheet: None,
+            sheet: Default::default(),
+            sheet_drawn: Default::default(),
             reviews_out: Vec::new(),
             pending_review: None,
             choosing: None,
@@ -708,7 +711,7 @@ impl Main {
             updates: Default::default(),
             update_card: update::UpdateCard::new(cx),
             reports: Default::default(),
-            about: None,
+            about: Default::default(),
             asks: Default::default(),
             _appearance: appearance,
             _activation: activation,
@@ -741,6 +744,7 @@ impl Main {
                 counts: Vec::new(),
                 top: Vec::new(),
                 more: Default::default(),
+                more_stands: Default::default(),
                 picker: Default::default(),
                 end: Default::default(),
                 unpicked: Vec::new(),
@@ -809,10 +813,11 @@ impl Main {
             },
             running: state::Running {
                 untidied: Vec::new(),
-                stack_setup: None,
-                rewrite: None,
-                decline: None,
+                stack_setup: Default::default(),
+                rewrite: Default::default(),
+                decline: Default::default(),
                 words: None,
+                words_drawn: Default::default(),
                 rewrite_ok: None,
                 queue: Vec::new(),
                 queued: 0,
@@ -843,6 +848,7 @@ impl Main {
                 guesses: guess::Guesses::default(),
                 runs: Vec::new(),
                 leaving: false,
+                leave_drawn: Default::default(),
                 asked: Vec::new(),
                 asked_seq: 0,
             },
@@ -875,6 +881,7 @@ impl Main {
                 window_h: 0.,
                 page_w: 0.,
                 person_open: Default::default(),
+                person_drawn: Default::default(),
                 takes_along: None,
                 missed: None,
             },
@@ -910,7 +917,7 @@ impl Main {
                 discarding: false,
                 picked_picture: None,
                 table_cell: None,
-                table_full: None,
+                table_full: Default::default(),
                 rename: None,
                 media_note: None,
             },
@@ -922,7 +929,7 @@ impl Main {
                 pending_reveal: None,
                 pending_land: Default::default(),
                 link_bases: Vec::new(),
-                opening: None,
+                opening: Default::default(),
             },
             media: state::Media {
                 film: None,
@@ -1085,7 +1092,7 @@ impl Main {
                 (self.reading.rules, self.reading.merge_card) = (Vec::new(), None);
                 (self.reading.early, self.reading.laid) = (None, Default::default());
                 self.composer = None;
-                self.sheet = None;
+                self.sheet = Default::default();
                 (self.pending_review, self.choosing, self.chosen) = (None, None, None);
                 self.deleting.clear();
                 self.reviews_out.clear();
@@ -1296,7 +1303,7 @@ impl Main {
             Layer::Report => self.escape_report(cx),
             Layer::Review => self.escape_review(window, cx),
             Layer::Rewrite => {
-                self.running.rewrite = None;
+                self.running.rewrite.shut();
                 crate::frames::notify(cx);
             }
             Layer::Decline => self.close_decline(cx),
@@ -1318,6 +1325,25 @@ impl Main {
             }
             Layer::Composer => self.fold_composer(cx),
         }
+    }
+
+    /// Whether there is any of it to draw, also while it leaves.
+    fn draws_layer(&self, layer: Layer, cx: &gpui::App) -> bool {
+        self.is_up(layer) || self.window.keyboard.leaves(layer, cx)
+    }
+
+    /// Lets go of what the dialogs were about that are gone from the screen. Before a frame is drawn.
+    fn sweep_dialogs(&mut self, cx: &gpui::App) {
+        let leaves = |layer| self.window.keyboard.leaves(layer, cx);
+        self.asks.sweep(leaves(Layer::Asked));
+        self.editing.table_full.sweep(leaves(Layer::TableFull));
+        self.links.opening.sweep(leaves(Layer::Opening));
+        self.about.sweep(leaves(Layer::About));
+        self.reports.sweep(leaves(Layer::Report));
+        self.sheet.sweep(leaves(Layer::Review));
+        self.running.rewrite.sweep(leaves(Layer::Rewrite));
+        self.running.decline.sweep(leaves(Layer::Decline));
+        self.running.stack_setup.sweep(leaves(Layer::StackSetup));
     }
 
     /// Closes the card or the menu over the page, where one is up: `layer`, or one that is none.
@@ -1468,6 +1494,7 @@ impl Render for Main {
         crate::scroll::new_frame();
         select::lend(self.code.selection, self.on_select(cx));
         self.shut_left_behind(window, cx);
+        self.sweep_dialogs(cx);
         self.menu.sweep(cx);
         self.reading.person_open.sweep(cx);
         self.peeking.sweep(cx);
@@ -1931,13 +1958,13 @@ impl Render for Main {
             .children(card(
                 Layer::Opening,
                 crate::frames::region("links", || {
-                    self.links.opening.as_ref().map(|o| self.render_opening(o, &t, cx))
+                    self.links.opening.drawn().map(|o| self.render_opening(o, &t, cx))
                 }),
             ))
             .children(card(
                 Layer::Keys,
                 crate::frames::region("render_keys", || {
-                    self.window.keys_open.then(|| self.render_keys(&t, cx))
+                    self.draws_layer(Layer::Keys, cx).then(|| self.render_keys(&t, cx))
                 }),
             ))
             .children(card(

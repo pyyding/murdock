@@ -9,10 +9,10 @@ use std::time::Instant;
 use gpui::{
     AnyElement, AnyWindowHandle, App, Bounds, Div, Element, ElementId, FocusHandle, GlobalElementId, Hsla,
     InspectorElementId, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Subscription, Window, canvas, deferred, div, point, prelude::*, px,
+    Pixels, Size, Subscription, Window, canvas, deferred, div, point, prelude::*, px,
 };
 
-use crate::popup::Motion;
+use crate::popup::{self, Motion, Picture};
 
 /// How far under its place a card starts to come in.
 const RISE: f32 = 8.;
@@ -38,7 +38,7 @@ pub struct Dialog {
     layer: usize,
     dim: Hsla,
     ground: Ground,
-    card: Box<dyn FnOnce(f32) -> AnyElement>,
+    card: Box<dyn FnOnce(f32, Option<Size<Pixels>>) -> AnyElement>,
     room: Box<dyn FnOnce(Div) -> Div>,
     shuts: Option<Shuts>,
     still: bool,
@@ -47,16 +47,22 @@ pub struct Dialog {
 
 impl Dialog {
     /// `card` in the middle of a window that `dim` is laid over, at `layer` of what is deferred. `ground` is what
-    /// the card stands on, as an empty box: it is all there is to see while the dialog leaves.
+    /// the card stands on, as an empty box: it is all there is to see while the dialog leaves, unless its owner
+    /// still says what was on it (`Held`).
     pub fn new(
         layer: usize,
         dim: Hsla,
         card: impl Styled + IntoElement + 'static,
         ground: impl Fn() -> Div + 'static,
     ) -> Self {
-        let card = move |level: f32| match level < 1. {
-            true => card.opacity(level).into_any_element(),
-            false => card.into_any_element(),
+        let card = move |level: f32, size: Option<Size<Pixels>>| {
+            card.when(level < 1., |card| card.opacity(level))
+                // As high as it was, whatever part of the window it may take.
+                .when_some(size, |card, size| {
+                    let Size { width, height } = size;
+                    card.w(width).h(height).max_w(width).max_h(height)
+                })
+                .into_any_element()
         };
         Self {
             layer,
@@ -105,6 +111,55 @@ struct Card<L> {
     waits: bool,
     /// What leaves: how it stood when it was drawn last.
     last: Option<Last>,
+    /// Round what is left of it.
+    round: FocusHandle,
+}
+
+/// What a dialog is about, for as long as any of it is seen. Closed, it is `None` to everybody but who draws it.
+#[derive(Debug)]
+pub struct Held<T> {
+    it: Option<T>,
+    was: Option<T>,
+}
+
+impl<T> Default for Held<T> {
+    fn default() -> Self {
+        Self { it: None, was: None }
+    }
+}
+
+impl<T> std::ops::Deref for Held<T> {
+    type Target = Option<T>;
+
+    fn deref(&self) -> &Option<T> {
+        &self.it
+    }
+}
+
+impl<T> Held<T> {
+    pub fn open(&mut self, it: T) {
+        (self.it, self.was) = (Some(it), None);
+    }
+
+    pub fn as_mut(&mut self) -> Option<&mut T> {
+        self.it.as_mut()
+    }
+
+    /// It is closed, and here is what it was about.
+    pub fn shut(&mut self) -> Option<&T> {
+        self.was = Some(self.it.take()?);
+        self.was.as_ref()
+    }
+
+    /// What there is to draw.
+    pub fn drawn(&self) -> Option<&T> {
+        self.it.as_ref().or(self.was.as_ref())
+    }
+
+    /// Lets go of what is seen no more, once the dialog it is about does not `leave`.
+    pub fn sweep(&mut self, leaves: bool) {
+        self.was.take_if(|_| !leaves);
+    }
 }
 
 struct Last {
@@ -274,8 +329,21 @@ fn refocus(had: Option<FocusHandle>, window: &mut Window, cx: &mut App) {
     }
 }
 
+/// To the next one there is. What stands in a picture on its way out is none.
 fn go(back: bool, window: &mut Window, cx: &mut App) {
-    if back { window.focus_prev(cx) } else { window.focus_next(cx) }
+    let mut passed = None;
+    loop {
+        if back {
+            window.focus_prev(cx)
+        } else {
+            window.focus_next(cx)
+        }
+        let at = window.focused(cx);
+        if at == passed || at.as_ref().is_none_or(|at| !popup::leaves_with(at, window)) {
+            return;
+        }
+        passed = passed.or(at);
+    }
 }
 
 /// The next control inside `card`, over all that stand elsewhere. With none in it, the card has the keyboard.
@@ -355,6 +423,7 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
             motion: Motion::default(),
             waits: false,
             last: None,
+            round: cx.focus_handle(),
         });
         let cards = Rc::new(RefCell::new(cards.collect()));
         Self {
@@ -415,16 +484,22 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
         (self.drawn, self.front) = (up, Some(front));
     }
 
+    /// Whether some of the dialog of a closed layer may still be drawn in the frame that begins now.
+    pub fn leaves(&self, of: L, cx: &App) -> bool {
+        let now = cx.background_executor().now();
+        self.cards.borrow().iter().any(|card| card.of == of && (card.up || !card.motion.rests(now)))
+    }
+
     /// Draws the dialog of a layer, or what is left of it.
     pub fn draws(&self, cx: &App) -> impl Fn(L, Option<Dialog>) -> Option<AnyElement> + use<L, F> {
-        let cards = self.cards.clone();
+        let (cards, up) = (self.cards.clone(), self.drawn.clone());
         let (now, moves) = (cx.background_executor().now(), !cx.reduce_motion());
         move |of, dialog| {
             let cards = &mut *cards.borrow_mut();
             let card = cards.iter_mut().find(|card| card.of == of).expect("a layer that is a dialog");
             match dialog {
-                Some(dialog) => Some(card.comes(dialog, now, moves)),
-                None => card.leaves(now, moves),
+                Some(dialog) if up.contains(&of) => Some(card.comes(dialog, now, moves)),
+                left => card.leaves(left, now, moves),
             }
         }
     }
@@ -514,7 +589,7 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
             let stayed = self.front.as_ref() == Some(&over);
             let back = back.into_iter().filter(|_| stayed);
             // The window had it only for the layer under this one, if anything else did before that.
-            let drawn = back.into_iter().find(|had| *had != self.window && self.window.contains(had, window));
+            let drawn = back.into_iter().find(|had| *had != self.window && self.has(had, window));
             window.focus(drawn.as_ref().unwrap_or(&self.window), cx);
         }
         self.settle_top(window, cx);
@@ -526,7 +601,13 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
 
     /// Whether something in the window has the keyboard, and not the window alone.
     fn placed(&self, window: &Window, cx: &App) -> bool {
-        !self.window.is_focused(window) && self.window.contains_focused(window, cx)
+        let at = window.focused(cx);
+        !self.window.is_focused(window) && at.is_some_and(|at| self.has(&at, window))
+    }
+
+    /// Whether this is there to have the keyboard. A picture on its way out is not.
+    fn has(&self, at: &FocusHandle, window: &Window) -> bool {
+        self.window.contains(at, window) && !popup::leaves_with(at, window)
     }
 
     /// Notes the page that is left, and what to look for on one that is gone back to.
@@ -553,7 +634,10 @@ impl<L: Copy + Eq + 'static, F: Clone + PartialEq> Dialogs<L, F> {
     fn returns(&mut self, window: &mut Window, cx: &mut App) {
         if !self.up.is_empty() || self.placed(window, cx) {
             self.seeks = None;
-        } else if let Some(had) = self.seeks.take_if(|had| self.window.contains(had, window)) {
+        } else if let Some(had) = self.seeks.clone()
+            && self.has(&had, window)
+        {
+            self.seeks = None;
             window.focus(&had, cx);
         }
     }
@@ -619,9 +703,9 @@ fn begins(card: &FocusHandle, typing: fn(&Window, &App) -> bool, window: &mut Wi
 impl<L> Card<L> {
     fn turns(&mut self, up: bool, now: Instant, moves: bool) -> f32 {
         if std::mem::replace(&mut self.up, up) != up {
-            self.motion.send(if up { 1. } else { 0. }, now, moves);
+            if up { self.motion.send(1., now, moves) } else { self.motion.leaves(now, moves) }
         }
-        self.motion.at(now)
+        self.motion.steps(now)
     }
 
     fn comes(&mut self, dialog: Dialog, now: Instant, moves: bool) -> AnyElement {
@@ -631,7 +715,9 @@ impl<L> Card<L> {
         self.waits = waits;
         self.last = Some(Last { layer, dim, ground, still, at: Rc::clone(&at) });
         let rise = (px(RISE) * (1. - level)).round();
-        let card = Laid { inner: card(level), at, rise, moves: !self.motion.rests(now) };
+        let moves = !self.motion.rests(now);
+        let inner = Picture::stands(("dialog", layer), card(level, None));
+        let card = Laid { inner: inner.into_any_element(), at, rise, moves };
         let room = room(div().absolute().inset_0().flex().items_center().justify_center())
             .occlude()
             .bg(dim.opacity(level))
@@ -653,8 +739,8 @@ impl<L> Card<L> {
             .into_any_element()
     }
 
-    /// Nothing on it hears a press any more, and what it said is gone: its ground fades.
-    fn leaves(&mut self, now: Instant, moves: bool) -> Option<AnyElement> {
+    /// It goes the way it came, and nothing on it hears a press any more.
+    fn leaves(&mut self, dialog: Option<Dialog>, now: Instant, moves: bool) -> Option<AnyElement> {
         let still = self.last.as_ref()?.still;
         let level = self.turns(false, now, moves && !still);
         if self.motion.rests(now) {
@@ -663,12 +749,25 @@ impl<L> Card<L> {
         }
         let last = self.last.as_ref()?;
         let at = last.at.get();
-        let ground =
-            (last.ground)().absolute().left(at.left()).top(at.top()).w(at.size.width).h(at.size.height);
-        let again =
-            canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| ()).absolute().size_0();
+        let inner = match dialog {
+            Some(dialog) => {
+                let card = (dialog.card)(level, Some(at.size));
+                div().debug_selector(|| "leaves".into()).size_full().flex().child(card).into_any_element()
+            }
+            None => (last.ground)().size_full().opacity(level).into_any_element(),
+        };
+        // Round the card and not its place, which would hear a press.
+        let inner = div().size_full().flex().child(inner);
+        let inner = Picture::of(("dialog", last.layer), Some(self.round.clone()), inner);
+        let card = Laid {
+            inner: inner.into_any_element(),
+            at: Rc::default(),
+            rise: (px(RISE) * (1. - level)).round(),
+            moves: true,
+        };
+        let place = div().absolute().left(at.left()).top(at.top()).w(at.size.width).h(at.size.height);
         let left = div().absolute().inset_0().bg(last.dim.opacity(level));
-        let left = left.child(ground.opacity(level)).child(again);
+        let left = left.child(place.flex().child(card));
         Some(deferred(left).with_priority(last.layer).into_any_element())
     }
 }
@@ -787,6 +886,8 @@ mod tests {
         up: [bool; LAYERS],
         shuts: bool,
         waits: bool,
+        /// Its dialogs say what was on them as they leave.
+        keeps: bool,
         dialogs: Dialogs<usize, ()>,
         presses: usize,
         /// Whatever else a pointer does that the page heard of.
@@ -801,14 +902,19 @@ mod tests {
             let there = |of: usize| self.controls[of].iter().filter(|c| c.there).cloned().collect::<Vec<_>>();
             let draws = self.dialogs.draws(cx);
             let cards = (0..LAYERS).map(|ix| {
-                let dialog = self.up[ix].then(|| {
+                let drawn = self.up[ix] || self.keeps && self.dialogs.leaves(ix, cx);
+                let dialog = drawn.then(|| {
                     let shut = cx.listener(move |page, _: &MouseDownEvent, _, cx| {
                         page.up[ix] = false;
                         cx.notify();
                     });
                     let ground = move || div().debug_selector(move || format!("ground-{ix}"));
-                    let card =
-                        div().w(px(200.)).h(px(100.)).occlude().debug_selector(move || format!("card-{ix}"));
+                    let card = div()
+                        .w(px(200.))
+                        .h(px(100.))
+                        .max_h(gpui::relative(0.5))
+                        .occlude()
+                        .debug_selector(move || format!("card-{ix}"));
                     let card = card.flex().pt_4().children(there(ix));
                     let dialog = Dialog::new(ix + 1, gpui::black(), card, ground);
                     let dialog = if self.shuts { dialog.shuts(shut) } else { dialog };
@@ -862,7 +968,17 @@ mod tests {
                 kinds[of].iter().enumerate().map(make).collect()
             });
             let dialogs = Dialogs::new(0..LAYERS, focus.clone(), typing, window, cx);
-            Page { focus, controls, up: [false; LAYERS], shuts, waits, dialogs, presses: 0, touched: 0 }
+            Page {
+                focus,
+                controls,
+                up: [false; LAYERS],
+                shuts,
+                waits,
+                keeps: false,
+                dialogs,
+                presses: 0,
+                touched: 0,
+            }
         });
         cx.simulate_resize(size(px(600.), px(500.)));
         let focus = page.read_with(cx, |page, _| page.focus.clone());
@@ -1053,11 +1169,12 @@ mod tests {
         /// never does. The page hears nothing while one is up and everything from the moment the last one leaves.
         #[test]
         fn a_dialog_does_as_on_paper(
-            kinds in kinds(), how: (bool, bool, bool), acts in prop::collection::vec(act(), 1..40),
+            kinds in kinds(), how: (bool, bool, bool), keeps: bool, acts in prop::collection::vec(act(), 1..40),
         ) {
             let (shuts, waits, _) = how;
             let mut app = TestAppContext::single();
             let (page, cx) = open(&mut app, &kinds, how);
+            page.update(cx, |page, _| page.keeps = keeps);
             let controls = kinds.iter().map(|of| of.iter().map(|kind| (*kind, true)).collect()).collect();
             let mut paper = Paper { controls, up: Vec::new(), at: WINDOW, presses: 0 };
             for act in acts {
@@ -1167,6 +1284,42 @@ mod tests {
         cx.simulate_keystrokes("tab");
         assert_eq!(at(&page, cx), (Some(0), Some(0)));
         assert_eq!(sets(cx, true), (Some(0), Some(0)), "where it was put, it stays");
+    }
+
+    /// What was on it leaves with it, as large as it was, whatever is said of it by now.
+    #[gpui::test]
+    fn it_leaves_with_what_was_on_it(app: &mut TestAppContext) {
+        let kinds = [vec![Kind::Plain], Vec::new(), Vec::new(), Vec::new()];
+        let (page, cx) = open(app, &kinds, (false, false, false));
+        let sets = |cx: &mut VisualTestContext, up: bool| {
+            page.update(cx, |page, cx| {
+                (page.up[0], page.keeps) = (up, true);
+                cx.notify();
+            });
+            cx.run_until_parked();
+        };
+        sets(cx, true);
+        draws(cx, 200);
+        let (card, control) = (cx.debug_bounds("card-0"), cx.debug_bounds("0-0"));
+        assert!(card.is_some() && control.is_some());
+        sets(cx, false);
+        assert_eq!((cx.debug_bounds("card-0"), cx.debug_bounds("0-0")), (card, control));
+        draws(cx, 30);
+        assert!(
+            cx.debug_bounds("0-0").is_some_and(|b| b.top() > control.unwrap().top()),
+            "it sinks as it goes"
+        );
+        draws(cx, 100);
+        assert_eq!(cx.debug_bounds("card-0"), None);
+        let mut held = Held::default();
+        held.open(1);
+        assert_eq!((*held, held.drawn()), (Some(1), Some(&1)));
+        assert_eq!((held.shut().copied(), *held, held.drawn()), (Some(1), None, Some(&1)));
+        held.sweep(true);
+        assert_eq!(held.drawn(), Some(&1));
+        held.sweep(false);
+        assert_eq!(held.shut(), None);
+        assert_eq!(held.drawn(), None);
     }
 
     /// The card comes up a little under its place, and what leaves stands where it stood.

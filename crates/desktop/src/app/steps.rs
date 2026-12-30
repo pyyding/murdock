@@ -333,7 +333,8 @@ fn a_key_of_what_is_on_the_page_or_over_it_does_not_scroll_it() {
                 crate::held::tests::up(cx, key);
                 assert_eq!(down(cx), was, "{key} in {what}");
                 main.update_in(cx, |m, window, cx| {
-                    (m.composer, m.sheet, m.settings) = (None, None, None);
+                    (m.composer, m.settings) = (None, None);
+                    m.sheet.shut();
                     m.menu = Default::default();
                     m.close_history(cx);
                     m.leave_field(window, cx);

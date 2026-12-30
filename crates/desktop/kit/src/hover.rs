@@ -995,7 +995,7 @@ mod tests {
         assert_eq!(seen(cx), ["tip-b"]);
         assert_eq!(cx.debug_bounds("tip-b").unwrap().left(), px(200. + popup::GAP), "beside it");
         goes(cx, B, 20.);
-        waits(cx, popup::LEAVE);
+        crate::draws(cx, popup::LEAVE.as_millis() as u64);
         assert!(seen(cx).is_empty());
     }
 
@@ -1009,7 +1009,7 @@ mod tests {
                 cx.notify();
             });
             waits(cx, popup::ENTER);
-            waits(cx, popup::LEAVE);
+            crate::draws(cx, popup::LEAVE.as_millis() as u64);
         };
         stands(true, cx);
         assert_eq!(seen(cx), ["tip-b"]);
@@ -1053,7 +1053,7 @@ mod tests {
             assert_eq!(seen(cx), ["tip-a"], "before {what}");
             does(&page, cx);
             cx.run_until_parked();
-            waits(cx, popup::LEAVE);
+            crate::draws(cx, popup::LEAVE.as_millis() as u64);
             assert!(seen(cx).is_empty(), "{what}");
             page.update(cx, |p, cx| {
                 (p.tipped, p.covered) = (true, false);
@@ -1092,7 +1092,7 @@ mod tests {
         assert_eq!(seen(cx), ["card"]);
         cx.simulate_mouse_down(point(px(330.), px(TOP + 60.)), MouseButton::Left, Modifiers::none());
         assert_eq!(heard(cx), (1, 1));
-        waits(cx, popup::LEAVE);
+        crate::draws(cx, popup::LEAVE.as_millis() as u64);
         assert!(seen(cx).is_empty());
     }
 
@@ -1104,7 +1104,7 @@ mod tests {
         waits(cx, WAIT);
         let tip = cx.debug_bounds("tip-b").expect("it is up").center();
         cx.simulate_mouse_down(tip, MouseButton::Left, Modifiers::none());
-        waits(cx, popup::LEAVE);
+        crate::draws(cx, popup::LEAVE.as_millis() as u64);
         assert!(seen(cx).is_empty());
     }
 
@@ -1115,7 +1115,7 @@ mod tests {
         let under = |cx: &mut VisualTestContext, under| {
             page.update(cx, |p, cx| (p.under, _) = (under, cx.notify()));
             cx.run_until_parked();
-            waits(cx, popup::LEAVE);
+            crate::draws(cx, popup::LEAVE.as_millis() as u64);
         };
         for (x, y) in [(320., ON), (330., TOP + 60.)] {
             goes(cx, 600., 20.);
@@ -1179,7 +1179,7 @@ mod tests {
             cx.run_until_parked();
             cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
             assert_eq!(page.read_with(cx, |p, _| (p.hover.up(), p.page, p.ended)), (None, 0, 0));
-            waits(cx, popup::LEAVE);
+            crate::draws(cx, popup::LEAVE.as_millis() as u64);
             assert!(seen(cx).is_empty());
         }
     }

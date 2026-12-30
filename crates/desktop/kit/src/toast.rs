@@ -7,14 +7,14 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, ContentMask, Context, Element, ElementId, FocusHandle,
-    GlobalElementId, HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-    MouseExitEvent, MouseMoveEvent, ParentElement, Pixels, Point, SharedString, Size, Style, Styled, Window,
-    WindowId, div, point, px, size,
+    AnyElement, App, AvailableSpace, Bounds, Context, Element, ElementId, FocusHandle, GlobalElementId,
+    HitboxBehavior, InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseExitEvent,
+    MouseMoveEvent, ParentElement, Pixels, Point, SharedString, Size, Style, Styled, Window, WindowId, div,
+    point, px, size,
 };
 
 use crate::order::Glide;
-use crate::popup::{self, Motion};
+use crate::popup::{self, Motion, Picture};
 
 /// Over every card and every menu.
 pub const LAYER: usize = popup::LAYER + 1;
@@ -52,6 +52,8 @@ pub struct Toast<T> {
     /// How far over the corner it stands.
     up: Option<Glide>,
     size: Option<Size<Pixels>>,
+    /// Round it while it is only a picture.
+    round: Option<FocusHandle>,
 }
 
 struct Pile<T> {
@@ -173,6 +175,7 @@ impl<T> Pile<T> {
                     seen,
                     up: None,
                     size: None,
+                    round: None,
                 };
                 self.list.insert(behind(&self.list), toast);
             }
@@ -349,6 +352,9 @@ impl<T: 'static> Toasts<T> {
         let room = f32::from(window.viewport_size().height - corner.y) - MARGIN;
         let mut pile = self.0.borrow_mut();
         pile.turns(room, now, moves);
+        for t in pile.list.iter_mut().filter(|t| t.leaving || !t.listed) {
+            t.round.get_or_insert_with(|| cx.focus_handle());
+        }
         if pile.list.is_empty() {
             known(window, |known| known.at = None);
             return None;
@@ -361,8 +367,9 @@ impl<T: 'static> Toasts<T> {
             let draws = |t: &Toast<T>| {
                 let level = t.there.at(now) * t.seen.at(now);
                 let heard = t.listed && !t.leaving;
-                let card = div().opacity(level).child(card(t, cx)).into_any_element();
-                Card { id: t.id, heard, card }
+                let round = t.round.clone().filter(|_| !heard);
+                let card = Picture::of(("toast", t.id), round, div().opacity(level).child(card(t, cx)));
+                Card { id: t.id, heard, card: card.into_any_element() }
             };
             drawn.map(draws).collect()
         };
@@ -455,8 +462,7 @@ impl<T: 'static> Element for Corner<T> {
             window.insert_hitbox(at, HitboxBehavior::BlockMouse);
         }
         for (card, origin) in self.cards.iter_mut().zip(stands) {
-            let heard = (!card.heard).then(|| ContentMask { bounds: Bounds::default() });
-            window.with_content_mask(heard, |window| card.card.prepaint_at(origin, window, cx));
+            card.card.prepaint_at(origin, window, cx);
         }
         let more = (more > 0).then(|| {
             let mut more = (self.more)(more);
@@ -938,5 +944,23 @@ mod tests {
         draws(cx, 0);
         draws(cx, 60_000);
         assert!(is_there(cx, "a"), "it came under a pointer that stood still");
+    }
+
+    /// One that goes with the keyboard in it is only seen: a key presses nothing there, and it counts as gone.
+    #[gpui::test]
+    fn a_toast_that_goes_hears_no_key(app: &mut TestAppContext) {
+        let (page, cx) = page(app);
+        page.read_with(cx, |p, _| p.toasts.push("a", None, false, "a"));
+        draws(cx, 1000);
+        let keys = page.read_with(cx, |p, _| p.keys.clone());
+        cx.update(|window, cx| window.focus(&keys, cx));
+        draws(cx, 0);
+        let gone = |cx: &mut VisualTestContext| cx.update(|window, _| popup::leaves_with(&keys, window));
+        assert!(!gone(cx));
+        page.read_with(cx, |p, _| p.toasts.clear(|_| true));
+        draws(cx, 0);
+        assert!(cx.debug_bounds("a").is_some() && gone(cx), "it is seen, and nobody is in it");
+        draws(cx, 1000);
+        assert!(!is_there(cx, "a"));
     }
 }
