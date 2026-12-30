@@ -52,9 +52,9 @@ impl Clean {
 
     /// How high its window is, by how many may go and how many are known to stay.
     pub(super) fn high(branches: usize, stays: usize) -> f32 {
-        // Two groups have a line each, and a worktree one that goes with its branch. Why one stays takes two.
+        // Three groups have a line each, and a worktree one that goes with its branch. Why one stays takes two.
         let stays = if stays == 0 { 0 } else { 1 + 2 * stays };
-        (ENDS + STEP * (branches + 3 + stays) as f32).clamp(440., HIGH)
+        (ENDS + STEP * (branches + 4 + stays) as f32).clamp(440., HIGH)
     }
 
     pub(super) fn read(&mut self, all: Survey) {
@@ -291,9 +291,13 @@ pub(super) mod tests {
         }
     }
 
-    /// `n` that may go, of which every sixth did not merge, and one that stays.
+    /// `n` that may go, of which one is open in a worktree and every sixth did not merge, and one that stays.
     fn survey(n: usize) -> Survey {
-        let why = |i| if i % 6 == 5 { Why::Declined } else { Why::Merged };
+        let why = |i| match i {
+            0 => Why::InWorktree,
+            i if i % 6 == 5 => Why::Declined,
+            _ => Why::Merged,
+        };
         let mut all: Vec<Goes> = (0..n).map(|i| goes(i, why(i))).collect();
         all.sort_by_key(|g| g.why);
         let says =
@@ -369,13 +373,13 @@ pub(super) mod tests {
                 branches
             })
         };
-        assert_eq!(ticked(&main, cx).len(), 10, "the declined ones are not");
+        assert_eq!(ticked(&main, cx).len(), 9, "the declined ones are not, nor what a worktree has open");
         press(cx, "clean tidy-3");
         still.holds(cx, "one is unticked");
         let left = ticked(&main, cx);
-        assert!(left.len() == 9 && !left.contains(&"tidy-3".to_string()), "{left:?}");
+        assert!(left.len() == 8 && !left.contains(&"tidy-3".to_string()), "{left:?}");
         press(cx, "clean group 0");
-        assert_eq!(ticked(&main, cx).len(), 10, "a group with one unticked is ticked whole");
+        assert_eq!(ticked(&main, cx).len(), 9, "a group with one unticked is ticked whole");
         press(cx, "clean group 0");
         still.holds(cx, "none is ticked");
         assert_eq!(ticked(&main, cx), [""; 0]);
@@ -401,12 +405,12 @@ pub(super) mod tests {
             card(main, cx, |c| c.clean.as_ref().unwrap().picked.len())
         };
         assert!(cx.debug_bounds("clean tidy-1").is_some() && cx.debug_bounds("clean tidy-2").is_none());
-        assert_eq!(n(&main, cx), 10);
+        assert_eq!(n(&main, cx), 9);
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert!(card(&main, cx, |c| c.progress.is_none()), "nothing ran");
         press(cx, "clean group 0");
-        assert_eq!(n(&main, cx), 8, "tidy-1 and tidy-10, which are what it shows");
+        assert_eq!(n(&main, cx), 7, "tidy-1 and tidy-10, which are what it shows");
         cx.update(|window, cx| window.focus(&field, cx));
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();

@@ -19,15 +19,18 @@ pub struct Store {
     pub dismissed: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens_onto: Option<String>,
+    /// The branches that a person kept as their pull request, the number, merged (`Store::keeps`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept: BTreeMap<String, u64>,
     #[serde(skip)]
     read: Option<Box<Store>>,
 }
 
 impl PartialEq for Store {
     fn eq(&self, other: &Self) -> bool {
-        let Store { branches, hop, dismissed, opens_onto, read: _ } = self;
-        (branches, hop, dismissed, opens_onto)
-            == (&other.branches, &other.hop, &other.dismissed, &other.opens_onto)
+        let Store { branches, hop, dismissed, opens_onto, kept, read: _ } = self;
+        (branches, hop, dismissed, opens_onto, kept)
+            == (&other.branches, &other.hop, &other.dismissed, &other.opens_onto, &other.kept)
     }
 }
 
@@ -64,6 +67,9 @@ pub struct Tracked {
     pub pushed: Vec<Pushed>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_here: Option<NotHere>,
+    /// The pull request it merged with while a worktree had it open, 0 for none. From then on only a person deletes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_worktree: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_host: Option<super::placed::OnHost>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,6 +220,7 @@ impl Store {
         };
         Ok(kept(&but_there(&b), &but_there(&a), &but_there(&now))
             && kept(&b.dismissed, &a.dismissed, &now.dismissed)
+            && kept(&b.kept, &a.kept, &now.kept)
             && (b.hop == a.hop || a.hop == now.hop)
             && (b.opens_onto == a.opens_onto || a.opens_onto == now.opens_onto))
     }
@@ -281,6 +288,13 @@ impl Store {
                 false => format!("{name}  in the list again"),
             });
         }
+        let kept: std::collections::BTreeSet<_> = b.kept.keys().chain(a.kept.keys()).collect();
+        for name in kept.into_iter().filter(|n| b.kept.get(*n) != a.kept.get(*n)) {
+            out.push(match b.kept.contains_key(name) {
+                true => format!("{name}  stays once it has merged, as before"),
+                false => format!("{name}  goes with a clean-up once it has merged, as before"),
+            });
+        }
         if b.hop != a.hop {
             out.push(match &b.hop {
                 Some(hop) => format!("the hop from {} to {} is open again", hop.from, hop.to),
@@ -337,6 +351,35 @@ impl Store {
         let sent = of.upstream.as_ref().is_some_and(|u| u.head == head);
         let same = sent || git.rev_parse(&format!("refs/heads/{branch}")).is_ok_and(|at| at == head);
         (same && of.base != head).then(|| of.base.clone())
+    }
+
+    /// Whether a person kept `branch` as `pr` merged. `None`: no host says which one it was from. One of another number
+    /// is a new start.
+    pub fn keeps(&self, branch: &str, pr: Option<u64>) -> bool {
+        self.kept.get(branch).is_some_and(|of| pr.is_none_or(|pr| pr == *of))
+    }
+
+    /// Whether anything was known of it.
+    pub(super) fn forget(&mut self, branch: &str) -> bool {
+        let kept = self.kept.remove(branch).is_some();
+        self.branches.remove(branch).is_some() || kept
+    }
+
+    /// Notes for each of `prs`, a branch with its pull request, whether its merge is to `keep` it.
+    pub(crate) fn note_kept(git: &Git, prs: &[(&str, u64)], keep: bool) -> Result<()> {
+        let mut store = Self::load(git)?;
+        for (b, pr) in prs {
+            match keep {
+                true => store.kept.insert(b.to_string(), *pr),
+                false => store.kept.remove(*b),
+            };
+        }
+        if store.read.as_deref().is_some_and(|read| read.kept == store.kept) {
+            return Ok(());
+        }
+        let names: Vec<&str> = prs.iter().map(|(b, _)| *b).collect();
+        let then = if keep { "stays once it has merged" } else { "may go once it has merged" };
+        store.save(git, &format!("{}: {then}", names.join(", ")))
     }
 
     pub fn is_dismissed(&self, branch: &str, tip: &str) -> bool {
@@ -424,6 +467,7 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                 t.pushed = pick(&r.pushed, &m.pushed, std::mem::take(&mut t.pushed));
                 t.not_here = pick(&r.not_here, &m.not_here, t.not_here.take());
                 t.on_host = pick(&r.on_host, &m.on_host, t.on_host.take());
+                t.in_worktree = pick(&r.in_worktree, &m.in_worktree, t.in_worktree);
                 t.title = pick(&r.title, &m.title, t.title.take());
                 t.description = pick(&r.description, &m.description, t.description.take());
                 t.reviewers = pick(&r.reviewers, &m.reviewers, t.reviewers.take());
@@ -437,6 +481,7 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                 }
                 t.not_here = t.not_here.take().or(theirs.not_here);
                 t.on_host = t.on_host.take().or(theirs.on_host);
+                t.in_worktree = t.in_worktree.or(theirs.in_worktree);
                 t.title = t.title.take().or(theirs.title);
                 t.description = t.description.take().or(theirs.description);
                 t.reviewers = t.reviewers.take().or(theirs.reviewers);
@@ -453,6 +498,10 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
         }
     }
     out.dismissed.retain(|b, _| mine.dismissed.contains_key(b) || !read.dismissed.contains_key(b));
+    for (b, pr) in mine.kept.iter().filter(|(b, pr)| read.kept.get(*b) != Some(*pr)) {
+        out.kept.insert(b.clone(), *pr);
+    }
+    out.kept.retain(|b, _| mine.kept.contains_key(b) || !read.kept.contains_key(b));
     out.hop = pick(&read.hop, &mine.hop, out.hop.take());
     out.opens_onto = pick(&read.opens_onto, &mine.opens_onto, out.opens_onto.take());
     out

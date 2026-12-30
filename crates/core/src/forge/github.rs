@@ -1547,6 +1547,16 @@ impl Forge for GitHub {
             .collect())
     }
 
+    /// The REST answer has it for some tokens only.
+    fn deletes_merged_itself(&self) -> Result<bool> {
+        const QUERY: &str =
+            "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){deleteBranchOnMerge}}";
+        let about = json!({"owner": self.repo.workspace, "name": self.repo.repo});
+        let says = self.graphql(QUERY, about)?;
+        let says = says.pointer("/repository/deleteBranchOnMerge").and_then(Value::as_bool);
+        says.context("GitHub did not say whether it deletes what merged")
+    }
+
     /// The REST call takes no commit, and would delete with the branch what somebody pushed since.
     fn delete_merged(&self, id: u64, head: &str) -> Result<()> {
         const QUERY: &str = "mutation($repository:ID!,$refs:[RefUpdate!]!){updateRefs(input:{repositoryId:$repository,refUpdates:$refs}){clientMutationId}}";

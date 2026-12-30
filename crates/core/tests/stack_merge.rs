@@ -102,6 +102,27 @@ fn another_authors_pull_request_can_land_when_the_host_allows_it() {
     assert_eq!(forge.pr("feat-b").state, PrState::Merged);
 }
 
+/// The branch under a teammate's pull request outlives its own merge, as that still goes to it, and no longer than the
+/// run: it goes as the plan said.
+#[test]
+fn a_branch_under_a_teammates_step_goes_once_that_has_landed_too() {
+    use murdock_core::stack::{effect, merge::sync_after};
+    for kind in [ProviderKind::Bitbucket, ProviderKind::GitLab] {
+        let (t, _work, git, forge) = stacked_on(kind, true);
+        let origin = t.path().join("origin.git");
+        forge.moves_refs(&origin);
+        forge.set_author("feat-b", "Carla");
+        let all = infos(&git, &forge);
+        let p = plan(&git, &forge, &all, "feat-c").unwrap();
+        assert_eq!((p.steps.len(), &p.stop), (3, &None), "{kind:?}");
+        let after = effect::after_plan(&git, &forge, &all, &p).unwrap();
+        let ran = run(&git, &forge, &p).unwrap();
+        assert!(!ran.is_partial(), "{kind:?}: {ran:?}");
+        let synced = sync_after(&git, &forge, &ran, &after.agreed).unwrap();
+        assert_eq!(heads(&origin).lines().count(), 1, "{kind:?}: {synced:?} {}", heads(&origin));
+    }
+}
+
 #[test]
 fn another_authors_draft_still_stops_the_stack() {
     let (_t, _w, git, forge) = stacked();

@@ -1,13 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use super::bases::Stays;
 use super::deed::Deed;
 use super::state::{BranchInfo, BranchState};
 use super::{Store, said};
-use crate::forge::{Forge, MergeStrategy, PrState, PullRequest};
+use crate::forge::{Forge, MergeStrategy, PrState, ProviderKind, PullRequest};
 use crate::git::{Git, InTheWay};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +185,21 @@ pub struct Agreed {
     pub stay: super::bases::Stay,
     /// The bases that the merge goes into. Empty where that was not read.
     pub into: Vec<String>,
+    /// The worktrees that go with what merged, by the branch each has open. No other folder goes.
+    pub trees: BTreeMap<String, PathBuf>,
+}
+
+impl After {
+    /// Those of `landed` that go, here or on the host.
+    pub fn deletes_of<'a>(&self, landed: &[&'a str]) -> Vec<&'a str> {
+        let goes = |b: &str| {
+            self.effects.iter().any(|e| match e {
+                Effect::Delete { branch } | Effect::DeleteOnHost { branch } => branch == b,
+                _ => false,
+            })
+        };
+        landed.iter().copied().filter(|b| goes(b)).collect()
+    }
 }
 
 impl Agreed {
@@ -217,6 +233,13 @@ impl Agreed {
     }
 }
 
+/// The worktrees that have `branches` open, but the one `git` works in: what a tick may name.
+pub fn trees_of(git: &Git, branches: &[&str]) -> Result<Vec<PathBuf>> {
+    let mut held = git.linked_worktrees()?;
+    let trees = branches.iter().filter_map(|b| held.remove(*b));
+    Ok(trees.filter(|path| git.root() != path).collect())
+}
+
 /// Whether a merged branch is deleted there apart from the merge, and never under an open pull request (`forge::rules`).
 fn apart(forge: &dyn Forge) -> bool {
     !forge.capabilities().deletes_source_on_merge
@@ -246,16 +269,66 @@ pub fn after_plan(
     let theirs = |id: u64| open.iter().any(|p| p.id == id && p.is_strangers());
     let steps = plan.steps.iter().filter(|s| !theirs(s.pr));
     let landed: Vec<&str> = steps.map(|s| s.branch.as_str()).collect();
-    let mut after = after_merge((git, forge, true), &open, infos, &landed, plan.strategy, &[])?;
+    let there = if plan.keep { There::Kept } else { There::Goes };
+    let mut after = after_merge((git, forge, there), &open, infos, &landed, plan.strategy, &plan.trees)?;
     // The plan was read first, and is what the merge is held to.
     after.agreed.tips.extend(plan.tips());
     Ok(after)
 }
 
+/// The tick that deletes `names`, the branches that merge. None without any.
+pub fn delete_the(names: &[&str]) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(format!("Delete the branch {one}")),
+        all => Some(format!("Delete the {} branches {}", all.len(), crate::text::and(all))),
+    }
+}
+
+/// The tick that takes `trees` along, each a folder that has a branch open which merges. None without any.
+pub fn remove_the(trees: &[PathBuf]) -> Option<String> {
+    let name = |path: &PathBuf| path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+    let names: Vec<String> = trees.iter().map(name).collect();
+    match names.as_slice() {
+        [] => None,
+        [one] => Some(format!("Remove the worktree {one}")),
+        all => Some(format!("Remove the {} worktrees {}", all.len(), crate::text::and(&super::strs(all)))),
+    }
+}
+
+/// What is said of those that merge and are kept. `itself`: whether the host deletes them all the same.
+fn kept_says(host: ProviderKind, landed: &[&str], itself: Option<bool>) -> Vec<String> {
+    let (all, stay) = (crate::text::and(landed), if landed.len() == 1 { "stays" } else { "stay" });
+    let host = host.label();
+    match itself {
+        Some(false) => vec![format!("{all} {stay}, here and on {host}")],
+        Some(true) => vec![format!(
+            "{all} {stay} here. {host} deletes {} there, as this repository is set to delete what merged",
+            if landed.len() == 1 { "it" } else { "them" }
+        )],
+        None => vec![
+            format!("{all} {stay} here"),
+            format!("{host} did not say whether this repository deletes what merged by itself"),
+        ],
+    }
+}
+
+/// What becomes of the branches that merge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum There {
+    /// They are deleted, here and on the host.
+    Goes,
+    /// The host is not asked to delete them: a fork's, or one that something goes to.
+    Stays,
+    /// A person keeps them, here and on the host.
+    Kept,
+}
+
 /// What follows the merge of `landed`, none of them a stranger's: what the sync after it does, and what the host
-/// does by itself where the merge `deletes` them there. `open`: every open pull request of the host.
+/// does by itself where the merge deletes them `there`. `open`: every open pull request of the host. `trees`: the
+/// worktrees that a person ticked to go, of which only a clean one does.
 pub fn after_merge(
-    (git, forge, deletes): (&Git, &dyn Forge, bool),
+    (git, forge, there): (&Git, &dyn Forge, There),
     open: &[PullRequest],
     infos: &[BranchInfo],
     landed: &[&str],
@@ -265,22 +338,47 @@ pub fn after_merge(
     let (mut after, host) = (After::default(), forge.kind());
     let pr_merged = |i: &BranchInfo| i.pr.as_ref().is_some_and(|p| p.state == PrState::Merged);
     let mut stay = super::bases::Stay::new();
+    // The host may delete them all the same.
+    let mut itself = false;
     if !landed.is_empty() || infos.iter().any(|i| i.state == BranchState::Merged) {
         let keep = super::bases::Keep::of(git, forge)?;
         let done = infos.iter().filter(|i| i.state == BranchState::Merged).map(|i| i.branch.as_str());
         for b in landed.iter().copied().chain(done) {
             let row = infos.iter().find(|i| i.branch == b);
             let pr = open.iter().find(|p| p.is_of(b)).or_else(|| row?.pr.as_ref()).map(|p| p.id);
-            if let Some(why) = keep.why_of(infos, b, pr).filter(|_| !stay.contains_key(b)) {
-                after.notes.extend(landed.contains(&b).then(|| why.says(b)));
+            let lands = landed.contains(&b);
+            let why = match lands || row.is_some_and(|i| i.base) {
+                true => keep.why_of(infos, b, pr).or((lands && there == There::Kept).then_some(Stays::Kept)),
+                false => keep.why_merged(b, pr),
+            };
+            if let Some(why) = why.filter(|_| !stay.contains_key(b)) {
+                after.notes.extend((lands && why != Stays::Kept).then(|| why.says(b)));
                 stay.insert(b.to_string(), why);
             }
         }
+        let kept: Vec<&str> = landed
+            .iter()
+            .copied()
+            .filter(|b| there == There::Kept && stay.get(*b) == Some(&Stays::Kept))
+            .collect();
+        if !kept.is_empty() {
+            let says = keep.deletes_itself();
+            itself = says == Some(true);
+            after.notes.extend(kept_says(host, &kept, says));
+        }
     }
+    let deletes = there == There::Goes || itself;
     after.agreed.stay.clone_from(&stay);
-    let stays_there = |b: &str| stay.contains_key(b);
+    let stays_there = |b: &str| stay.contains_key(b) && !(itself && landed.contains(&b));
+    let is_base = |b: &str| stay.get(b).is_some_and(|why| *why != Stays::Kept);
+    let is_kept = |b: &str| stay.get(b) == Some(&Stays::Kept);
     let lands_too = |p: &PullRequest| landed.iter().any(|l| p.is_of(l));
-    let apart = deletes && apart(forge);
+    // Whether the merge itself leaves it there, to be deleted once nothing goes to it. What lands along goes to it still
+    // while its own turn has not come.
+    let apart = |b: &str| {
+        there == There::Goes
+            && (apart(forge) || crate::forge::rules::left_on(host, open, b, &|_| false).is_some())
+    };
     let stack = |p: &PullRequest| p.stack.as_ref().map(|s| s.number);
     // The merge itself moves it.
     let linked = |p: &PullRequest| {
@@ -291,7 +389,7 @@ pub fn after_merge(
         let still = |p: &&PullRequest| {
             p.destination_branch == b && !lands_too(p) && !linked(p) && !moved.contains(&p.id)
         };
-        open.iter().find(still).filter(|_| apart)
+        open.iter().find(still).filter(|_| apart(b))
     };
     let on_host = |b: &str| {
         (!stays_there(b) && goes_to(b, &[]).is_none()).then(|| Effect::DeleteOnHost { branch: b.to_string() })
@@ -394,7 +492,7 @@ pub fn after_merge(
         let moved = open.iter().filter(|p| {
             landed.contains(&p.destination_branch.as_str()) && !stays_there(&p.destination_branch)
         });
-        for p in moved.filter(|p| !apart || linked(p)) {
+        for p in moved.filter(|p| !apart(&p.destination_branch) || linked(p)) {
             let b = &p.source_branch;
             let follows = store.get(b).is_some_and(|t| t.parent == p.destination_branch);
             if merged(b) && p.is_of(b) || follows && pr_of(b).is_some_and(|of| of.id == p.id) {
@@ -413,13 +511,22 @@ pub fn after_merge(
     let gone = |b: &str| b != trunk && git.remote_tip("origin", b).is_none();
     let mut lost: Vec<String> = Vec::new();
     let (mut trees_go, mut leaves) = (Vec::new(), None);
+    let takes = |after: &mut After, b: &str, tree: Option<PathBuf>| -> Result<Option<Effect>> {
+        let Some(path) = tree.filter(|t| trees.contains(t)) else { return Ok(None) };
+        if let Some(why) = Git::uncommitted_in(&path)? {
+            after.notes.push(format!("The worktree of {b} stays: {why}"));
+            return Ok(None);
+        }
+        after.notes.extend(super::plan::goes_with(&path)?);
+        after.agreed.trees.insert(b.to_string(), path.clone());
+        Ok(Some(Effect::RemoveWorktree { branch: b.to_string(), path }))
+    };
     let mut tips = HashMap::new();
     for b in store.topological().into_iter().filter(|b| merged(b)) {
-        if stays_there(&b) {
+        if is_base(&b) {
             // Its folder may go all the same, where that was ticked.
-            if let Some(path) = git.worktree_of(&b)?.filter(|t| trees.contains(t)) {
-                after.notes.extend(super::plan::goes_with(&path)?);
-                trees_go.push(Effect::RemoveWorktree { branch: b.clone(), path });
+            if landed.contains(&b.as_str()) {
+                trees_go.extend(takes(&mut after, &b, git.worktree_of(&b)?)?);
             }
             store.branches.remove(&b);
             continue;
@@ -466,44 +573,41 @@ pub fn after_merge(
             tips.insert(to, tip.clone());
         }
         let tree = git.worktree_of(&b)?;
-        let goes = tree.as_ref().is_some_and(|t| now && trees.contains(t));
-        let here = git.current_branch().is_ok_and(|on| on == b);
-        let stays = if sent.is_some_and(|sent| !super::had_all(git, &sent, &tip)) {
-            Some("it has commits that are not pushed".to_string())
-        } else if goes {
-            None
+        if is_kept(&b) {
+            if now {
+                trees_go.extend(takes(&mut after, &b, tree)?);
+            }
+            after.effects.extend(on_host(&b));
+            store.branches.remove(&b);
+            continue;
+        }
+        let unsent = sent.is_some_and(|sent| !super::had_all(git, &sent, &tip));
+        let here = tree.is_none() && git.current_branch().is_ok_and(|on| on == b);
+        let held = tree.is_some();
+        let goes = if now && !unsent { takes(&mut after, &b, tree)? } else { None };
+        let stays = if unsent {
+            Some(format!("{b} stays: it has commits that are not pushed"))
+        } else if held && goes.is_none() {
+            Some(in_a_worktree(&b))
         } else if here
             && let Some(why) =
                 super::cannot_leave(git, &b, &trunk, &leaves_to(git, &trunk, &then, trunk_moves)?)?
         {
             match why {
-                InTheWay::Other(why) => Some(format!("it is checked out here, and {why}")),
-                edits if now => {
-                    after.effects.extend(on_host(&b));
-                    after.notes.push(stays_put(&b, &[], &edits, folder(git, git.root()).as_deref()));
-                    continue;
-                }
-                edits => Some(edits.to_string()),
+                InTheWay::Other(why) => Some(format!("{b} stays: it is checked out here, and {why}")),
+                edits => Some(stays_put(&b, &[], &edits, folder(git, git.root()).as_deref())),
             }
-        } else if !here && tree.is_some() {
-            Some(ELSEWHERE.to_string())
         } else {
             None
         };
-        match (stays, tree.filter(|_| goes)) {
-            (Some(why), _) if now => {
+        match stays {
+            Some(why) if now => {
                 after.effects.extend(on_host(&b));
-                after.notes.push(format!("{b} stays: {why}"));
+                after.notes.push(why);
             }
-            (Some(_), _) => {}
-            (None, Some(path)) => {
-                after.notes.extend(super::plan::goes_with(&path)?);
-                trees_go.extend([
-                    Effect::RemoveWorktree { branch: b.clone(), path },
-                    Effect::Delete { branch: b },
-                ])
-            }
-            (None, None) => {
+            Some(_) => {}
+            None if held => trees_go.extend(goes.into_iter().chain([Effect::Delete { branch: b }])),
+            None => {
                 if here {
                     leaves = Some(Effect::Leave { branch: b.clone(), to: trunk.clone() });
                 }
@@ -589,7 +693,7 @@ pub fn after_merge(
         _ => None,
     });
     let moved: Vec<u64> = deeds.chain(retargets).collect();
-    for b in landed.iter().filter(|b| apart && !stays_there(b)) {
+    for b in landed.iter().filter(|b| apart(b) && !stays_there(b)) {
         if let Some(stays) = keeps(b, &moved) {
             after.notes.push(stays);
             continue;
@@ -704,8 +808,10 @@ fn folder(git: &Git, path: &Path) -> Option<PathBuf> {
     super::elsewhere(git, path).or_else(linked)
 }
 
-/// Why a branch that merged stays, where a linked worktree has it.
-pub(super) const ELSEWHERE: &str = "it is open in another worktree";
+/// How a plan and what follows it say that `branch`, which merged, stays with the folder that has it.
+pub(super) fn in_a_worktree(branch: &str) -> String {
+    format!("{branch} stays here: it is open in a worktree")
+}
 
 /// How a plan and what follows it say that `branch` does not move, `with` what sits on it.
 pub(super) fn stays_put(branch: &str, with: &[String], why: &InTheWay, at: Option<&Path>) -> String {

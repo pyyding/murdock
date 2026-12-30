@@ -1222,6 +1222,8 @@ pub struct MergeRequest {
     pub strategy: MergeStrategy,
     pub message: Option<String>,
     pub close_source_branch: bool,
+    /// The person keeps the branch, so nothing here deletes it later either (`stack::Store::keeps`).
+    pub kept: bool,
     pub head: Option<String>,
     /// What the host has to show still on the last read before this is sent, where it was planned.
     pub named: Option<Named>,
@@ -1287,6 +1289,7 @@ impl Default for MergeRequest {
             strategy: MergeStrategy::Squash,
             message: None,
             close_source_branch: true,
+            kept: false,
             head: None,
             named: None,
             told: Default::default(),
@@ -1724,6 +1727,10 @@ pub trait Forge: Send + Sync {
     /// `deletes_source_on_merge` has it, and `rules` alone calls it, once nothing goes to that branch.
     fn delete_merged(&self, _id: u64, _head: &str) -> Result<()> {
         unsupported(self.kind(), "deleting a merged branch")
+    }
+    /// Whether a setting of the repository deletes each branch that merges, whatever a merge asks for.
+    fn deletes_merged_itself(&self) -> Result<bool> {
+        Ok(false)
     }
     /// Only a host with `skip_ci` has it.
     fn set_build_status(&self, _pr: u64, _sha: &str, _carried: &CarriedBuild) -> Result<()> {

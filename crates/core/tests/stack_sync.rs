@@ -153,7 +153,7 @@ fn tidy_keeps_a_merged_branch_a_worktree_holds_and_retires_the_rest() {
 
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     let log = tidy(&git, &forge).unwrap();
-    assert_eq!(log.left[0].says, "feat-a stays: it is open in another worktree. Remove that, then sync");
+    assert_eq!(log.left[0].says, "feat-a stays here: it is open in a worktree");
     assert!(git.branch_exists("feat-a"));
     assert!(held.join("a2.txt").exists());
     assert!(log.iter().any(|l| l == "feat-b: merged, branch deleted"), "{log:?}");
@@ -1701,7 +1701,7 @@ fn an_open_pr_that_shares_no_commit_with_its_target_stops_no_sync() {
 #[test]
 fn a_base_that_a_merge_brings_up_is_said_to_stay_or_to_move_and_never_both() {
     use murdock_core::forge::MergeStrategy;
-    use murdock_core::stack::effect::{Effect, after_merge};
+    use murdock_core::stack::effect::{Effect, There, after_merge};
     for (edited, unreadable) in [(false, false), (true, false), (false, true)] {
         let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
         for (name, onto, file) in
@@ -1730,7 +1730,7 @@ fn a_base_that_a_merge_brings_up_is_said_to_stay_or_to_move_and_never_both() {
         let infos =
             murdock_core::stack::branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
         let open = forge.list_open_prs().unwrap();
-        let on = (&*git, &forge as &dyn Forge, true);
+        let on = (&*git, &forge as &dyn Forge, There::Goes);
         let plan = after_merge(on, &open, &infos, &["top"], MergeStrategy::Squash, &[]).unwrap();
         let moves = plan.effects.iter().any(
             |e| matches!(e, Effect::Restack { branch, .. } | Effect::BringUp { branch } if branch == "mid"),

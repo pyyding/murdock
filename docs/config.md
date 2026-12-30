@@ -141,7 +141,8 @@ The app started inside a repository while nothing is picked picks that one.
 - `merge_picks`: what its merge card was last sent with, which it opens on next. The app writes it. An absent
   field is the card's own default.
   - `strategy`: spelled as the top-level `merge`.
-  - `remove_worktree`: whether the worktree holding the source branch goes with the merge.
+  - `remove_worktree`: whether the worktrees of the branches that merge go too, the clean ones. They stay until it is ticked.
+  - `keep_branches`: whether the branches that merge stay, here and on the host.
   - `move_tasks`: the status the change's tasks move to once it has merged, in the tracker's words. Absent:
     they stay where they are.
 

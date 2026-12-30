@@ -101,7 +101,19 @@ fn a_clean_up_keeps_the_only_copy_and_a_dirty_worktree() {
 
     let p = plan::clean_up(&git, &forge, &["pushed".into(), "clean".into(), "dirty".into()]).unwrap();
     assert!(p.notes.iter().any(|n| n.starts_with("dirty is kept")), "{p:?}");
-    let report = clean_up(&git, &forge, &["pushed".into(), "clean".into(), "dirty".into()]).unwrap();
+    assert!(p.steps.is_empty(), "{p:?}");
+    let all = ["pushed".into(), "clean".into(), "dirty".into()];
+    let report = clean_up(&git, &forge, &all).unwrap();
+    assert!(report.done.is_empty() && report.left.len() == 3, "no folder was named: {report:?}");
+    assert!(clean.exists() && git.branch_exists("clean"));
+    let seen = survey(&git, &forge, &all, Vec::new()).unwrap();
+    let mut shown = seen.shown(&|_| true);
+    assert_eq!(shown.trees.keys().collect::<Vec<_>>(), ["clean"], "the dirty one is not offered");
+    for b in ["pushed", "dirty"] {
+        shown.tips.insert(b.into(), git.rev_parse(b).unwrap());
+    }
+    shown.trees.insert("dirty".into(), git.worktree_of("dirty").unwrap().unwrap());
+    let report = clean_up_shown(&git, &forge, &shown).unwrap();
     assert_eq!(report.done.len(), 1, "{report:?}");
     assert!(report.stopped.is_some(), "the dirty worktree is named");
     let at = sh(&work, &["rev-parse", "--short=7", "pushed"]);

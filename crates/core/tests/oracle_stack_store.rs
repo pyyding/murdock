@@ -7,7 +7,7 @@
 //! a dismissal is one value, so the later save's answer stands (`docs/oracle.md` 2026-12-05).
 //! Domain: a stored start of up to four branches, two copies loaded from it, each edited —
 //! parent, base, title, description, upstream, a branch added or let go, a dismissal set or
-//! cleared, `opens_onto` — then saved, the second over the first.
+//! cleared, a merged branch kept or not, `opens_onto` — then saved, the second over the first.
 //! Reference: `three_way` below, written from those sentences.
 //! Production path: `murdock_core::stack::Store::{load, save}` on a real repository's
 //! `refs/murdock/data`, the path every stack write takes.
@@ -42,11 +42,13 @@ enum Edit {
     Pushed(usize, Option<usize>),
     NotHere(usize, Option<usize>),
     OnHost(usize, Option<usize>),
+    InWorktree(usize, Option<usize>),
     Add(usize, usize),
     LetGo(usize),
     Dismiss(usize, usize),
     Undismiss(usize),
     OpensOnto(Option<usize>),
+    Kept(usize, Option<usize>),
 }
 
 fn edit() -> impl Strategy<Value = Edit> {
@@ -62,10 +64,12 @@ fn edit() -> impl Strategy<Value = Edit> {
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Pushed(b, v)),
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::NotHere(b, v)),
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::OnHost(b, v)),
+        (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::InWorktree(b, v)),
         (b.clone(), v.clone()).prop_map(|(b, v)| Edit::Add(b, v)),
         b.clone().prop_map(Edit::LetGo),
         (b.clone(), v.clone()).prop_map(|(b, v)| Edit::Dismiss(b, v)),
-        b.prop_map(Edit::Undismiss),
+        b.clone().prop_map(Edit::Undismiss),
+        (b, prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Kept(b, v)),
         prop::option::of(v).prop_map(Edit::OpensOnto),
     ]
 }
@@ -108,6 +112,10 @@ fn apply(s: &mut Store, edits: &[Edit]) {
                 let on = v.map(|v| OnHost { pr: 7, onto: val(v) });
                 s.branches.get_mut(NAMES[b]).into_iter().for_each(|t| t.on_host.clone_from(&on))
             }
+            Edit::InWorktree(b, v) => {
+                let at = v.map(|v| v as u64);
+                s.branches.get_mut(NAMES[b]).into_iter().for_each(|t| t.in_worktree = at)
+            }
             Edit::Add(b, v) => {
                 s.branches.entry(NAMES[b].into()).or_insert_with(|| tracked(VALUES[v]));
             }
@@ -119,6 +127,10 @@ fn apply(s: &mut Store, edits: &[Edit]) {
             }
             Edit::Undismiss(b) => {
                 s.dismissed.remove(NAMES[b]);
+            }
+            Edit::Kept(b, v) => {
+                s.kept.remove(NAMES[b]);
+                s.kept.extend(v.map(|v| (NAMES[b].to_string(), v as u64)));
             }
             Edit::OpensOnto(v) => s.opens_onto = v.map(val),
         }
@@ -147,6 +159,7 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
                 pushed: pick(&r.pushed, &m.pushed, &t.pushed),
                 not_here: pick(&r.not_here, &m.not_here, &t.not_here),
                 on_host: pick(&r.on_host, &m.on_host, &t.on_host),
+                in_worktree: pick(&r.in_worktree, &m.in_worktree, &t.in_worktree),
                 title: pick(&r.title, &m.title, &t.title),
                 description: pick(&r.description, &m.description, &t.description),
                 reviewers: pick(&r.reviewers, &m.reviewers, &t.reviewers),
@@ -156,6 +169,7 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
                 pushed: if m.pushed.is_empty() { t.pushed.clone() } else { m.pushed.clone() },
                 not_here: m.not_here.clone().or(t.not_here.clone()),
                 on_host: m.on_host.clone().or(t.on_host.clone()),
+                in_worktree: m.in_worktree.or(t.in_worktree),
                 title: m.title.clone().or(t.title.clone()),
                 description: m.description.clone().or(t.description.clone()),
                 reviewers: m.reviewers.clone().or(t.reviewers.clone()),
@@ -167,18 +181,24 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
             out.branches.insert(b.clone(), k);
         }
     }
-    let keys: std::collections::BTreeSet<&String> =
-        read.dismissed.keys().chain(first.dismissed.keys()).chain(second.dismissed.keys()).collect();
-    for k in keys {
-        let (r, t, m) = (read.dismissed.get(k), first.dismissed.get(k), second.dismissed.get(k));
-        // The second copy's answer where it gave one since the read, else the first's.
-        let kept = if m != r { m } else { t };
-        if let Some(v) = kept {
-            out.dismissed.insert(k.clone(), v.clone());
-        }
-    }
+    out.dismissed = each(&read.dismissed, &first.dismissed, &second.dismissed);
+    out.kept = each(&read.kept, &first.kept, &second.kept);
     out.opens_onto = pick(&read.opens_onto, &second.opens_onto, &first.opens_onto);
     out
+}
+
+/// For each name the second copy's answer where it gave one since the read, else the first's.
+fn each<T: Clone + PartialEq>(
+    read: &BTreeMap<String, T>,
+    first: &BTreeMap<String, T>,
+    second: &BTreeMap<String, T>,
+) -> BTreeMap<String, T> {
+    let names = NAMES.iter().map(|b| b.to_string());
+    let answer = |b: &String| {
+        let (r, t, m) = (read.get(b), first.get(b), second.get(b));
+        if m != r { m.cloned() } else { t.cloned() }
+    };
+    names.filter_map(|b| Some((b.clone(), answer(&b)?))).collect()
 }
 
 fn repo() -> (tempfile::TempDir, Git) {
@@ -189,8 +209,10 @@ fn repo() -> (tempfile::TempDir, Git) {
     (dir, git)
 }
 
-fn content(s: &Store) -> (BTreeMap<String, Tracked>, BTreeMap<String, String>, Option<String>) {
-    (s.branches.clone(), s.dismissed.clone(), s.opens_onto.clone())
+type Content = (BTreeMap<String, Tracked>, BTreeMap<String, String>, BTreeMap<String, u64>, Option<String>);
+
+fn content(s: &Store) -> Content {
+    (s.branches.clone(), s.dismissed.clone(), s.kept.clone(), s.opens_onto.clone())
 }
 
 proptest! {

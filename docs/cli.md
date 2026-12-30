@@ -558,16 +558,19 @@ Two things it only asks about, each on its own: closing a pull request whose com
 Merge a stack of pull requests, bottom first.
 
 ```
-murdock merge [TARGET] [--one-commit|--every-commit] [--ask-again] [--yes]
+murdock merge [TARGET] [--one-commit|--every-commit] [--keep-branches] [--ask-again] [--yes]
 ```
 
 - `--one-commit` — each pull request lands as one commit
 - `--every-commit` — each lands commit by commit
+- `--keep-branches` — the merged branches stay, here and on the host
 - `--ask-again` — ask once more for a merge the host has not made, if it is still open
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
 Stops at the first that cannot merge and says why. A merge cannot be undone.
+
+It deletes what merged, here and on the host, and the plan names it. A branch kept with `--keep-branches` stays through every later `sync`, until you delete it.
 
 | | | Safety |
 |---|---|---|

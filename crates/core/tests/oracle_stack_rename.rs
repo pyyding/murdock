@@ -151,6 +151,7 @@ fn expected(before: &Read, git: &Git, from: &str, to: &str) -> Read {
         })
         .collect();
     out.store.dismissed = before.store.dismissed.iter().map(|(b, at)| (swap(b), at.clone())).collect();
+    out.store.kept = before.store.kept.iter().map(|(b, pr)| (swap(b), *pr)).collect();
     out.store.hop = before.store.hop.as_ref().map(|h| Hop { from: swap(&h.from), to: swap(&h.to) });
     out.store.opens_onto = before.store.opens_onto.as_deref().map(swap);
     let root = git.git_common_dir().join(murdock_core::brand::ID);
@@ -194,6 +195,8 @@ fn build(work: &Path, git: &Recording, w: &World) {
     let n = all.len();
     if w.hop.is_some() || w.opens_onto.is_some() {
         let mut store = Store::load(git).unwrap();
+        // Where that goes a kept one goes too.
+        store.kept = w.hop.map(|(a, _)| (name(a.index(n)), 7)).into_iter().collect();
         store.hop = w.hop.map(|(a, b)| Hop { from: name(a.index(n)), to: name(b.index(n)) });
         store.opens_onto = w.opens_onto.map(|o| name(o.index(n)));
         store.save(git, "the world's hop and new parent").unwrap();

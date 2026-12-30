@@ -1473,7 +1473,7 @@ proptest! {
 /// it, also where the merge was pressed before what follows it was read.
 #[test]
 fn a_branch_that_the_merge_left_goes_with_the_sync_after() {
-    use murdock_core::stack::effect::{Agreed, after_merge};
+    use murdock_core::stack::effect::{Agreed, There, after_merge};
     for (n, read) in [(1, true), (2, true), (1, false), (2, false)] {
         let (_t, work, git, forge, _names) = stack_of(n, Host::Linking, false, MergeStrategy::Squash);
         forge.unlink();
@@ -1481,7 +1481,7 @@ fn a_branch_that_the_merge_left_goes_with_the_sync_after() {
         let agreed = if read {
             let infos = branch_states(&git, &*forge, &Store::load(&git).unwrap(), &[]).unwrap();
             let open = forge.list_open_prs().unwrap();
-            let on = (&*git, &*forge as &dyn Forge, true);
+            let on = (&*git, &*forge as &dyn Forge, There::Goes);
             after_merge(on, &open, &infos, &["b0"], MergeStrategy::Squash, &[]).unwrap().agreed
         } else {
             Agreed::standing(&git, &*forge, Some(pr.id)).unwrap()
@@ -1527,20 +1527,21 @@ fn the_reference_tells_a_taken_merge_from_a_refused_one() {
     assert!(!may_say(true, true, Otherwise, Otherwise), "what landed elsewhere is known");
 }
 
-/// Which host, how it merges, how many stand in a line, which of them is asked to merge, and who is about.
-type Around = (ProviderKind, MergeStrategy, usize, prop::sample::Index, world::Cast);
+/// Which host, how it merges, how many stand in a line, which of them is asked to merge, who is about, and whether
+/// the branches are kept.
+type Around = (ProviderKind, MergeStrategy, usize, prop::sample::Index, world::Cast, bool);
 
 fn around() -> BoxedStrategy<Around> {
     let host = prop::sample::select(ProviderKind::ALL.to_vec());
-    (host, way(), 1..=4usize, any::<prop::sample::Index>(), world::cast()).boxed()
+    (host, way(), 1..=4usize, any::<prop::sample::Index>(), world::cast(), any::<bool>()).boxed()
 }
 
-fn with_others((host, way, n, top, others): Around) -> world::campaign::Judged {
+fn with_others((host, way, n, top, others, keep): Around) -> world::campaign::Judged {
     own_home();
     let w = world::World::new(host);
     w.forge.set_strategies(&[way]);
     let names = w.line(&["b0", "b1", "b2", "b3"][..n], &[]);
-    world::press::merged(&w, &names, &names[top.index(n)], Commits::Every, &others)
+    world::press::merged(&w, &names, &names[top.index(n)], (Commits::Every, keep), &others)
 }
 
 /// `just others`.
@@ -1560,14 +1561,13 @@ proptest! {
 }
 
 #[test]
-#[ignore = "docs/oracle.md, Open: A teammate's pull request onto a branch that a merge deletes"]
 fn no_teammates_pull_request_is_left_on_a_branch_that_a_merge_deleted() {
     own_home();
     let w = world::World::new(ProviderKind::Bitbucket);
     let names = w.line(&["b0"], &[]);
     sh(&w.origin, &["branch", "carols", "b0"]);
     let id = w.forge.open_as("carol", "carols", "b0");
-    world::press::merged(&w, &names, "b0", Commits::Every, &world::Cast::default()).unwrap();
+    world::press::merged(&w, &names, "b0", (Commits::Every, false), &world::Cast::default()).unwrap();
     let to = w.forge.get_pr(id).unwrap().destination_branch;
     assert!(tips(&w.origin).contains_key(&to), "hers goes to {to}, which is gone");
 }

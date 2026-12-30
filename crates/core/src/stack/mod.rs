@@ -119,8 +119,8 @@ pub fn branch_status_over(git: &Git, forge: &dyn Forge, refs: &crate::git::Refs)
     let mut keeps = None;
     if !merged_away.is_empty() || merged.is_some() {
         let keep = bases::Keep::of(git, forge)?;
-        merged_away.retain(|b| !keep.known(b));
-        keeps = merged.and_then(|p| Some(keep.why(&branch, Some(p.id))?.says(&branch)));
+        merged_away.retain(|b| keep.stays(b).is_none());
+        keeps = merged.and_then(|p| Some(keep.why_merged(&branch, Some(p.id))?.says(&branch)));
     }
     merged_away.sort();
     let (unfinished, no_origin) = (git.unfinished(), no_origin(git, refs));
@@ -242,7 +242,7 @@ pub fn cleanup_merged_branch(git: &Recording, status: &BranchStatus) -> Result<S
     }
     progress::run(plan::title::delete_branch(&status.branch), || git.delete_branch(&status.branch, &tip))?;
     let mut store = Store::load(git)?;
-    if store.branches.remove(&status.branch).is_some() {
+    if store.forget(&status.branch) {
         store.save(git, &format!("cleanup: {} merged, branch deleted", status.branch))?;
     }
     Ok(format!("on {}, deleted merged branch {}", status.trunk, status.branch))
@@ -420,7 +420,7 @@ pub fn retire_worktree(git: &Recording, branch: &str) -> Result<String> {
     progress::run(plan::title::remove_worktree(&path), || git.remove_worktree(&path))?;
     progress::run(plan::title::delete_branch(branch), || git.delete_branch(branch, &tip))?;
     let mut store = Store::load(git)?;
-    if store.branches.remove(branch).is_some() {
+    if store.forget(branch) {
         store.save(git, &format!("{branch}: merged, worktree removed, branch deleted"))?;
     }
     Ok(format!("{branch}: worktree at {} removed, branch deleted", path.display()))
@@ -3392,7 +3392,7 @@ fn drop_branch(git: &Git, forge: &dyn Forge, (branch, tip): (&str, &str), along:
         said.insert(0, format!("{branch} was kept: {}", raw.plain(&e)));
         bail!(raw.after(said.join("; ")));
     }
-    store.branches.remove(branch);
+    store.forget(branch);
     store.dismissed.remove(branch);
     store.save(git, &format!("delete {branch} (was {})", twelve(tip)))?;
     let mut out = format!("Deleted {branch} (was {})", twelve(tip));
@@ -3450,7 +3450,9 @@ fn finished<'a>(infos: impl IntoIterator<Item = &'a BranchInfo>) -> Vec<String> 
     };
     infos
         .into_iter()
-        .filter(|i| i.facts.local && !i.base && i.state.mine() && i.state != BranchState::Conflict)
+        .filter(|i| {
+            i.facts.local && !i.base && !i.facts.kept && i.state.mine() && i.state != BranchState::Conflict
+        })
         .filter(done)
         .filter(|i| i.pr.as_ref().is_none_or(|p| p.state != PrState::Open))
         .map(|i| i.branch.clone())
@@ -3471,6 +3473,12 @@ pub fn clean_up_shown(git: &Recording, forge: &dyn Forge, shown: &cleanup::Shown
 fn changed_since(git: &Git, forge: &dyn Forge, b: &str, shown: &cleanup::Shown) -> Result<Option<String>> {
     if !git.branch_exists(b) {
         return Ok(Some(format!("{b} was deleted meanwhile")));
+    }
+    if let Some(at) = git.worktree_of(b)?.filter(|at| shown.trees.get(b) != Some(at)) {
+        return Ok(Some(format!(
+            "{b} is kept: a worktree at {} has it open since you looked. Clean up again to see it",
+            at.display()
+        )));
     }
     if shown.tips.get(b) != Some(&git.rev_parse(b)?) {
         return Ok(Some(format!(
@@ -3526,6 +3534,10 @@ fn clean_up_as(
     for b in branches {
         match shown.map_or(Ok(None), |shown| changed_since(git, forge, b, shown))? {
             Some(why) => left.push(Left::of(b, why)),
+            // Its folder was not named to anybody.
+            None if shown.is_none() && git.worktree_of(b)?.is_some() => {
+                left.push(Left::of(b, effect::in_a_worktree(b)))
+            }
             None => still.push(b.clone()),
         }
     }
@@ -3535,8 +3547,8 @@ fn clean_up_as(
     let branches = &still;
     let cleans = alone::cleans(git, forge, branches)?;
     for b in branches {
-        if keep.told(b) {
-            left.push(Left::of(b, bases::Stays::Base.says(b)));
+        if let Some(why) = keep.told(b) {
+            left.push(Left::of(b, why.says(b)));
             continue;
         }
         if let Some(why) = cleans.kept.get(b) {
@@ -3593,8 +3605,9 @@ fn delete_left(git: &Git, forge: &dyn Forge, branches: &[String], report: &mut R
         let left: Vec<&str> = names.into_iter().filter(|b| there.contains_key(*b)).collect();
         Ok(if left.is_empty() { Vec::new() } else { forge.prs_for_branches(&left)?.into_values().collect() })
     });
-    let left: Vec<PullRequest> = match left {
-        Ok(left) => left,
+    let left = left.and_then(|left: Vec<PullRequest>| Ok((left, Store::load(git)?)));
+    let (left, store) = match left {
+        Ok(read) => read,
         Err(e) => {
             report.done.push(format!(
                 "{} may still be on {}: {e:#}",
@@ -3604,18 +3617,26 @@ fn delete_left(git: &Git, forge: &dyn Forge, branches: &[String], report: &mut R
             return;
         }
     };
-    for pr in left.iter().filter(|p| p.state == PrState::Merged && !p.from_fork) {
+    let goes = |p: &&PullRequest| {
+        p.state == PrState::Merged && !p.from_fork && !store.keeps(&p.source_branch, Some(p.id))
+    };
+    for pr in left.iter().filter(goes) {
         let branch = pr.source_branch.clone();
-        report.done.extend(
-            match crate::forge::rules::delete_merged(forge, pr, pr.source_commit.as_deref()) {
-                Err(stays) => Some(stays),
-                // One that is gone here too is said once.
-                Ok(()) => {
-                    let here = Effect::Delete { branch: branch.clone() }.to_string();
-                    (!report.done.contains(&here)).then(|| Effect::DeleteOnHost { branch }.to_string())
-                }
-            },
-        );
+        let head = pr.source_commit.as_deref();
+        let by_push = |head: &str| git.delete_remote_branch("origin", &branch, &git.commit_id(head)?);
+        let gone = match forge.capabilities().deletes_source_on_merge {
+            // It deletes only as it merges.
+            true => crate::forge::rules::delete_merged_by(forge, pr, head, by_push),
+            false => crate::forge::rules::delete_merged(forge, pr, head),
+        };
+        report.done.extend(match gone {
+            Err(stays) => Some(stays),
+            // One that is gone here too is said once.
+            Ok(()) => {
+                let here = Effect::Delete { branch: branch.clone() }.to_string();
+                (!report.done.contains(&here)).then(|| Effect::DeleteOnHost { branch }.to_string())
+            }
+        });
     }
 }
 
@@ -3717,6 +3738,7 @@ fn sync_inner(
         unseen: Vec::new(),
         there: None,
         then_gone: shown.map(|agreed| agreed.then_gone.clone()).unwrap_or_default(),
+        trees: shown.map(|agreed| agreed.trees.clone()).unwrap_or_default(),
         told: Vec::new(),
         only_here: HashSet::new(),
         stays: Vec::new(),
@@ -3756,6 +3778,7 @@ fn sync_inner(
     s.began = s.store.clone();
     let found = s.without_absent(found)?;
     let there = there.map(|there| there.map(|there| s.there = Some(there)));
+    s.forget_kept(&found)?;
     let (prs, mut moved) = s.start_new_drafts(found)?;
     s.note_deleted()?;
     let retired = s.retire_landed(&prs)?;
@@ -3910,6 +3933,8 @@ struct Syncing<'a> {
     there: Option<std::collections::HashMap<String, String>>,
     /// Those that this run takes away there once it is done.
     then_gone: Vec<String>,
+    /// The worktrees that go with what merged, by the branch each has open.
+    trees: std::collections::BTreeMap<String, PathBuf>,
     /// What stays for something that somebody else did, which is said once: what sits on it is not spoken of.
     told: Vec<String>,
     /// Those that merged and have the only copy of their work: they stay where they are, with what sits on them.
@@ -4254,10 +4279,16 @@ impl Syncing<'_> {
         let not: Vec<String> =
             self.store.topological().into_iter().filter(|b| self.joined(b) || lacking.contains(b)).collect();
         let went = |b: &str| (merged(b) || carried.contains_key(b)) && !not.iter().any(|l| l == b);
-        let kept = self.bases_of(&went, prs)?;
+        let mut kept = self.bases_of(&went, prs)?;
+        // One that a person kept is done with all the same: only its delete is left out.
+        let by_hand: HashSet<String> =
+            kept.extract_if(.., |_, why| *why == bases::Stays::Kept).map(|(b, _)| b).collect();
         for (b, why) in kept.iter().filter(|(b, _)| merged(b)) {
             match *why == bases::Stays::Base {
-                true => self.let_go_of_base(b, &why.says(b))?,
+                true => {
+                    self.take_tree(b)?;
+                    self.let_go_of_base(b, &why.says(b))?
+                }
                 // Asked again by the next sync, with all that sits on it where it is.
                 false if self.restack && !self.told.contains(b) => self.left.push(Left::of(b, why.says(b))),
                 false => {}
@@ -4282,6 +4313,8 @@ impl Syncing<'_> {
             if self.joined(&b)
                 && (merged(&b) || carried.contains_key(&b))
                 && !self.stay.contains_key(&b)
+                && !by_hand.contains(&b)
+                && !self.was_in_worktree(&b, prs)
                 && self.concerns(&b)
             {
                 let says = format!("{b} merged earlier and is still here");
@@ -4341,6 +4374,11 @@ impl Syncing<'_> {
             }
             if kept {
                 waits.push(b);
+            } else if by_hand.contains(&b) {
+                self.take_tree(&b)?;
+                if self.store.children(&b).is_empty() && self.store.branches.remove(&b).is_some() {
+                    self.store.save(self.git, &format!("sync: {b} merged, and was kept"))?;
+                }
             } else if gone && self.store.children(&b).is_empty() {
                 self.delete_merged(b.clone(), by_git.get(&b), prs)?;
                 // One that was declined and stays has work of its own, and moves with the rest.
@@ -4359,7 +4397,8 @@ impl Syncing<'_> {
             return Ok(Default::default());
         }
         let keep = bases::Keep::of(self.git, self.forge)?;
-        let why = |b: &String| self.stay.get(b).copied().or_else(|| keep.why(b, prs.get(b).map(|p| p.id)));
+        let why =
+            |b: &String| self.stay.get(b).copied().or_else(|| keep.why_merged(b, prs.get(b).map(|p| p.id)));
         Ok(went.into_iter().filter_map(|b| Some((b.clone(), why(&b)?))).collect())
     }
 
@@ -4414,6 +4453,20 @@ impl Syncing<'_> {
             }
         }
         Ok(())
+    }
+
+    /// What was kept is no longer where the branch has another pull request since, or is nowhere.
+    fn forget_kept(&mut self, found: &[(String, PullRequest)]) -> Result<()> {
+        let git = self.git;
+        let was = self.store.kept.len();
+        self.store.kept.retain(|b, of| {
+            let another = found.iter().any(|(at, pr)| at == b && pr.id != *of);
+            !another && (git.branch_exists(b) || git.remote_tip("origin", b).is_some())
+        });
+        match self.store.kept.len() == was {
+            true => Ok(()),
+            false => self.store.save(git, "sync: forgets what is no longer kept"),
+        }
     }
 
     /// An open pull request says that origin had its branch, though no push noted here brought it there. From then on
@@ -4612,6 +4665,49 @@ impl Syncing<'_> {
         Ok(())
     }
 
+    /// Removes the worktree that has `b` open, where a person ticked that it goes. Whether it did.
+    fn take_tree(&mut self, b: &str) -> Result<bool> {
+        let git = self.git;
+        let Some(path) = self.trees.get(b).cloned() else { return Ok(false) };
+        if git.worktree_of(b)?.as_ref() != Some(&path) {
+            return Ok(false);
+        }
+        let step = progress::step(plan::title::remove_worktree(&path));
+        let gone = match git.root() == path {
+            true => Err(anyhow::anyhow!("this runs in it")),
+            false => git.remove_worktree(&path),
+        };
+        if let Err(e) = gone {
+            step.done_with(format!("kept: {e:#}"));
+            let mut raw = crate::notice::GitSaid::default();
+            let why = raw.plain(&e);
+            let why = raw.after(why);
+            self.left.push(Left::of(b, format!("The worktree of {b} at {} stays: {why}", path.display())));
+            return Ok(false);
+        }
+        step.done();
+        self.log.push(Effect::RemoveWorktree { branch: b.to_string(), path }.to_string());
+        Ok(true)
+    }
+
+    /// A worktree is the person's, or their tool's, so what it has open stays with it. That is said once, and no sync
+    /// deletes it from then on: a clean-up offers it.
+    fn leave_in_worktree(&mut self, b: &str, prs: &Prs) -> Result<()> {
+        if let Some(t) = self.store.branches.get_mut(b) {
+            t.in_worktree = Some(prs.get(b).map_or(0, |p| p.id));
+            self.store.save(self.git, &format!("sync: {b} merged, and is open in a worktree"))?;
+        }
+        if !self.left.iter().any(|l| l.branch == b) {
+            self.left.push(Left::of(b, effect::in_a_worktree(b)));
+        }
+        Ok(())
+    }
+
+    /// Whether a worktree had it open as it merged, which was said then.
+    fn was_in_worktree(&self, b: &str, prs: &Prs) -> bool {
+        self.store.get(b).is_some_and(|t| t.in_worktree == Some(prs.get(b).map_or(0, |p| p.id)))
+    }
+
     /// It merged, and stays here for `why`.
     fn keep(&mut self, b: &str, why: impl std::fmt::Display) {
         self.left.push(Left::of(b, format!("{b} stays: {why}")));
@@ -4620,6 +4716,9 @@ impl Syncing<'_> {
     /// `found`: the commit it was at when it was found merged.
     fn delete_merged(&mut self, b: String, found: Option<&String>, prs: &Prs) -> Result<()> {
         let git = self.git;
+        if self.was_in_worktree(&b, prs) {
+            return Ok(());
+        }
         let tip = git.rev_parse(&b)?;
         if found.is_some_and(|at| *at != tip) {
             self.keep(&b, "it has a commit since. Sync again to look at that");
@@ -4629,6 +4728,9 @@ impl Syncing<'_> {
             let why = "it has commits here that its pull request did not";
             self.keep(&b, format!("{why}. Push {b}, or delete it if nobody needs them"));
             return Ok(());
+        }
+        if git.worktree_of(&b)?.is_some() && !self.take_tree(&b)? {
+            return self.leave_in_worktree(&b, prs);
         }
         if git.current_branch().ok().as_deref() == Some(b.as_str()) {
             if !self.restack {
@@ -4646,17 +4748,13 @@ impl Syncing<'_> {
                 }
                 return Ok(());
             }
-        } else if git.worktree_of(&b)?.is_some() {
-            self.keep(&b, said::in_a_worktree());
-            return Ok(());
         }
         let step = progress::step(plan::title::delete_branch(&b));
         if let Err(e) = git.delete_branch(&b, &tip) {
             step.done_with(format!("kept: {e:#}"));
             // Somebody took it into a worktree since it was asked.
             if git.worktree_of(&b)?.is_some() {
-                self.keep(&b, said::in_a_worktree());
-                return Ok(());
+                return self.leave_in_worktree(&b, prs);
             }
             let mut raw = crate::notice::GitSaid::default();
             let why = raw.plain(&e);
@@ -4664,7 +4762,7 @@ impl Syncing<'_> {
             return Ok(());
         }
         step.done();
-        self.store.branches.remove(&b);
+        self.store.forget(&b);
         self.store.save(git, &format!("sync: {b} merged, branch deleted"))?;
         self.log.push(Effect::Delete { branch: b }.to_string());
         Ok(())
@@ -4677,7 +4775,7 @@ impl Syncing<'_> {
         let Ok(there) = git.pushes_to("origin").and_then(|origin| git.remote_heads(&origin, &landed)) else {
             return;
         };
-        for b in &self.landed {
+        for b in self.landed.iter().filter(|b| !self.store.kept.contains_key(*b)) {
             // Where the host names no commit nobody can tell.
             let merged = prs.get(b).filter(|p| p.state == PrState::Merged);
             let merged = merged.filter(|p| p.source_commit.as_deref().is_some_and(|at| !at.is_empty()));

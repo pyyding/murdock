@@ -89,10 +89,8 @@ fn a_merge_into_another_base_is_told_as_one_that_worked() {
     let main = w.at("main");
     let (ran, synced, _) = w.merges();
     assert!(!ran.is_partial() && !synced.is_partial(), "{:?} {:?}", ran.lines(), synced.lines());
-    let stays = [
-        "typed-api stays: it is open in another worktree. Remove that, then sync",
-        "event-scope merged earlier and is still here",
-    ];
+    let stays =
+        ["typed-api stays here: it is open in a worktree", "event-scope merged earlier and is still here"];
     assert_eq!(left(&synced), stays);
     let clean: Vec<bool> = synced.left.iter().map(|l| l.cleans).collect();
     assert_eq!(clean, [false, true]);

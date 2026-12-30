@@ -18,7 +18,7 @@ use crate::review::{self, words};
 use crate::session::{Answer, PartSent, Session, Shown};
 use crate::stack::bases::Keep;
 use crate::stack::decline::{self, Picks};
-use crate::stack::effect::{After, Agreed, Effect, after_merge};
+use crate::stack::effect::{self, After, Agreed, Effect, There, after_merge};
 use crate::stack::offers::First;
 use crate::stack::plan::{self as plans, Pin};
 use crate::stack::{self, BranchInfo, Op, Store, Take, fold, merge, newer, said};
@@ -63,7 +63,6 @@ pub(super) enum Run {
         into: String,
         request: MergeRequest,
         shown: Option<merge::Shown>,
-        worktree: Option<std::path::PathBuf>,
         again: bool,
     },
     MergeNumber {
@@ -141,10 +140,78 @@ fn take_of(how: &str) -> Result<Take> {
 
 const ONE: &str = "one";
 const STACK: &str = "stack";
+const KEEP: &str = "keep";
+const DELETE: &str = "delete";
+
+const TAKE_TREE: &str = "take_worktree";
+const LEAVE_TREE: &str = "leave_worktree";
+
+/// What was picked of a merge: the way it lands, whether its branches stay, and whether their worktrees go.
+#[derive(Default, Clone, Copy)]
+struct How<'a> {
+    way: Option<&'a str>,
+    keep: Option<bool>,
+    trees: Option<bool>,
+}
+
+impl<'a> How<'a> {
+    fn of(how: Option<&'a str>) -> Self {
+        let mut picks = How::default();
+        for word in how.into_iter().flat_map(|how| how.split(',')) {
+            match word {
+                KEEP => picks.keep = Some(true),
+                DELETE => picks.keep = Some(false),
+                TAKE_TREE => picks.trees = Some(true),
+                LEAVE_TREE => picks.trees = Some(false),
+                word => picks.way = Some(word),
+            }
+        }
+        picks
+    }
+
+    fn id(self) -> String {
+        let keep = self.keep.map(|keep| if keep { KEEP } else { DELETE });
+        let trees = self.trees.map(|go| if go { TAKE_TREE } else { LEAVE_TREE });
+        self.way.into_iter().chain(keep).chain(trees).collect::<Vec<_>>().join(",")
+    }
+
+    /// Whether a merge keeps its branches: as picked, else as the last one here was left.
+    fn keeps(self, s: &Session) -> bool {
+        self.keep.or(held_picks(s).keep_branches).unwrap_or(false)
+    }
+
+    /// Whether the worktrees of what merges go with it. No folder does that nobody ever ticked.
+    fn takes_trees(self, s: &Session) -> bool {
+        self.trees.or(held_picks(s).remove_worktree).unwrap_or(false)
+    }
+
+    fn remember(self, s: &Session) {
+        let picks = {
+            let mut held = s.merge_picks.lock().unwrap_or_else(|e| e.into_inner());
+            let (was, held) = (held.clone(), &mut *held);
+            // One that is as it was is not written.
+            for (now, held) in [(self.keep, &mut held.keep_branches), (self.trees, &mut held.remove_worktree)]
+            {
+                *held = now.filter(|now| *now != held.unwrap_or(false)).or(*held);
+            }
+            if *held == was {
+                return;
+            }
+            held.clone()
+        };
+        if let Err(e) = crate::config::Config::write_merge_picks(&s.repo, &picks) {
+            tracing::warn!(target: "murdock::remote", "the merge picks were not kept: {e:#}");
+        }
+    }
+}
+
+fn held_picks(s: &Session) -> crate::config::MergePicks {
+    s.merge_picks.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 /// The picks as the phone sends them back: each press names all of them as they are after it.
 fn picks_as(picks: Picks) -> String {
-    let also = [(picks.moves, "move"), (picks.theirs, "theirs"), (picks.deletes, "delete")];
+    let also = [(picks.moves, "move"), (picks.theirs, "theirs"), (picks.deletes, DELETE)];
     let reach = if picks.whole { STACK } else { ONE };
     [reach]
         .into_iter()
@@ -161,7 +228,7 @@ fn picks_of(how: &str) -> Result<Picks> {
             STACK => picks.whole = true,
             "move" => picks.moves = true,
             "theirs" => picks.theirs = true,
-            "delete" => picks.deletes = true,
+            DELETE => picks.deletes = true,
             _ => return Err(no(400, "a decline knows no such choice")),
         }
     }
@@ -625,38 +692,26 @@ fn merging(
     }
     let chain = merge::chain(infos, &info.branch);
     if chain.len() > 1 {
-        return merging_stack(s, infos, info, chain.len(), told);
+        return merging_stack(s, infos, info, chain.len(), how, told);
     }
-    let worktree = match s.git()?.worktree_of(&info.branch)? {
-        Some(path) => {
-            let held = match Git::uncommitted_in(&path)? {
-                Some(_) => Some("has changes in it"),
-                None if !pr.source_commit.as_deref().is_some_and(|head| {
-                    s.git().is_ok_and(|g| g.is_ancestor(&format!("refs/heads/{}", info.branch), head))
-                }) =>
-                {
-                    Some("has commits that are not pushed")
-                }
-                None => None,
-            };
-            if let Some(why) = held {
-                told.note(format!("Its worktree at {} {why} and stays", path.display()), Tone::Warn);
-            }
-            held.is_none().then_some(path)
-        }
-        None => None,
-    };
-    let (git, open, keep) = (s.git_for(&info.branch)?, s.forge.list_open_prs()?, s.keep()?);
+    let how = How::of(how);
+    let trees = effect::trees_of(s.git()?, &[&info.branch])?;
+    let git =
+        if how.takes_trees(s) && !trees.is_empty() { s.git()?.clone() } else { s.git_for(&info.branch)? };
+    let (open, keep) = (s.forge.list_open_prs()?, s.keep()?);
     let asked = ask(s, &pr, &keep, infos);
     let around = Around {
         git: Some(git),
         forge: s.forge.as_ref(),
         open,
         infos,
-        tree: worktree.clone(),
+        how,
+        trees,
+        keep: how.keeps(s),
+        takes: how.takes_trees(s),
         stays: keep.why_of(infos, &info.branch, Some(id)).map(|why| Some(why.says(&info.branch))),
     };
-    let (made, request, schedule) = one(s, &pr, how, around, asked, told)?;
+    let (made, request, schedule) = one(s, &pr, around, asked, told)?;
     let shown = shown(s, &pr, told);
     if schedule {
         return Ok((
@@ -666,7 +721,7 @@ fn merging(
         ));
     }
     let again = told.waits.is_some();
-    let run = Run::Merge { id, into: pr.lands_on().to_string(), request, shown, worktree, again };
+    let run = Run::Merge { id, into: pr.lands_on().to_string(), request, shown, again };
     Ok((format!("Merge #{id}"), made, run))
 }
 
@@ -701,9 +756,18 @@ fn merging_number(
         true => Some(None),
         false => stays(&keep, pr, infos, &open).map(Some),
     };
-    let around =
-        Around { git: s.git.clone(), forge: s.forge.as_ref(), open: open.clone(), infos, tree: None, stays };
-    let (mut made, request, schedule) = one(s, pr, how, around, asked, &mut told)?;
+    let around = Around {
+        git: s.git.clone(),
+        forge: s.forge.as_ref(),
+        open: open.clone(),
+        infos,
+        how: How::of(how),
+        trees: Vec::new(),
+        keep: How::of(how).keeps(s),
+        takes: false,
+        stays,
+    };
+    let (mut made, request, schedule) = one(s, pr, around, asked, &mut told)?;
     if !pr.author_is_me {
         told.note(format!("{} opened it", pr.author), Tone::Info);
     }
@@ -750,38 +814,70 @@ struct Around<'a> {
     forge: &'a dyn Forge,
     open: Vec<PullRequest>,
     infos: &'a [BranchInfo],
-    tree: Option<std::path::PathBuf>,
+    how: How<'a>,
+    /// The worktrees that have what merges open.
+    trees: Vec<std::path::PathBuf>,
+    /// The person keeps the branches that merge.
+    keep: bool,
+    /// The person ticked that `trees` go.
+    takes: bool,
     /// Why its branch stays on the host, a sentence. None in it: it is not in this repository.
     stays: Option<Option<String>>,
 }
 
 impl Around<'_> {
-    fn steps(&self, landed: &[&str], strategy: MergeStrategy, told: &mut Told) -> Vec<String> {
-        self.after(landed, strategy, told).effects.iter().map(Effect::will).collect()
+    /// What the tick that deletes the branches says, where there is one. `after`: what follows as it stands.
+    fn tick(&self, landed: &[&str], strategy: MergeStrategy, after: &After) -> Option<String> {
+        if self.stays.is_some() {
+            return None;
+        }
+        let ticked = match (self.keep, &self.git) {
+            (false, _) => None,
+            (true, None) => return effect::delete_the(landed),
+            (true, Some(git)) => {
+                let there = (git, self.forge, There::Goes);
+                after_merge(there, &self.open, self.infos, landed, strategy, &[]).ok()
+            }
+        };
+        effect::delete_the(&ticked.as_ref().unwrap_or(after).deletes_of(landed))
+    }
+
+    /// Each names all that is picked as it is once it was pressed.
+    fn ticks(&self, way: Option<&str>, deletes: Option<String>) -> Vec<TickView> {
+        let how = How { way, ..self.how };
+        let one = |how: How, label, on| TickView { id: how.id(), label, on, can: true };
+        let deletes = deletes.map(|says| one(How { keep: Some(!self.keep), ..how }, says, !self.keep));
+        let trees = effect::remove_the(&self.trees);
+        let trees = trees.map(|says| one(How { trees: Some(!self.takes), ..how }, says, self.takes));
+        deletes.into_iter().chain(trees).collect()
     }
 
     fn after(&self, landed: &[&str], strategy: MergeStrategy, told: &mut Told) -> After {
         let landed = if matches!(self.stays, Some(None)) { &[] } else { landed };
-        let on_host = || landed.iter().map(|b| Effect::DeleteOnHost { branch: b.to_string() }).collect();
-        let trees = self.tree.as_slice();
+        let landed_there = if self.keep { &[] } else { landed };
+        let on_host =
+            || landed_there.iter().map(|b| Effect::DeleteOnHost { branch: b.to_string() }).collect();
+        let trees = if self.takes { &self.trees[..] } else { &[] };
+        let there = match (&self.stays, self.keep) {
+            (Some(_), _) => There::Stays,
+            (None, true) => There::Kept,
+            (None, false) => There::Goes,
+        };
         let (mut effects, notes): (Vec<Effect>, _) = match &self.git {
             None => (on_host(), Vec::new()),
-            Some(git) => match after_merge(
-                (git, self.forge, self.stays.is_none()),
-                &self.open,
-                self.infos,
-                landed,
-                strategy,
-                trees,
-            ) {
-                Ok(after) => {
-                    // A branch that has other commits by the tap makes it another plan.
-                    told.pins.extend(after.agreed.tips.iter().map(|(b, at)| format!("{b} {at}")));
-                    told.agreed = after.agreed;
-                    (after.effects, after.notes)
+            Some(git) => {
+                match after_merge((git, self.forge, there), &self.open, self.infos, landed, strategy, trees) {
+                    Ok(after) => {
+                        // A branch that has other commits by the tap makes it another plan.
+                        told.pins.extend(after.agreed.tips.iter().map(|(b, at)| format!("{b} {at}")));
+                        told.agreed = after.agreed;
+                        (after.effects, after.notes)
+                    }
+                    Err(e) => {
+                        (on_host(), vec![format!("What follows here could not be read: {}", trouble(&e))])
+                    }
                 }
-                Err(e) => (on_host(), vec![format!("What follows here could not be read: {}", trouble(&e))]),
-            },
+            }
         };
         notes.into_iter().for_each(|n| told.note(n, Tone::Warn));
         if let Some(why) = &self.stays {
@@ -839,7 +935,6 @@ fn ask(s: &Session, pr: &PullRequest, keep: &Keep, infos: &[BranchInfo]) -> Host
 fn one(
     s: &Session,
     pr: &PullRequest,
-    how: Option<&str>,
     around: Around,
     asked: HostSaid,
     told: &mut Told,
@@ -851,7 +946,8 @@ fn one(
         None
     });
     let offered = rules::offered(s.forge.as_ref(), rules.as_ref());
-    let strategy = match how {
+    let how = around.how;
+    let strategy = match how.way {
         None => read::strategy(s, &offered, commits_of(s, pr)),
         Some(id) => offered
             .iter()
@@ -861,7 +957,7 @@ fn one(
     };
     if offered.len() > 1 {
         let row = |m: &MergeStrategy| WayView {
-            id: way(*m).into(),
+            id: How { way: Some(way(*m)), ..how }.id(),
             label: crate::text::capital(m.label()),
             on: *m == strategy,
         };
@@ -872,19 +968,28 @@ fn one(
     told.merges =
         Some(MergesView { title: pr.title.clone(), from: pr.source_branch.clone(), into: into.clone() });
     let schedule = rules.as_ref().is_some_and(rules::MergeRules::can_schedule);
-    let goes = !schedule && around.stays.is_none();
+    let keep = around.keep;
+    let goes = !schedule && !keep && around.stays.is_none();
+    told.pins.push(format!("keeps {keep}"));
     let mut made =
         plans::Plan { steps: vec![format!("{} #{id} into {into}", strategy.verb())], ..Default::default() };
     let again = told.asks_again(s, &[id]);
     if schedule {
         told.confirm = Some("Merge when the builds pass".into());
         told.note("New commits cancel auto-merge. The branch and checkout stay as they are.", Tone::Info);
+        if keep {
+            told.note(merge::stays_later(&pr.source_branch), Tone::Info);
+        }
     } else {
         told.confirm = Some(match again {
             true => ASK_AGAIN.into(),
             false => format!("Merge #{id} into {into}"),
         });
-        made.steps.extend(around.steps(&[&pr.source_branch], strategy, told));
+        let landed = [pr.source_branch.as_str()];
+        let after = around.after(&landed, strategy, told);
+        let tick = around.tick(&landed, strategy, &after);
+        told.ticks = around.ticks(Some(way(strategy)), tick);
+        made.steps.extend(after.effects.iter().map(Effect::will));
         finishing(s, &[pr], told);
     }
     if pr.state != PrState::Open {
@@ -954,6 +1059,7 @@ fn one(
         message,
         head,
         close_source_branch: goes,
+        kept: keep,
         named: None,
         told: unbuilt::Told::of(newest),
     };
@@ -1019,6 +1125,7 @@ fn merging_stack(
     infos: &[BranchInfo],
     info: &BranchInfo,
     n: usize,
+    how: Option<&str>,
     told: &mut Told,
 ) -> Result<(String, plans::Plan, Run)> {
     let prefs = crate::config::Config::load()
@@ -1033,7 +1140,9 @@ fn merging_stack(
         return Ok((format!("Merge {n} pull requests"), made, Run::Nothing));
     };
     let git = s.git_for(&info.branch)?;
-    let plan = merge::plan_as(&git, s.forge.as_ref(), infos, &info.branch, prefs.commits)?;
+    let mut plan = merge::plan_as(&git, s.forge.as_ref(), infos, &info.branch, prefs.commits)?;
+    let how = How::of(how);
+    plan.keep = how.keeps(s);
     let mut made = plans::Plan::default();
     let mut prs = Vec::new();
     told.pins.extend(plan.stands.iter().map(|(branch, at)| format!("{branch} {at}")));
@@ -1066,10 +1175,14 @@ fn merging_stack(
         forge: s.forge.as_ref(),
         open: s.forge.list_open_prs()?,
         infos,
-        tree: None,
+        how,
+        trees: effect::trees_of(s.git()?, &landed)?,
+        keep: plan.keep,
+        takes: how.takes_trees(s),
         stays: None,
     };
     let after = around.after(&landed, plan.strategy, told);
+    told.ticks = around.ticks(None, around.tick(&landed, plan.strategy, &after));
     told.agreed.tips.extend(plan.tips());
     made.steps.extend(after.effects.iter().map(Effect::will));
     if !plan.is_empty() {
@@ -1157,6 +1270,9 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         OpKind::Decline => "decline",
         OpKind::Ready => return Err(no(400, "that is an edit, and has no plan")),
     };
+    if q.op == OpKind::Merge {
+        How::of(q.how.as_deref()).remember(s);
+    }
     let before = std::time::Instant::now();
     let host_only = matches!(ready.run, Run::Schedule { .. } | Run::CancelAutoMerge(_));
     let by_number = host_only || matches!(ready.run, Run::MergeNumber { .. } | Run::Decline { .. });
@@ -1279,6 +1395,8 @@ fn carry_out(
     let keeping = |git: Git| rec.context("this needs a checkout")?.at(git);
     let own = || keeping(s.git()?.clone());
     let there = || keeping(s.git_for(branch)?);
+    // Nothing runs in a folder that goes.
+    let outside = |did: &Did| if did.agreed.trees.is_empty() { there() } else { own() };
     let pushed = |r: Report<stack::Submitted>| {
         let mut done = said::push_lines(&r.done);
         if done.is_empty() && r.stopped.is_none() {
@@ -1336,7 +1454,7 @@ fn carry_out(
             Ok(Report::ok(vec![done.says(id)]))
         }
         Run::CancelAutoMerge(id) => {
-            forge.cancel_auto_merge(id)?;
+            merge::cancel_schedule(s.git().ok(), forge, id)?;
             Ok(Report::ok(vec![format!("Cancelled auto-merge for #{id}")]))
         }
         Run::MergeNumber { id, into, request, shown, again } => {
@@ -1350,40 +1468,17 @@ fn carry_out(
             }
             Ok(done)
         }
-        Run::Merge { id, into, request, shown, worktree, again } => {
-            let git = there()?;
+        Run::Merge { id, into, request, shown, again } => {
+            let git = outside(did)?;
             merge_one(s, Some(&git), branch, (id, &into, &request, shown.as_ref(), again), did)?;
             let mut done = then_sync(s, &git, Report::ok(vec![format!("Merged #{id}")]), did);
-            if let (Some(path), None) = (worktree, &done.stopped) {
-                let git = own()?;
-                let held = git.worktree_of(branch)?.is_some();
-                let stays = did.agreed.stay.contains_key(branch);
-                let gone = match held && !stays {
-                    true => stack::retire_worktree(&git, branch).map(|_| ()),
-                    false if !path.exists() => Ok(()),
-                    false => git.remove_worktree(&path),
-                };
-                let branch = branch.to_string();
-                match gone {
-                    Err(e) => done.done.push(format!("its worktree stays: {e:#}")),
-                    Ok(()) => {
-                        done.left.retain(|l| l.branch != branch);
-                        done.done.push(Effect::RemoveWorktree { branch: branch.clone(), path }.to_string());
-                        if held && !stays {
-                            let on_host = Effect::DeleteOnHost { branch: branch.clone() }.to_string();
-                            done.done.retain(|l| *l != on_host);
-                            done.done.push(Effect::Delete { branch }.to_string());
-                        }
-                    }
-                }
-            }
             if request.close_source_branch {
                 gone_on_host(s, &mut done, 1, &[branch]);
             }
             Ok(done)
         }
         Run::MergeStack { plan, again } => {
-            let git = there()?;
+            let git = outside(did)?;
             let prs: Vec<u64> = plan.steps.iter().map(|x| x.pr).collect();
             let mut done = merge::run_as(&git, forge, &plan, again)?;
             let n = plan.landed(&done);

@@ -36,6 +36,8 @@ pub struct Memo {
     asked: HashMap<String, Life>,
     /// Those that a merge was found to leave.
     stayed: HashSet<String>,
+    /// Whether the host deletes what merged by a setting of its own, and when it said so.
+    itself: Option<(u64, bool)>,
 }
 
 /// What the host protects, as it last said, and when it was last asked.
@@ -156,6 +158,8 @@ pub enum Stays {
     Base,
     /// This host could not say whether it is one.
     NotKnown(ProviderKind),
+    /// A person merged it so. What sat on it goes on all the same.
+    Kept,
 }
 
 /// The branches that stay, each with why.
@@ -168,6 +172,7 @@ impl Stays {
             Stays::NotKnown(host) => {
                 format!("{branch} stays, as {} could not say whether others build on it", host.label())
             }
+            Stays::Kept => format!("{branch} stays, as you kept it. Delete {branch} when you do not need it"),
         }
     }
 }
@@ -178,18 +183,21 @@ pub struct Keep<'a> {
     named: Vec<String>,
     /// Tracked here by hand: a link in a stack, whatever merged into it.
     links: HashSet<String>,
+    /// Those a person kept, each with the pull request that merged.
+    kept: std::collections::BTreeMap<String, u64>,
     own: Mutex<Memo>,
 }
 
 impl<'a> Keep<'a> {
     pub fn of(git: &Git, forge: &'a dyn Forge) -> anyhow::Result<Self> {
-        let links = Store::load(git)?.branches.into_iter().filter(|(_, t)| !t.adopted).map(|(b, _)| b);
-        Ok(Self { links: links.collect(), ..Self::named(forge, shared_branches(git)) })
+        let store = Store::load(git)?;
+        let links = store.branches.into_iter().filter(|(_, t)| !t.adopted).map(|(b, _)| b);
+        Ok(Self { links: links.collect(), kept: store.kept, ..Self::named(forge, shared_branches(git)) })
     }
 
     /// Without a checkout. `named`: the bases of the settings.
     pub fn named(forge: &'a dyn Forge, named: Vec<String>) -> Self {
-        Self { forge, named, links: HashSet::new(), own: Mutex::default() }
+        Self { forge, named, links: HashSet::new(), kept: Default::default(), own: Mutex::default() }
     }
 
     /// With the bases a session has at hand, which may be newer than the settings on the disk.
@@ -227,6 +235,15 @@ impl<'a> Keep<'a> {
         base.then_some(Stays::Base)
     }
 
+    /// Why `branch` stays now that `pr` of it merged, also where a person kept it. `None` for `pr`: no host says which.
+    pub fn why_merged(&self, branch: &str, pr: Option<u64>) -> Option<Stays> {
+        let kept = || self.kept.get(branch).is_some_and(|of| pr.is_none_or(|pr| pr == *of));
+        match kept() && !self.is_known_base(branch) {
+            true => Some(Stays::Kept),
+            false => self.why(branch, pr),
+        }
+    }
+
     /// Asks the host now what `why_of` needs of each of `branches` as it merges, side by side, so that it has it at
     /// hand.
     pub fn ask_ahead<'b>(&self, rows: &[super::BranchInfo], branches: impl Iterator<Item = &'b str>) {
@@ -262,8 +279,35 @@ impl<'a> Keep<'a> {
         }
     }
 
-    /// Whether it is one by what is known already: the host is not asked.
-    pub fn known(&self, branch: &str) -> bool {
+    /// Whether the host deletes a branch that merged whatever it is asked. `None`: it could not say.
+    pub fn deletes_itself(&self) -> Option<bool> {
+        if self.forge.kind() != ProviderKind::GitHub {
+            return Some(false);
+        }
+        let held = self.held().itself;
+        if is_unasked() || held.is_some_and(|(at, _)| now() - at < ASK_AGAIN.as_secs()) {
+            return held.map(|(_, says)| says);
+        }
+        let says = self.forge.deletes_merged_itself().map_err(|e| {
+            tracing::debug!(target: "murdock::ui", "whether the host deletes what merged: {e:#}");
+        });
+        let says = says.ok()?;
+        self.held().itself = Some((now(), says));
+        Some(says)
+    }
+
+    /// What is kept without asking the host, as others build on it or as a person kept it.
+    pub fn stays(&self, branch: &str) -> Option<Stays> {
+        let kept = || self.kept.contains_key(branch).then_some(Stays::Kept);
+        self.is_known_base(branch).then_some(Stays::Base).or_else(kept)
+    }
+
+    /// The same, once the host was asked what it protects: one request for any number of branches.
+    pub fn told(&self, branch: &str) -> Option<Stays> {
+        self.stays(branch).or_else(|| (self.protected(branch) == Some(true)).then_some(Stays::Base))
+    }
+
+    fn is_known_base(&self, branch: &str) -> bool {
         let held = self.held();
         named(&self.named, branch)
             || held.shared.said.as_ref().is_some_and(|(_, shared)| named(shared, branch))
@@ -272,12 +316,7 @@ impl<'a> Keep<'a> {
 
     /// Whether others build on it, by the settings and what the host protects. `None`: the host could not say.
     pub fn is_base(&self, branch: &str) -> Option<bool> {
-        if self.known(branch) { Some(true) } else { self.protected(branch) }
-    }
-
-    /// The same, once the host was asked what it protects: one request for any number of branches.
-    pub fn told(&self, branch: &str) -> bool {
-        self.known(branch) || self.protected(branch) == Some(true)
+        if self.is_known_base(branch) { Some(true) } else { self.protected(branch) }
     }
 }
 

@@ -366,8 +366,9 @@ impl Scene<'_> {
 fn names_a_step(line: &str) -> bool {
     let does =
         ["Push ", "Pull ", "Delete ", "Sync ", "Remove ", "Check out ", "Commit ", "Move ", "Try again"];
-    // A base is there for good.
+    // A base is there for good, and a worktree is the person's own.
     line.contains("others build on it")
+        || line.ends_with("it is open in a worktree")
         || line.split(". ").skip(1).any(|s| s.starts_with('`') || does.iter().any(|d| s.starts_with(d)))
 }
 

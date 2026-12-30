@@ -180,7 +180,7 @@ pub(super) fn on_origin(
             Some(_) => {}
         }
         match keep.why(&one.branch, Some(one.pr)) {
-            Some(Stays::Base) => return There::Stays("others build on it".into()),
+            Some(Stays::Base | Stays::Kept) => return There::Stays("others build on it".into()),
             Some(Stays::NotKnown(host)) => {
                 return There::Stays(format!("{} could not say whether others build on it", host.label()));
             }

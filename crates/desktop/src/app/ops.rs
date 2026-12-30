@@ -44,7 +44,7 @@ use murdock_core::{
 
 use murdock_core::session::{PushShown, Session};
 use murdock_core::stack::deed::{Act, Deed};
-use murdock_core::stack::effect::{self, After, Agreed, Effect};
+use murdock_core::stack::effect::{self, After, Agreed, Effect, There};
 use murdock_core::stack::fold::{self as stack_fold, OpenTwice, Plan as FoldPlan, Shape as FoldShape};
 use murdock_core::stack::merge::{self as stack_merge, Plan as MergePlan};
 use murdock_core::stack::offers;
@@ -326,6 +326,7 @@ pub(super) struct MergePreview {
     pub(super) _events: Vec<Subscription>,
     pub(super) stack: Option<StackMerge>,
     pub(super) fold: Option<FoldPreview>,
+    /// The worktree that has its branch open, and whether that goes with it. Of a stack, `StackMerge::trees` has them.
     pub(super) worktree: Option<std::path::PathBuf>,
     pub(super) remove_worktree: bool,
     pub(super) tasks: Option<super::tasks::MergeTasks>,
@@ -334,11 +335,30 @@ pub(super) struct MergePreview {
     pub(super) alone: bool,
     /// The card's "Ask again": a merge the host was asked for and has not made is asked for once more.
     pub(super) again: bool,
-    after: Option<Follows>,
+    after: Option<Ticked<Follows>>,
+    /// The branches that merge stay, here and on the host.
+    pub(super) keep: bool,
     /// Chosen as it opens, by what is known then: nothing that is read later makes it another.
     pub(super) high: f32,
     /// The ways to merge that have a place on it. One the host turns out not to take leaves its place empty.
     ways: Vec<MergeStrategy>,
+}
+
+/// What is so with the tick that deletes the branches on, and off: both are at hand as it is pressed.
+#[derive(Default)]
+struct Ticked<T> {
+    goes: T,
+    kept: T,
+}
+
+impl<T> Ticked<T> {
+    fn as_ref<U>(&self, of: impl Fn(&T) -> &U) -> Ticked<&U> {
+        Ticked { goes: of(&self.goes), kept: of(&self.kept) }
+    }
+
+    fn of(&self, keep: bool) -> &T {
+        if keep { &self.kept } else { &self.goes }
+    }
 }
 
 struct Follows {
@@ -347,9 +367,17 @@ struct Follows {
     fast_forward: AfterMerge,
 }
 
+/// What is so with the tick that takes the worktrees along off, and on.
+#[derive(Default)]
 struct AfterMerge {
     tree_stays: After,
     tree_goes: After,
+}
+
+impl AfterMerge {
+    fn of(&self, tree_goes: bool) -> &After {
+        if tree_goes { &self.tree_goes } else { &self.tree_stays }
+    }
 }
 
 fn rows_of(session: &Session) -> anyhow::Result<Vec<BranchInfo>> {
@@ -365,7 +393,7 @@ impl Follows {
         branch: &str,
         whose: (bool, bool),
         tree: Option<&std::path::PathBuf>,
-    ) -> Self {
+    ) -> Ticked<Self> {
         Self::by((rows, &effect::open_of(rows)), None, session, branch, whose, tree)
     }
 
@@ -375,7 +403,7 @@ impl Follows {
         branch: &str,
         whose: (bool, bool),
         tree: Option<&std::path::PathBuf>,
-    ) -> Self {
+    ) -> Ticked<Self> {
         let could_not = |e: anyhow::Error| format!("What follows here could not all be read: {e:#}");
         let (infos, mut unread) = match rows.map_or_else(|| rows_of(session), Ok) {
             Ok(infos) => (infos, None),
@@ -393,9 +421,28 @@ impl Follows {
         unread: Option<String>,
         session: &Session,
         branch: &str,
-        (fork, here): (bool, bool),
+        whose: (bool, bool),
+        tree: Option<&std::path::PathBuf>,
+    ) -> Ticked<Self> {
+        let of = |keep| Self::ticked((infos, open), unread.clone(), session, branch, (whose, keep), tree);
+        // Not side by side: git locks its index even to say what a move would do.
+        let goes = of(false);
+        Ticked { goes, kept: of(true) }
+    }
+
+    fn ticked(
+        (infos, open): (&[BranchInfo], &[PullRequest]),
+        unread: Option<String>,
+        session: &Session,
+        branch: &str,
+        ((fork, here), keep): ((bool, bool), bool),
         tree: Option<&std::path::PathBuf>,
     ) -> Self {
+        let there = match (fork, keep) {
+            (true, _) => There::Stays,
+            (false, true) => There::Kept,
+            (false, false) => There::Goes,
+        };
         let git = session.git().is_ok().then(|| session.git_for(branch));
         let could_not = |e: anyhow::Error| format!("What follows here could not all be read: {e:#}");
         let landed: &[&str] = if here { &[branch] } else { &[] };
@@ -403,7 +450,7 @@ impl Follows {
         let of = |way, trees: &[_]| {
             let here = git.as_ref().map(|git| match git {
                 Ok(git) => {
-                    effect::after_merge((git, session.forge.as_ref(), !fork), open, infos, landed, way, trees)
+                    effect::after_merge((git, session.forge.as_ref(), there), open, infos, landed, way, trees)
                 }
                 Err(e) => Err(anyhow::anyhow!("{e:#}")),
             });
@@ -411,6 +458,7 @@ impl Follows {
             for b in landed {
                 let pr = open.iter().find(|p| p.is_of(b)).map(|p| p.id);
                 match session.keep().map(|keep| keep.why_of(infos, b, pr)) {
+                    Ok(None) if keep => left.notes.push(format!("{b} stays on the host")),
                     Ok(None) => left.effects.push(Effect::DeleteOnHost { branch: b.to_string() }),
                     Ok(Some(why)) => {
                         left.notes.push(why.says(b));
@@ -443,38 +491,110 @@ impl Follows {
         }
     }
 
-    fn of(&self, strategy: MergeStrategy, tree_goes: bool) -> &After {
-        let way = match strategy {
+    fn of(&self, strategy: MergeStrategy) -> &AfterMerge {
+        match strategy {
             MergeStrategy::Squash | MergeStrategy::Rebase => &self.squash,
             MergeStrategy::MergeCommit => &self.merge_commit,
             MergeStrategy::FastForward => &self.fast_forward,
-        };
-        if tree_goes { &way.tree_goes } else { &way.tree_stays }
+        }
     }
 }
 
 /// A line of the small size, read or on its way.
 const LINE: f32 = crate::theme::FONT_SM * 1.5;
 
-/// What follows a merge: the branches that go in a block of their own, then the rest.
-fn follows(t: &Theme, first: Vec<String>, after: &After) -> Div {
-    let goes = |e: &&Effect| matches!(e, Effect::Delete { .. } | Effect::DeleteOnHost { .. });
-    let (gone, does): (Vec<&Effect>, Vec<&Effect>) = after.effects.iter().partition(goes);
-    // What is done to somebody else's pull request is said before the rest.
-    let (theirs, notes): (Vec<String>, Vec<String>) =
-        after.notes.iter().cloned().partition(|n| after.agreed.deeds.iter().any(|d| d.says() == *n));
-    let will = |of: Vec<&Effect>| of.into_iter().map(|e| e.will()).collect::<Vec<_>>();
-    let block = |lines: Vec<String>, name: &'static str| {
-        let block = div().debug_selector(move || name.into()).flex().flex_col();
-        (!lines.is_empty()).then(|| block.children(lines.into_iter().map(|l| div().child(select::read(l)))))
+/// Where git cannot say which worktrees have `branches` open, none has a tick, and none goes.
+fn trees_of(session: &Session, branches: &[&str]) -> Vec<std::path::PathBuf> {
+    session.git().and_then(|git| effect::trees_of(git, branches)).unwrap_or_else(|e| {
+        tracing::warn!(target: "murdock::ui", "no worktree is offered: {e:#}");
+        Vec::new()
+    })
+}
+
+/// A tick of what follows a merge.
+fn merge_tick(
+    t: &Theme,
+    id: &'static str,
+    says: String,
+    on: bool,
+    turn: impl Fn(&mut MergePreview) + 'static,
+    cx: &mut Context<Main>,
+) -> crate::ui::Control {
+    let row = div().id(id).debug_selector(move || id.into()).flex().items_center().gap_2().min_w_0();
+    tick_box(t, row, on, says.clone()).child(div().flex_1().min_w_0().child(says)).on_click(cx.listener(
+        move |this, _: &ClickEvent, _, cx| {
+            if let Some(m) = this.running.merge.as_mut() {
+                turn(m);
+                crate::frames::notify(cx);
+            }
+        },
+    ))
+}
+
+/// What follows the merge of `landed`: the tick that deletes them, the one that takes their worktrees along, what else
+/// goes, then the rest. The rest stands in the room of what it is with each tick on and off, whichever needs most.
+fn follows(
+    t: &Theme,
+    first: &[String],
+    after: Ticked<&AfterMerge>,
+    trees: &[std::path::PathBuf],
+    (landed, m): (&[&str], &MergePreview),
+    cx: &mut Context<Main>,
+) -> Div {
+    let (keep, takes) = (m.keep, m.remove_worktree && !trees.is_empty());
+    let named = after.goes.of(takes).deletes_of(landed);
+    let ours = |e: &Effect| match e {
+        Effect::Delete { branch } | Effect::DeleteOnHost { branch } => Some(named.contains(&branch.as_str())),
+        // Its tick says it.
+        Effect::RemoveWorktree { path, .. } => Some(trees.contains(path)),
+        _ => None,
     };
+    let gone = after.goes.of(takes).effects.iter().filter(|e| ours(e) == Some(false)).map(|e| e.will());
+    let does = |after: &After| {
+        // What is done to somebody else's pull request is said before the rest.
+        let (theirs, notes): (Vec<String>, Vec<String>) =
+            after.notes.iter().cloned().partition(|n| after.agreed.deeds.iter().any(|d| d.says() == *n));
+        let will = after.effects.iter().filter(|e| ours(e).is_none()).map(|e| e.will()).collect();
+        // What stays comes first, as it is said of the ticks right above.
+        [first.to_vec(), theirs, notes, will].concat()
+    };
+    let lines = |lines: Vec<String>| lines.into_iter().map(|l| div().child(select::read(l)));
+    let tick = effect::delete_the(&named)
+        .map(|says| merge_tick(t, "merge-delete-branches", says, !keep, |m| m.keep = !m.keep, cx));
+    let folders = effect::remove_the(trees).map(|says| {
+        let at = trees.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join("\n");
+        let turn = |m: &mut MergePreview| m.remove_worktree = !m.remove_worktree;
+        merge_tick(t, "merge-remove-worktree", says, takes, turn, cx).tip(at)
+    });
+    let deletes: Vec<Div> = lines(gone.collect()).collect();
+    let deletes = (tick.is_some() || folders.is_some() || !deletes.is_empty()).then(|| {
+        let ticks = tick.into_iter().chain(folders);
+        div().debug_selector(|| "merge-deletes".into()).flex().flex_col().children(ticks).children(deletes)
+    });
+    let now = does(after.of(keep).of(takes));
+    let turned = [(!keep, takes), (keep, !takes), (!keep, !takes)];
+    let turned = turned.into_iter().filter(|(_, takes)| !takes || !trees.is_empty());
+    let mut others: Vec<Vec<String>> = turned.map(|(keep, takes)| does(after.of(keep).of(takes))).collect();
+    others.retain(|other| *other != now && !other.is_empty());
+    let rest = (!now.is_empty() || !others.is_empty()).then(|| {
+        let side = || div().flex().flex_col().flex_none().w_full();
+        let others = others.into_iter().map(|other| {
+            // Not `select::read`, which would copy what nobody sees.
+            side().ml(gpui::relative(-1.)).invisible().children(other.into_iter().map(|l| div().child(l)))
+        });
+        div()
+            .debug_selector(|| "merge-does".into())
+            .flex()
+            .child(side().children(lines(now)))
+            .children(others)
+    });
     div()
         .flex()
         .flex_col()
         .typeset(t, Role::SmallMuted)
         .line_height(px(LINE))
-        .children(block(will(gone), "merge-deletes"))
-        .children(block([first, theirs, will(does), notes].concat(), "merge-does"))
+        .children(deletes)
+        .children(rest)
 }
 
 /// Lines that are not read yet, each in the room it will have. In the first moment they are only that room.
@@ -534,21 +654,31 @@ impl Room {
     fn high(&self) -> f32 {
         const GAP: f32 = 12.;
         const ROW: f32 = 24.;
+        // A line of the message, and of the commits under it.
+        const WORDS: f32 = 21.;
         // The title, the buttons, and what is between them and the body.
         let ends = 152.;
         let extra = |on: bool, high: f32| if on { high + GAP } else { 0. };
-        let tree = extra(self.tree, LINE);
+        // Its tick, and the lines that say what stays with it, or what git ignores in it.
+        let tree = if self.tree { 3. * LINE } else { 0. };
         let tasks = extra(self.tasks, 46.);
         let graph = extra(self.chain > 1, ROW * (self.chain + 1) as f32 + 8.);
         let stack = match self.chain > 1 {
             // Each branch goes, and the checkout moves.
-            true => 3. * LINE + graph + GAP + LINE * (self.chain + 1) as f32 + tasks,
+            true => 3. * LINE + graph + GAP + LINE * (self.chain + 1) as f32 + tasks + tree,
             false => 0.,
         };
-        let fields = 182. + LINE * self.lines.clamp(1, 8) as f32;
+        let fields = 182. + WORDS * self.lines.clamp(1, 8) as f32;
+        // The tick that deletes its branch, and what follows for those on it.
+        let follows = LINE * self.chain.clamp(1, 3) as f32;
         let single = match self.single {
             true => {
-                fields + graph + extra(self.commits > 1, LINE * self.commits.min(9) as f32) + tasks + tree
+                fields
+                    + graph
+                    + extra(self.commits > 1, WORDS * self.commits.min(9) as f32)
+                    + tasks
+                    + tree
+                    + follows
             }
             false => 0.,
         };
@@ -595,13 +725,14 @@ impl MergePreview {
     fn request(&self, strategy: MergeStrategy, cx: &gpui::App) -> MergeRequest {
         let message = (strategy != MergeStrategy::FastForward).then(|| self.message(cx));
         // A press before it was read is held to the same by `stack::merge::one`.
-        let stays =
-            self.after.as_ref().is_some_and(|f| f.squash.tree_stays.agreed.stay.contains_key(&self.branch));
-        let close_source_branch = !stays;
+        let after = self.after.as_ref().map(|f| f.of(self.keep));
+        let stays = after.is_some_and(|f| f.squash.tree_stays.agreed.stay.contains_key(&self.branch));
+        let close_source_branch = !stays && !self.keep;
         MergeRequest {
             strategy,
             message,
             close_source_branch,
+            kept: self.keep,
             head: self.head.clone(),
             ..MergeRequest::default()
         }
@@ -657,7 +788,15 @@ pub(super) struct StackMerge {
     pub(super) target: String,
     pub(super) whole: bool,
     pub(super) plan: Option<Result<MergePlan, String>>,
-    after: After,
+    /// The worktrees that have those that land open.
+    trees: Vec<std::path::PathBuf>,
+    after: Ticked<AfterMerge>,
+}
+
+impl StackMerge {
+    fn unread(target: &str, whole: bool) -> Self {
+        StackMerge { target: target.into(), whole, plan: None, trees: Vec::new(), after: Ticked::default() }
+    }
 }
 
 /// A dot and what it says of one row of the plan.
@@ -1146,6 +1285,9 @@ impl Main {
                     | StackOp::Delete(_)
                     | StackOp::DeleteMerged(_)
                     | StackOp::CleanUp { .. } => session.git()?.clone(),
+                    StackOp::Sync { agreed: Some(ref agreed), .. } if !agreed.trees.is_empty() => {
+                        session.git()?.clone()
+                    }
                     _ => session.git_for(op.branch())?,
                 };
                 undo::recorded(git, what, |git| {
@@ -1303,13 +1445,6 @@ impl Main {
                     }
                 }
                 this.after_write(repo, which.touches_host(), cx);
-                if let StackOp::Sync { branch, .. } = &which
-                    && let after = &mut this.running.remove_after_sync
-                    && let Some(at) = after.iter().position(|(r, _, b, _)| *r == repo && b == branch)
-                {
-                    let (.., path) = after.remove(at);
-                    this.remove_worktree_dir(repo, path, cx);
-                }
             },
             cx,
         );
@@ -1491,7 +1626,8 @@ impl Main {
             target: pr.source_branch.clone(),
             whole,
             plan: None,
-            after: After::default(),
+            trees: Vec::new(),
+            after: Ticked::default(),
         });
         let alone = chain.len() <= 1;
         let has_git = self.repos.session(repo).is_some_and(|s| s.git().is_ok());
@@ -1523,13 +1659,6 @@ impl Main {
             })
             .into();
         let planning = stack.is_some();
-        let worktree = self.repos.session(repo_ix).filter(|_| here).and_then(|s| {
-            let main = s.git.as_ref().map(|g| g.root().to_path_buf());
-            s.checked_out()
-                .into_iter()
-                .find(|(b, path)| *b == pr.source_branch && main.as_ref() != Some(path))
-                .map(|(_, path)| path)
-        });
         let picks = self
             .repos
             .session(repo_ix)
@@ -1565,14 +1694,21 @@ impl Main {
             skip: Vec::new(),
         });
         let reading_targets = tasks.is_some();
+        let chain = self.home.stack_chain_at(repo, &pr.source_branch);
+        let elsewhere = |s: &Arc<Session>| {
+            let main = s.git.as_ref().map(|g| g.root().to_path_buf());
+            let held = s.checked_out().into_iter().filter(|(_, path)| main.as_ref() != Some(path));
+            held.map(|(b, _)| b).any(|b| chain.iter().any(|i| i.branch == b))
+        };
         let room = Room {
-            chain: self.home.stack_chain_at(repo, &pr.source_branch).len(),
+            chain: chain.len(),
             single: alone,
             whole: planning,
-            lines: murdock_core::forge::merge_words(pr).1.lines().count(),
+            // About as many letters as its field has in a line.
+            lines: murdock_core::forge::merge_words(pr).1.lines().map(|l| 1 + l.chars().count() / 78).sum(),
             commits: c.commits.len(),
             tasks: reading_targets,
-            tree: worktree.is_some(),
+            tree: self.repos.session(repo_ix).as_ref().is_some_and(elsewhere),
         };
         self.running.merge.open(MergePreview {
             head: pr.source_commit.clone(),
@@ -1585,14 +1721,15 @@ impl Main {
             _events: events,
             stack,
             fold: None,
-            worktree,
-            remove_worktree: true,
+            worktree: None,
+            remove_worktree: picks.remove_worktree.unwrap_or(false),
             tasks,
             branch: pr.source_branch.clone(),
             top,
             alone,
             again: self.running.ask_again.take() == Some((repo_ix, id)),
             after: None,
+            keep: picks.keep_branches.unwrap_or(false),
             high: room.high(),
             ways: Vec::new(),
         });
@@ -1638,26 +1775,30 @@ impl Main {
     fn read_merge_after(&mut self, repo: usize, id: u64, whose: (bool, bool), cx: &mut Context<Self>) {
         let Some(session) = self.repos.session(repo) else { return };
         let Some(m) = self.running.merge.as_ref() else { return };
-        let (branch, tree) = (m.branch.clone(), m.worktree.clone());
+        let branch = m.branch.clone();
         let rows = self.home.infos(repo);
         cx.spawn(async move |this, cx| {
             // At once by what the list shows, and then by what the host has open now.
             for asks in [false, true] {
-                let (session, branch, tree) = (session.clone(), branch.clone(), tree.clone());
+                let (session, branch) = (session.clone(), branch.clone());
                 let rows = rows.clone();
                 if !asks && rows.is_none() {
                     continue;
                 }
-                let read = move || match rows {
-                    Some(rows) if !asks => Follows::held(&session, &rows, &branch, whose, tree.as_ref()),
-                    rows => timed("what follows the merge", || {
-                        Follows::read(&session, rows, &branch, whose, tree.as_ref())
-                    }),
+                let read = move || {
+                    let tree = trees_of(&session, &[&branch]).pop().filter(|_| whose.1);
+                    let after = match rows {
+                        Some(rows) if !asks => Follows::held(&session, &rows, &branch, whose, tree.as_ref()),
+                        rows => timed("what follows the merge", || {
+                            Follows::read(&session, rows, &branch, whose, tree.as_ref())
+                        }),
+                    };
+                    (after, tree)
                 };
                 let read = cx.background_executor().off(read).await;
                 this.update(cx, |this, cx| {
                     if let Some(m) = this.running.merge.as_mut().filter(|m| m.repo == repo && m.id == id) {
-                        m.after = Some(read);
+                        (m.after, m.worktree) = (Some(read.0), read.1);
                         crate::frames::notify(cx);
                     }
                 })
@@ -1888,11 +2029,27 @@ impl Main {
                     timed("merge plan", || {
                         let plan =
                             stack_merge::plan_as(&git, session.forge.as_ref(), &infos, &branch, commits)?;
-                        let after = match plan.is_empty() {
-                            true => After::default(),
-                            false => effect::after_plan(&git, session.forge.as_ref(), &infos, &plan)?,
+                        if plan.is_empty() {
+                            return anyhow::Ok((plan, Vec::new(), Ticked::default()));
+                        }
+                        let lands: Vec<&str> = plan.steps.iter().map(|s| s.branch.as_str()).collect();
+                        let trees = trees_of(&session, &lands);
+                        let with = |keep, trees: &[std::path::PathBuf]| {
+                            let plan = MergePlan { keep, trees: trees.to_vec(), ..plan.clone() };
+                            effect::after_plan(&git, session.forge.as_ref(), &infos, &plan)
                         };
-                        anyhow::Ok((plan, after))
+                        let of = |keep| {
+                            let tree_stays = with(keep, &[])?;
+                            let tree_goes = match trees.is_empty() {
+                                true => tree_stays.clone(),
+                                false => with(keep, &trees)?,
+                            };
+                            anyhow::Ok(AfterMerge { tree_stays, tree_goes })
+                        };
+                        // Not side by side: git locks its index even to say what a move would do.
+                        let goes = of(false)?;
+                        let after = Ticked { goes, kept: of(true)? };
+                        Ok((plan, trees, after))
                     })
                 })
                 .await;
@@ -1902,9 +2059,9 @@ impl Main {
                     return;
                 }
                 let Some(s) = m.stack.as_mut() else { return };
-                (s.plan, s.after) = match planned {
-                    Ok((plan, after)) => (Some(Ok(plan)), after),
-                    Err(e) => (Some(Err(format!("{e:#}"))), After::default()),
+                (s.plan, s.trees, s.after) = match planned {
+                    Ok((plan, trees, after)) => (Some(Ok(plan)), trees, after),
+                    Err(e) => (Some(Err(format!("{e:#}"))), Vec::new(), Ticked::default()),
                 };
                 crate::frames::notify(cx);
             })
@@ -1981,7 +2138,9 @@ impl Main {
                 let picked = m.picked_tasks();
                 let moving = m.tasks.as_ref().and_then(|t| t.moving());
                 let on = Pressed { pr: m.id, whole: s.whole, again: m.again };
-                let (repo, plan) = (m.repo, (plan.clone(), s.after.agreed.clone()));
+                let plan = MergePlan { keep: m.keep, ..plan.clone() };
+                let agreed = s.after.of(m.keep).of(m.remove_worktree).agreed.clone();
+                let (repo, plan) = (m.repo, (plan, agreed));
                 self.remember_merge_picks(repo, true, picked, cx);
                 self.run_stack_merge(repo, plan, on, moving, cx);
             }
@@ -2021,15 +2180,11 @@ impl Main {
         let req = MergeRequest { told, ..m.request(strategy, cx) };
         let moving = m.tasks.as_ref().and_then(|t| t.moving()).and_then(|t| t.landed(&[m.id]));
         let (id, picks) = (m.id, (m.stack.is_some(), m.picked_tasks()));
-        let goes = m.worktree.as_ref().filter(|_| m.remove_worktree);
-        let goes = goes.map(|path| (repo, id, m.branch.clone(), path.clone()));
-        let agreed = m.after.as_ref().map(|f| f.squash.tree_stays.agreed.clone());
+        let agreed = m.after.as_ref().map(|f| f.of(m.keep).of(strategy).of(m.remove_worktree).agreed.clone());
         let (into, shown) = (m.into.clone(), m.shown());
         let asked = MergeAsked { into, req, shown, over_rules_told, again: m.again, agreed };
-        self.running.merge.shut();
         self.remember_merge_picks(repo, picks.0, picks.1, cx);
-        self.running.remove_after_sync.retain(|(r, pr, ..)| (*r, *pr) != (repo, id));
-        self.running.remove_after_sync.extend(goes);
+        self.running.merge.shut();
         self.merge_pr(repo, id, asked, moving, cx);
     }
 
@@ -2056,7 +2211,7 @@ impl Main {
             spec,
             move || {
                 if cancel {
-                    session.forge.cancel_auto_merge(id)?;
+                    stack_merge::cancel_schedule(session.git().ok(), session.forge.as_ref(), id)?;
                     Ok(rules::Scheduled::Cancelled)
                 } else {
                     let forge = session.forge.as_ref();
@@ -2093,12 +2248,17 @@ impl Main {
         cx: &mut Context<Self>,
     ) {
         let Some(session) = self.repos.session(repo) else { return };
+        let (keep, trees) = self.running.merge.as_ref().map(|m| (m.keep, m.remove_worktree)).unzip();
         let picks = {
             let mut held = session.merge_picks.lock().unwrap_or_else(|e| e.into_inner());
             let mut picks = match is_stack {
                 true => held.clone(),
                 false => held.clone().with_strategy(self.running.merge_strategy),
             };
+            // One that was never touched is not written.
+            for (now, held) in [(keep, &mut picks.keep_branches), (trees, &mut picks.remove_worktree)] {
+                *held = now.filter(|now| *now != held.unwrap_or(false)).or(*held);
+            }
             if let Some(tasks) = tasks {
                 picks.move_tasks = tasks;
             }
@@ -2301,7 +2461,7 @@ impl Main {
                 // `stack::merge::one` reads the settings of a checkout only.
                 if req.close_source_branch && session.git().is_err() {
                     let source = session.forge.get_pr(id)?.source_branch;
-                    req.close_source_branch = !session.keep()?.known(&source);
+                    req.close_source_branch = session.keep()?.stays(&source).is_none();
                 }
                 let merge = || {
                     // The step ends as the merge did: done, failed, or asked and not known yet.
@@ -2362,7 +2522,6 @@ impl Main {
                     this.catch_up(repo, Some(pr.source_branch.clone()), Some(agreed), after, cx);
                 }
                 Err(e) => {
-                    this.running.remove_after_sync.retain(|(r, i, ..)| (*r, *i) != (repo, id));
                     this.take_back(guess);
                     // A merge the host may still make did not fail: it is kept, and looked at again.
                     match e.downcast_ref::<rules::NotKnown>() {
@@ -2385,36 +2544,6 @@ impl Main {
             cx,
         );
         self.card_waits(card, queued);
-    }
-
-    fn remove_worktree_dir(&mut self, repo: usize, path: std::path::PathBuf, cx: &mut Context<Self>) {
-        let Some(session) = self.repos.session(repo) else { return };
-        let spec = OpSpec {
-            guesses: Vec::new(),
-            also: Vec::new(),
-            flow: "remove-worktree",
-            target: path.display().to_string(),
-            label: format!("removing the worktree at {}", path.display()),
-            kind: OpKind::Act,
-            repo,
-            branch: None,
-        };
-        self.run_op(
-            spec,
-            move || {
-                let what = format!("remove the worktree at {}", path.display());
-                undo::recorded(session.git()?, what, |git| git.remove_worktree(&path))?;
-                Ok(format!("worktree at {} removed", path.display()))
-            },
-            move |this, result, cx| {
-                match result {
-                    Ok(msg) => this.answer(msg),
-                    Err(e) => this.fail_with("remove the worktree", &e),
-                }
-                this.after_write(repo, false, cx);
-            },
-            cx,
-        );
     }
 
     pub(super) fn set_pr_draft(&mut self, repo: usize, id: u64, draft: bool, cx: &mut Context<Self>) {
@@ -2628,32 +2757,18 @@ impl Main {
         if auto == Some(AutoMerge::Schedule) {
             card = card
                 .child(muted(t, "New commits cancel auto-merge. The branch and checkout stay as they are."));
+            card = card.children(m.keep.then(|| muted(t, stack_merge::stays_later(&m.branch))));
         }
         let moved = m.moved(&self.page_heads());
         let foot = self.why_held(c, moved);
         let wrong = self.card_warnings(c, foot.as_ref().map(|(says, _)| says.as_str()));
-        let remove = m.worktree.as_ref().map(|path| {
-            let on = m.remove_worktree;
-            let says = "Remove its worktree after";
-            let row = div().id("merge-remove-worktree").flex().items_center().gap_2().min_w_0();
-            tick_box(t, row.typeset(t, Role::SmallMuted), on, says)
-                .tip(path.display().to_string())
-                .child(div().overflow_hidden().whitespace_nowrap().text_ellipsis().child(says))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if let Some(m) = this.running.merge.as_mut() {
-                        m.remove_worktree = !m.remove_worktree;
-                        crate::frames::notify(cx);
-                    }
-                }))
-        });
         // What is pressed under the lines that follow is drawn with them, so none slides.
         let reads = auto.is_none() && m.after.is_none();
         card = match m.after.as_ref().filter(|_| auto.is_none()) {
             Some(after) => {
-                let after = after.of(strategy, m.remove_worktree && m.worktree.is_some());
-                card.child(follows(t, Vec::new(), after))
+                let after = after.as_ref(|after| after.of(strategy));
+                card.child(follows(t, &[], after, m.worktree.as_slice(), (&[&m.branch], m), cx))
                     .children(self.merge_tasks_row(m, &[m.id], merging, t, cx))
-                    .children(remove)
             }
             None if reads => card.child(unread("merge-reads", &[158.], t)),
             None => card,
@@ -2715,7 +2830,9 @@ impl Main {
 
     fn merge_graph(&self, m: &MergePreview, says: Vec<(String, bool, AnyElement)>, t: &Theme) -> Option<Div> {
         use super::stacksetup::{LANE, lane};
-        let full = self.home.stack_chain_at(m.repo, &m.branch);
+        let mut full = self.home.stack_chain_at(m.repo, &m.branch);
+        // One that merged before neither lands nor stays open.
+        full.retain(|i| i.state != murdock_core::stack::BranchState::Merged);
         if full.len() < 2 {
             return None;
         }
@@ -2973,8 +3090,10 @@ impl Main {
                     true => prs(lands),
                     false => format!("{lands} of {}", prs(total)),
                 };
-                let note = p.note.as_ref().map(|n| format!(" {n}.")).unwrap_or_default();
-                format!("Lands {what} on {trunk}{how}.{note} {}", p.promise(&s.after))
+                format!(
+                    "Lands {what} on {trunk}{how}. {}",
+                    p.promise(s.after.of(m.keep).of(m.remove_worktree))
+                )
             }
         };
         let nothing = self.running.nothing_merged_line(t);
@@ -3034,6 +3153,12 @@ impl Main {
         }
         if failed.is_none() {
             card = card.children(self.merge_graph(m, says, t));
+            // Of any length, so it stands under the rows, which it would move.
+            let note = plan.and_then(|p| p.note.as_ref());
+            card = card.children(note.map(|note| {
+                let line = div().typeset(t, Role::SmallMuted).line_height(px(LINE));
+                line.child(select::read(format!("{note}.")))
+            }));
         }
         if planning {
             let lines: Vec<f32> = [196., 164., 188., 144.].into_iter().cycle().take(full + 1).collect();
@@ -3042,8 +3167,11 @@ impl Main {
         }
         let first: Vec<String> =
             plan.into_iter().flat_map(|p| p.steps.iter().filter_map(|s| p.before_said(s))).collect();
-        if !first.is_empty() || !s.after.effects.is_empty() {
-            card = card.child(follows(t, first, &s.after));
+        if !first.is_empty() || !s.after.goes.tree_stays.effects.is_empty() {
+            let landed: Vec<&str> =
+                plan.into_iter().flat_map(|p| &p.steps).map(|s| s.branch.as_str()).collect();
+            let after = s.after.as_ref(|after| after);
+            card = card.child(follows(t, &first, after, &s.trees, (&landed, m), cx));
         }
         if let Some(p) = plan {
             let landing: Vec<u64> = p.steps.iter().map(|s| s.pr).collect();
@@ -3297,7 +3425,7 @@ impl super::state::Running {
             }
             None if whole => {
                 let target = m.branch.clone();
-                m.stack = Some(StackMerge { target, whole: true, plan: None, after: After::default() })
+                m.stack = Some(StackMerge::unread(&target, true))
             }
             None => return false,
         }
@@ -3412,24 +3540,6 @@ pub(super) mod asked_merge_wiring {
         git
     }
 
-    /// Two merges can be on their way in one repository: one refused leaves the worktree that goes after the other.
-    #[gpui::test]
-    fn a_refused_merge_forgets_its_own_worktree_alone(cx: &mut TestAppContext) {
-        let (main, cx, fake, id, dir) = window(cx);
-        stacked_here(&dir, &["feat"]);
-        fake.refuse_next("merge", 1, "no");
-        main.update(cx, |m, cx| {
-            let goes = |id: u64, branch: &str| (0, id, branch.to_string(), dir.path().join(branch));
-            m.running.remove_after_sync = vec![goes(id, "feat"), goes(id + 1, "other")];
-            merge(m, id, cx);
-        });
-        cx.run_until_parked();
-        main.read_with(cx, |m, _| {
-            let left: Vec<u64> = m.running.remove_after_sync.iter().map(|(_, id, ..)| *id).collect();
-            assert_eq!(left, [id + 1]);
-        });
-    }
-
     /// The page a merge was pressed on stays open and says that it merged, and one that did not merge stays as it was.
     #[gpui::test]
     fn a_merge_leaves_its_page_open(cx: &mut TestAppContext) {
@@ -3462,6 +3572,87 @@ pub(super) mod asked_merge_wiring {
                 assert_eq!(page.pr.as_ref().unwrap().state, state, "{told:?}");
             });
         }
+    }
+
+    /// The tick that deletes the branch: off, the branch stays here and on the host after the merge and the sync behind
+    /// it, and the next window opens with it off.
+    #[gpui::test]
+    fn a_branch_that_is_not_ticked_stays_and_the_tick_is_remembered(cx: &mut TestAppContext) {
+        for keep in [false, true] {
+            let (main, cx, fake, id, dir) = crate::app::detail::read::follows_writes::page_up(cx);
+            let git = pushed(&dir);
+            sh_main(&dir);
+            fake.moves_refs(&dir.path().join("origin.git"));
+            fake.set_source_commit("feat", &git.rev_parse("feat").unwrap());
+            fake.set_draft("feat", false);
+            fake.require("");
+            main.update(cx, |m, cx| {
+                m.repos[0].session.forge.invalidate_pr(id);
+                m.reload_detail(cx);
+            });
+            cx.run_until_parked();
+            main.update(cx, |m, cx| m.open_merge(false, cx));
+            cx.run_until_parked();
+            let press = |cx: &mut VisualTestContext, what: &'static str| {
+                let at = cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}")).center();
+                cx.simulate_click(at, gpui::Modifiers::none());
+                cx.run_until_parked();
+            };
+            if keep {
+                press(cx, "merge-delete-branches");
+            }
+            press(cx, "button confirm-merge");
+            assert_eq!(fake.get_pr(id).unwrap().state, PrState::Merged);
+            assert_eq!(git.branch_exists("feat"), keep, "here");
+            assert_eq!(git.remote_heads("origin", &["feat"]).unwrap().contains_key("feat"), keep, "there");
+            let picks = main.read_with(cx, |m, _| m.repos[0].session.merge_picks.lock().unwrap().clone());
+            assert_eq!(picks.keep_branches, keep.then_some(true));
+        }
+    }
+
+    /// The tick that takes a worktree along is off until somebody ticks it: the folder stays with its branch, and the
+    /// next window opens with it as it was left.
+    #[gpui::test]
+    fn a_worktree_goes_only_where_it_is_ticked(cx: &mut TestAppContext) {
+        for takes in [false, true] {
+            let (main, cx, fake, id, dir) = crate::app::detail::read::follows_writes::page_up(cx);
+            let git = pushed(&dir);
+            sh_main(&dir);
+            let tree = dir.path().join("tree-feat");
+            self::git(dir.path(), &["worktree", "add", "-q", tree.to_str().unwrap(), "feat"], "");
+            fake.moves_refs(&dir.path().join("origin.git"));
+            fake.set_source_commit("feat", &git.rev_parse("feat").unwrap());
+            fake.set_draft("feat", false);
+            fake.require("");
+            main.update(cx, |m, cx| {
+                m.repos[0].session.forge.invalidate_pr(id);
+                m.reload_detail(cx);
+            });
+            cx.run_until_parked();
+            main.update(cx, |m, cx| m.open_merge(false, cx));
+            cx.run_until_parked();
+            let press = |cx: &mut VisualTestContext, what: &'static str| {
+                let at = cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}")).center();
+                cx.simulate_click(at, gpui::Modifiers::none());
+                cx.run_until_parked();
+            };
+            assert!(!main.read_with(cx, |m, _| m.running.merge.as_ref().unwrap().remove_worktree));
+            if takes {
+                press(cx, "merge-remove-worktree");
+            }
+            press(cx, "button confirm-merge");
+            assert_eq!(fake.get_pr(id).unwrap().state, PrState::Merged);
+            let said: Vec<String> =
+                main.read_with(cx, |m, _| m.history.activity.iter().map(|a| a.text.to_string()).collect());
+            assert_eq!((tree.exists(), git.branch_exists("feat")), (!takes, !takes), "{said:?}");
+            assert!(!git.remote_heads("origin", &["feat"]).unwrap().contains_key("feat"), "there it goes");
+            let picks = main.read_with(cx, |m, _| m.repos[0].session.merge_picks.lock().unwrap().clone());
+            assert_eq!(picks.remove_worktree, takes.then_some(true));
+        }
+    }
+
+    fn sh_main(dir: &tempfile::TempDir) {
+        self::git(dir.path(), &["checkout", "-q", "main"], "");
     }
 
     /// A merge that waits for another write to end is on its way too: nothing offers a second one, or Decline.
@@ -3559,7 +3750,7 @@ pub(super) mod asked_merge_wiring {
                 session.forge.invalidate_pr(id);
                 let agreed = read.then(|| {
                     let follows = super::Follows::read(&session, None, "develop", (false, true), None);
-                    let after = follows.of(MergeStrategy::Squash, false).clone();
+                    let after = follows.of(false).of(MergeStrategy::Squash).of(false).clone();
                     let says = "develop stays, because others build on it".to_string();
                     assert!(after.notes.contains(&says), "{after:?}");
                     after.agreed
@@ -3639,8 +3830,7 @@ pub(super) mod asked_merge_wiring {
                 m.reread_list();
                 m.open_merge_preview(cx);
                 let card = m.running.merge.as_mut().expect("the card");
-                let stack =
-                    StackMerge { target: "over".into(), whole: false, plan: None, after: Default::default() };
+                let stack = StackMerge::unread("over", false);
                 (card.stack, card.fold) = (Some(stack), Some(FoldPreview { plan: None }));
                 crate::frames::notify(cx);
             });
@@ -3738,8 +3928,7 @@ pub(super) mod asked_merge_wiring {
             m.reread_list();
             m.open_merge_preview(cx);
             let card = m.running.merge.as_mut().expect("the card");
-            let stack =
-                StackMerge { target: "over".into(), whole: false, plan: None, after: Default::default() };
+            let stack = StackMerge::unread("over", false);
             (card.stack, card.fold) = (Some(stack), Some(FoldPreview { plan: None }));
             crate::frames::notify(cx);
         });
@@ -4118,6 +4307,8 @@ pub(super) mod asked_merge_wiring {
             approvals_required: false,
             stood: Default::default(),
             stay: Default::default(),
+            keep: false,
+            trees: Vec::new(),
         }
     }
 

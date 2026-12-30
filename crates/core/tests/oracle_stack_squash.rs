@@ -46,7 +46,7 @@ use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderK
 use murdock_core::git::Git;
 use murdock_core::git::journal::Recording;
 use murdock_core::progress::Progress;
-use murdock_core::stack::effect::{Agreed, Effect, after_merge, after_plan};
+use murdock_core::stack::effect::{Agreed, Effect, There, after_merge, after_plan};
 use murdock_core::stack::merge::{Plan, plan_as, run, sync_after};
 use murdock_core::stack::state::BranchInfo;
 use murdock_core::stack::store::Tracked;
@@ -590,7 +590,7 @@ fn what_sits_on_a_merge_into_a_base_that_is_on_origin_alone_is_restacked() {
     submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
     let infos = branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
     let open = forge.list_open_prs().unwrap();
-    let on = (&*git, &forge as &dyn Forge, true);
+    let on = (&*git, &forge as &dyn Forge, There::Goes);
     let after = after_merge(on, &open, &infos, &["a"], MergeStrategy::Squash, &[]).unwrap();
     assert!(after.effects.iter().any(|e| e.restacks() == Some("b")), "{after:?}");
     let head = Some(git_at(&work, &["rev-parse", "a"]));
@@ -838,20 +838,21 @@ after_a_stop! {
     no_pull_request_is_left_with_the_host_away: Just(Event::HostAway);
 }
 
-/// How many stand in a line, which edits the line of the one under it, which is asked to merge, and who is about.
-type Around = (usize, Option<usize>, prop::sample::Index, world::Cast);
+/// How many stand in a line, which edits the line of the one under it, which is asked to merge, who is about, and whether
+/// the branches are kept.
+type Around = (usize, Option<usize>, prop::sample::Index, world::Cast, bool);
 
 fn around() -> BoxedStrategy<Around> {
     let clash = prop::option::weighted(0.7, 1..3usize);
-    (2..=3usize, clash, any::<prop::sample::Index>(), world::cast()).boxed()
+    (2..=3usize, clash, any::<prop::sample::Index>(), world::cast(), any::<bool>()).boxed()
 }
 
-fn with_others((n, clash, top, others): Around) -> world::campaign::Judged {
+fn with_others((n, clash, top, others, keep): Around) -> world::campaign::Judged {
     own_home_that_waits_for_no_build();
     let w = world::World::new(ProviderKind::Bitbucket);
     w.forge.set_strategies(&[MergeStrategy::Squash]);
     let names = w.line(&["b0", "b1", "b2"][..n], clash.as_slice());
-    world::press::merged(&w, &names, &names[top.index(n)], Commits::One, &others)
+    world::press::merged(&w, &names, &names[top.index(n)], (Commits::One, keep), &others)
 }
 
 /// `just others`.

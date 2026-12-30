@@ -463,6 +463,8 @@ pub struct MergePicks {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_worktree: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_branches: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_tasks: Option<String>,
 }
 
@@ -1728,6 +1730,7 @@ pub fn write_merge_picks_to(path: &std::path::Path, repo: &RepoRef, picks: &Merg
             [
                 ("strategy", picks.strategy.as_deref().map(Into::into)),
                 ("remove_worktree", picks.remove_worktree.map(Into::into)),
+                ("keep_branches", picks.keep_branches.map(Into::into)),
                 ("move_tasks", picks.move_tasks.as_deref().map(Into::into)),
             ],
         );

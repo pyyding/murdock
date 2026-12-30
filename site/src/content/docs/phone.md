@@ -63,7 +63,7 @@ The phone and desktop app share pending comments. Start a review on one and send
 
 ## Face ID
 
-The app shows the plan, then asks for Face ID before a merge, push, restack or any other action that moves a branch. The plan of a merge names every branch it retargets, deletes, restacks or pushes.
+The app shows the plan, then asks for Face ID before a merge, push, restack or any other action that moves a branch. The plan of a merge names every branch it retargets, deletes, restacks or pushes, and lets you keep the merged ones.
 
 ## Report a problem
 

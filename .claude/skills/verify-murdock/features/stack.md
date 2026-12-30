@@ -23,7 +23,7 @@ Preconditions: baseline; `$V up`; billing-api's #1 open on the host (no merge ye
 |---|---|---|
 | Before | `$V sh stack-0-before -- git ls-remote origin` | main 4a9f933, pay-412-usage-rate-limits fd5ebad |
 | Open #1 | `$V press "#1, "; $V shot stack-1-pr1` | Stack · 1 of 2, #1 approved, #2 changes requested |
-| Plan | `$V press "Merge #1"; $V shot stack-4-dialog` | "Merge #1 into main", squash, Retarget #2 to main, Delete pay-412-usage-rate-limits, Restack and push #2 |
+| Plan | `$V press "Merge #1"; $V shot stack-4-dialog` | "Merge #1 into main", squash, a tick "Delete the branch pay-412-usage-rate-limits" (on at first), Retarget #2 to main, Restack and push #2. With a worktree of the branch: "Remove the worktree NAME" (off at first), and "… stays here: it is open in a worktree" |
 | Merge | `$V key ctrl+Return; $V shot stack-5-merged` | #1 gone from the list, a toast says it merged, History names the retarget and restack |
 | After | `$V sh stack-6-after -- sh -c 'git ls-remote origin; git log --oneline -2 origin/main'` | main "Merged in pay-412-usage-rate-limits (pull request #1)", no pay-412-usage-rate-limits, pay-412-retry-after moved |
 

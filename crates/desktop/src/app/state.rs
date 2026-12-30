@@ -189,8 +189,6 @@ pub(super) struct Running {
     pub(super) way_back: Option<(usize, murdock_core::git::journal::Entry)>,
     pub(super) budget_warned: bool,
     pub(super) limited_until: Option<u64>,
-    /// The worktrees that go once the sync after a merge has ended: the repository, pull request and branch of each.
-    pub(super) remove_after_sync: Vec<(usize, u64, String, std::path::PathBuf)>,
     pub(super) merge: murdock_kit::dialog::Held<MergePreview>,
     pub(super) merge_strategy: MergeStrategy,
     pub(super) pending_merge: Option<(usize, u64)>,

@@ -79,6 +79,10 @@ Murdock calls a pull request merged only once the host shows it merged into the 
 
 After merging, Murdock cleans up (the same as [`murdock sync`](#sync)) to bring your checkout up to date and restack the remaining branches. It touches only what the plan showed. A branch you added or committed to since then stays where it is, and Murdock names it so you can run `murdock sync` again. If your commit is on a branch that was still to merge, the run stops there: push the branch, then merge the rest. If the cleanup stops, finish it. If only #1 merged, fix what blocked #2 and preview the remaining stack. [Undo](#undo) cannot reverse either operation.
 
+A merge deletes the branches it merged, on your computer and on the host. To keep them, untick **Delete the branch** in the app or on the phone, which remember it for the repository, or add `--keep-branches` to the command. A branch you kept stays until you delete it yourself. If GitHub is set to delete merged branches, it still deletes them there, and the plan says so.
+
+A worktree stays unless you tick **Remove the worktree**. Its branch then stays on your computer too, and **Clean up** offers it once the folder is gone. The command never removes a worktree when it merges.
+
 ## GitHub
 
 Keep all branches in the same repository. Murdock links the pull requests above your base into a [GitHub stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs). If linking fails or GitHub shows a different group or base, Murdock stops before asking GitHub to merge.
@@ -137,7 +141,7 @@ murdock branches
 | `diverged` | it no longer contains the commit it started from | Re-track |
 | `x is gone` | `x`, the branch below, was deleted | Put on `main`, or where `x` landed |
 | `declined` | the pull request was declined | Delete branch |
-| `merged` | done; Murdock deletes the branch | |
+| `merged` | done; Murdock deletes the branch, unless you kept it or a worktree has it open | |
 
 In the app the action is the button on the pull request's page, and the first item in its row's menu.
 
@@ -230,7 +234,7 @@ A merged branch also stays if a teammate took the merge back, or deleted the bra
 
 If the branch below one of yours was deleted, sync leaves yours where it is and names it. `murdock track main` puts it on `main` and keeps its title and description. `murdock untrack` removes the local pull request and keeps the branch.
 
-The open app does the safe part by itself when it refreshes: it drops the merged branch and points your own next pull request at `main`. If the next one is a teammate's, it offers to move it, with **Move it**. A branch that was deleted on origin leaves **Branches** then too, unless you have one of that name.
+The open app does the safe part by itself when it refreshes: it drops the merged branch, unless you kept it or a worktree has it open, and points your own next pull request at `main`. If the next one is a teammate's, it offers to move it, with **Move it**. A branch that was deleted on origin leaves **Branches** then too, unless you have one of that name.
 
 [Undo](#undo) can’t reverse a change to a pull request on the host.
 

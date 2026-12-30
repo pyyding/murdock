@@ -18,9 +18,16 @@ pub(super) fn is_offer(i: &BranchInfo) -> bool {
     i.offer && matches!(i.state, BranchState::Branch { .. })
 }
 
+/// Without those that a worktree has open: nothing on the phone picks them.
 fn residue(s: &Session, infos: &[BranchInfo]) -> Result<Vec<String>> {
-    let st = stack::branch_status(s.git()?, s.forge.as_ref())?;
-    Ok(stack::residue(infos, Some(&st)).goes)
+    let git = s.git()?;
+    let st = stack::branch_status(git, s.forge.as_ref())?;
+    let mut goes = stack::residue(infos, Some(&st)).goes;
+    if !goes.is_empty() {
+        let held = git.linked_worktrees()?;
+        goes.retain(|b| !held.contains_key(b));
+    }
+    Ok(goes)
 }
 
 pub(super) fn more(s: &Session, infos: &[BranchInfo], info: &BranchInfo) -> Vec<OpButton> {

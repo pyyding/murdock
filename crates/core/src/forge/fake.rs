@@ -135,6 +135,7 @@ struct State {
     asked: Option<std::path::PathBuf>,
     ci: Option<std::cell::RefCell<Ci>>,
     teammate_pushes_after_merge: Vec<(usize, String, String)>,
+    deletes_itself: bool,
     artifacts: BTreeMap<u64, Vec<super::artifacts::Artifact>>,
     keep: Option<std::path::PathBuf>,
     default_reviewers: Vec<Member>,
@@ -568,6 +569,8 @@ fn ends_a_merge(words: &str) -> bool {
 /// in its stack, into the stack's base. A merged member keeps the branch under it as its
 /// destination and stays in its stack, as GitHub answers for a stack it merged (`docs/hosts.md`).
 fn merge_now(s: &mut State, top: u64, group: bool, req: &MergeRequest) -> Result<()> {
+    let req =
+        &MergeRequest { close_source_branch: req.close_source_branch || s.deletes_itself, ..req.clone() };
     if !group {
         if let Some(why) = s.rules(top).and_then(|r| r.stops()) {
             bail!("409 {why}");
@@ -1319,6 +1322,11 @@ impl FakeForge {
         );
         f.slow.store(true, std::sync::atomic::Ordering::Relaxed);
         f
+    }
+
+    /// The repository is set to delete each branch that merges.
+    pub fn deletes_what_merges(&self) {
+        self.state.lock().unwrap().deletes_itself = true;
     }
 
     pub fn require(&self, said: &str) {
@@ -2290,6 +2298,10 @@ impl Forge for FakeForge {
             return self.merge_stack(id, req);
         }
         self.take_merge(s, "merge", id, false, &self.sent_merge(req))
+    }
+
+    fn deletes_merged_itself(&self) -> Result<bool> {
+        Ok(self.tick("deletes_merged_itself")?.deletes_itself)
     }
 
     /// Closes what goes to it, the worst GitHub may do (`docs/hosts.md`).

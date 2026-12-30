@@ -991,7 +991,7 @@ proptest! {
     fn a_merge_moves_its_tasks_and_takes_its_worktree(
         pick in prop::option::of(prop::sample::select(&["In Progress", "In Review", "Done", "Nowhere"][..])),
         held in prop::sample::select(&["clean", "changes", "none"][..]),
-        refused: bool,
+        refused: bool, ticked: bool,
     ) {
         let w = World::new(false);
         w.forge.update_pr_text(1, Some("KAN-1 and KAN-2, in UTF-8"), None).unwrap();
@@ -1007,17 +1007,25 @@ proptest! {
         let stands = || -> Vec<String> { w.tracker.issues(&keys).unwrap().into_iter().map(|i| i.status).collect() };
         let before = stands();
         let head = w.host_head();
-        let r = w.ask("GET", format!("/v1/plan?repo={}&branch=low&op=merge&head={head}", w.repo), vec![]);
-        prop_assert_eq!(r.status, 200, "{}", r.body);
-        let plan: Value = serde_json::from_str(&r.body).unwrap();
+        let ask = |how: &str| w.get(&format!("plan?branch=low&op=merge&head={head}{how}"));
+        let mut plan = ask("");
+        let ticks = labels(&plan["ticks"]);
+        let tick = ("Remove the worktree tree".to_string(), false);
+        prop_assert_eq!(ticks.get(1), (held != "none").then_some(&tick), "off until somebody ticks it");
+        prop_assert!(!plan["steps"].to_string().contains("worktree"), "{}", plan);
+        let mut how = Value::Null;
+        if ticked && held != "none" {
+            how = plan["ticks"][1]["id"].clone();
+            plan = ask(&format!("&how={}", how.as_str().unwrap()));
+        }
         prop_assert_eq!(&plan["moves"]["keys"], &json!(keys));
         let goes = plan["steps"].to_string().contains("worktree");
-        prop_assert_eq!(goes, held == "clean");
+        prop_assert_eq!(goes, held == "clean" && ticked);
         if refused {
             w.theirs();
         }
         let r = w.post("act", json!({
-            "branch": "low", "op": "merge", "fingerprint": plan["fingerprint"], "move_to": pick,
+            "branch": "low", "op": "merge", "fingerprint": plan["fingerprint"], "move_to": pick, "how": how,
         }));
         let nowhere = pick == Some("Nowhere");
         prop_assert_eq!(r.status == 200, !refused && !nowhere, "{}", r.body);
@@ -1025,7 +1033,11 @@ proptest! {
         for (was, is) in before.iter().zip(stands()) {
             prop_assert_eq!(moved.unwrap_or(was), is, "{}", r.body);
         }
-        prop_assert_eq!(tree.exists(), held != "none" && !(held == "clean" && r.status == 200), "{}", r.body);
+        prop_assert_eq!(tree.exists(), held != "none" && !(goes && r.status == 200), "{}", r.body);
+        let here = !sh(&w.work, &["branch", "--list", "low"]).is_empty();
+        prop_assert_eq!(here, r.status != 200 || tree.exists(), "the branch stays with its folder: {}", r.body);
+        let kept = w.session.merge_picks.lock().unwrap().remove_worktree;
+        prop_assert_eq!(kept, (r.status == 200 && how != Value::Null).then_some(true), "what was ticked is remembered");
         if held == "changes" {
             prop_assert!(tree.join("mine.txt").exists(), "nothing only here is lost");
         }
@@ -1163,7 +1175,7 @@ proptest! {
         told.retain(|l| kind == ProviderKind::Bitbucket || !l.contains(" now targets ") || receipt.contains(l));
         // A branch the plan says stays is named too (`stacking-model.md` 31: uncommitted edits
         // keep only the checked-out branch whose files they are on).
-        told.extend(plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str()).filter(|n| n.contains(" stays: ")).map(str::to_string));
+        told.extend(plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str()).filter(|n| n.contains(" stays: ") || n.contains(" stays here: ")).map(str::to_string));
         let stays = plan["notes"].as_array().unwrap().iter().filter_map(|n| n["says"].as_str());
         told.extend(stays.filter_map(|n| n.split_once(" stays where it is: you have uncommitted changes in ")).map(|(b, file)| {
             format!("{b} stays where it is: you have uncommitted changes in {file}")
@@ -1267,7 +1279,8 @@ proptest! {
         let infos = stack::branch_states(&git, w.forge.as_ref(), &store, &[]).unwrap();
         let open = w.forge.list_open_prs().unwrap();
         let landed: &[&str] = if both { &["low", "high"] } else { &["low"] };
-        let said = stack::effect::after_merge((&git, w.forge.as_ref(), deletes), &open, &infos, landed, way, &[]).unwrap();
+        let there = if deletes { stack::effect::There::Goes } else { stack::effect::There::Stays };
+        let said = stack::effect::after_merge((&git, w.forge.as_ref(), there), &open, &infos, landed, way, &[]).unwrap();
         if both && kind == ProviderKind::GitHub {
             // One request merges both there.
             w.forge.update_pr_destination(high, "main").unwrap();
@@ -3174,6 +3187,45 @@ fn acts(w: &World, which: &str, pr: Option<u64>, op: OpKind) -> Response {
 fn labels(of: &Value) -> Vec<(String, bool)> {
     let one = |v: &Value| (v["label"].as_str().unwrap().to_string(), v["on"].as_bool().unwrap());
     of.as_array().unwrap().iter().map(one).collect()
+}
+
+/// The tick of a merge deletes the branch unless it was left off: an untouched one is on, what was pressed holds for the
+/// next one here, and each way to merge keeps it as it is.
+#[test]
+fn a_merge_from_the_phone_keeps_its_branch_where_that_is_picked() {
+    let id = |v: &Value| v["id"].as_str().unwrap().to_string();
+    for keep in [false, true] {
+        let w = World::new(false);
+        let git = unkept(&w.work);
+        let bare = sh(&w.work, &["remote", "get-url", "origin"]);
+        w.forge.moves_refs(Path::new(&bare));
+        let head = w.host_head();
+        let ask = |how: &str| w.get(&format!("plan?branch=low&op=merge&head={head}{how}"));
+        let plan = ask("");
+        assert_eq!(labels(&plan["ticks"]), [("Delete the branch low".into(), true)], "{plan}");
+        let how = id(&plan["ticks"][0]);
+        let off = ask(&format!("&how={how}"));
+        assert_eq!(labels(&off["ticks"]), [("Delete the branch low".into(), false)], "{off}");
+        assert_ne!(plan["fingerprint"], off["fingerprint"]);
+        assert!(!off["steps"].to_string().contains("Delete low"), "{off}");
+        let other = ask(&format!("&how={}", id(&off["ways"][1])));
+        assert_eq!(other["ticks"][0]["on"], false, "another way to merge keeps the tick: {other}");
+        let (print, how) = match keep {
+            true => (&off["fingerprint"], json!(how)),
+            false => (&plan["fingerprint"], Value::Null),
+        };
+        let wrong = if keep { &plan["fingerprint"] } else { &off["fingerprint"] };
+        let act = |print: &Value| {
+            w.post("act", json!({ "branch": "low", "op": "merge", "fingerprint": print, "how": how }))
+        };
+        assert_ne!(act(wrong).status, 200, "it was shown another plan");
+        let r = act(print);
+        assert_eq!(r.status, 200, "{}", r.body);
+        let there = !sh(Path::new(&bare), &["for-each-ref", "refs/heads/low"]).is_empty();
+        assert_eq!((git.branch_exists("low"), there), (keep, keep), "{}", r.body);
+        let held = w.session.merge_picks.lock().unwrap().keep_branches;
+        assert_eq!(held, keep.then_some(true), "what nobody touched is not written");
+    }
 }
 
 /// Each press sends back all that is picked: the whole stack, then its branches.

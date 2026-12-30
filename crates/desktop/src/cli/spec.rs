@@ -506,15 +506,17 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     (
         Group::Publish,
         s(&["merge"], Asks, "Merge a stack of pull requests, bottom first")
-            .forms(&["[TARGET] [--one-commit|--every-commit] [--ask-again] [--yes]"])
+            .forms(&["[TARGET] [--one-commit|--every-commit] [--keep-branches] [--ask-again] [--yes]"])
             .flags(&[
                 on(&["--one-commit"], "each pull request lands as one commit"),
                 on(&["--every-commit"], "each lands commit by commit"),
+                on(&["--keep-branches"], "the merged branches stay, here and on the host"),
                 on(&["--ask-again"], "ask once more for a merge the host has not made, if it is still open"),
                 DRY,
                 YES,
             ])
-            .notes(&["Stops at the first that cannot merge and says why. A merge cannot be undone."])
+            .notes(&["Stops at the first that cannot merge and says why. A merge cannot be undone.",
+                "It deletes what merged, here and on the host, and the plan names it. A branch kept with `--keep-branches` stays through every later `sync`, until you delete it."])
             .subs(&[s(&["setup"], Reads, "What stack merges need here").subs(&[s(
                 &["edit"],
                 Here,

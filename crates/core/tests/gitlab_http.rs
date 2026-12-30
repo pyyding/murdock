@@ -242,6 +242,11 @@ fn writes_use_gitlabs_merge_request_endpoints() {
     );
     assert_eq!(merged["should_remove_source_branch"], true);
     assert_eq!(merged["sha"], "abcd0123abcd0123");
+    // Said, not left out: GitLab then goes by what the merge request was opened with.
+    gl.merge(7, &MergeRequest { close_source_branch: false, kept: true, ..Default::default() }).unwrap();
+    let sent = server.find_all("PUT", &format!("{P}/merge_requests/7/merge"));
+    let kept: serde_json::Value = serde_json::from_str(&sent[1].body).unwrap();
+    assert_eq!(kept["should_remove_source_branch"], false);
 
     gl.set_reviewers(7, &["2", "3"]).unwrap();
     assert_eq!(

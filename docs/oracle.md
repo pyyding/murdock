@@ -215,17 +215,17 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
 
 ## Open
 
-- **A teammate's pull request onto a branch that a merge deletes** (2026-12-30): theirs goes to `b0`, and `b0` merges on
-  Bitbucket, which deletes it with the merge and moves nobody's. Theirs then goes to a branch that is not there, and
-  nothing says so. By `stack-merge.md` no merged branch goes under an open pull request, which only GitHub's way keeps.
-  For keeping `b0`: that rule, everywhere. Against: the window says "Delete" of it. The laws look at mine alone.
-  `core/tests/oracle_stack_merge.rs`, `no_teammates_pull_request_is_left_on_a_branch_that_a_merge_deleted` (ignored).
-
 - **Taken off, merged, deleted, and pushed again** (2026-12-30): a teammate took my commit off a branch on origin, it
   merged without that and was deleted there. A push of it here opens a new pull request with that commit and does not
   ask. For asking: what somebody took off never goes back unasked. Against: the branch has merged, and the push is a new
   start. The laws take the new pull request as the word for it. `core/tests/oracle_stack_teammate.rs`,
   `a_push_after_the_merge_asks_about_what_was_taken_off_before_it` (ignored).
+
+- **A branch that was kept on another computer** (2026-12-30): I keep `b0` as it merges, and it stays here and on origin.
+  My other clone knows of no such choice, and its next refresh deletes its own copy of `b0`, as of all that merged.
+  Origin keeps it, so nothing is lost. For keeping it there too: kept is kept. Against: the choice would have to be
+  written at the host, where everybody sees it. `core/tests/oracle_stack_kept.rs`,
+  `another_clone_keeps_its_own_copy_of_what_was_kept` (ignored).
 
 - **A clean-up over a base that others build on** (2026-12-30): it lets go of the base's record, so that what sat under
   it is only looked at by the next one, and an offer to close one that went in with that base is not made again. Nothing

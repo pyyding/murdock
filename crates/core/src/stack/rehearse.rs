@@ -68,6 +68,9 @@ impl Forge for Told<'_> {
     fn shared_branches(&self) -> Result<Vec<String>> {
         self.0.shared_branches()
     }
+    fn deletes_merged_itself(&self) -> Result<bool> {
+        self.0.deletes_merged_itself()
+    }
     fn list_open_prs(&self) -> Result<Vec<PullRequest>> {
         self.0.list_open_prs()
     }

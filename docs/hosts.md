@@ -92,6 +92,9 @@ same two, in any case ([docs](https://docs.gitlab.com/ci/pipelines/#skip-a-pipel
   delete on the page does, or closes it, is documented nowhere and not tried. So it is asked just before what still
   goes to the branch, and deleted only when nothing does: the sync after the merge moves mine first. A teammate's keeps
   the branch, and the plan says so. Bitbucket and GitLab delete it in the merge itself.
+- **Automatically delete head branches** is a setting of the repository, and deletes each branch that merges whatever the
+  merge asks for. GraphQL has it as `repository.deleteBranchOnMerge`
+  ([object](https://docs.github.com/en/graphql/reference/objects#repository)), asked when a person keeps a branch. Not tried.
 - Changing the base of a linked pull request first calls [unstack](https://docs.github.com/en/rest/pulls/stacks).
   That releases every unlocked, unmerged pull request in the group. Queued or merging ones can stay linked.
 - A stack takes pull requests on top only, and no call takes one out: a stack that runs through a base
@@ -125,6 +128,8 @@ same two, in any case ([docs](https://docs.gitlab.com/ci/pipelines/#skip-a-pipel
 - A merge that deletes the branch itself
   [moves up to four](https://docs.gitlab.com/user/project/merge_requests/) open merge requests that go to it, to the
   target of the merged one. A branch deleted later moves none. Seen 2026-12-22.
+- A merge says each time whether it deletes the branch (`should_remove_source_branch`). A `false` outweighs what the
+  project ticks for new merge requests: read in its code, not tried.
 - Right after a push the newest pipeline of a merge request is still the one of the commit before. A
   [merged results pipeline](https://docs.gitlab.com/ci/pipelines/merged_results_pipelines/) names a commit that is on
   neither branch: the head is its second parent (read in the documentation and GitLab's code, not seen).

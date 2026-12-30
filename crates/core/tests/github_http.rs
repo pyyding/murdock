@@ -367,6 +367,39 @@ fn a_merge_deletes_only_a_branch_of_this_repository() {
     }
 }
 
+/// A merge that keeps its branch asks GitHub to delete nothing, and whether GitHub deletes it by a setting of its own is
+/// read as GitHub says it: no answer is not a no.
+#[test]
+fn a_kept_branch_is_not_deleted_and_githubs_own_setting_is_read() {
+    let (open, merged) = merging(Some("acme/widgets"));
+    let server = serve(|_| {
+        vec![
+            route("GET", "/user", 200, r#"{"login":"alice"}"#),
+            route("PUT", "/repos/acme/widgets/pulls/7/merge", 200, r#"{"merged":true}"#),
+            route_then("GET", "/repos/acme/widgets/pulls/7", &[(200, &open), (200, &open), (200, &merged)]),
+            route("GET", "/repos/acme/widgets/pulls/7/reviews?per_page=100&page=1", 200, "[]"),
+        ]
+    });
+    let request = MergeRequest {
+        head: Some("a".repeat(40)),
+        close_source_branch: false,
+        kept: true,
+        ..Default::default()
+    };
+    rules::merge_into(&client(&server), 7, "main", &request).one().unwrap();
+    assert!(server.find_all("POST", "/graphql").is_empty(), "nothing is deleted");
+
+    for (answer, says) in [
+        (r#"{"data":{"repository":{"deleteBranchOnMerge":true}}}"#, Some(true)),
+        (r#"{"data":{"repository":{"deleteBranchOnMerge":false}}}"#, Some(false)),
+        (r#"{"data":{"repository":null}}"#, None),
+        (r#"{"data":null,"errors":[{"message":"not for this token"}]}"#, None),
+    ] {
+        let server = serve(|_| vec![route("POST", "/graphql", 200, answer)]);
+        assert_eq!(client(&server).deletes_merged_itself().ok(), says, "{answer}");
+    }
+}
+
 /// A branch that is not deleted is said to stay, and one that GitHub deleted itself as it merged is not. One that an
 /// open pull request goes to, or whose are not read, is not asked for.
 #[test]

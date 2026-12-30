@@ -847,6 +847,8 @@ pub struct Facts {
     pub remote_changed: bool,
     pub conflicts: bool,
     pub merged_by_git: bool,
+    /// It merged, and a person kept it then.
+    pub kept: bool,
     /// How many commits origin has on top of every one here.
     pub behind_origin: usize,
     pub unpushed: bool,
@@ -1293,6 +1295,10 @@ fn describe(
     let pushed_once = store.get(branch).is_some_and(|t| t.upstream.is_some());
     let facts = Facts {
         tracked: store.is_tracked(branch),
+        kept: match &pr {
+            Some(p) => p.state == PrState::Merged && store.keeps(branch, Some(p.id)),
+            None => store.keeps(branch, None),
+        },
         parent_only_here: parent.is_some_and(|p| refs.exists(p) && refs.origin_tip(p).is_none()),
         local: refs.exists(branch),
         gone: (refs.head(branch).is_some_and(|t| t.gone)

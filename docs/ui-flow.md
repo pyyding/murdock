@@ -78,7 +78,9 @@ A branch is in exactly one state, with at most one primary action. Core decides
   a commit the plan did not name.
 - Deleting a branch that is not merged names the commits it would lose. A worktree with uncommitted work is
   kept and named.
-- A merge shows what lands, the message that is sent, and what follows: retargets, deletes, restacks.
+- A merge shows what lands, the message that is sent, and what follows: retargets, deletes, restacks. The deletes are one
+  tick with the names, and what follows with it on or off is read before it is pressed, so it moves nothing. The
+  worktrees of what merges have a second one, off at first. What stays is said right under the ticks.
 - A stack write offers **Undo** where it can put everything back. Its toast loses it once a later step makes it not fit.
   One that told the host what no push takes back, as a merge does, offers none, nor does the sync that follows it.
 - A list is read more often than acted on. One stray press in it must not write to a remote. A button that
@@ -90,9 +92,10 @@ A branch is in exactly one state, with at most one primary action. Core decides
   (`ProviderKind::after_decline`). It names each pull request that stands on it and where that goes, with one tick to
   leave them, off where one is somebody else's. Where one of mine lacks the newest commits, its button is **Restack…**
   instead, and the question comes back after it. The first of them opens in its place; with none the list does.
-  Where there is a stack it also offers all of it, and its branches on origin go only on a tick. The choice moves
-  nothing in the card. **Why (optional)** is one field for each that is declined and no step on the way: the keyboard
-  opens on Cancel, not in it. What was typed stays until the decline went through.
+  Where there is a stack it also offers all of it, and its branches on origin go only on a tick. The card keeps
+  its size and its buttons whatever is chosen, and what is ticked stands over what it changes. **Why (optional)** has
+  the room that is left. It is one field for each that is declined and no step on the way: the keyboard opens on
+  Cancel, not in it. What was typed stays until the decline went through.
 - A button that shows Ctrl+Enter (`Button::sends`) is pressed by it from anywhere in its dialog.
 - The click that closes a menu only closes it. A right-click may open the next menu in one go.
 - A right-click on any text that can be selected offers Copy: of the selection, else of the paragraph under the
@@ -474,7 +477,7 @@ thread by it, and shows its start page for an archived one.
 Cleaning up is asked for with the list of what goes. A branch or worktree with work in it is kept.
 Its window says first that only this computer changes, then how many go and where their work is, then how many stay
 and why. Under that is each branch by why it may go, the newest first, with a tick of its own and one for its group; what
-is not plainly merged starts without. A search shows fewer and changes no tick. The button counts what is ticked. Enter
+is not plainly merged, or is open in a worktree, starts without. A search shows fewer and changes no tick. The button counts what is ticked. Enter
 presses nothing here, and Escape shows all again and then closes it.
 
 ## Disabled only with a reason

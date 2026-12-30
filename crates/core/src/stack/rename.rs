@@ -399,6 +399,9 @@ pub fn rename_in(store: &mut Store, from: &str, to: &str) -> bool {
     if let Some(at) = store.dismissed.remove(from) {
         store.dismissed.insert(to.to_string(), at);
     }
+    if let Some(pr) = store.kept.remove(from) {
+        store.kept.insert(to.to_string(), pr);
+    }
     if let Some(hop) = &mut store.hop {
         for b in [&mut hop.from, &mut hop.to] {
             if b == from {

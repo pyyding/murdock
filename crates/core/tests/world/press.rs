@@ -1,6 +1,8 @@
 //! What a law of one press, a merge, a fold, a push, takes the cast with: others act around it, a clean-up follows, and
 //! both judges look at the two as one.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use murdock_core::flow::Report;
 use murdock_core::forge::PrState;
 use murdock_core::stack::deed::Deed;
@@ -50,6 +52,17 @@ pub fn pressed<P>(
     plan: impl Fn() -> anyhow::Result<P>,
     press: impl FnOnce(&P) -> anyhow::Result<Report>,
 ) -> Judged {
+    Ok(pressed_by(w, names, others, plan, press)?.0)
+}
+
+/// The same, and what somebody else deleted on origin.
+fn pressed_by<P>(
+    w: &World,
+    names: &[String],
+    others: &Cast,
+    plan: impl Fn() -> anyhow::Result<P>,
+    press: impl FnOnce(&P) -> anyhow::Result<Report>,
+) -> Result<(Vec<Found>, BTreeSet<String>), TestCaseError> {
     let scene = others.on(w, names);
     let again = |agreed: &[Deed]| sync_agreed(&w.git, &*w.forge, agreed);
     scene.half_done(|| again(&[]))?;
@@ -61,7 +74,7 @@ pub fn pressed<P>(
         Err(e) => {
             prop_assert!(!scene.is_calm() || !others.clutter.is_empty(), "refused with nobody about: {e:#}");
             prop_assert_eq!(w.all(), was, "a plan changed something");
-            return Ok(words(&refused(e)));
+            return Ok((words(&refused(e)), BTreeSet::new()));
         }
     };
     prop_assert_eq!(w.all(), was, "a plan changed something");
@@ -79,53 +92,88 @@ pub fn pressed<P>(
     };
     scene.now(When::BeforeClean);
     let mut found = scene.judge(&before, (&report, false), &again);
-    found.extend(goes_nowhere(w, &report));
-    Ok(found)
+    let deleted = scene.acts().deleted.clone();
+    found.extend(goes_nowhere(w, &report, &deleted));
+    Ok((found, deleted))
 }
 
-/// The stack up to `top` merges as `way` says, and what follows on a merge runs.
+/// The stack up to `top` merges as `way` says, and what follows on a merge runs. With `keep` none of the merged branches
+/// is gone, here or on origin, whatever comes after.
 pub fn merged(
     w: &World,
     names: &[String],
     top: &str,
-    way: murdock_core::config::Commits,
+    (way, keep): (murdock_core::config::Commits, bool),
     others: &Cast,
 ) -> Judged {
     let (git, forge) = (&w.git, &*w.forge);
     let plan = || {
         let rows = infos(git, forge);
-        let plan = merge::plan_as(git, forge, &rows, top, way)?;
+        let plan = merge::Plan { keep, ..merge::plan_as(git, forge, &rows, top, way)? };
         let after = after_plan(git, forge, &rows, &plan)?;
         Ok((plan, after))
     };
     let landed = std::cell::RefCell::new(None);
-    let found = pressed(w, names, others, plan, |(plan, after)| {
+    let (mut found, deleted) = pressed_by(w, names, others, plan, |(plan, after)| {
         let head = |id: u64| forge.all_now().into_iter().find(|p| p.id == id).unwrap();
         let mut ran = merge::run(git, forge, plan)?;
         let merged: Vec<u64> = plan.steps.iter().take(plan.landed(&ran)).map(|s| s.pr).collect();
         let untrue: Vec<u64> =
             merged.iter().copied().filter(|id| head(*id).state != PrState::Merged).collect();
-        *landed.borrow_mut() = Some((merged, untrue, ran.is_partial(), plan.steps.len()));
+        let had = (tips(&w.work), tips(&w.origin));
+        *landed.borrow_mut() = Some((merged, had, untrue, ran.is_partial(), plan.steps.len()));
         ran.extend(merge::sync_after(git, forge, &ran, &after.agreed)?);
         Ok(ran)
     })?;
-    if let Some((merged, untrue, partial, all)) = landed.into_inner() {
+    if let Some((merged, (here, there), untrue, partial, all)) = landed.into_inner() {
         prop_assert!(untrue.is_empty(), "said to have merged, and the host has them open: {untrue:?}");
         prop_assert!(partial || merged.len() == all, "{merged:?} of {all} with no word");
+        if keep {
+            for _ in 0..2 {
+                sync_agreed(git, forge, &[]).ok();
+            }
+            let now = (tips(&w.work), tips(&w.origin));
+            let of = plan_branches(w, &merged);
+            let left = |had: &BTreeMap<String, String>, now: &BTreeMap<String, String>| {
+                of.iter()
+                    .filter(|b| had.contains_key(*b) && !now.contains_key(*b))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            let lost = |kind: &str, all: Vec<String>| {
+                let detail = all.join(", ");
+                (!all.is_empty()).then(|| Found { kind: kind.into(), detail })
+            };
+            found.extend(lost("a branch that was kept is gone here", left(&here, &now.0)));
+            found.extend(lost(
+                "a branch that was kept is gone on origin",
+                left(&there, &now.1).into_iter().filter(|b| !deleted.contains(b)).collect(),
+            ));
+        }
     }
     Ok(found)
 }
 
-/// One of my open pull requests that goes to a branch origin lacks, once every clean-up is done, with no word. A
-/// teammate's own is under **Open** in `docs/oracle.md`.
-fn goes_nowhere(w: &World, report: &Report) -> Vec<Found> {
+fn plan_branches(w: &World, merged: &[u64]) -> Vec<String> {
+    let all = w.forge.all_now().into_iter();
+    all.filter(|p| merged.contains(&p.id)).map(|p| p.source_branch).collect()
+}
+
+/// One of my open pull requests that goes to a branch origin lacks, once every clean-up is done, with no word, or a
+/// teammate's that nobody else took the branch from under.
+fn goes_nowhere(w: &World, report: &Report, deleted: &BTreeSet<String>) -> Vec<Found> {
     let there = tips(&w.origin);
     let said = sync_agreed(&w.git, &*w.forge, &[]).map(|r| {
         let asks = r.asks.iter().map(Deed::says);
         r.lines().into_iter().chain(asks).collect::<Vec<_>>().join("\n")
     });
     let said = report.lines().join("\n") + "\n" + &said.unwrap_or_default();
-    let open = w.forge.all_now().into_iter().filter(|p| p.state == PrState::Open && p.author_is_me);
+    let open = w
+        .forge
+        .all_now()
+        .into_iter()
+        .filter(|p| p.state == PrState::Open)
+        .filter(|p| p.author_is_me || !deleted.contains(&p.destination_branch));
     let lost = open.filter(|p| !there.contains_key(&p.destination_branch));
     // Where it goes is said for as long as that is so, by its number or the name of either branch.
     let quiet = lost.filter(|p| {

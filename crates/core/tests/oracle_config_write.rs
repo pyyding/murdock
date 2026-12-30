@@ -52,7 +52,7 @@ proptest! {
         write_repo_reviewers_to(&path, repo, &asked).unwrap();
         let prefs = StackMergePrefs { on: true, ..Default::default() };
         write_stack_merge_to(&path, repo, &prefs).unwrap();
-        let picks = MergePicks { remove_worktree: Some(true), ..Default::default() };
+        let picks = MergePicks { remove_worktree: Some(true), keep_branches: Some(true), ..Default::default() };
         write_merge_picks_to(&path, repo, &picks).unwrap();
         let mut connection = original.connections[0].clone();
         connection.workspaces = vec![name.clone()];

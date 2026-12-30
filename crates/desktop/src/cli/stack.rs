@@ -536,7 +536,10 @@ fn clean_up_says(all: &cleanup::Survey, picked: &dyn Fn(&cleanup::Goes) -> bool)
         if !not.is_empty() {
             let how = format!("not deleted unless you name it: `{CLI} clean-up BRANCH…`");
             lines.push(format!("{}, {how}", why.title(&all.trunk)));
-            lines.extend(not.into_iter().map(|g| format!("  {}: {}", g.branch, row(g))));
+            for g in not {
+                lines.push(format!("  {}: {}", g.branch, row(g)));
+                lines.extend(all.beside(g).into_iter().map(|line| format!("    {line}")));
+            }
         }
     }
     if !all.stays.is_empty() {
@@ -605,7 +608,8 @@ fn merge_as_shown(rec: Option<&Recording>, args: &Args) -> Result<bool> {
     } else {
         Commits::Every
     };
-    let plan = merge::plan_as(git, s.forge.as_ref(), &infos, &target, commits)?;
+    let mut plan = merge::plan_as(git, s.forge.as_ref(), &infos, &target, commits)?;
+    plan.keep = args.on("--keep-branches");
     let mut said = safe::Plan::new();
     for step in &plan.steps {
         let commits = match step.lands.len() {
@@ -725,8 +729,9 @@ fn merge_as_shown(rec: Option<&Recording>, args: &Args) -> Result<bool> {
     }
     if let Some((id, _)) = merged.asked().and_then(|asked| asked.prs.last()) {
         println!("Once the host shows it merged, `{CLI} sync` brings this checkout up to date.");
+        let keep = if plan.keep { " --keep-branches" } else { "" };
         println!(
-            "If it never got the request, `{CLI} merge {id} --ask-again` looks first, then asks once more."
+            "If it never got the request, `{CLI} merge {id}{keep} --ask-again` looks first, then asks once more."
         );
     }
     if merged.is_partial() || synced.is_partial() {

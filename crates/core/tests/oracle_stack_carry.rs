@@ -981,15 +981,15 @@ fn a_head_left_skipping_ci_by_a_kill_is_built_and_merged_by_the_next_press() {
     assert!(landed != left && ran.contains(&landed), "b1 merged at a commit CI ran on: {ran:?}");
 }
 
-/// Whether the branch asks for builds, how many calls one takes, which edits the line of the one under it, and who is
-/// about.
-type AroundOne = (bool, u32, Option<usize>, world::Cast);
+/// Whether the branch asks for builds, how many calls one takes, which edits the line of the one under it, who is about,
+/// and whether the branches are kept.
+type AroundOne = (bool, u32, Option<usize>, world::Cast, bool);
 
 fn around() -> BoxedStrategy<AroundOne> {
-    (any::<bool>(), 1..=3u32, prop::option::weighted(0.8, 1..3usize), world::cast()).boxed()
+    (any::<bool>(), 1..=3u32, prop::option::weighted(0.8, 1..3usize), world::cast(), any::<bool>()).boxed()
 }
 
-fn with_others((asks, takes, clash, others): AroundOne) -> world::campaign::Judged {
+fn with_others((asks, takes, clash, others, keep): AroundOne) -> world::campaign::Judged {
     own_home_that_waits_for_no_build();
     let w = world::World::new(ProviderKind::Bitbucket);
     w.forge.set_strategies(&[MergeStrategy::Squash]);
@@ -999,7 +999,7 @@ fn with_others((asks, takes, clash, others): AroundOne) -> world::campaign::Judg
         (0..=takes).for_each(|_| drop(w.forge.builds(w.forge.pr(b).id).unwrap()));
     }
     w.forge.require(if asks { "builds" } else { "" });
-    world::press::merged(&w, &names, "b2", Commits::One, &others)
+    world::press::merged(&w, &names, "b2", (Commits::One, keep), &others)
 }
 
 /// `just others`.

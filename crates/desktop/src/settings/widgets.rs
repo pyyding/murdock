@@ -219,6 +219,7 @@ pub struct Field {
     wrong: Option<String>,
     hints: Vec<Hint>,
     action: Option<Button>,
+    fills: bool,
 }
 
 enum Hint {
@@ -235,7 +236,14 @@ pub fn blank(input: &Entity<TextField>, cx: &App) -> bool {
 }
 
 pub fn field(label: impl Into<SharedString>, input: &Entity<TextField>) -> Field {
-    Field { label: label.into(), input: input.clone(), wrong: None, hints: Vec::new(), action: None }
+    Field {
+        label: label.into(),
+        input: input.clone(),
+        wrong: None,
+        hints: Vec::new(),
+        action: None,
+        fills: false,
+    }
 }
 
 impl Field {
@@ -260,6 +268,12 @@ impl Field {
         self
     }
 
+    /// It takes what room is left in the column it stands in.
+    pub fn fills(mut self) -> Self {
+        self.fills = true;
+        self
+    }
+
     pub fn draw(self, t: &Theme) -> Div {
         let lit = lit(&super::search::field_id(&self.label)).is_some();
         let label = div().typeset(t, Role::Label).child(select::label(self.label));
@@ -277,8 +291,9 @@ impl Field {
             .flex_col()
             .gap_1()
             .when(lit, |c| c.bg(t.search_lit()).rounded_md().p_1())
+            .when(self.fills, |c| c.flex_grow_1().flex_shrink_0())
             .child(head)
-            .child(div().flex().w_full().child(self.input))
+            .child(div().flex().w_full().when(self.fills, |c| c.flex_grow_1()).child(self.input))
             .children(self.wrong.map(|says| banner(t, Tone::Danger, says)));
         for hint in self.hints {
             column = match hint {

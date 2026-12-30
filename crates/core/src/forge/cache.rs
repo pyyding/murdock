@@ -1730,6 +1730,10 @@ impl Forge for Cached {
         self.host(Action::ReadPrs, |f| f.open_into(branch))
     }
 
+    fn deletes_merged_itself(&self) -> Result<bool> {
+        self.host(Action::ReadPrs, |f| f.deletes_merged_itself())
+    }
+
     /// Part of the merge, which is told of already.
     fn delete_merged(&self, id: u64, head: &str) -> Result<()> {
         self.write(Action::Merge, Changes::Pr(id), |f| f.delete_merged(id, head))

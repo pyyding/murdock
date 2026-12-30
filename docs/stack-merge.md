@@ -167,7 +167,18 @@ costs one more.
 - **A merged branch is deleted on GitHub only at the commit that merged.** One with a newer commit stays there, and
   the report says so.
 - **And never under an open pull request** (2026-12-23). It goes after the merge, or after the sync that moved what
-  went to it. One that something still goes to stays on GitHub, and the card says which pull request it is.
+  went to it. One that something still goes to stays on GitHub, and the card says which pull request it is. Bitbucket
+  and GitLab are not asked to delete one that a teammate's goes to, where they would not move it (2026-12-30).
+- **Whether they are deleted is the person's to pick** (the owner, 2026-12-30). The window and the phone have a tick,
+  on at first and then as it was last left in this repository, pressed with a merge (`merge_picks.keep_branches`). The
+  command deletes unless it is given `--keep-branches`. One tick is for here and for the host. Kept stays kept: the
+  store has the branch with the number of its pull request (`Store::kept`), written before the host is asked, and no
+  sync, clean-up or refresh deletes it. What sat on it goes onto its base as always. "Delete branch" takes it, and the
+  next pull request of that name starts anew. Where GitHub deletes what merged by a setting of its own, the plan says so.
+- **A worktree is the person's, or their tool's** (the owner, 2026-12-30). A second tick, off at first and then as it was
+  left (`merge_picks.remove_worktree`), takes the clean worktrees of what merges, and what git ignores in them is named.
+  Off, the folder stays and so does the branch it has open, here alone: the plan says so once, no sync deletes it, and
+  Clean up offers it once the folder is gone. The command never removes one.
 - Each one is looked at again on its own turn, for a push during the merge. The stop names who pushed: the
   committer of the newest commit, or "somebody" where that is me or cannot be read.
 - It stops at a draft, a declined one, a build that failed, stopped or still runs, commits not pushed, a needed

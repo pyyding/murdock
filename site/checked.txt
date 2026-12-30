@@ -17,7 +17,7 @@ agents.md cli:fold cca5181ba63a
 agents.md cli:help 3bb457348f4a
 agents.md cli:link 709bc586b975
 agents.md cli:members 6ad0d124ae97
-agents.md cli:merge d5348a122a47
+agents.md cli:merge 1e664485c32a
 agents.md cli:pr fd0d51377c5a
 agents.md cli:push 22d3bd8bb215
 agents.md cli:remote d62ee5c1aebe
@@ -45,7 +45,7 @@ bitbucket/cli.md cli:comments 75185e983c1f
 bitbucket/cli.md cli:create f64adba63f4f
 bitbucket/cli.md cli:diff 1f57653d2d87
 bitbucket/cli.md cli:help 3bb457348f4a
-bitbucket/cli.md cli:merge d5348a122a47
+bitbucket/cli.md cli:merge 1e664485c32a
 bitbucket/cli.md cli:pr fd0d51377c5a
 bitbucket/cli.md cli:prs 9a0fa071670e
 bitbucket/cli.md cli:push 22d3bd8bb215
@@ -55,7 +55,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 998387679b2a
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions d7da5912e24d
 bitbucket/images-in-pull-requests.md cli:artifact d4a95ed21be0
 bitbucket/images-in-pull-requests.md cli:pr fd0d51377c5a
 bitbucket/images-in-pull-requests.md cli:push 22d3bd8bb215
@@ -68,7 +68,7 @@ bitbucket/iphone.md docs/mobile.md#what-it-is-for d63529f3b92c
 bitbucket/large-pull-requests.md cli:diff 1f57653d2d87
 bitbucket/large-pull-requests.md crates/core/src/review/kinds.rs 986aa18d215a
 bitbucket/large-pull-requests.md docs/ui-flow.md#shortcuts fc98dc3ce638
-bitbucket/merge-a-stack.md cli:merge d5348a122a47
+bitbucket/merge-a-stack.md cli:merge 1e664485c32a
 bitbucket/merge-a-stack.md cli:pr fd0d51377c5a
 bitbucket/merge-a-stack.md docs/stack-merge.md#carrying-a-build 6f152ebfaec5
 bitbucket/merge-a-stack.md docs/stack-merge.md#setting-it-up 5f5989ec7af6
@@ -85,8 +85,8 @@ bitbucket/stacked-pull-requests.md cli:status 8dbcc6a8e5a7
 bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:track 5948b2daea78
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs ea4f92777a6e
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 998387679b2a
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs 7e1ede9bdc95
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions d7da5912e24d
 connect/bitbucket.md cli:auth 391593b61855
 connect/bitbucket.md cli:doctor 6b84fcc8c352
 connect/bitbucket.md cli:prs 9a0fa071670e
@@ -95,7 +95,7 @@ connect/bitbucket.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/bitbucket.md docs/permissions.md 422f78a06d47
 connect/github.md cli:auth 391593b61855
 connect/github.md crates/core/src/forge/access.rs c8fef39b2a36
-connect/github.md crates/core/src/forge/github.rs 5d454c23acd4
+connect/github.md crates/core/src/forge/github.rs 342cf1b265be
 connect/github.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/github.md docs/permissions.md 422f78a06d47
 connect/gitlab.md cli:auth 391593b61855
@@ -119,9 +119,9 @@ reach.md docs/code-intelligence.md#door-states 44e9afae9e8c
 reach.md docs/code-intelligence.md#what-reach-is-for 12ccc41de897
 reach.md docs/code-intelligence.md#when-a-door-is-missing fe4538150901
 review.md cli:builds b41a8f1b8918
-review.md cli:merge d5348a122a47
+review.md cli:merge 1e664485c32a
 review.md cli:packs dd0e2b55b778
-review.md crates/core/src/forge/rules.rs a250770aef9d
+review.md crates/core/src/forge/rules.rs 2237e817026c
 review.md crates/core/src/review/pending.rs b51766f436fd
 review.md crates/core/src/session/pending.rs 8243273684c9
 review.md docs/ui-flow.md#shortcuts fc98dc3ce638
@@ -131,7 +131,7 @@ stacks.md cli:decline eb65721102ce
 stacks.md cli:down f45d8462fab4
 stacks.md cli:fold cca5181ba63a
 stacks.md cli:history 87b84d535c2c
-stacks.md cli:merge d5348a122a47
+stacks.md cli:merge 1e664485c32a
 stacks.md cli:pr fd0d51377c5a
 stacks.md cli:push 22d3bd8bb215
 stacks.md cli:rename 6682ad226975
@@ -143,7 +143,7 @@ stacks.md cli:untrack 9ef626f0b1bd
 stacks.md cli:up 095fa64a1989
 stacks.md crates/core/src/stack/setup.rs da6adf82933e
 stacks.md crates/desktop/src/cli/safe.rs 0886209463cc
-stacks.md docs/stack-merge.md#the-plan-is-the-safety 9c62227fcbf5
+stacks.md docs/stack-merge.md#the-plan-is-the-safety c6a2c66807fa
 stacks.md docs/stack-merge.md#while-it-runs 74483da9cf3f
 stacks.md docs/stacking-model.md#branch-states-the-ui-must-show f5806cf9c038
 stacks.md docs/ui-flow.md#one-state-per-branch-one-action 931321b78cc5

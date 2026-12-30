@@ -1711,7 +1711,13 @@ pub fn delete(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
 }
 
 pub fn clean_up(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Plan> {
-    Ok(super::cleanup::survey(git, forge, branches, Vec::new())?.plan(&|_| true))
+    let all = super::cleanup::survey(git, forge, branches, Vec::new())?;
+    let mut plan = all.plan(&|g| g.worktree.is_none());
+    if plan.blocked.is_none() {
+        let held = all.goes.iter().filter(|g| g.worktree.is_some());
+        plan.notes.splice(0..0, held.map(|g| super::effect::in_a_worktree(&g.branch)));
+    }
+    Ok(plan)
 }
 
 pub fn cleanup(status: &BranchStatus) -> Plan {

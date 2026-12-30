@@ -494,8 +494,9 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 43] = [
+const ASKS: [Asks; 44] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
+    Asks { command: "merge", typed: "merge b --keep-branches", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
     Asks {
@@ -1121,7 +1122,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 44] = [
+const CHANGES: [(&str, &[Between]); 45] = [
     (
         "merge b",
         &[
@@ -1136,6 +1137,7 @@ const CHANGES: [(&str, &[Between]); 44] = [
             Goes("b", "main"),
         ],
     ),
+    ("merge b --keep-branches", &[Both("a"), Both("b"), Rewritten("b"), OnTop, Goes("b", "main")]),
     (
         "fold",
         &[

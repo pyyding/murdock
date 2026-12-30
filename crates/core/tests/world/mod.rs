@@ -19,6 +19,7 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::journal::Recording;
 
 use super::support::*;
+#[allow(unused_imports)] // Not each law lets others in.
 pub use cast::{Cast, cast};
 
 pub struct World {

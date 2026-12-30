@@ -49,7 +49,7 @@ use murdock_core::flow::Report;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, ProviderKind};
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::effect::{Effect, after_merge};
+use murdock_core::stack::effect::{Effect, There, after_merge};
 use murdock_core::stack::rehearse::rehearse_sync;
 use murdock_core::stack::{Store, branch_states, sync, sync_after_merge, track};
 use proptest::prelude::*;
@@ -545,7 +545,7 @@ fn the_plan_says_what_stays(
     let runs = |b: &Built| {
         let infos = branch_states(&b.git, &b.forge, &Store::load(&b.git).unwrap(), &[]).unwrap();
         let open = b.forge.list_open_prs().unwrap();
-        let on = (&*b.git, &b.forge as &dyn Forge, true);
+        let on = (&*b.git, &b.forge as &dyn Forge, There::Goes);
         let after = after_merge(on, &open, &infos, &[&merged], strategy, &[]).unwrap();
         b.merge(shape.k, strategy);
         let report = sync_after_merge(&b.git, &b.forge, &after.agreed, true).unwrap();

@@ -14,7 +14,7 @@ use crate::{
 };
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Styled as _, div, relative,
+    ParentElement as _, Styled as _, div,
 };
 use murdock_core::config::RepoRef;
 use murdock_core::flow::Report;
@@ -159,12 +159,6 @@ impl DeclineAsk {
             Some(First::CheckOut | First::Fetch) => return None,
         })
     }
-}
-
-/// `shown`, with the room of the highest of `others`, which lie unseen over it.
-fn steady(shown: Div, others: impl IntoIterator<Item = Div>) -> Div {
-    let over = |el: Div| el.flex_none().w_full().ml(relative(-1.)).invisible();
-    div().flex().child(shown.flex_none().w_full()).children(others.into_iter().map(over))
 }
 
 /// The plan by the rows alone.
@@ -405,9 +399,6 @@ impl Main {
         let ask = self.running.decline.drawn()?;
         let host = self.repos.get(ask.repo)?.session.forge.kind();
         let (picks, reading) = (ask.picks(), ask.read.is_none());
-        let others = ask.others();
-        let after = |picks| ask.after(host, picks);
-        let unread = others.iter().map(|picks| div().child(after(*picks)));
         let choice = ask.plan.reach().filter(|_| !matches!(ask.read, Some(Err(_)))).map(|labels| {
             let ways = [("decline-one", false), ("decline-stack", true)].into_iter().zip(labels);
             let ways = ways.map(|((id, whole), label)| {
@@ -425,11 +416,10 @@ impl Main {
         let column = || div().flex().flex_col().gap_3();
         // The pull requests of a stack are a list, and what becomes of one is a paragraph.
         let lines = |picks: Picks| if picks.whole { column().gap_1() } else { column() };
-        let says = lines(picks)
-            .children(ask.says(picks).into_iter().map(|line| div().child(crate::select::read(line))));
-        let unsaid = others
-            .iter()
-            .map(|picks| lines(*picks).children(ask.says(*picks).into_iter().map(|line| div().child(line))));
+        let read = |line| div().child(crate::select::read(line));
+        let says = ask.says(picks);
+        let says = (!says.is_empty()).then(|| lines(picks).children(says.into_iter().map(read)));
+        let says = column().child(read(ask.after(host, picks))).children(says);
         let ticks = ask.ticks(picks).into_iter().map(|(tick, says, on, can)| -> AnyElement {
             let (id, seen) = match tick {
                 Tick::Also => ("decline-tick", "decline-also"),
@@ -448,10 +438,8 @@ impl Main {
             };
             div().debug_selector(|| seen.into()).child(el).into_any_element()
         });
-        let ticks = column().children(ticks);
-        let unticked = others.iter().map(|picks| {
-            column().children(ask.ticks(*picks).into_iter().map(|(_, says, ..)| tick_at_rest(t, says)))
-        });
+        let ticks: Vec<_> = ticks.collect();
+        let ticks = (!ticks.is_empty()).then(|| column().children(ticks));
         let act = ask.act(picks);
         let room = [&ask.acts[..], &ask.acts()].concat();
         let act = act.map(|label| {
@@ -473,11 +461,11 @@ impl Main {
             .high(ask.high)
             .title(title)
             .about(ask.title.clone())
-            .child(steady(div().child(crate::select::read(after(picks))), unread).items_start())
+            // What is pressed is over what it changes, so that nothing goes from under the pointer.
             .children(choice)
-            .child(steady(says, unsaid).items_start())
-            .child(steady(ticks, unticked).items_end())
-            .child(crate::settings::widgets::field("Why (optional)", &ask.why).draw(t))
+            .children(ticks)
+            .child(says)
+            .child(crate::settings::widgets::field("Why (optional)", &ask.why).fills().draw(t))
             .action(
                 button("decline-cancel", "Cancel")
                     .small()
@@ -764,7 +752,8 @@ mod tests {
         });
     }
 
-    /// The choice and the ticks move nothing in the card, and what is picked is what is done.
+    /// The choice moves nothing that is pressed next to it or under it, a tick moves no tick, and the field ends where it
+    /// did. What is picked is what is done.
     #[test]
     fn a_whole_stack_and_its_branches() {
         as_the_window(|cx| {
@@ -773,9 +762,12 @@ mod tests {
                 main.update(cx, |m, cx| m.ask_decline(0, one, cx));
                 cx.run_until_parked();
                 let places = |cx: &mut gpui::VisualTestContext| {
-                    ["button decline-one", "button decline-stack", "decline-off-origin", "button decline-go"]
-                        .map(|id| cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} is there")))
+                    let mut at = |id| cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} is there"));
+                    let still =
+                        ["button decline-one", "button decline-stack", "button decline-go"].map(&mut at);
+                    (still, at("field ").bottom())
                 };
+                let tick = |cx: &mut gpui::VisualTestContext| cx.debug_bounds("decline-off-origin").unwrap();
                 let at = places(cx);
                 let picks = |cx: &mut gpui::VisualTestContext| {
                     main.read_with(cx, |m, _| m.running.decline.as_ref().unwrap().picks())
@@ -784,15 +776,16 @@ mod tests {
                 press(cx, "button decline-stack");
                 cx.run_until_parked();
                 assert_eq!(places(cx), at);
+                let ticks = tick(cx);
                 if theirs {
                     assert!(!picks(cx).theirs);
                     press(cx, "decline-also");
                     cx.run_until_parked();
-                    assert_eq!(places(cx), at);
+                    assert_eq!((places(cx), tick(cx)), (at, ticks));
                 }
                 press(cx, "decline-off-origin");
                 cx.run_until_parked();
-                assert_eq!(places(cx), at);
+                assert_eq!((places(cx), tick(cx)), (at, ticks));
                 press(cx, "button decline-go");
                 cx.run_until_parked();
                 assert_eq!([goes(&fake, one).0, goes(&fake, two).0], [PrState::Declined; 2]);

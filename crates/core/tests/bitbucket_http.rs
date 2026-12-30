@@ -788,7 +788,10 @@ fn a_queued_merge_is_polled_to_its_result() {
         ]
     });
     let bb = client(&server).with_timeouts(Timeouts { retry_after: Duration::ZERO, ..Timeouts::default() });
-    assert_eq!(bb.merge(3, &MergeRequest::default()).unwrap(), MergeAnswer::Done);
+    let kept = MergeRequest { close_source_branch: false, kept: true, ..Default::default() };
+    assert_eq!(bb.merge(3, &kept).unwrap(), MergeAnswer::Done);
+    // Said, not left out: Bitbucket then goes by what the pull request was opened with.
+    assert_eq!(server.json("POST", &format!("{REPO}/3/merge"))["close_source_branch"], false);
     assert_eq!(server.find_all("GET", &format!("{REPO}/3/merge/task-status/42")).len(), 2);
     assert!(server.find_all("GET", &format!("{REPO}/3{DATED}")).is_empty(), "the result came from the poll");
 }

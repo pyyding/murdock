@@ -458,6 +458,7 @@ pub fn to_schedule(
         head: pr.source_commit.clone(),
         message: None,
         close_source_branch: false,
+        kept: false,
         named: None,
         told: Default::default(),
     })
@@ -702,11 +703,59 @@ fn sent(
     let apart = request.close_source_branch && !forge.capabilities().deletes_source_on_merge;
     let mut held = held_to(request, named, base);
     held.close_source_branch &= !apart;
+    let stays = match held.close_source_branch {
+        true => stays_for_others(forge, named),
+        false => None,
+    };
+    if let Some(why) = stays {
+        held.close_source_branch = false;
+        crate::progress::note(why);
+    }
     let merge = settle(forge, named, base, send(&held));
     if apart && !matches!(merge, Merge::Unknown { .. }) {
         delete_landed(forge, named, merge.landed());
     }
     merge
+}
+
+/// How many merge requests GitLab moves off the branch that its merge deletes.
+const GITLAB_MOVES: usize = 4;
+
+/// The open pull request of somebody else that is left on a branch that is gone, where the host deletes `branch` as it
+/// merges (`docs/hosts.md`). `lands`: those that merge along with it.
+pub(crate) fn left_on<'a>(
+    kind: super::ProviderKind,
+    open: &'a [PullRequest],
+    branch: &str,
+    lands: &dyn Fn(&PullRequest) -> bool,
+) -> Option<&'a PullRequest> {
+    use super::ProviderKind::{Bitbucket, GitHub, GitLab, Local};
+    let goes = || open.iter().filter(|p| p.destination_branch == branch && !lands(p));
+    let moved = |p: &PullRequest| match kind {
+        GitHub => true,
+        GitLab => !p.from_fork && goes().filter(|p| !p.from_fork).count() <= GITLAB_MOVES,
+        Bitbucket | Local => false,
+    };
+    goes().find(|p| !p.author_is_me && !moved(p))
+}
+
+/// Why the host is not asked to delete the branches of `named` as they merge.
+fn stays_for_others(forge: &dyn Forge, named: &[(u64, Option<&str>)]) -> Option<String> {
+    let host = forge.kind().label();
+    let on = || {
+        let open = forge.list_open_prs()?;
+        let lands = |p: &PullRequest| named.iter().any(|(id, _)| *id == p.id);
+        for (id, _) in named {
+            let b = &forge.get_pr(*id)?.source_branch;
+            if let Some(on) = left_on(forge.kind(), &open, b, &lands) {
+                return Ok(Some(format!("{b} stays on {host} while #{} goes to it", on.id)));
+            }
+        }
+        anyhow::Ok(None)
+    };
+    on().unwrap_or_else(|e| {
+        Some(format!("The branch stays on {host}, which did not say what goes to it: {e:#}"))
+    })
 }
 
 /// The branches of `landed`, on a host that deletes none as it merges.
@@ -727,11 +776,21 @@ pub(crate) fn delete_merged(
     pr: &PullRequest,
     head: Option<&str>,
 ) -> std::result::Result<(), String> {
+    delete_merged_by(forge, pr, head, |head| forge.delete_merged(pr.id, head))
+}
+
+/// The same, with `delete` to do it.
+pub(crate) fn delete_merged_by(
+    forge: &dyn Forge,
+    pr: &PullRequest,
+    head: Option<&str>,
+    delete: impl FnOnce(&str) -> anyhow::Result<()>,
+) -> std::result::Result<(), String> {
     let b = &pr.source_branch;
     let gone = forge.open_into(b).and_then(|on| match (on.first(), head) {
         (Some(on), _) => Err(anyhow::anyhow!("#{on} goes to it")),
         (None, None) => Err(anyhow::anyhow!("the commit that merged is not known")),
-        (None, Some(head)) => forge.delete_merged(pr.id, head),
+        (None, Some(head)) => delete(head),
     });
     gone.map_err(|why| {
         tracing::warn!(target: "murdock::http", "{b} not deleted after its merge: {why:#}");
@@ -789,6 +848,11 @@ pub(crate) fn schedule(
         true => Ok(Scheduled::Merged),
         false => Ok(Scheduled::Waiting),
     }
+}
+
+/// Takes back `schedule`.
+pub(crate) fn cancel_schedule(forge: &dyn Forge, id: u64) -> anyhow::Result<()> {
+    forge.cancel_auto_merge(id)
 }
 
 pub fn read(forge: &dyn Forge, pr: &PullRequest) -> Option<MergeRules> {

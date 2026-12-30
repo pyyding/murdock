@@ -141,6 +141,10 @@ pub struct Plan {
     pub stood: BTreeMap<String, Stood>,
     /// The bases among what it lands, which no merge deletes.
     pub stay: std::collections::BTreeSet<String>,
+    /// The person keeps every branch it lands, here and on the host.
+    pub keep: bool,
+    /// The worktrees that go with what lands, each named to the person.
+    pub trees: Vec<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -586,6 +590,8 @@ pub fn plan_as(
         approvals_required: false,
         stood: BTreeMap::new(),
         stay: Default::default(),
+        keep: false,
+        trees: Vec::new(),
     };
     if plan.one_request
         && let Some(reason) = crosses
@@ -1253,7 +1259,12 @@ pub fn one(
     again: bool,
 ) -> Merge {
     let mut request = request.clone();
+    if request.kept {
+        request.close_source_branch = false;
+    }
     if request.close_source_branch {
+        // What goes to it may be another by now.
+        forge.forget_list();
         use super::bases::Keep;
         let keep = git.map_or_else(|| Ok(Keep::named(forge, Vec::new())), |git| Keep::of(git, forge));
         match keep.and_then(|keep| Ok(keep.why(&forge.get_pr(id)?.source_branch, Some(id)))) {
@@ -1295,23 +1306,47 @@ pub fn one(
     if let Err(why) = builds_let(Some(git), forge, id, &request, again) {
         return Merge::refused(why);
     }
+    // Before it is asked, as the merge may be made and never answered.
+    if let Err(why) = note_kept(git, forge, id, request.kept) {
+        return Merge::refused(why);
+    }
     let was = if again { "it was not asked again" } else { "nothing was merged" };
     let still = || shown.map_or(Ok(()), |shown| shown.holds(git, request.head.as_deref(), was));
-    match rules::merge_into_if(forge, id, into, &request, still) {
-        Merge::Unknown { landed, why, asked } => {
-            Noted::replace(git, &[id], Some(asked.clone()));
-            Merge::Unknown { landed, why, asked }
-        }
+    let answer = match rules::merge_into_if(forge, id, into, &request, still) {
         Merge::Refused { landed, why } if again => match still_asked(git, forge, &[id]) {
-            Look::Waits(asked) => Merge::Unknown { landed, why: format!("{why:#}"), asked },
+            Look::Waits(asked) => return Merge::Unknown { landed, why: format!("{why:#}"), asked },
             _ => Merge::Refused { landed, why },
         },
-        landed => {
-            if again {
-                Noted::replace(git, &[id], None);
-            }
-            landed
-        }
+        answer => answer,
+    };
+    match &answer {
+        Merge::Unknown { asked, .. } => Noted::replace(git, &[id], Some(asked.clone())),
+        Merge::Refused { .. } if request.kept => not_kept(git, note_kept(git, forge, id, false)),
+        Merge::Refused { .. } => {}
+        _ if again => Noted::replace(git, &[id], None),
+        _ => {}
+    }
+    answer
+}
+
+/// What the host was told stands where this fails. The branch is then kept, which loses nothing.
+fn not_kept(git: &Git, noted: Result<()>) {
+    if let Err(e) = noted {
+        tracing::warn!(target: "murdock::stack", "a branch is still noted as kept in {}: {e:#}", git.root().display());
+    }
+}
+
+/// What a merge that waits for its builds says beside its button, which has no tick, where the branch is kept.
+pub fn stays_later(branch: &str) -> String {
+    format!("{branch} stays after the merge, as your last merge here kept its branch")
+}
+
+/// Whether the branch of `id` is to stay once that merged.
+fn note_kept(git: &Git, forge: &dyn Forge, id: u64, keep: bool) -> Result<()> {
+    let pr = forge.get_pr(id)?;
+    match pr.is_strangers() {
+        true => Ok(()),
+        false => Store::note_kept(git, &[(&pr.source_branch, id)], keep),
     }
 }
 
@@ -1346,7 +1381,19 @@ pub fn schedule(
         Some((git, shown)) => shown.holds(git, request.head.as_deref(), "the host was asked nothing"),
         None => Ok(()),
     };
+    if let Some(git) = git {
+        note_kept(git, forge, id, request.kept)?;
+    }
     rules::schedule(forge, id, into, request, still)
+}
+
+/// Takes back `schedule`.
+pub fn cancel_schedule(git: Option<&Git>, forge: &dyn Forge, id: u64) -> Result<()> {
+    rules::cancel_schedule(forge, id)?;
+    if let Some(git) = git {
+        not_kept(git, note_kept(git, forge, id, false));
+    }
+    Ok(())
 }
 
 /// Merge what `plan` names, bottom first. Before its first write it looks: at a merge the host was
@@ -1414,8 +1461,14 @@ pub fn run_as(git: &Recording, forge: &dyn Forge, plan: &Plan, again: bool) -> R
     if moved.is_empty() {
         moved.extend(plan.steps.iter().filter_map(|s| began_meanwhile(forge, s)));
     }
+    let mine = |s: &&Step| !open.iter().any(|pr| pr.id == s.pr && pr.is_strangers());
+    let lands: Vec<_> = plan.steps.iter().filter(mine).map(|s| (s.branch.as_str(), s.pr)).collect();
     let mut report = match moved.is_empty() {
-        true => ran(git, forge, plan, &held)?,
+        true => {
+            // Before the first is asked, as a merge may be made and never answered.
+            Store::note_kept(git, &lands, plan.keep)?;
+            ran(git, forge, plan, &held)?
+        }
         false => stop(0, moved.join(". "), Next::PlanAgain),
     };
     match report.stopped.as_mut() {
@@ -1429,6 +1482,13 @@ pub fn run_as(git: &Recording, forge: &dyn Forge, plan: &Plan, again: bool) -> R
         }
         None if again => Noted::replace(git, &ids, None),
         _ => {}
+    }
+    // By the last word on it: one the host may still merge stays noted.
+    if plan.keep && !report.stopped.as_ref().is_none_or(|s| matches!(s.next, Next::CheckHost(_))) {
+        let open = plan.steps.iter().skip(plan.landed(&report)).map(|s| s.pr);
+        let open: Vec<u64> = open.collect();
+        let left: Vec<_> = lands.into_iter().filter(|(_, pr)| open.contains(pr)).collect();
+        not_kept(git, Store::note_kept(git, &left, false));
     }
     Ok(report)
 }
@@ -1824,7 +1884,8 @@ fn one_by_one(r: &mut Run) -> Result<Report> {
         let req = |strategy| MergeRequest {
             strategy,
             message: plan.message(step),
-            close_source_branch: !plan.stay.contains(&step.branch),
+            close_source_branch: !plan.stay.contains(&step.branch) && !plan.keep,
+            kept: plan.keep,
             head: Some(tip.clone()),
             named: None,
             told: Told::Fine,
@@ -2625,7 +2686,8 @@ fn run_on_host(forge: &dyn Forge, plan: &Plan) -> Result<Report> {
     let req = MergeRequest {
         strategy: plan.strategy,
         message: None,
-        close_source_branch: plan.stay.is_empty(),
+        close_source_branch: plan.stay.is_empty() && !plan.keep,
+        kept: plan.keep,
         head: Some(top.tip.clone()),
         named: None,
         told: Told::Fine,

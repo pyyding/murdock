@@ -253,11 +253,6 @@ pub(super) fn since_it_merged(b: &str, id: u64) -> Left {
     Left::of(b, format!("{why}. Push {b}, or delete it if nobody needs them"))
 }
 
-/// Why a branch that merged stays where another worktree has it.
-pub(super) fn in_a_worktree() -> String {
-    format!("{}. Remove that, then sync", super::effect::ELSEWHERE)
-}
-
 /// The checkout is not on the branch it was on, which may be `gone`.
 pub(super) fn on_another(now: &str, gone: Option<&String>) -> String {
     let why = gone.map(|b| went(b)).unwrap_or_default();

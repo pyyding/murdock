@@ -832,7 +832,6 @@ impl Main {
                 way_back: None,
                 budget_warned: false,
                 limited_until: None,
-                remove_after_sync: Vec::new(),
                 merge: Default::default(),
                 merge_strategy: MergeStrategy::Squash,
                 pending_merge: None,

@@ -817,7 +817,7 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             said.say(format!("Cancel auto-merge for #{id} ({})", pr.title));
             said.say(format!("{} at {at} → {}", pr.source_branch, pr.destination_branch));
             if said.ask(args, "Cancel it?")? {
-                forge.cancel_auto_merge(id)?;
+                murdock_core::stack::merge::cancel_schedule(s.git().ok(), forge, id)?;
                 println!("Cancelled auto-merge for #{id}");
             }
         }

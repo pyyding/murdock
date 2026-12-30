@@ -369,7 +369,7 @@ pub fn plan(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) -> 
     plan.guessed =
         plan.stack.iter().filter(through).find_map(|one| match keep.why(&one.branch, Some(one.pr))? {
             Stays::NotKnown(host) => Some(not_known(host, &one.branch)),
-            Stays::Base => None,
+            Stays::Base | Stays::Kept => None,
         });
     let Some(git) = git else {
         plan.what_goes(None, forge, (&pr, &open), &keep)?;
@@ -421,7 +421,7 @@ impl Plan {
         let also = open.iter().find(|p| p.id != id && !p.from_fork && p.source_branch == pr.source_branch);
         let why = match (also, keep.why(&plan.branch, Some(id))) {
             (Some(p), _) => Some(format!("#{} is open from it too", p.id)),
-            (None, Some(Stays::Base)) => Some("others build on it".to_string()),
+            (None, Some(Stays::Base | Stays::Kept)) => Some("others build on it".to_string()),
             (None, Some(Stays::NotKnown(host))) => {
                 plan.unsure = Some(not_known(host, &plan.branch));
                 None

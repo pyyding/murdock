@@ -22,10 +22,12 @@ pub enum Why {
     Declined,
     /// Neither: somebody deleted it on origin, say.
     Elsewhere,
+    /// Any of these, and its folder goes too: that is the person's, or their tool's.
+    InWorktree,
 }
 
 impl Why {
-    pub const ALL: [Why; 4] = [Why::Merged, Why::OnTrunk, Why::Declined, Why::Elsewhere];
+    pub const ALL: [Why; 5] = [Why::Merged, Why::OnTrunk, Why::Declined, Why::Elsewhere, Why::InWorktree];
 
     pub fn title(self, trunk: &str) -> String {
         match self {
@@ -33,6 +35,7 @@ impl Why {
             Why::OnTrunk => format!("On {trunk}, without a merged pull request"),
             Why::Declined => "Declined, and the commits are kept".into(),
             Why::Elsewhere => "The commits are on another branch".into(),
+            Why::InWorktree => "Open in a worktree".into(),
         }
     }
 
@@ -74,6 +77,7 @@ pub enum Hold {
     Uncommitted,
     Theirs,
     Base,
+    Kept,
     InUse,
     Unheard,
 }
@@ -90,6 +94,8 @@ impl Hold {
             Hold::Theirs => "have somebody else's pull request going to them",
             Hold::Base if one => "has others that build on it",
             Hold::Base => "have others that build on them",
+            Hold::Kept if one => "was kept by you",
+            Hold::Kept => "were kept by you",
             Hold::InUse if one => "is in use",
             Hold::InUse => "are in use",
             Hold::Unheard => "could not be checked, as origin did not answer",
@@ -124,6 +130,8 @@ impl Residue<'_> {
 pub struct Shown {
     pub tips: BTreeMap<String, String>,
     pub prs: BTreeSet<u64>,
+    /// The worktrees that go, by the branch each has open.
+    pub trees: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,8 +157,9 @@ pub fn survey(git: &Git, forge: &dyn Forge, branches: &[String], stays: Vec<Stay
     let mut all = Survey { trunk: trunk.clone(), goes: Vec::new(), stays, off_origin: BTreeSet::new() };
     for b in branches {
         let mut stay = |hold, says: String| all.stays.push(Stay { branch: b.clone(), hold, says });
-        if keep.told(b) {
-            stay(Hold::Base, bases::Stays::Base.says(b));
+        if let Some(why) = keep.told(b) {
+            let hold = if why == bases::Stays::Kept { Hold::Kept } else { Hold::Base };
+            stay(hold, why.says(b));
             continue;
         }
         if let Some(why) = cleans.kept.get(b) {
@@ -185,6 +194,7 @@ pub fn survey(git: &Git, forge: &dyn Forge, branches: &[String], stays: Vec<Stay
         let pr = prs.get(b);
         let kept_in = cleans.places.get(b).cloned();
         let why = match pr.map(|p| p.state) {
+            _ if worktree.is_some() => Why::InWorktree,
             Some(PrState::Merged) => Why::Merged,
             Some(PrState::Declined) => Why::Declined,
             _ if kept_in.as_ref() == Some(&trunk) => Why::OnTrunk,
@@ -293,6 +303,11 @@ impl Survey {
         Shown {
             tips: self.picked(picked).iter().map(|g| (g.branch.clone(), g.tip.clone())).collect(),
             prs: self.moves(picked).into_iter().map(|(id, ..)| id).collect(),
+            trees: self
+                .picked(picked)
+                .iter()
+                .filter_map(|g| Some((g.branch.clone(), g.worktree.clone()?)))
+                .collect(),
         }
     }
 
