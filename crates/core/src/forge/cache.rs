@@ -1524,14 +1524,12 @@ impl Forge for Cached {
                 None => match open.iter().find(|p| p.is_of(b)).filter(|p| !p.partial) {
                     Some(pr) => {
                         self.settled(epoch, |entries| {
-                            let Some((given_at, at)) =
-                                entries.get(&Key::List).map(|e| (e.given_at, e.vouched_at))
-                            else {
-                                return;
-                            };
+                            let Some(list) = entries.get(&Key::List) else { return };
+                            // As old as the list, also where a write made that old and this read may not ask.
                             let entry = Entry {
-                                vouched_at: at,
-                                ..Entry::new(given_at, None, Value::Branch(Some(pr.clone())))
+                                vouched_at: list.vouched_at,
+                                written_since: list.written_since,
+                                ..Entry::new(list.given_at, None, Value::Branch(Some(pr.clone())))
                             };
                             entries.insert(Key::Branch((*b).to_string()), entry);
                         });

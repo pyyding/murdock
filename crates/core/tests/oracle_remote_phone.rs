@@ -3845,13 +3845,34 @@ fn a_pull_from_the_phone_keeps_what_was_reworded_here() {
     let page = w.get("change?branch=low");
     assert!(ops(&page).contains(&"pull".into()), "{page}");
     let plan = w.get("plan?branch=low&op=pull");
-    assert_eq!(plan["steps"][1], "Put origin/low's new commits on top of low", "{plan}");
-    assert!(plan["notes"][0]["says"].as_str().unwrap().contains("your commits stay as they are"), "{plan}");
+    assert_eq!(plan["steps"][1], "Get t’s commit into low", "{plan}");
+    assert_eq!(plan["steps"][2], "Keep my 1 commit under theirs, as low was rewritten here", "{plan}");
+    let on = |id: &str| plan["ways"].as_array().unwrap().iter().any(|w| w["id"] == id && w["on"] == true);
+    assert!(on("both") && !on("theirs"), "{plan}");
     let done = act(&plan);
     assert_eq!(done.status, 200, "{}", done.body);
-    assert!(done.body.to_string().contains("Pulled low: 1 commit from origin"), "{}", done.body);
+    assert!(done.body.to_string().contains("Pulled low: got t’s commit"), "{}", done.body);
     assert_eq!(sh(&w.work, &["log", "--format=%s", "main..low"]), "A teammate's\nLow, said better");
     assert_eq!(sh(&w.work, &["rev-parse", "low~1"]), mine);
+}
+
+/// Only theirs, picked on the phone: the plan names what leaves, and it is that plan that runs.
+#[test]
+fn a_pull_from_the_phone_can_take_only_theirs() {
+    let w = World::new(false);
+    commit(&w.work, "mine.txt", "mine\n", "Not sent yet");
+    let origin = sh(&w.work, &["remote", "get-url", "origin"]);
+    mate_pushes(Path::new(&origin), "low", ("theirs.txt", "theirs\n"), "A teammate's");
+    sh(&w.work, &["fetch", "-q"]);
+    let shown = w.get("plan?branch=low&op=pull");
+    let plan = w.get("plan?branch=low&op=pull&how=theirs");
+    assert_ne!(shown["fingerprint"], plan["fingerprint"], "one is not a yes to the other");
+    assert!(plan["notes"].to_string().contains("“Not sent yet”"), "{plan}");
+    let act = json!({ "branch": "low", "op": "pull", "fingerprint": plan["fingerprint"], "how": "theirs" });
+    let done = w.post("act", act);
+    assert_eq!(done.status, 200, "{}", done.body);
+    assert_eq!(sh(&w.work, &["rev-parse", "low"]), sh(&w.work, &["rev-parse", "origin/low"]));
+    assert!(!done.body.to_string().contains("Push when ready"), "{}", done.body);
 }
 
 /// A merge from the phone keeps a base, here and on the host, and its plan says so in the words of the window and the

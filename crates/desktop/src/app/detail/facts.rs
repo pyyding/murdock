@@ -143,6 +143,8 @@ struct BitsCtx<'a> {
     rows_unpushed: bool,
     /// What that push brings besides, where it rewrites.
     new: &'a [String],
+    /// Something here was on the host and is gone there, so the lines it lacks are not what waits for a push.
+    gone: bool,
     first: Option<First>,
     /// A push on its way for the branch, laid over what the refs say.
     push: PushView<'a>,
@@ -231,20 +233,17 @@ impl Main {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.go_in_place(page.clone(), cx)))
     }
 
-    /// `behind`: origin has all that is here, and more.
-    fn pull_button(&self, repo: usize, branch: &str, behind: bool, cx: &mut Context<Self>) -> Button {
+    /// `says`: what it does (`BranchInfo::pull_says`).
+    fn pull_button(&self, repo: usize, branch: &str, says: String, cx: &mut Context<Self>) -> Button {
         let branch = branch.to_string();
         button("pull", "Pull")
             .icon(Icon::Pull)
             .primary()
             .small()
             .pressed(self.turn_of(repo, &branch).is_some())
-            .tooltip(match behind {
-                true => "Bring origin's commits here",
-                false => "Bring theirs here beside my commits, then Push",
-            })
+            .tooltip(says)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.stack_op(repo, StackOp::Pull(branch.clone()), cx)
+                this.stack_op(repo, StackOp::Pull { branch: branch.clone(), take: None }, cx)
             }))
     }
 
@@ -449,6 +448,7 @@ impl Main {
         let rows_unpushed = self.unpushed(repo, d);
         let row = self.row_of_page(repo, d);
         let new = row.as_ref().map(|r| r.facts.new.as_slice()).unwrap_or_default();
+        let gone = row.as_ref().is_some_and(|r| r.facts.gone_there > 0);
         let first = self.first_of_page(repo, d, row.as_ref());
         let ctx = BitsCtx {
             repo,
@@ -460,6 +460,7 @@ impl Main {
             rows_unpushed,
             push,
             new,
+            gone,
             first,
         };
         let at = self.crumb_at(d.pr.as_ref().map(|p| p.id));
@@ -667,8 +668,9 @@ impl Main {
                     // A push would open it onto what is gone.
                     (Some(_), _) if local_repo || nowhere => {}
                     (Some(_), _) if matches!(ctx.first, Some(First::Own(Op::Pull { .. }))) => {
-                        let behind = matches!(row, Some(BranchState::Behind { .. }));
-                        bar.act(self.pull_button(repo, &l.branch, behind, cx));
+                        let info = self.info_of(repo, &l.branch);
+                        let says = info.and_then(|i| i.pull_says()).unwrap_or_default();
+                        bar.act(self.pull_button(repo, &l.branch, says, cx));
                     }
                     (Some(_), Some(wait)) => {
                         if matches!(wait, offers::Wait::NotPushed(_))
@@ -828,8 +830,8 @@ impl Main {
                         bar.act_drawn(el, instead);
                     }
                 }
-                Some(state @ (BranchState::RemoteChanged | BranchState::Behind { .. })) => {
-                    let behind = matches!(state, BranchState::Behind { .. });
+                Some(BranchState::RemoteChanged | BranchState::Behind { .. }) => {
+                    let over = info.is_some_and(|i| i.pushes_over());
                     let only = info.map(|i| i.origin_only.as_slice()).unwrap_or_default();
                     let mut authors: Vec<&str> = Vec::new();
                     for c in only {
@@ -838,7 +840,10 @@ impl Main {
                         }
                     }
                     let said = match (only.len(), authors.as_slice()) {
-                        (0, _) => "origin has commits not here".to_string(),
+                        (0, _) => match info.map_or(0, |i| i.facts.gone_there) {
+                            0 => "origin has commits not here".to_string(),
+                            n => format!("{} gone from origin", commit_count(n)),
+                        },
                         (n, [one]) => format!("origin has {} not here · {one}", commit_count(n)),
                         (n, _) => {
                             format!("origin has {} not here · {} authors", commit_count(n), authors.len())
@@ -859,21 +864,19 @@ impl Main {
                         .join("\n");
                     let mut p = pill(said, Tone::Warning).read();
                     if !listed.is_empty() {
-                        p = p.tooltip(match behind {
-                            true => format!("{listed}\n\nPull brings these here"),
-                            false => format!(
-                                "Not pushed from this repository:\n{listed}\n\nPull brings these here and keeps my \
-                                 commits; Force push drops them from origin"
-                            ),
+                        p = p.tooltip(match over {
+                            false => format!("{listed}\n\nPull gets these"),
+                            true => format!("{listed}\n\nPull gets these. Force push drops them from origin"),
                         });
                     }
                     meta_row = meta_row.child(p);
-                    bar.act(self.pull_button(repo, &branch, behind, cx));
-                    if !behind {
+                    let says = info.and_then(|i| i.pull_says()).unwrap_or_default();
+                    bar.act(self.pull_button(repo, &branch, says, cx));
+                    if over {
                         let over = button("push-over", "Force push")
                             .icon(Icon::Push)
                             .small()
-                            .tooltip(format!("Replace what origin/{branch} holds with my commits"));
+                            .tooltip(format!("Replace what origin has of {branch} with my commits"));
                         bar.second(
                             Keep::Second,
                             self.push_drawn(over, repo, &branch).on_click(cx.listener(
@@ -1376,6 +1379,7 @@ impl crate::app::state::OnScreen {
                 )
             }
             NotPushed::No => {}
+            NotPushed::Lines(_) if ctx.gone => {}
             NotPushed::Lines(ahead) => meta_row = meta_row.child(not_pushed(ahead, ctx.new)),
             NotPushed::Some => {
                 meta_row = meta_row.child(

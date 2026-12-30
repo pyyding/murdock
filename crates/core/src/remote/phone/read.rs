@@ -137,7 +137,13 @@ impl Reading {
                     unbuilt: d.unbuilt,
                     rules,
                     tasks: d.tasks,
-                    commits: d.commits.into_iter().rev().map(commit).collect(),
+                    commits: (d.commits.into_iter().rev())
+                        .map(|r| crate::session::CommitRow {
+                            unpushed: d.on_origin.lacks(&r.commit.sha),
+                            ..r
+                        })
+                        .map(commit)
+                        .collect(),
                     docs: d.docs,
                     commit: None,
                     rev: String::new(),

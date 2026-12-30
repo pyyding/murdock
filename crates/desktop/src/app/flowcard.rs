@@ -32,8 +32,8 @@ use murdock_core::{
 use std::{sync::Arc, time::Duration};
 
 use murdock_core::progress::{Progress, State, Step};
-use murdock_core::stack::newer;
 use murdock_core::stack::plan::{self as flow_plan, Plan};
+use murdock_core::stack::{Take, newer};
 
 use crate::icon;
 
@@ -50,7 +50,7 @@ impl Work {
     fn title(&self) -> String {
         match self {
             Work::Stack(StackOp::Update(b)) => format!("Restack {b}"),
-            Work::Stack(StackOp::Pull(b)) => format!("Pull origin/{b} into {b}"),
+            Work::Stack(StackOp::Pull { branch, .. }) => format!("Pull {branch}"),
             Work::Stack(StackOp::PushOver(b)) => format!("Push {b} over origin"),
             Work::Stack(StackOp::PushTrunk(b)) => format!("Push {b}"),
             Work::Stack(StackOp::Delete(b)) => format!("Delete {b}"),
@@ -81,7 +81,7 @@ impl Work {
         match self {
             Work::Stack(StackOp::Update(_)) => "Restack",
             Work::Stack(StackOp::SyncPr { how, .. }) => newer::verb(*how, plan),
-            Work::Stack(StackOp::Pull(_)) => "Pull",
+            Work::Stack(StackOp::Pull { .. }) => "Pull",
             Work::Stack(StackOp::PushOver(_)) => "Force push",
             Work::Stack(StackOp::Delete(_)) => "Delete",
             Work::Stack(StackOp::PutOn { onto, .. }) => return format!("Put on {onto}").into(),
@@ -111,7 +111,7 @@ impl Work {
             StackOp::Update(_)
                 | StackOp::PutOn { .. }
                 | StackOp::SyncPr { .. }
-                | StackOp::Pull(_)
+                | StackOp::Pull { .. }
                 | StackOp::PushOver(_)
                 | StackOp::PushTrunk(_)
                 | StackOp::Delete(_)
@@ -378,6 +378,8 @@ impl Main {
             Work::Stack(StackOp::SyncPr { .. }) => 3,
             // The answer may open what it sits on, point it there, and say what each of the two brings.
             _ if self.asked_of(repo, work).is_some() => 5,
+            // It names what is gone and what leaves, over two lines each.
+            Work::Stack(StackOp::Pull { .. }) => 7,
             _ => 2,
         };
         plan_height(steps)
@@ -403,15 +405,27 @@ impl Main {
         }
     }
 
-    /// The choice on the card. What stood goes on standing until the other plan is read, so all of it turns at once.
     fn other_way(&mut self, how: SyncHow, cx: &mut Context<Self>) {
-        let Some(card) = self.cards.flow_card.as_ref() else { return };
-        let Some(Work::Stack(StackOp::SyncPr { branch, onto, how: now })) = &card.work else { return };
-        if *now == how {
-            return;
+        let work = self.cards.flow_card.as_ref().and_then(|card| card.work.as_ref());
+        let Some(Work::Stack(StackOp::SyncPr { branch, onto, how: now })) = work else { return };
+        if *now != how {
+            let (branch, onto) = (branch.clone(), onto.clone());
+            self.turn_card(Work::Stack(StackOp::SyncPr { branch, onto, how }), cx);
         }
+    }
+
+    fn other_take(&mut self, take: Take, cx: &mut Context<Self>) {
+        let work = self.cards.flow_card.as_ref().and_then(|card| card.work.as_ref());
+        let Some(Work::Stack(StackOp::Pull { branch, take: now })) = work else { return };
+        if *now != Some(take) {
+            self.turn_card(Work::Stack(StackOp::Pull { branch: branch.clone(), take: Some(take) }), cx);
+        }
+    }
+
+    /// The choice on the card. What stood goes on standing until the other plan is read, so all of it turns at once.
+    fn turn_card(&mut self, work: Work, cx: &mut Context<Self>) {
+        let Some(card) = self.cards.flow_card.as_ref() else { return };
         let (repo, said) = (card.repo, card.said());
-        let work = Work::Stack(StackOp::SyncPr { branch: branch.clone(), onto: onto.clone(), how });
         let was = self.cards.flow_card.take().and_then(|c| c.plan.or(c.was));
         self.propose(repo, work, cx);
         if let Some(card) = self.cards.flow_card.as_mut() {
@@ -907,6 +921,17 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
             });
             Some(crate::ui::segments(t, ways.into()))
         }
+        Some(Work::Stack(StackOp::Pull { take: picked, .. })) => plan.and_then(|p| p.keeps).map(|keeps| {
+            let ways = flow_plan::Keeps::WAYS.map(|take| {
+                let id = if take == Take::Theirs { "flow-theirs" } else { "flow-both" };
+                let press = cx.listener(move |this, _: &ClickEvent, _, cx| this.other_take(take, cx));
+                button(id, keeps.label(take))
+                    .small()
+                    .selected(take == picked.unwrap_or(keeps.take))
+                    .on_click(press)
+            });
+            crate::ui::segments(t, ways.into())
+        }),
         _ => None,
     };
     let ready = matches!(&card.plan, Some(Ok(p)) if p.blocked.is_none() && !p.steps.is_empty());
@@ -964,7 +989,15 @@ fn read_plan(session: &Session, work: &Work, status: Option<&BranchStatus>) -> a
         let work = Work::Stack(StackOp::Rename { from: from.clone(), to: to.clone(), approved });
         return Ok(Read { plan: shown, work: Some(work), clean: None });
     }
-    read_plan_of(session, work, status).map(|plan| Read { plan, ..Read::default() })
+    let plan = read_plan_of(session, work, status)?;
+    // What it opens with is what runs.
+    let opened = match (work, plan.keeps) {
+        (Work::Stack(StackOp::Pull { branch, .. }), Some(keeps)) => {
+            Some(Work::Stack(StackOp::Pull { branch: branch.clone(), take: Some(keeps.take) }))
+        }
+        _ => None,
+    };
+    Ok(Read { plan, work: opened, clean: None })
 }
 
 fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -> anyhow::Result<Plan> {
@@ -979,7 +1012,7 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
                 StackOp::Update(b) => flow_plan::restack(git, forge, b),
                 StackOp::SyncPr { branch, how, .. } => flow_plan::sync_pr(git, forge, branch, *how),
                 StackOp::PutOn { branch, onto } => flow_plan::put_on(git, forge, branch, onto),
-                StackOp::Pull(b) => flow_plan::pull(git, b),
+                StackOp::Pull { branch, take } => flow_plan::pull_as(git, branch, *take),
                 StackOp::PushOver(b) => flow_plan::push_over(git, Some(forge), b),
                 StackOp::PushTrunk(b) => flow_plan::push_trunk(git, b),
                 StackOp::Delete(b) => flow_plan::delete(git, forge, b),

@@ -741,7 +741,7 @@ fn a_branch_someone_else_pushed_to_is_pulled_or_pushed_over() {
     assert_eq!(BranchState::RemoteChanged.action(), Some(Action::Pull));
 
     let msg = pull_remote(&git, "feat-b").unwrap();
-    assert!(msg.contains(": 1 commit from origin"), "{msg}");
+    assert!(msg.contains("got t’s commit"), "{msg}");
     let subjects = git.subjects("feat-a", "feat-b").unwrap();
     assert_eq!(subjects, vec!["b: mine", "theirs", "b: add bee"]);
     assert_eq!(by_branch("feat-b"), BranchState::Unpushed { ahead: 1 });

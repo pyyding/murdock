@@ -502,9 +502,7 @@ pub(super) fn state_says(state: &BranchState) -> String {
         BranchState::Unmergeable { onto } => format!("Merging it into {onto} would conflict"),
         BranchState::Outdated { .. } => state.pill(),
         BranchState::Conflict => murdock_core::notice::capitalised(&Unfinished::Rebase.says()),
-        BranchState::RemoteChanged => {
-            "Origin has commits this repository never pushed: Pull, or Force push from the menu".into()
-        }
+        BranchState::RemoteChanged => "It was changed on origin: Pull gets it as it is there".into(),
         BranchState::Behind { by } => format!(
             "Origin has {} on top of what is here: Pull brings {} in",
             commit_count(*by),
@@ -531,7 +529,8 @@ pub(super) fn state_says(state: &BranchState) -> String {
 
 /// The same of a whole row, which knows besides whether its branch was rewritten here.
 pub(super) fn row_says(info: &BranchInfo) -> String {
-    murdock_core::stack::newer::sentence(info).unwrap_or_else(|| state_says(&info.state))
+    let newer = murdock_core::stack::newer::sentence(info);
+    newer.or_else(|| info.pull_says()).unwrap_or_else(|| state_says(&info.state))
 }
 
 fn shown_as(state: &BranchState) -> Option<BranchState> {

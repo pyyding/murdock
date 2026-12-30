@@ -14,10 +14,10 @@
 //! which may be my own other machine, nothing, up to two commits, one with my own change under another message,
 //! that and one with my message on another change, the newest amended, or the branch put on a moved trunk. The
 //! branch in a stack or in none, checked out or not.
-//! Held apart: what was pushed and somebody took off or rewrote on origin, which is theirs to say (decision 7), and
+//! Held apart: what was pushed and somebody took off or rewrote on origin (`oracle_stack_handover`), and
 //! merges in what is moved, which stop it (`stack_pull`).
 //! Reference: each commit's message and the lines it adds, read before the pull and after it with plain git.
-//! Production path: `murdock_core::stack::{pull_remote, push_branch}`, and `stack::plan::pull`, which has to say the
+//! Production path: `murdock_core::stack::{pull_remote, push_branch}`, and `stack::plan::pull_as`, which has to say the
 //! same first.
 //! Prove it rejects: `the_check_sees_a_reworded_commit_that_is_gone`, `the_check_sees_messages_that_changed_places`.
 
@@ -27,7 +27,7 @@ mod support;
 use std::path::Path;
 
 use murdock_core::git::journal::{self, By};
-use murdock_core::stack::{PutsBack, Store, plan, pull_remote, push_branch, track};
+use murdock_core::stack::{PutsBack, Store, Take, plan, pull_remote, push_branch, track};
 use proptest::prelude::*;
 use support::*;
 
@@ -319,10 +319,16 @@ fn holds(
     // Not trunk's, which the branch was put on, or theirs, which it was made on.
     let mut made = commits(&work, &format!("{pushed}..feat"));
     made.retain(|c| c.0.starts_with("me: ") && !put_on.contains(c));
+    if theirs == Mate::Amend {
+        // What they took off is theirs to say, also where it was put on a moved trunk here.
+        let sent = commits(&work, &format!("{first}..{pushed}"));
+        let there = commits(&mate, &format!("{first}..feat"));
+        made.retain(|c| !sent.contains(c) || there.contains(c));
+    }
     let old = commits(&work, &format!("feat..{pushed}"));
     let here_before = commits(&work, &format!("{first}..feat"));
     sh(&work, &["fetch", "-q"]);
-    let shown = plan::pull(&git, "feat").unwrap();
+    let shown = plan::pull_as(&git, "feat", Some(Take::Both)).unwrap();
     prop_assert_eq!(&sh(&work, &["rev-parse", "feat"]), &was, "the plan moved it");
     let pulled = pull_remote(&git, "feat");
     let now = sh(&work, &["rev-parse", "feat"]);

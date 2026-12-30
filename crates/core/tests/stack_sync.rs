@@ -833,13 +833,17 @@ fn a_sync_leaves_a_branch_that_somebody_took_a_commit_off_on_origin() {
         let report = sync(&m.git, &m.forge).unwrap();
         let why = &report.stopped.as_ref().unwrap().reason;
         assert!(why.contains("took 1 commit off origin/beta") && why.contains("beta-2"), "{why}");
-        assert!(why.contains("gamma, delta") && why.contains("drop it here"), "{why}");
+        assert!(why.contains("gamma, delta") && why.contains("pull it to take that off here too"), "{why}");
         assert_eq!(["beta", "gamma", "delta"].map(|b| m.at(b)), was);
         assert!(!m.git.branch_exists("alpha"), "{:?}", report.done);
         assert!(report.done.contains(&"#5 sigma: restacked and pushed".to_string()), "{:?}", report.done);
 
         match put_back {
             true => drop(puts_back(&m.git, "beta").unwrap()),
+            false if fetched => {
+                murdock_core::stack::pull_remote(&m.git, "beta").unwrap();
+                assert_eq!(m.at("beta").0, m.at("beta").1);
+            }
             false => drop(sh(&m.work, &["branch", "-f", "beta", "origin/beta"])),
         }
         assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);

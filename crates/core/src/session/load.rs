@@ -298,10 +298,18 @@ pub struct OnOrigin {
     pub tracked: Option<String>,
     /// The page's lines the host does not have; none when it has them all.
     pub ahead: Option<Arc<Ahead>>,
-    /// The page's commits the host does not have.
+    /// The page's commits the host never had: one that somebody took off there waits for no push.
     pub unpushed: std::collections::HashSet<String>,
     /// The page's files with a line the host does not have.
     pub files: std::collections::HashSet<String>,
+}
+
+/// Which of the page's commits the host had once and has no more.
+fn gone(git: &Git, pr: &PullRequest, commits: &[CommitRow]) -> Vec<String> {
+    match commits.iter().any(|c| c.unpushed) {
+        true => crate::stack::gone_there(git, &pr.source_branch),
+        false => Vec::new(),
+    }
 }
 
 impl OnOrigin {
@@ -309,10 +317,14 @@ impl OnOrigin {
         asked: crate::forge::AsOf,
         (host, tracked): (Option<String>, Option<String>),
         ahead: Option<Arc<Ahead>>,
-        commits: &[CommitRow],
+        (commits, gone): (&[CommitRow], &[String]),
         local: &Diff,
     ) -> Self {
-        let unpushed = commits.iter().filter(|c| c.unpushed).map(|c| c.commit.sha.clone()).collect();
+        let lacks = |c: &&CommitRow| c.unpushed && !gone.contains(&c.commit.sha);
+        let unpushed: std::collections::HashSet<String> =
+            commits.iter().filter(lacks).map(|c| c.commit.sha.clone()).collect();
+        // All of it was there once: nothing of it waits for a push.
+        let ahead = ahead.filter(|_| gone.is_empty() || !unpushed.is_empty());
         let files = match &ahead {
             None => Default::default(),
             Some(a) => local
@@ -715,7 +727,13 @@ impl Session {
             .transpose()
             .unwrap_or_default()
             .unwrap_or_default();
-        let here = OnOrigin::of(refs_asked, (host.clone(), tracked), ahead.clone(), &commits, &diff);
+        let here = OnOrigin::of(
+            refs_asked,
+            (host.clone(), tracked),
+            ahead.clone(),
+            (&commits, &gone(&git, &pr, &commits)),
+            &diff,
+        );
         let docs = self.docs_for(Some(&pr.source_branch));
         let me = pr.me(&comments, signed_in.as_ref());
         // On the commit the page shows, which the newest of the branch may be past.
@@ -799,7 +817,13 @@ impl Session {
         let host_diff = git.diff_pull_request_at(pr.id, &dst, &host)?.diff;
         let ahead = Arc::new(ahead_of(&git, pr, &host, &host_diff, &tip, local)?);
         let commits = commit_rows(&git, &dst, &host, &tip, true)?;
-        Ok(OnOrigin::of(asked, (Some(host), tracked), Some(ahead), &commits, local))
+        Ok(OnOrigin::of(
+            asked,
+            (Some(host), tracked),
+            Some(ahead),
+            (&commits, &gone(&git, pr, &commits)),
+            local,
+        ))
     }
 
     /// Of the builds the host lists for `pr`, those of its newest commit, and why it has none where one before it did.

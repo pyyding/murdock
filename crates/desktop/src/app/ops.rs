@@ -33,9 +33,9 @@ use murdock_core::{
         rules::{self, Judged, MergeRules},
     },
     stack::{
-        BranchInfo, Op, Opened, PutsBack, Submitted, Yes, clean_up_shown,
+        BranchInfo, Op, Opened, PutsBack, Submitted, Take, Yes, clean_up_shown,
         cleanup::{Shown, Stay},
-        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_remote, push_trunk,
+        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_as, push_trunk,
         pushed, resubmit, retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with,
         update_seen, uploaded,
     },
@@ -85,7 +85,11 @@ pub(super) enum StackOp {
         stays: Vec<Stay>,
         shown: Option<Box<Shown>>,
     },
-    Pull(String),
+    /// `take`: what a person picked for commits of mine that were never sent. None opens with what goes by itself.
+    Pull {
+        branch: String,
+        take: Option<Take>,
+    },
     PushOver(String),
     PushTrunk(String),
     PullTrunk(String),
@@ -156,7 +160,7 @@ impl StackOp {
             StackOp::CleanUp { branches, .. } => {
                 format!("delete {} branch{}", branches.len(), if branches.len() == 1 { "" } else { "es" })
             }
-            StackOp::Pull(b) => format!("pull origin/{b}"),
+            StackOp::Pull { branch, .. } => format!("pull {branch}"),
             StackOp::PushOver(b) => format!("push {b} over origin"),
             StackOp::PushTrunk(b) => format!("push {b} to origin"),
             StackOp::PullTrunk(b) => format!("pull origin/{b} into {b}"),
@@ -185,7 +189,7 @@ impl StackOp {
             StackOp::Retrack { .. } | StackOp::PutOn { .. } => "retrack",
             StackOp::Delete(_) | StackOp::DeleteMerged(_) => "delete",
             StackOp::CleanUp { .. } => "clean-up",
-            StackOp::Pull(_) => "pull",
+            StackOp::Pull { .. } => "pull",
             StackOp::PushOver(_) => super::runner::PUSH_OVER,
             StackOp::PushTrunk(_) => "push-trunk",
             StackOp::PullTrunk(_) => "pull-trunk",
@@ -238,7 +242,7 @@ impl StackOp {
             StackOp::Update(b)
             | StackOp::Delete(b)
             | StackOp::DeleteMerged(b)
-            | StackOp::Pull(b)
+            | StackOp::Pull { branch: b, .. }
             | StackOp::PushOver(b)
             | StackOp::PushTrunk(b)
             | StackOp::PullTrunk(b)
@@ -803,7 +807,7 @@ impl Main {
             Op::PushTrunk { branch } => self.stack_op(repo, StackOp::PushTrunk(branch), cx),
             Op::Restack { branch } => self.stack_op(repo, StackOp::Update(branch), cx),
             Op::Sync { branch } => self.sync_pr(repo, branch, cx),
-            Op::Pull { branch } => self.stack_op(repo, StackOp::Pull(branch), cx),
+            Op::Pull { branch } => self.stack_op(repo, StackOp::Pull { branch, take: None }, cx),
             Op::Retrack { branch, parent } => self.stack_op(repo, StackOp::Retrack { branch, parent }, cx),
             Op::PutOn { branch, onto } => self.stack_op(repo, StackOp::PutOn { branch, onto }, cx),
             Op::Delete { branch } => self.delete_branch(repo, &info, branch, cx),
@@ -1178,7 +1182,9 @@ impl Main {
                     StackOp::Delete(branch) | StackOp::DeleteMerged(branch) => {
                         vec![delete_branch(git, session.forge.as_ref(), &branch)?]
                     }
-                    StackOp::Pull(branch) => vec![pull_remote(git, &branch)?],
+                    StackOp::Pull { branch, take } => {
+                        vec![pull_as(git, &branch, take.unwrap_or(Take::Both), pin.as_ref())?]
+                    }
                     StackOp::PushOver(branch) => {
                         let seen = pin.as_ref().and_then(|p| p.on_origin(&branch));
                         let yes = Yes { rewrite: &rewrite, puts_back: &asks.puts_back, ..Yes::default() };

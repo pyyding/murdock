@@ -87,7 +87,7 @@ undo with `murdock undo u5`
 
 On a conflict, Murdock names the file, shows both sides and prints the `git rebase --onto` command to run by hand. The app shows the same on the card of the restack, with a button that copies each command. Use `murdock restack --dry-run` to check for conflicts first.
 
-If a teammate pushed to a branch below and you have not pulled, the branches above go onto the branch as it is on Bitbucket. `murdock restack` then names it, for example `origin/debounce-cleat-disconnects`, and lists the commits that come under yours. If they pushed to the branch you are restacking, pull it first: until then it stays where it is, with everything above it. The same goes for a branch they took a commit off while you still have that commit: drop it from your copy, or push the branch to put it back. That push shows you the commit first and asks.
+If a teammate pushed to a branch below and you have not pulled, the branches above go onto the branch as it is on Bitbucket. `murdock restack` then names it, for example `origin/debounce-cleat-disconnects`, and lists the commits that come under yours. If they pushed to the branch you are restacking, pull it first: until then it stays where it is, with everything above it. The same goes for a branch they took a commit off while you still have that commit: pull to take it off yours too, or push the branch to put it back. That push shows you the commit first and asks.
 
 In the app, **Restack** also pushes. If the branch below has a commit you have not pushed, that commit goes up inside the pull request you restack. The plan names it. Push the branch below first to keep it out.
 

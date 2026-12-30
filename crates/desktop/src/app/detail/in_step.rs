@@ -376,7 +376,7 @@ const ACTIONS: &[Action] = &[
             w.sh(&["reset", "-q", "--hard", "HEAD~1"]);
         },
         pages: &["two"],
-        press: |_, m, cx| op(m, StackOp::Pull("two".into()), cx),
+        press: |_, m, cx| op(m, StackOp::Pull { branch: "two".into(), take: None }, cx),
     },
     Action {
         name: "put a draft on another",

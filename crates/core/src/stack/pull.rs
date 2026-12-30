@@ -1,16 +1,26 @@
 //! What origin has of a branch, taken in here. It is worked out in memory first, so a pull that would lose a commit
-//! made here, or meets a conflict, moves nothing (`docs/stacking-model.md` decision 7).
+//! made here and never sent, or meets a conflict, moves nothing until a person picked (`docs/stacking-model.md`
+//! decision 7).
 
 use anyhow::{Result, bail, ensure};
 
-use super::exact::{accounts, news};
-use super::{Store, guard_worktree, lacks_fold, plan};
+use super::exact::{Own, accounts, news, own};
+use super::plan::{self, Pin};
+use super::{Store, guard_worktree, lacks_fold, said};
 use crate::git::journal::Recording;
-use crate::git::{Git, Move, Replay, twelve};
+use crate::git::{Commit, Git, Move, Replay, twelve};
 use crate::progress;
-use crate::text::{in_quotes, plural};
+use crate::text::in_quotes;
 
-/// What goes on top of what.
+/// What becomes of the commits that were made here and never sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Take {
+    /// They leave the branch, which is then as origin has it.
+    Theirs,
+    Both,
+}
+
+/// What goes on top of what, where both stay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Way {
     /// What was made here since, on origin's.
@@ -22,83 +32,179 @@ pub(super) enum Way {
 #[derive(Debug)]
 pub(super) enum Pulls {
     Nothing { why: String, held: bool },
-    Takes { way: Way, from: String, to: String, came: usize },
+    Takes(Takes),
 }
 
-/// What a pull of `remote`, where origin has `branch`, does. It fails where it would do harm.
+#[derive(Debug)]
+pub(super) struct Takes {
+    pub from: String,
+    /// What comes of somebody else's, newest first.
+    pub news: Vec<String>,
+    pub own: Own,
+    /// What origin has still of what was dropped or rewritten here, newest first.
+    pub old: Vec<String>,
+    /// Both together, or why they do not go. None where nothing here is mine alone: then it is origin's and no question.
+    pub both: Option<(Way, Result<String>)>,
+}
+
+/// Why the two do not go together, and what a person can do about it.
+#[derive(Debug)]
+pub(super) struct Apart {
+    pub why: String,
+    then: String,
+}
+
+impl std::fmt::Display for Apart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}. {}", self.why, self.then)
+    }
+}
+
+impl std::error::Error for Apart {}
+
+fn apart<T>(why: String, then: impl Into<String>) -> Result<T> {
+    Err(Apart { why, then: then.into() }.into())
+}
+
+impl Takes {
+    /// What is picked where nobody picked: nothing of anybody's is lost where that goes by itself.
+    pub fn first(&self) -> Take {
+        if matches!(self.both, Some((_, Ok(_)))) { Take::Both } else { Take::Theirs }
+    }
+
+    pub fn came(&self, git: &Git) -> Result<Vec<Commit>> {
+        git.read_commits(&self.news)
+    }
+
+    /// Those of mine that leave the branch, oldest first.
+    pub fn leaves(&self, take: Take) -> Vec<String> {
+        match take {
+            Take::Theirs => self.own.mine.iter().rev().cloned().collect(),
+            Take::Both => Vec::new(),
+        }
+    }
+}
+
+/// What a pull of `remote`, where origin has `branch`, does.
 pub(super) fn worked_out(git: &Git, store: &Store, branch: &str, remote: &str) -> Result<Pulls> {
     let nothing =
         |why: &str, held| Pulls::Nothing { why: format!("Nothing to pull into {branch}: {why}"), held };
     let from = git.rev_parse(branch)?;
-    if git.is_ancestor(remote, &from) {
-        return Ok(nothing("origin has nothing new", true));
-    }
-    if git.is_ancestor(&from, remote) {
-        let came = git.only_in(remote, &[&from], None)?.len();
-        return Ok(Pulls::Takes { way: Way::MineOnTop, from, to: remote.to_string(), came });
-    }
-    let news = news(git, store, branch, &from, remote)?;
-    if news.is_empty() {
-        let why = format!("what origin has more is from before you rewrote {branch} here");
-        return Ok(nothing(&why, false));
-    }
-    let worked = match was_rewritten(git, store, branch, (&from, remote, &news))? {
-        true => theirs_on_top(git, store, branch, (&from, remote, &news)),
-        false => mine_on_top(git, store, branch, (&from, remote, &news)),
+    let (ahead, behind) = (git.is_ancestor(remote, &from), git.is_ancestor(&from, remote));
+    let own = if from == remote { Own::default() } else { own(git, store, branch, &from, remote)? };
+    let news = match (ahead, behind) {
+        (true, _) => Vec::new(),
+        (_, true) => git.only_in(remote, &[&from], None)?,
+        _ => news(git, store, branch, &from, remote)?,
     };
-    worked.map_err(|why| anyhow::anyhow!("nothing was pulled into {branch}: {why:#}"))
+    if news.is_empty() && own.gone.is_empty() {
+        return Ok(match ahead {
+            true => nothing("origin has nothing new", true),
+            false => {
+                nothing(&format!("what origin has more is from before you rewrote {branch} here"), false)
+            }
+        });
+    }
+    let of = (&*from, remote, &news[..], &own);
+    let old = rewritten(git, store, branch, of)?;
+    let both = match (own.mine.is_empty(), old.is_empty()) {
+        (true, true) => None,
+        (_, false) => Some((Way::TheirsOnTop, theirs_on_top(git, store, branch, of))),
+        (false, true) => Some((Way::MineOnTop, mine_on_top(git, branch, of))),
+    };
+    Ok(Pulls::Takes(Takes { from, news, own, old, both }))
 }
 
-/// Whether origin has an older version of what is here, with `news` on top of it. Not told while a fold that is on
-/// origin alone waits to be pulled.
-fn was_rewritten(
-    git: &Git,
-    store: &Store,
-    branch: &str,
-    (from, remote, news): (&str, &str, &[String]),
-) -> Result<bool> {
-    if lacks_fold(git, store, branch).is_some() || git.only_in(remote, &[from], None)?.len() == news.len() {
-        return Ok(false);
+/// Here, origin's, what is news of that, and what is not there.
+type Of<'a> = (&'a str, &'a str, &'a [String], &'a Own);
+
+/// What origin has of an older version of the branch, with `news` on top of it, and the branch here was rid of. None
+/// while a fold that is on origin alone waits to be pulled, nor where all that is here was on origin and part of it was
+/// taken off there.
+fn rewritten(git: &Git, store: &Store, branch: &str, (from, remote, news, own): Of) -> Result<Vec<String>> {
+    if own.mine.is_empty() && !own.gone.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut old = git.only_in(remote, &[from], None)?;
+    old.retain(|c| !news.contains(c));
+    // One that was put on another base is here still.
+    if old.is_empty() || lacks_fold(git, store, branch).is_some() {
+        return Ok(Vec::new());
+    }
+    let old = git.not_kept(&old, &own.all)?;
+    if old.is_empty() {
+        return Ok(old);
     }
     let mut had = git.stood_at(branch);
     had.extend(accounts(git, store, branch).into_iter().flatten().filter(|s| s.pushed).map(|s| s.at));
     had.extend(store.get(branch).and_then(|t| t.upstream.as_ref()).map(|u| u.head.clone()));
-    Ok(git.only_in(remote, &[from], Some("--first-parent"))?.iter().any(|at| had.contains(at)))
+    let on_it = git.only_in(remote, &[from], Some("--first-parent"))?.iter().any(|at| had.contains(at));
+    Ok(if on_it { old } else { Vec::new() })
 }
 
-/// The commits made here stay as they are, and the `news` origin has come on top.
-fn theirs_on_top(
-    git: &Git,
-    store: &Store,
-    branch: &str,
-    (from, remote, news): (&str, &str, &[String]),
-) -> Result<Pulls> {
-    ensure!(
-        store.is_tracked(branch),
-        "it was rewritten here and is in no stack, so its next push would not know what was pulled. Track it first, \
-         then pull again"
-    );
+/// The commits made here stay as they are, but for what somebody took off there, and the `news` origin has come on top.
+fn theirs_on_top(git: &Git, store: &Store, branch: &str, (from, remote, news, own): Of) -> Result<String> {
+    if !store.is_tracked(branch) {
+        let why = "it was rewritten here and is in no stack, so its next push would not know what was pulled";
+        return apart(why.into(), "Track it first, then pull again");
+    }
     no_merge(git, news)?;
+    let stays = without_gone(git, from, own)?;
     let theirs: Vec<String> = news.iter().rev().cloned().collect();
-    let (to, left_out) = match git.put_on(from, &theirs, true)? {
+    let (to, left_out) = match git.put_on(&stays, &theirs, true)? {
         (Replay::Done(to), left_out) => (to, left_out),
-        (Replay::Conflict(clash), _) => bail!(
-            "{} from origin conflicts with what is here, in {}. `git cherry-pick {}` on {branch} brings it in by hand; \
-             force push after that",
-            in_quotes(&clash.subject),
-            clash.files.join(", "),
-            named(git, branch, remote, &theirs)?
-        ),
+        (Replay::Conflict(clash), _) => {
+            return apart(
+                format!(
+                    "{} from origin conflicts with what is here, in {}",
+                    in_quotes(&clash.subject),
+                    clash.files.join(", ")
+                ),
+                format!(
+                    "Pull only theirs, or bring it in by hand: `git cherry-pick {}` on {branch}, and force push \
+                     after that",
+                    named(git, branch, remote, &theirs)?
+                ),
+            );
+        }
     };
     // Each is one that nothing here has the words of.
     if let Some(lost) = left_out.first() {
-        bail!(
-            "what {} changes is here already under other words, so its message would be lost. Put its words in yours, \
-             then force push",
-            in_quotes(&title(git, lost)?)
+        return apart(
+            format!(
+                "what {} changes is here already under other words, so its message would be lost",
+                in_quotes(&title(git, lost)?)
+            ),
+            "Put its words in yours, then force push",
         );
     }
-    Ok(Pulls::Takes { way: Way::TheirsOnTop, from: from.to_string(), to, came: theirs.len() })
+    Ok(to)
+}
+
+/// `from` with none of what was on origin and is gone there.
+fn without_gone(git: &Git, from: &str, own: &Own) -> Result<String> {
+    let Some(low) = own.all.iter().rposition(|c| own.gone.contains(c)) else { return Ok(from.to_string()) };
+    let stay: Vec<String> = own.all[..low].iter().rev().filter(|c| !own.gone.contains(c)).cloned().collect();
+    no_merge(git, &stay)?;
+    let (put, left_out) = git.put_on(&git.rev_parse(&format!("{}^", own.all[low]))?, &stay, true)?;
+    match (put, left_out.first()) {
+        (Replay::Done(to), None) => Ok(to),
+        (Replay::Done(_), Some(lost)) => apart(
+            format!(
+                "{} changes nothing without what somebody took off on origin",
+                in_quotes(&title(git, lost)?)
+            ),
+            "Pull only theirs",
+        ),
+        (Replay::Conflict(clash), _) => apart(
+            format!(
+                "{} is built on what somebody took off on origin, in {}",
+                in_quotes(&clash.subject),
+                clash.files.join(", ")
+            ),
+            "Pull only theirs",
+        ),
+    }
 }
 
 /// `commits`, oldest first, as `git cherry-pick` takes them.
@@ -110,21 +216,9 @@ fn named(git: &Git, branch: &str, remote: &str, commits: &[String]) -> Result<St
     })
 }
 
-/// What was made here and never pushed goes on top of what origin has, without what the branch sits on. What was
-/// pushed and is not there any more somebody took off, or rewrote, or a fold there took it in.
-fn mine_on_top(
-    git: &Git,
-    store: &Store,
-    branch: &str,
-    (from, remote, news): (&str, &str, &[String]),
-) -> Result<Pulls> {
-    let pushed = store.get(branch).and_then(|t| t.upstream.as_ref()).map(|u| u.head.as_str());
-    let folded = lacks_fold(git, store, branch).map(|n| n.from.as_str());
-    let under = under(git, store, branch)?;
-    let known = pushed.into_iter().chain(folded).chain(under.iter().map(String::as_str));
-    let mut had = vec![remote];
-    had.extend(known.filter(|at| git.has_commit(at)));
-    let mine = oldest_first(git, from, &had)?;
+/// What was made here and never sent goes on top of what origin has.
+fn mine_on_top(git: &Git, branch: &str, (from, remote, _, own): Of) -> Result<String> {
+    let mine: Vec<String> = own.mine.iter().rev().cloned().collect();
     no_merge(git, &mine)?;
     let (to, left_out) = match git.put_on(remote, &mine, true)? {
         (Replay::Done(to), left_out) => (to, left_out),
@@ -132,39 +226,34 @@ fn mine_on_top(
             refuse_wordless(git, &left_out, (from, remote))?;
             // By where mine begin: a plain rebase takes older ones along, and drops one whose change is there.
             let below = git.rev_parse(&format!("{}^", mine[0]))?;
-            bail!(
-                "{} conflicts with what origin has, in {}. `git rebase --onto origin/{branch} {} {branch}` puts yours \
-                 on top by hand",
-                in_quotes(&clash.subject),
-                clash.files.join(", "),
-                twelve(&below)
-            )
+            // With one between them that they took off, it would come along.
+            let then = match gone_over(git, own, &mine[0]) {
+                true => "Pull only theirs".to_string(),
+                false => format!(
+                    "Pull only theirs, or put yours on top by hand: `git rebase --onto origin/{branch} {} {branch}`",
+                    twelve(&below)
+                ),
+            };
+            let (what, files) = (in_quotes(&clash.subject), clash.files.join(", "));
+            return apart(format!("{what} conflicts with what origin has, in {files}"), then);
         }
     };
     refuse_wordless(git, &left_out, (from, remote))?;
-    Ok(Pulls::Takes { way: Way::MineOnTop, from: from.to_string(), to, came: news.len() })
+    Ok(to)
 }
 
-/// What the commits of `branch` sit on, which are trunk's or another branch's and not made for this one.
-fn under(git: &Git, store: &Store, branch: &str) -> Result<Vec<String>> {
-    let trunk = git.trunk()?;
-    let tracked = store.get(branch);
-    let parent = tracked.map_or(&trunk, |t| &t.parent);
-    let tip =
-        Some(parent).filter(|parent| *parent != branch).and_then(|p| git.rev_parse(&git.newest(p)).ok());
-    Ok(tracked.map(|t| t.base.clone()).into_iter().chain(tip).collect())
-}
-
-fn oldest_first(git: &Git, of: &str, not: &[&str]) -> Result<Vec<String>> {
-    git.only_in(of, not, Some("--reverse"))
+/// Whether one that was taken off on origin sits over `low` here.
+fn gone_over(git: &Git, own: &Own, low: &str) -> bool {
+    own.gone.iter().any(|c| git.is_ancestor(low, c))
 }
 
 fn no_merge(git: &Git, commits: &[String]) -> Result<()> {
     for commit in commits {
         if git.parents(commit)?.len() > 1 {
-            bail!(
-                "{} is a merge, which cannot be put on top of another commit as it is. Bring the two together with git",
-                in_quotes(&title(git, commit)?)
+            let what = in_quotes(&title(git, commit)?);
+            return apart(
+                format!("{what} is a merge, which cannot be put on top of another commit as it is"),
+                "Bring the two together with git",
             );
         }
     }
@@ -178,37 +267,55 @@ fn title(git: &Git, commit: &str) -> Result<String> {
 /// What changes nothing on top of origin's is left out: its change is there. Its message has to be there too, on it.
 fn refuse_wordless(git: &Git, left_out: &[String], (from, remote): (&str, &str)) -> Result<()> {
     match git.not_kept(left_out, &git.only_in(remote, &[from], None)?)?.first() {
-        Some(lost) => bail!(
-            "what {} changes is on origin already, so its message would be lost. {KEEP}",
-            in_quotes(&title(git, lost)?)
+        Some(lost) => apart(
+            format!(
+                "what {} changes is on origin already, so its message would be lost",
+                in_quotes(&title(git, lost)?)
+            ),
+            "Pull only theirs, or force push to keep yours",
         ),
         None => Ok(()),
     }
 }
 
-const KEEP: &str = "Drop it here and pull again, or force push to keep yours";
-
+/// Takes in what origin has, and keeps every commit that was made here and never sent, or moves nothing.
 pub fn pull_remote(git: &Recording, branch: &str) -> Result<String> {
+    pull_as(git, branch, Take::Both, None)
+}
+
+/// The same as a person picked. `pin`: where the branch stood when they were shown what leaves it.
+pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> Result<String> {
     guard_worktree(git)?;
     progress::run(plan::title::fetch(branch), || git.fetch_branch("origin", branch))?;
     let mut store = Store::load(git)?;
     let Some(remote) = git.remote_tip("origin", branch) else {
         bail!("origin/{branch} is gone");
     };
-    let (way, from, to, came) = match worked_out(git, &store, branch, &remote)? {
+    let mut takes = match worked_out(git, &store, branch, &remote)? {
         Pulls::Nothing { why, held } => {
             if held && took(&mut store, branch, &remote) {
                 store.save(git, &format!("pull {branch}: origin {} is already in it", twelve(&remote)))?;
             }
             return Ok(why);
         }
-        Pulls::Takes { way, from, to, came } => (way, from, to, came),
+        Pulls::Takes(takes) => takes,
     };
-    let step = progress::step(plan::title::pull(branch, way));
+    ensure!(pin.is_none_or(|pin| pin.here(branch) == Some(&takes.from)), plan::Moved);
+    let (to, way) = match (take, takes.both.take()) {
+        (Take::Both, Some((way, to))) => (to.map_err(|why| not_pulled(branch, &why))?, Some(way)),
+        _ => (remote.clone(), None),
+    };
+    let leaves = git.read_commits(&takes.leaves(take))?;
+    let came = takes.came(git)?;
+    let step = progress::step(plan::title::pull(branch, &came, takes.own.gone.len()));
+    let from = takes.from.clone();
     let moves: Vec<Move> =
-        (from != to).then(|| Move { branch: branch.to_string(), from, to }).into_iter().collect();
+        (from != to).then(|| Move { branch: branch.to_string(), from, to: to.clone() }).into_iter().collect();
     // With the branch, or a push would not know of what was pulled.
-    let wrote = match took(&mut store, branch, &remote) {
+    let mut noted = took(&mut store, branch, &remote);
+    noted |= carries_none(git, &mut store, branch, (&takes.from, &leaves), &takes.own)?;
+    noted |= sits_on(git, &mut store, branch, &to)?;
+    let wrote = match noted {
         true => store.save_with(git, &format!("pull {branch}: origin {} pulled", twelve(&remote)), &moves),
         false => git.move_branches(&moves),
     };
@@ -216,9 +323,67 @@ pub fn pull_remote(git: &Recording, branch: &str) -> Result<String> {
         step.fail(format!("{e:#}"));
         return Err(e);
     }
-    let commits = format!("{came} commit{} from origin", plural(came));
-    step.done_with(commits.clone());
-    Ok(format!("Pulled {branch}: {commits}. Push when ready"))
+    step.done();
+    if let Some(way) = way {
+        progress::step(plan::title::both(branch, way, takes.own.mine.len())).done();
+    }
+    Ok(said::pulled(branch, (&came, takes.own.gone.len()), &leaves, to != remote))
+}
+
+pub(super) fn not_pulled(branch: &str, why: &anyhow::Error) -> anyhow::Error {
+    anyhow::anyhow!("nothing was pulled into {branch}: {why:#}")
+}
+
+/// Their version may be on another commit of the parent, and then the branch's own are read from that one. Whether
+/// that was not known.
+fn sits_on(git: &Git, store: &mut Store, branch: &str, to: &str) -> Result<bool> {
+    let Some(t) = store.get(branch).filter(|t| !git.is_ancestor(&t.base, to)) else { return Ok(false) };
+    let tips = [git.rev_parse(&git.newest(&t.parent)).ok(), git.remote_tip("origin", &t.parent)];
+    let shared = tips.into_iter().flatten().filter_map(|tip| git.merge_base(to, &tip).ok());
+    let Some(base) = shared.reduce(|a, b| if git.is_ancestor(&a, &b) { b } else { a }) else {
+        return Ok(false);
+    };
+    store.branches.get_mut(branch).expect("it is tracked").base = base;
+    Ok(true)
+}
+
+/// What sits on the branch as it was starts above it, so a restack takes none of its old commits along. Those that
+/// were never sent and leave it now go on in what sits on it, as nothing else has them.
+fn carries_none(
+    git: &Git,
+    store: &mut Store,
+    branch: &str,
+    (from, leaves): (&str, &[Commit]),
+    own: &Own,
+) -> Result<bool> {
+    // Where one that they took off sits over mine, a restack would bring that back too: undo has mine.
+    let leaves = if leaves.first().is_some_and(|low| gone_over(git, own, &low.sha)) { &[] } else { leaves };
+    let low = store.get(branch).map_or_else(|| git.trunk(), |t| Ok(t.base.clone()))?;
+    let mut noted = false;
+    for child in store.children(branch) {
+        let Some(base) = store.get(&child).map(|t| t.base.clone()).filter(|_| git.branch_exists(&child))
+        else {
+            continue;
+        };
+        if !git.is_ancestor(from, &child) || git.rev_parse(&child)? == from || !git.is_ancestor(&base, from) {
+            continue;
+        }
+        let mut starts = from.to_string();
+        if !leaves.is_empty() {
+            starts = git.merge_base(&low, from)?;
+            for at in git.only_in(from, &[&starts], Some("--reverse"))? {
+                if leaves.iter().any(|c| git.is_ancestor(&c.sha, &at)) {
+                    break;
+                }
+                starts = at;
+            }
+        }
+        if starts != base {
+            store.branches.get_mut(&child).expect("listed").base = starts;
+            noted = true;
+        }
+    }
+    Ok(noted)
 }
 
 /// Origin's is taken in. Whether that was not known.

@@ -276,7 +276,7 @@ impl Main {
         match first {
             First::Restack => self.stack_op(repo, StackOp::Update(branch), cx),
             First::Push => self.submit_local(repo, (branch, None), false, cx),
-            First::Pull => self.stack_op(repo, StackOp::Pull(branch), cx),
+            First::Pull => self.stack_op(repo, StackOp::Pull { branch, take: None }, cx),
             First::Unread => self.ask_decline(repo, id, cx),
             First::CheckOut | First::Fetch => {}
         }

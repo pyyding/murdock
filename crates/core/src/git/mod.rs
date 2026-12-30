@@ -2369,10 +2369,20 @@ impl Git {
     /// Every commit origin had `branch` at since a push from here took it to the last of them, as far as was heard
     /// here and is still here. Where no such push is written down, `sent` is the last one that was noted.
     pub fn had_since_push(&self, branch: &str, sent: Option<&str>) -> Vec<String> {
+        let (mut had, is_guess) = self.known_since_push(branch, sent);
+        if is_guess {
+            had.extend(self.rev_parse(branch).ok().filter(|at| !had.contains(at)));
+        }
+        had
+    }
+
+    /// The same by what is written down alone, and whether that says nothing of where the branch here came from: it
+    /// follows one that is gone or was made again, so all of it may have been there.
+    pub(crate) fn known_since_push(&self, branch: &str, sent: Option<&str>) -> (Vec<String>, bool) {
         let there = not_a_rev(on_origin(branch));
         let out = self.run(&args!["reflog", "show", "--format=%H %gs", there, "--"]).unwrap_or_default();
         let mut had: Vec<String> = self.remote_tip("origin", branch).into_iter().collect();
-        let mut pushed = false;
+        let (mut pushed, mut is_guess) = (false, false);
         for (at, said) in out.lines().filter_map(|l| l.split_once(' ')) {
             had.push(at.to_string());
             pushed = said.starts_with("update by push");
@@ -2386,16 +2396,13 @@ impl Git {
             let before = format!("{}@{{{}}}", on_origin(branch), out.lines().count());
             let before = self.run(&args!["rev-parse", "--verify", "-q", not_a_rev(before)]).ok();
             let of_old = [before, sent.map(str::to_string), self.made_from_origin(branch)];
-            // It follows one that is gone, or was made again: what it had is known of the branch here alone.
             let anew = had.is_empty() || !out.is_empty();
-            if anew && of_old.iter().all(Option::is_none) && self.follows_its_own(branch) {
-                had.extend(self.rev_parse(branch));
-            }
+            is_guess = anew && of_old.iter().all(Option::is_none) && self.follows_its_own(branch);
             had.extend(of_old.into_iter().flatten());
         }
         let mut seen = HashSet::new();
         had.retain(|at| seen.insert(at.clone()) && self.has_commit(at));
-        had
+        (had, is_guess)
     }
 
     /// Whether `branch` is set to pull from its namesake on origin, be that there or not.

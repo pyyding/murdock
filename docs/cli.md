@@ -219,7 +219,7 @@ murdock open trunk   # the repository's page
 | [`track`](#murdock-track) | Make this branch a local pull request onto a parent | undoable |
 | [`untrack`](#murdock-untrack) | Forget a branch's parent and its local pull request | undoable |
 | [`restack`](#murdock-restack) | Rebase this branch and everything on it onto moved parents | undoable |
-| [`pull`](#murdock-pull) | Take in what someone else pushed to a branch, your commits on top | undoable |
+| [`pull`](#murdock-pull) | Get what someone else pushed to a branch | undoable |
 | [`fold`](#murdock-fold) | Fold this branch into the one under it: they are one change | asks first |
 | [`delete`](#murdock-delete) | Delete a branch and its clean worktree | asks first |
 | [`rename`](#murdock-rename) | Rename a branch, with its local pull request and what is stacked on it | asks first |
@@ -372,15 +372,23 @@ Origin is asked first. A branch with a commit there that is not here stays, and 
 
 ### murdock pull
 
-Take in what someone else pushed to a branch, your commits on top.
+Get what someone else pushed to a branch.
 
 ```
-murdock pull [BRANCH]
+murdock pull [BRANCH] [--theirs] [--yes]
 ```
+
+- `--theirs` — get only theirs: what was never pushed from here leaves the branch
+- `-n, --dry-run` — print what it would do and change nothing
+- `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
 The way out of "changed on origin since your last push". Nothing is pushed.
 
-Every commit made here stays, by its change and its message, or nothing moves and it says why. Where origin only has yours from before you rewrote them, there is nothing to pull.
+Where every commit here was on origin once, the branch is then exactly what origin has. What somebody took off there goes here too.
+
+A commit never pushed goes on top of theirs, or nothing moves and it says why. `--theirs` names those that leave the branch, and asks.
+
+Where origin only has yours from before you rewrote them, there is nothing to pull.
 
 On trunk it fast-forwards, or refuses.
 

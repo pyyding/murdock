@@ -199,6 +199,25 @@ fn refs_law(w: &World, refs: impl Fn(&World, &PrDetail, &str) -> OnOrigin) -> Re
     Ok(())
 }
 
+/// `docs/stacking-model.md` decision 7: a commit that was on origin and was taken off there is not "not pushed".
+#[test]
+fn what_somebody_took_off_there_waits_for_no_push() {
+    let w = world();
+    let last = &w.chain[COMMITS - 1];
+    w.host_at(last);
+    w.branch_at(last);
+    let origin = sh(&w.work, &["remote", "get-url", "origin"]);
+    sh(std::path::Path::new(&origin), &["update-ref", "refs/heads/feat", &w.chain[0]]);
+    sh(&w.work, &["fetch", "-q", "origin"]);
+    w.forge.set_source_commit("feat", &w.chain[0]);
+    let page = w.read();
+    assert_eq!((page.on_origin.unpushed.len(), page.on_origin.ahead.is_none()), (0, true));
+    assert!(page.commits.iter().any(|c| c.unpushed), "comments are still placed by what the host holds");
+    // One made since does.
+    commit(&w.work, "since", "since\n", "me: since");
+    assert_eq!(w.read().on_origin.unpushed, [sh(&w.work, &["rev-parse", "HEAD"])].into());
+}
+
 fn read_again(w: &World, page: &PrDetail, read_at: &str) -> OnOrigin {
     let session = Session::over(w.git.clone(), w.forge.clone()).unwrap();
     session.on_origin(&page.pr, read_at, &page.diff, &page.on_origin).unwrap()

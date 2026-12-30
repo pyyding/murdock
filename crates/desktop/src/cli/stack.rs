@@ -6,7 +6,7 @@ use super::{
 };
 use crate::session::{Down, Session, connect, git_alone};
 use anyhow::Context as _;
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use murdock_core::config::SyncHow;
 use murdock_core::config::{Commits, Config};
 use murdock_core::{
@@ -18,13 +18,13 @@ use murdock_core::{
     session::pull_request_number,
     setup::here::Here,
     stack::{
-        BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Yes, branch_states,
-        cleanup,
+        BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Take, Yes,
+        branch_states, cleanup,
         decline::{self, First, Picks},
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_remote, push_chain, push_chains, rename, residue, restack_explain, restack_seen,
+        pr_of, pr_text, pull_as, push_chain, push_chains, rename, residue, restack_explain, restack_seen,
         said::Landed,
         stack_of, stale_below, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed, to_adopt,
         track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
@@ -321,11 +321,38 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         None => git.current_branch()?,
     };
     if branch == git.trunk()? {
+        ensure!(
+            !args.on("--theirs") && !args.on("--dry-run"),
+            "{branch} is trunk, which a pull only fast-forwards"
+        );
         git.fast_forward_branch("origin", &branch)?;
         println!("{branch} is up to date with origin");
         return Ok(());
     }
-    println!("{}", pull_remote(git, &branch)?);
+    if !args.on("--theirs") {
+        ensure!(
+            !args.on("--dry-run"),
+            "--dry-run goes with --theirs: a plain pull keeps every commit made here"
+        );
+        let done = pull_as(git, &branch, Take::Both, None);
+        let apart =
+            || plan::pull(git, &branch).is_ok_and(|p| p.keeps.is_some_and(|k| k.take == Take::Theirs));
+        match done {
+            Err(why) if apart() => bail!("{why:#}. `{CLI} pull {branch} --theirs` gets only theirs"),
+            done => println!("{}", done?),
+        }
+        return Ok(());
+    }
+    git.fetch_branch("origin", &branch)?;
+    let plan = plan::pull_as(git, &branch, Some(Take::Theirs))?;
+    if plan.keeps.is_some() || safe::must_ask() || args.on("--dry-run") {
+        let mut said = safe::Plan::new();
+        say_plan(&mut said, &plan, git, std::slice::from_ref(&branch))?;
+        if !said.ask(args, &format!("Get only theirs into {branch}?"))? {
+            return Ok(());
+        }
+    }
+    println!("{}", pull_as(git, &branch, Take::Theirs, plan.pin.as_ref())?);
     Ok(())
 }
 

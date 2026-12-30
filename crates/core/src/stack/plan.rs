@@ -2,8 +2,8 @@ use anyhow::Result;
 
 use super::asked::{Asks, Does, Stays};
 use super::placed::{self, Followed, OnHost, Question};
-use super::pull::{self, Pulls, Way};
-use super::{Back, BranchStatus, Intent, Opens, links};
+use super::pull::{self, Pulls, Take, Way};
+use super::{Back, BranchStatus, Intent, Opens, links, said};
 use super::{
     Held, Onto, Store, guard_rebase, guard_worktree, missing_destinations, parent_tip, pr_of, stale_in,
     unopened_parent,
@@ -32,6 +32,31 @@ pub struct Plan {
     pub unheard: bool,
     /// What git is set to tell the host with every push (`push.pushOption`), as it can open and change things there.
     pub options: Vec<String>,
+    /// Of a pull: what becomes of commits here that were never sent, which a person may pick.
+    pub keeps: Option<Keeps>,
+}
+
+/// What a pull does with commits of mine that were never sent, and the other way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Keeps {
+    pub take: Take,
+    mine: usize,
+    /// Mine go on top of theirs, and not the other way round.
+    on_top: bool,
+}
+
+impl Keeps {
+    pub const WAYS: [Take; 2] = [Take::Theirs, Take::Both];
+
+    pub fn label(&self, take: Take) -> String {
+        let mine = format!("my {} commit{}", self.mine, crate::text::plural(self.mine));
+        match (take, self.on_top) {
+            (Take::Theirs, _) => "Only theirs".into(),
+            (Take::Both, _) if self.mine == 0 => "Theirs, without what I dropped".into(),
+            (Take::Both, true) => format!("Theirs, and {mine} on top"),
+            (Take::Both, false) => format!("Theirs, and {mine}"),
+        }
+    }
 }
 
 /// Where a stack's branches stand, here and on origin.
@@ -138,6 +163,11 @@ impl Pin {
             true => Ok(()),
             false => Err(Moved.into()),
         }
+    }
+
+    /// Where `branch` was here.
+    pub fn here(&self, branch: &str) -> Option<&String> {
+        self.stood.iter().find(|s| s.branch == branch)?.here.as_ref()
     }
 
     /// Where origin had `branch`.
@@ -310,10 +340,17 @@ pub mod title {
         format!("Push {branch} over origin/{branch}")
     }
 
-    pub(in crate::stack) fn pull(branch: &str, way: Way) -> String {
+    /// `gone`: how many commits that origin had and lost go from here.
+    pub fn pull(branch: &str, came: &[crate::git::Commit], gone: usize) -> String {
+        crate::text::capital(&format!("{} into {branch}", super::super::said::gets(came, gone)))
+    }
+
+    pub(in crate::stack) fn both(branch: &str, way: Way, commits: usize) -> String {
+        let mine = format!("my {commits} commit{}", crate::text::plural(commits));
         match way {
-            Way::MineOnTop => format!("Put {branch}'s new commits on top of origin/{branch}"),
-            Way::TheirsOnTop => format!("Put origin/{branch}'s new commits on top of {branch}"),
+            _ if commits == 0 => format!("Keep out what I dropped from {branch}"),
+            Way::MineOnTop => format!("Put {mine} on top"),
+            Way::TheirsOnTop => format!("Keep {mine} under theirs, as {branch} was rewritten here"),
         }
     }
 
@@ -400,7 +437,7 @@ fn rebases(git: &Git, store: &Store, order: &[String], moving: &[String]) -> Res
         } else if onto.tip == t.base {
             continue;
         }
-        if with_parent || !git.is_ancestor(&onto.tip, b) {
+        if with_parent || !super::exact::sits_on(git, store, b, b, &onto.tip) {
             moved.push(b.clone());
         }
         let (branch, parent, base) = (b.clone(), t.parent.clone(), t.base.clone());
@@ -454,7 +491,7 @@ pub(super) fn taken_off(branch: &str, commits: &[Commit]) -> String {
 /// What to do about [`taken_off`].
 pub(super) fn put_back_or_drop(branches: &[&str]) -> String {
     let b = branches.join(", ");
-    format!("Push {b} to put back what was taken off, which asks first, or drop it here")
+    format!("Push {b} to put back what was taken off, which asks first, or pull it to take that off here too")
 }
 
 /// What to do about one that somebody deleted on origin.
@@ -1465,24 +1502,66 @@ fn stays_behind(git: &Git, store: &Store, chain: &[(String, String)], tops: &[St
 }
 
 pub fn pull(git: &Git, branch: &str) -> Result<Plan> {
+    pull_as(git, branch, None)
+}
+
+/// `take`: what a person picked. Without it, what goes by itself is shown first.
+pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
     Plan::pinned(git, (branch, None), || {
         let Some(remote) = git.remote_tip("origin", branch) else {
             anyhow::bail!("origin has no {branch} to pull");
         };
         guard_worktree(git)?;
-        let way = match pull::worked_out(git, &Store::load(git)?, branch, &remote)? {
+        let takes = match pull::worked_out(git, &Store::load(git)?, branch, &remote)? {
             Pulls::Nothing { why, .. } => return Ok(Plan::blocked(why)),
-            Pulls::Takes { way, .. } => way,
+            Pulls::Takes(takes) => takes,
         };
-        let steps = vec![title::fetch(branch), title::pull(branch, way)];
-        let notes = vec![match way {
-            Way::MineOnTop => format!("Nothing is pushed: {branch} is left with its commits on top, for Push"),
-            Way::TheirsOnTop => {
-                "Nothing is pushed: your commits stay as they are, with those from origin on top, for Force push"
-                    .to_string()
+        let (take, mine) = (take.unwrap_or(takes.first()), takes.own.mine.len());
+        let gone = git.read_commits(&takes.own.gone)?;
+        let came = takes.came(git)?;
+        let mut plan = Plan {
+            steps: vec![title::fetch(branch), title::pull(branch, &came, gone.len())],
+            ..Plan::default()
+        };
+        let keeps = |(way, _): &(Way, _)| Keeps { take, mine, on_top: *way == Way::MineOnTop };
+        plan.keeps = takes.both.as_ref().map(keeps);
+        if !gone.is_empty() {
+            plan.notes.push(said::gone_there(&gone));
+        }
+        match (take, &takes.both) {
+            (Take::Both, Some((_, Err(why)))) => {
+                plan.blocked = Some(pull::not_pulled(branch, why).to_string())
             }
-        }];
-        Ok(Plan { steps, notes, ..Plan::default() })
+            (Take::Both, Some((way, Ok(_)))) => {
+                plan.steps.push(title::both(branch, *way, mine));
+                plan.notes.push(match mine {
+                    0 => "Nothing is pushed".into(),
+                    _ => format!("Nothing is pushed: {} for the next push", said::waits(mine)),
+                });
+            }
+            (_, both) => {
+                let leaves = git.read_commits(&takes.leaves(Take::Theirs))?;
+                if let Some((way, Err(why))) = both {
+                    let why = why
+                        .downcast_ref::<pull::Apart>()
+                        .map_or_else(|| format!("{why:#}"), |a| a.why.clone());
+                    let which = if *way == Way::MineOnTop {
+                        "Mine do not go on top"
+                    } else {
+                        "Both do not go together"
+                    };
+                    plan.notes.push(format!("{which}: {why}"));
+                }
+                if !takes.old.is_empty() {
+                    plan.notes.push(said::back(&git.read_commits(&takes.old)?));
+                }
+                if !leaves.is_empty() {
+                    plan.notes.push(said::leave(branch, &leaves));
+                }
+                plan.notes.push(format!("{branch} is then as origin has it"));
+            }
+        }
+        Ok(plan)
     })
 }
 

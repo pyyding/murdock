@@ -133,7 +133,7 @@ murdock branches
 | `conflicts with main` | a merge would conflict | Restack, when it is stacked |
 | `conflict` | a rebase stopped halfway | Resolve |
 | `1 commit behind origin` | origin has commits on top of yours | Pull |
-| `changed on origin` | somebody else pushed to it, and you have commits too | Pull |
+| `changed on origin` | somebody else pushed to it or took commits off. Pull makes yours what they have. Commits you never pushed go on top, or you leave them out | Pull |
 | `diverged` | it no longer contains the commit it started from | Re-track |
 | `x is gone` | `x`, the branch below, was deleted | Put on `main`, or where `x` landed |
 | `declined` | the pull request was declined | Delete branch |
@@ -224,7 +224,7 @@ murdock sync
   </ol>
 </figure>
 
-Sync does the rest and lists what it skipped. It also leaves a branch and those above it alone if a teammate deleted it on origin or removed a commit you still have. Drop the commit here if it should stay out. To put it back, push that branch. Murdock shows what would come back and asks first.
+Sync does the rest and lists what it skipped. It also leaves a branch and those above it alone if a teammate deleted it on origin or removed a commit you still have. Pull that branch to take the commit off here too. To put it back, push that branch. Murdock shows what would come back and asks first.
 
 A merged branch also stays if a teammate took the merge back, or deleted the branch it went into, and nothing else has its work. Sync names it and says what to do.
 

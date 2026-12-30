@@ -43,14 +43,14 @@ use crate::review::words::{self, Went};
 use asked::{Asks, Does, Goes};
 use deed::Deed;
 use effect::Effect;
-pub(crate) use exact::MayLand;
 pub use exact::{Back, PutsBack, Yes};
 use exact::{Look, upload, upload_over};
+pub(crate) use exact::{MayLand, gone_there};
 pub use gone::{ParentGone, parent_gone};
 pub use hop::{hop, hop_back, tops};
 pub use merge::{Plan as MergePlan, Step as MergeStep, Stop as MergeStop, Why as MergeStopped};
 use placed::OnHost;
-pub use pull::pull_remote;
+pub use pull::{Take, pull_as, pull_remote};
 pub use state::{
     Action, BranchInfo, BranchState, Facts, IN_FLIGHT_ASKED, InFlight, Op, Page, approved_of, branch_states,
     in_flight, in_flight_over, of_pull_request, pushed, restate, rewritten_with, state_of, uploaded,
@@ -1130,7 +1130,7 @@ fn restack_in_memory(
         if parent_tip == t.base {
             continue;
         }
-        if git.is_ancestor(&parent_tip, &tip) {
+        if exact::sits_on(git, store, b, &tip, &parent_tip) {
             bases.push((b.clone(), parent_tip, format!("{b}: already on {onto}")));
             continue;
         }
@@ -3217,7 +3217,7 @@ fn heal(git: &Git, store: &mut Store) -> Result<Vec<String>> {
         if !holding.contains_key(&parent_tip) {
             holding.insert(parent_tip.clone(), git.branches_holding(&parent_tip)?);
         }
-        if holding[&parent_tip].contains(&b) {
+        if holding[&parent_tip].contains(&b) && !exact::has_old(git, store, &t, &parent_tip) {
             store.branches.get_mut(&b).expect("listed").base = parent_tip.clone();
             store.save(git, &format!("heal {b}: already on {}'s tip {}", t.parent, twelve(&parent_tip)))?;
             log.push(format!("{b}: already rebased onto {}, base updated", t.parent));

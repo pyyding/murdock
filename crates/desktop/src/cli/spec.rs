@@ -389,11 +389,14 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Stack,
-        s(&["pull"], Undo, "Take in what someone else pushed to a branch, your commits on top")
-            .forms(&["[BRANCH]"])
+        s(&["pull"], Undo, "Get what someone else pushed to a branch")
+            .forms(&["[BRANCH] [--theirs] [--yes]"])
+            .flags(&[on(&["--theirs"], "get only theirs: what was never pushed from here leaves the branch"), DRY, YES])
             .notes(&[
                 "The way out of \"changed on origin since your last push\". Nothing is pushed.",
-                "Every commit made here stays, by its change and its message, or nothing moves and it says why. Where origin only has yours from before you rewrote them, there is nothing to pull.",
+                "Where every commit here was on origin once, the branch is then exactly what origin has. What somebody took off there goes here too.",
+                "A commit never pushed goes on top of theirs, or nothing moves and it says why. `--theirs` names those that leave the branch, and asks.",
+                "Where origin only has yours from before you rewrote them, there is nothing to pull.",
                 "On trunk it fast-forwards, or refuses.",
             ]),
     ),

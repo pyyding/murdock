@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::stack::{BranchState, Store, plan, pull_remote, push_branch, untrack};
+use murdock_core::progress::{Progress, State};
+use murdock_core::stack::{
+    BranchState, Store, Take, plan, pull_as, pull_remote, push_branch, restack, track, untrack,
+};
 use support::*;
 
 /// feat-b, pushed with a pull request of mine, and a teammate's clone of it.
@@ -74,9 +77,12 @@ fn a_teammates_commit_over_one_reworded_here_is_brought_in_alone() {
     assert!(refused.contains("1 commit feat-b here does not: mate: theirs"), "{refused}");
 
     let shown = plan::pull(&git, "feat-b").unwrap();
-    assert_eq!(shown.steps[1], "Put origin/feat-b's new commits on top of feat-b");
+    assert_eq!(
+        shown.steps[1..],
+        ["Get Mate’s commit into feat-b", "Keep my 2 commits under theirs, as feat-b was rewritten here"]
+    );
     let told = pull_remote(&git, "feat-b").unwrap();
-    assert_eq!(told, "Pulled feat-b: 1 commit from origin. Push when ready");
+    assert_eq!(told, "Pulled feat-b: got Mate’s commit. Push when ready");
     assert_eq!(git.subjects("feat-a", "feat-b").unwrap(), ["mate: theirs", "b: more", "b: better words"]);
     assert_eq!(git.rev_parse("feat-b~1").unwrap(), mine);
     assert_eq!(sh(&work, &["log", "-1", "--format=%ae"]), "mate@example.com");
@@ -107,7 +113,16 @@ fn a_pull_that_conflicts_changes_nothing_and_says_what_brings_theirs_in() {
         let by_hand = if rewritten { "git cherry-pick " } else { "git rebase --onto origin/feat-b " };
         assert!(why.contains(by_hand), "{why}");
         assert!(rewritten != why.contains("git rebase"), "{why}");
-        assert_eq!(plan::pull(&git, "feat-b").unwrap().blocked, Some(why));
+        let both = plan::pull_as(&git, "feat-b", Some(Take::Both)).unwrap();
+        assert_eq!(both.blocked, Some(why));
+        // It opens with what goes, and names what leaves.
+        let opens = plan::pull(&git, "feat-b").unwrap();
+        assert_eq!((opens.blocked, opens.keeps.unwrap().take), (None, Take::Theirs));
+        assert!(
+            opens.notes.iter().any(|n| n.contains("“b: my bee”") && n.contains("Undo")),
+            "{:?}",
+            opens.notes
+        );
     }
 }
 
@@ -218,6 +233,127 @@ fn a_branch_checked_out_elsewhere_is_pulled_with_its_files() {
     pull_remote(&git, "feat-b").unwrap();
     assert_eq!(sh(&held, &["status", "--porcelain"]), "");
     assert!(held.join("theirs.txt").exists());
+}
+
+/// Only theirs, though mine would go on top: undo brings mine back. A commit made since it was asked was not named,
+/// so nothing moves.
+#[test]
+fn only_theirs_takes_what_was_named_and_undo_brings_it_back() {
+    use murdock_core::git::journal::{self, By};
+    let (_t, work, git, _, mate) = pushed();
+    mate_adds(&mate, "theirs.txt", "theirs\n", "mate: theirs");
+    commit(&work, "mine.txt", "mine\n", "b: mine");
+    sh(&work, &["fetch", "-q"]);
+    let only = || plan::pull_as(&git, "feat-b", Some(Take::Theirs)).unwrap();
+    let asked = only();
+    commit(&work, "later.txt", "later\n", "b: later");
+    let mine = git.rev_parse("feat-b").unwrap();
+    let late = pull_as(&git, "feat-b", Take::Theirs, asked.pin.as_ref()).unwrap_err();
+    assert!(late.is::<plan::Moved>(), "{late:#}");
+    assert_eq!(git.rev_parse("feat-b").unwrap(), mine);
+
+    let asked = only();
+    let named = |c: &str| asked.notes.iter().any(|n| n.contains(c));
+    assert!(named("“b: mine”") && named("“b: later”"), "{:?}", asked.notes);
+    let pull = |git: &_| pull_as(git, "feat-b", Take::Theirs, asked.pin.as_ref());
+    let (told, record) = journal::recorded(&git, By::Command, "pull", pull).unwrap();
+    assert!(!told.unwrap().contains("Push when ready"));
+    assert_eq!(git.rev_parse("feat-b").unwrap(), git.rev_parse("origin/feat-b").unwrap());
+    journal::undo(&git, &record.entry.unwrap()).unwrap();
+    assert_eq!(git.rev_parse("feat-b").unwrap(), mine);
+}
+
+fn mate_replaces(mate: &Path, args: &[&str], file: &str, subject: &str) {
+    sh(mate, args);
+    stage(mate, file, "theirs\n");
+    let mate_is = ["-c", "user.name=Mate", "-c", "user.email=mate@example.com"];
+    sh(mate, &[&mate_is[..], &["commit", "-q", "-m", subject]].concat());
+    sh(mate, &["push", "-q", "-f", "origin", "feat-b"]);
+}
+
+/// Dropping one of mine here is a rewrite too: theirs goes on top of it, or the plan names what comes back.
+#[test]
+fn what_was_dropped_here_does_not_come_back_unnamed() {
+    let (_t, work, git, _, mate) = pushed();
+    let one = git.rev_parse("feat-b").unwrap();
+    commit(&work, "two.txt", "two\n", "b: two");
+    push_branch(&git, "feat-b").unwrap();
+    sh(&mate, &["pull", "-q", "--ff-only"]);
+    sh(&work, &["rebase", "-q", "--onto", &format!("{one}^"), &one]);
+    mate_adds(&mate, "theirs.txt", "theirs\n", "mate: theirs");
+    sh(&work, &["fetch", "-q"]);
+    let only = plan::pull_as(&git, "feat-b", Some(Take::Theirs)).unwrap();
+    assert!(only.notes.iter().any(|n| n.contains("“b: add bee”") && n.contains("back")), "{:?}", only.notes);
+    let told = pull_remote(&git, "feat-b").unwrap();
+    assert_eq!(git.subjects("feat-a", "feat-b").unwrap(), ["mate: theirs", "b: two"], "{told}");
+}
+
+/// Mine changes nothing once theirs is without what it took back, and would go with its words.
+#[test]
+fn a_revert_of_what_they_took_off_is_not_lost_unsaid() {
+    let (_t, work, git, _, mate) = pushed();
+    commit(&work, "two.txt", "two\n", "b: two");
+    push_branch(&git, "feat-b").unwrap();
+    // The first is rewritten here, and what was sent on it is still on it.
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    sh(&work, &["commit", "-q", "--amend", "-m", "b: better words"]);
+    sh(&work, &["cherry-pick", "origin/feat-b"]);
+    sh(&work, &["revert", "--no-edit", "HEAD"]);
+    mate_adds_over(&mate);
+    sh(&work, &["fetch", "-q"]);
+    let mine = git.rev_parse("feat-b").unwrap();
+    match pull_remote(&git, "feat-b") {
+        Err(why) => {
+            assert!(why.to_string().contains("Revert"), "{why:#}");
+            assert_eq!(git.rev_parse("feat-b").unwrap(), mine);
+        }
+        Ok(told) => {
+            let has = git.subjects("feat-a", "feat-b").unwrap();
+            assert!(has.iter().any(|s| s.starts_with("Revert")), "{told}: {has:?}");
+        }
+    }
+}
+
+/// They start from the first commit, without the second.
+fn mate_adds_over(mate: &Path) {
+    mate_replaces(mate, &["status", "-s"], "theirs.txt", "mate: theirs");
+}
+
+/// One of mine that was never sent sits under one that they took off: what sits on the branch brings neither back.
+#[test]
+fn a_branch_on_top_brings_nothing_back_that_sat_over_mine() {
+    let (_t, work, git, _, mate) = pushed();
+    commit(&work, "two.txt", "two\n", "b: two");
+    push_branch(&git, "feat-b").unwrap();
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    sh(&work, &["commit", "-q", "--amend", "-m", "b: better words"]);
+    sh(&work, &["cherry-pick", "origin/feat-b"]);
+    sh(&work, &["checkout", "-q", "-b", "top"]);
+    commit(&work, "top.txt", "top\n", "top: mine");
+    track(&git, "top", "feat-b").unwrap();
+    sh(&work, &["checkout", "-q", "feat-b"]);
+    mate_adds_over(&mate);
+    pull_as(&git, "feat-b", Take::Theirs, None).unwrap();
+    restack(&git, "top").unwrap();
+    assert_eq!(git.subjects("feat-b", "top").unwrap(), ["top: mine"]);
+}
+
+/// What it says after has what went, and each step of the plan is one that was done.
+#[test]
+fn a_pull_says_what_went_and_does_each_step_it_planned() {
+    let (_t, work, git, _, mate) = pushed();
+    commit(&work, "mine.txt", "mine\n", "b: mine");
+    mate_replaces(&mate, &["reset", "-q", "--hard", "HEAD~1"], "theirs.txt", "mate: theirs");
+    sh(&work, &["fetch", "-q"]);
+    let shown = plan::pull(&git, "feat-b").unwrap();
+    let progress = Progress::planned(shown.steps);
+    let told = {
+        let _on = progress.attach();
+        pull_remote(&git, "feat-b").unwrap()
+    };
+    assert!(told.contains("got Mate’s commit") && told.contains("took off 1 commit"), "{told}");
+    let left: Vec<_> = progress.snapshot().1.into_iter().filter(|s| s.state != State::Done).collect();
+    assert!(left.is_empty(), "{left:?}");
 }
 
 /// Undone, it is news again: no push goes over it as over an old version of mine, and Pull brings it back.

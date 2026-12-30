@@ -25,7 +25,7 @@ fn works() -> Vec<Work> {
         Work::PushStack { top: "feat".into() },
         Work::Cleanup,
         on(StackOp::Update),
-        on(StackOp::Pull),
+        on(|branch| StackOp::Pull { branch, take: None }),
         on(StackOp::PushOver),
         on(StackOp::PushTrunk),
         on(StackOp::Delete),

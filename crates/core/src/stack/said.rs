@@ -5,8 +5,9 @@ use super::Submitted;
 use super::effect::{Effect, named, named_in_log, restacked};
 use crate::flow::{Left, Next, Report, Stopped};
 use crate::forge::PullRequest;
+use crate::git::Commit;
 use crate::notice::Said;
-use crate::text::and;
+use crate::text::{and, plural};
 
 pub const NOTHING_NEW: &str = "Nothing new to push";
 
@@ -103,6 +104,77 @@ pub fn push_sentence(done: &[Submitted]) -> Option<String> {
     let (last, rest) = clauses.split_last()?;
     let whole = if rest.is_empty() { last.clone() } else { format!("{}, and {last}", rest.join(", ")) };
     Some([vec![crate::notice::capitalised(&whole)], refused].concat().join(". "))
+}
+
+/// What a pull gets, as "get Carla’s 3 commits", or what it takes off where that is all: `gone` commits.
+pub fn gets(came: &[Commit], gone: usize) -> String {
+    let (n, mut who) = (came.len(), came.iter().map(|c| c.author.as_str()).collect::<Vec<_>>());
+    who.sort_unstable();
+    who.dedup();
+    match who[..] {
+        [] => format!("take off {gone} commit{} that origin has no more", plural(gone)),
+        [one] => {
+            format!("get {one}’s {}commit{}", if n == 1 { String::new() } else { format!("{n} ") }, plural(n))
+        }
+        [one, other] => format!("get {n} commits from {one} and {other}"),
+        _ => format!("get {n} commits from {} people", who.len()),
+    }
+}
+
+/// Commits by their titles, as a note names them.
+fn titles(of: &[Commit]) -> String {
+    const NAMED: usize = 10;
+    let mut all: Vec<_> = of.iter().map(|c| crate::text::in_quotes(&c.message.subject)).take(NAMED).collect();
+    if of.len() > NAMED {
+        all.push(format!("and {} more", of.len() - NAMED));
+    }
+    all.join(", ")
+}
+
+/// What origin had and has no more, which a pull takes off here.
+pub(super) fn gone_there(gone: &[Commit]) -> String {
+    let n = gone.len();
+    format!("Takes off {n} commit{} that origin had and has no more: {}", plural(n), titles(gone))
+}
+
+/// What was dropped or rewritten here, and a pull of only theirs has as it was.
+pub(super) fn back(old: &[Commit]) -> String {
+    let comes = crate::text::one_or(old.len(), "comes", "come");
+    format!("{} {comes} back, which I dropped or rewrote here", titles(old))
+}
+
+/// What was made here and never sent, and goes with a pull of only theirs.
+pub(super) fn leave(branch: &str, mine: &[Commit]) -> String {
+    let (n, them) = (mine.len(), crate::text::one_or(mine.len(), "it", "them"));
+    let leave = crate::text::one_or(n, "leaves", "leave");
+    format!(
+        "My {n} commit{} never pushed {leave} {branch}: {}. Undo brings {them} back",
+        plural(n),
+        titles(mine)
+    )
+}
+
+pub(super) fn waits(mine: usize) -> String {
+    format!("my {mine} commit{} {}", plural(mine), crate::text::one_or(mine, "stays here", "stay here"))
+}
+
+/// What a pull did. `pushes`: something here is still to go up.
+pub(super) fn pulled(
+    branch: &str,
+    (came, gone): (&[Commit], usize),
+    mine: &[Commit],
+    pushes: bool,
+) -> String {
+    let did = match came {
+        [] => format!("took off {gone} commit{} that origin has no more", plural(gone)),
+        _ => {
+            let off = format!(", took off {gone} commit{} that origin has no more", plural(gone));
+            format!("got {}{}", &gets(came, gone)["get ".len()..], if gone > 0 { &off } else { "" })
+        }
+    };
+    let left = (!mine.is_empty()).then(|| format!(". {}", leave(branch, mine)));
+    let push = if pushes { ". Push when ready" } else { "" };
+    format!("Pulled {branch}: {did}{}{push}", left.unwrap_or_default())
 }
 
 pub(super) fn one_stack(prs: &[String]) -> String {

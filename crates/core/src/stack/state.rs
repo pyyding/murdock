@@ -6,7 +6,7 @@ use crate::config::SyncHow;
 use crate::forge::{Forge, PrState, PullRequest, Stackable};
 use crate::git::{Git, Holdings, Reach, Refs, Unfinished};
 use crate::stack::Store;
-use crate::stack::exact::news;
+use crate::stack::exact::{has_old, news, own};
 use crate::stack::newer::{has_new, preview_of, preview_whole, short};
 use crate::text::plural;
 
@@ -416,6 +416,27 @@ impl BranchInfo {
         self.state.action().filter(|a| !refused(a))
     }
 
+    /// What Pull does, in a sentence. None where there is nothing to pull.
+    pub fn pull_says(&self) -> Option<String> {
+        if !matches!(self.state, BranchState::RemoteChanged | BranchState::Behind { .. }) {
+            return None;
+        }
+        let gets = match (&self.origin_only[..], self.facts.gone_there) {
+            ([], 0) => "get what is new on origin".into(),
+            (came, gone) => super::said::gets(came, gone),
+        };
+        let mine = match self.facts.unsent {
+            0 => String::new(),
+            n => format!(". You pick what becomes of my {n} commit{} never pushed", plural(n)),
+        };
+        Some(crate::text::capital(&gets) + &mine)
+    }
+
+    /// Whether Force push stands beside Pull: only where something here was never on origin.
+    pub fn pushes_over(&self) -> bool {
+        self.state == BranchState::RemoteChanged && self.facts.unsent > 0
+    }
+
     pub fn can_delete(&self) -> bool {
         self.facts.local
             && !self.base
@@ -584,7 +605,9 @@ pub fn in_flight_over(
         landed.insert(b.clone(), answer.unwrap_or_else(|e| super::unread(b, &e)));
     }
     for (b, t, pr, parent_ref, parent_tip, gone) in placed {
-        let parent_moved = parent_tip != t.base && !w.is_ancestor(&parent_tip, &w.refs.id(&b));
+        let parent_moved = parent_tip != t.base
+            && (!w.is_ancestor(&parent_tip, &w.refs.id(&b))
+                || w.is_ancestor(&parent_tip, &t.base) && has_old(git, store, t, &parent_tip));
         let base_gone = parent_moved && !w.is_ancestor(&t.base, &w.refs.id(&parent_ref));
         let tip = w.refs.head(&b).map(|t| t.sha.clone()).unwrap_or_default();
         let open_of_mine = pr.as_ref().is_some_and(|p| p.state == PrState::Open && p.author_is_me);
@@ -595,6 +618,7 @@ pub fn in_flight_over(
             (None, Some(remote)) => w.foreign_on_origin(&b, remote),
             _ => false,
         };
+        let remote_changed = remote_changed || w.refs.origin_tip(&b).is_some_and(|at| w.has_gone(&b, at));
         // Where somebody else's goes is theirs to say.
         let theirs = pr.as_ref().is_some_and(|p| p.state == PrState::Open && !p.author_is_me);
         let gone = gone.filter(|_| !theirs);
@@ -628,8 +652,10 @@ pub fn in_flight_over(
             let dest = w.newest(&pr.destination_branch);
             let behind = !w.is_ancestor(&w.refs.id(&dest), &w.refs.id(b));
             let conflicts = behind && pr.author_is_me && w.conflicts(b, w.refs.id_of(&dest));
-            let remote_changed =
-                pr.author_is_me && w.refs.origin_tip(b).is_some_and(|remote| w.foreign_on_origin(b, remote));
+            let remote_changed = pr.author_is_me
+                && w.refs
+                    .origin_tip(b)
+                    .is_some_and(|remote| w.foreign_on_origin(b, remote) || w.has_gone(b, remote));
             let base_new = behind.then(|| w.known_new(&w.refs.id(b), &w.refs.id(&dest))).flatten();
             let facts =
                 Facts { behind, outdated: behind, base_new, conflicts, remote_changed, ..Facts::default() };
@@ -825,6 +851,9 @@ pub struct Facts {
     pub behind_origin: usize,
     pub unpushed: bool,
     pub rewrites: bool,
+    /// Where origin changed: how many here were never sent, and how many were there and are gone.
+    pub unsent: usize,
+    pub gone_there: usize,
     /// What a push that rewrites brings besides, by title.
     pub new: Vec<String>,
     pub on_origin: bool,
@@ -1144,6 +1173,22 @@ impl Walk<'_> {
         !news(self.git, self.store, branch, &self.refs.id(branch), remote).is_ok_and(|n| n.is_empty())
     }
 
+    /// Whether something here was on origin and is gone there: a pull takes it off here too.
+    fn has_gone(&self, branch: &str, remote: &str) -> bool {
+        let here = self.refs.id(branch);
+        // Most often what is not there was never sent, and no old version of it counts from before my last push.
+        let was_past = || {
+            let all = self.git.stood_there(branch);
+            let since = all.iter().rposition(|s| s.pushed).unwrap_or(0);
+            all[since..].iter().any(|s| !self.is_ancestor(&s.at, remote))
+        };
+        here != remote
+            && self.refs.head(branch).is_some()
+            && !self.is_ancestor(&here, remote)
+            && was_past()
+            && own(self.git, self.store, branch, &here, remote).is_ok_and(|own| !own.gone.is_empty())
+    }
+
     /// How many commits origin has on top of every one here.
     fn behind_origin(&self, branch: &str) -> usize {
         let tips = self.refs.head(branch).map(|t| t.sha.as_str()).zip(self.refs.origin_tip(branch));
@@ -1301,6 +1346,13 @@ fn describe(
             }
         }
         _ => Vec::new(),
+    };
+    let facts = match refs.origin_tip(branch).filter(|_| state == BranchState::RemoteChanged) {
+        Some(at) => {
+            let own = own(git, store, branch, &refs.id(branch), at).unwrap_or_default();
+            Facts { unsent: own.mine.len(), gone_there: own.gone.len(), ..facts }
+        }
+        None => facts,
     };
     let says_trunk_moved =
         matches!(

@@ -21,7 +21,7 @@ use crate::stack::decline::{self, Picks};
 use crate::stack::effect::{After, Agreed, Effect, after_merge};
 use crate::stack::offers::First;
 use crate::stack::plan::{self as plans, Pin};
-use crate::stack::{self, BranchInfo, Op, Store, fold, merge, newer, said};
+use crate::stack::{self, BranchInfo, Op, Store, Take, fold, merge, newer, said};
 use crate::trace::{Flow, Outcome};
 use crate::tracker;
 use crate::usage;
@@ -54,7 +54,9 @@ pub(super) enum Run {
     /// The whole sync: what merged leaves the stack, and what sat on it moves on.
     Tidy,
     Sync,
-    Pull,
+    Pull {
+        take: Take,
+    },
     /// `again`: the plan said that a merge of it waits, and that this asks the host once more.
     Merge {
         id: u64,
@@ -117,6 +119,24 @@ pub(super) enum Run {
         picks: Picks,
         bases: Vec<String>,
     },
+}
+
+const THEIRS: &str = "theirs";
+const BOTH: &str = "both";
+
+fn take_as(take: Take) -> &'static str {
+    match take {
+        Take::Theirs => THEIRS,
+        Take::Both => BOTH,
+    }
+}
+
+fn take_of(how: &str) -> Result<Take> {
+    match how {
+        THEIRS => Ok(Take::Theirs),
+        BOTH => Ok(Take::Both),
+        _ => Err(no(400, "a pull knows no such choice")),
+    }
 }
 
 const ONE: &str = "one";
@@ -390,7 +410,21 @@ pub(super) fn plan(
             let onto = info.pr.as_ref().map_or("its base", |pr| &pr.destination_branch);
             (newer::title(how, branch, onto), made, Run::Sync)
         }
-        OpKind::Pull => (format!("Pull {branch}"), plans::pull(&git, branch)?, Run::Pull),
+        OpKind::Pull => {
+            let take = how_to.map(take_of).transpose()?;
+            let made = plans::pull_as(&git, branch, take)?;
+            let keeps = made.keeps;
+            if let Some(keeps) = keeps {
+                let way = |take| WayView {
+                    id: take_as(take).into(),
+                    label: keeps.label(take),
+                    on: take == keeps.take,
+                };
+                told.ways = plans::Keeps::WAYS.map(way).into();
+            }
+            let take = keeps.map_or(Take::Both, |k| k.take);
+            (format!("Pull {branch}"), made, Run::Pull { take })
+        }
         OpKind::Merge => merging(s, &infos, info, asked, (read, how_to), &mut told)?,
         _ => branch::plan(s, &infos, info, op, how_to, &mut told)?,
     };
@@ -1261,7 +1295,7 @@ fn carry_out(
         Run::Restack => stack::update_seen(&there()?, forge, branch, pin),
         Run::Tidy => stack::sync(&own()?, forge),
         Run::Sync => stack::sync_pr(&there()?, forge, branch, s.sync_how(), pin),
-        Run::Pull => Ok(Report::ok(vec![stack::pull_remote(&there()?, branch)?])),
+        Run::Pull { take } => Ok(Report::ok(vec![stack::pull_as(&there()?, branch, take, pin)?])),
         Run::Open { parent } => {
             stack::new_pr(&own()?, branch, Some(&parent))?;
             Ok(Report::ok(vec![format!("{branch} goes to {parent}. It is not pushed yet")]))

@@ -25,7 +25,8 @@ A branch is in exactly one state, with at most one primary action. Core decides
   origin are is told by their author, not guessed.
 - **Force push** is the action only where this repository made what origin holds, with a lease on it. Over
   somebody else's commits the action is Pull. Force push is then the second choice, and first lists the
-  commits origin loses and whose they are. With nothing of your own to push there is Pull alone (2026-12-29).
+  commits origin loses and whose they are. With nothing here that was never pushed there is Pull alone, and
+  Force push is in the menu (2026-12-30).
 - **What is here goes up as it is, first** (2026-12-28). Where trunk moved under a branch with commits to push, or one
   rewritten here, the action is Push or Force push, which moves nothing else. The words say the push first, then the
   parent: "rewritten, not pushed · main has 3 new commits". A stack whose parent moved here is still restacked first.

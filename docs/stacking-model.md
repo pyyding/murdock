@@ -66,7 +66,7 @@ The base is never worked out from history.
    - **What somebody took off stays off** (2026-12-20). Where somebody took a commit off a branch on origin and the
      one here still has it, a push would put it back. So every press that moves a branch and then pushes it leaves
      that branch, and what sits on it, where they are. It names the commit, does the rest, and says what to do:
-     drop it here, or push that branch to put it back on purpose. `Look::taken_off` is the one rule, for a sync,
+     pull that branch to take it off here too, or push it to put it back on purpose. `Look::taken_off` is the one rule, for a sync,
      a restack, a merge of trunk into a branch, a stack merge, a rename, a push and a fold. What was dropped
      here too and comes again from the branch it sits on stays in the same way, until that branch is pushed. How
      a commit is known is in 24. Where origin cannot be asked, a restack goes on by what was last heard of it,
@@ -92,7 +92,22 @@ The base is never worked out from history.
      names it, and Pull brings it in, or Force push names what it loses. A merge just as git makes it by itself is
      nobody's work. What cannot be told apart is somebody else's, so amending in a clone what was pushed from
      another one asks. What the host rebased and Sync took is as pushed from here: it was compared.
-   - **Pull loses nothing made here** (2026-12-23, `stack/pull.rs`). Where all that origin has more is from before
+   - **What was on origin once is not mine to bring back** (2026-12-30, `own` in `stack/exact.rs`). Each commit
+     here that origin lacks was there once, or was never sent. Pull takes off here what was there, also where a
+     teammate only took my last commit off. Where nothing is left that was never sent, the branch is then exactly
+     what origin has: nothing to push, no question. A restack of mine that was never pushed goes too, as it holds
+     nothing of its own; one I reworded or changed is new work, and one I dropped here stays out where nobody took
+     anything off, or is named as it comes back. Git's own record of origin's branch says what was
+     there, whoever pushed it, from the last push from here on: what that push took off is not somebody else's word.
+     What another computer sent and this one never fetched has no record: it is mine, and asked about.
+     - **Commits never sent have a choice**, theirs first: **Only theirs**, or **Theirs, and my 2 commits on
+       top**. It opens with both where they go together, else with only theirs, so a conflict still leaves a way
+       on. Only theirs names what leaves the branch, and `undo` brings it back. The command keeps both, or moves
+       nothing; `pull --theirs` names what leaves and asks.
+     - **A branch on top** goes onto their version without what they took off. What left its parent by **Only
+       theirs** stays on it, but where one that they took off sits over it: a restack would bring that back too.
+     - **Force push** stands beside Pull only with something that was never sent. Its menu item is always there.
+   - **Pull loses nothing made here unasked** (2026-12-23, `stack/pull.rs`). Where all that origin has more is from before
      the person rewrote it here, there is nothing to pull: no button, no name of an old commit as news, nothing
      written. Where somebody else's commit sits on such an old version, theirs goes on top of the branch here.
      Else what was made here goes on top of origin's. Every commit, mine or theirs, keeps its change and its

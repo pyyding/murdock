@@ -55,7 +55,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions e21c17fa0a0c
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 998387679b2a
 bitbucket/images-in-pull-requests.md cli:artifact d4a95ed21be0
 bitbucket/images-in-pull-requests.md cli:pr fd0d51377c5a
 bitbucket/images-in-pull-requests.md cli:push 22d3bd8bb215
@@ -85,8 +85,8 @@ bitbucket/stacked-pull-requests.md cli:status 8dbcc6a8e5a7
 bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:track 5948b2daea78
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs 3b50ae810f5a
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions e21c17fa0a0c
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs ea4f92777a6e
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 998387679b2a
 connect/bitbucket.md cli:auth 391593b61855
 connect/bitbucket.md cli:doctor 6b84fcc8c352
 connect/bitbucket.md cli:prs 9a0fa071670e
@@ -146,7 +146,7 @@ stacks.md crates/desktop/src/cli/safe.rs 0886209463cc
 stacks.md docs/stack-merge.md#the-plan-is-the-safety 9c62227fcbf5
 stacks.md docs/stack-merge.md#while-it-runs 74483da9cf3f
 stacks.md docs/stacking-model.md#branch-states-the-ui-must-show f5806cf9c038
-stacks.md docs/ui-flow.md#one-state-per-branch-one-action a30e41536579
+stacks.md docs/ui-flow.md#one-state-per-branch-one-action 931321b78cc5
 start.md cli:auth 391593b61855
 start.md cli:bring 78f59d0bdc18
 start.md cli:clone 48b97e7f496c

@@ -28,7 +28,8 @@
 //! somebody else; lists and catch-ups that say who approved, that never do, and that fail to once; a
 //! pull request whose branch is renamed; a clock that steps to either side of every window; a host
 //! whose clock is up to two minutes off; a host that cannot answer a catch-up; and writes, changes and
-//! time while a read is in flight, between what the host said and its arrival. Held apart: a change
+//! time while a read is in flight, between what the host said and its arrival; and reads that may not ask, which ask
+//! nothing and leave what is read after them as it was. Held apart: a change
 //! by somebody else that does not move `updated_on`. No catch-up can see it, so it is held to its own bound: nothing
 //! served is older than `FULL_EVERY` past the moment the host really gave it. Also apart: `lenient`
 //! reads, a clock set back, a filter's list, builds and merge rules (each simply timed), a stack somebody
@@ -54,7 +55,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::Result;
-use murdock_core::forge::cache::{Cached, DEFAULT_TTL, FULL_EVERY};
+use murdock_core::forge::cache::{Cached, DEFAULT_TTL, FULL_EVERY, unasked};
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{
     AsOf, Comment, CommentOn, CreatePr, Forge, HostStack, MergeRequest, Posting, PrState, PrStore,
@@ -497,6 +498,8 @@ enum Step {
     Unread,
     /// The first page read of this pull request lands again, late: after what was read since.
     Late(usize),
+    /// The rows as last heard, by a read that may not ask. How old they are is not judged: what is read after them is.
+    Unasked,
 }
 
 // stack: each strategy is boxed; nested unions unboxed put half a megabyte of debug frames on the stack.
@@ -555,6 +558,7 @@ fn step() -> BoxedStrategy<Step> {
         1 => Just(Step::CannotCatchUp),
         1 => Just(Step::Unread),
         2 => (0usize..4).prop_map(Step::Late),
+        2 => Just(Step::Unasked),
     ]
     .boxed()
 }
@@ -967,6 +971,15 @@ impl Rig {
                 return lock(&self.shown).late(self.nth(*n), &history);
             }
             Step::CannotCatchUp => *lock(&self.host.cannot_catch_up) = true,
+            Step::Unasked => {
+                let before = self.host.requests.load(Ordering::SeqCst);
+                let _ = unasked(|| {
+                    self.cached.list_open_prs().and_then(|_| self.cached.prs_for_branches(&BRANCHES))
+                });
+                if self.host.requests.load(Ordering::SeqCst) > before {
+                    return Err("a read that may not ask did".into());
+                }
+            }
             Step::During(r, n, acts) => {
                 let (rig, acts) = (self.clone(), acts.clone());
                 let happen = move || acts.iter().for_each(|a| rig.act(*a));

@@ -8,7 +8,9 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use super::plan::{put_back_or_drop, send_again_or_delete, taken_off};
 use super::strangers::{Strangers, Theirs};
-use super::{RewritesShared, Shared, Store, Unpulled, bases, by_id, parent_tip, shared_branches, subjects};
+use super::{
+    RewritesShared, Shared, Store, Tracked, Unpulled, bases, by_id, parent_tip, shared_branches, subjects,
+};
 use crate::forge::Forge;
 use crate::git::{Commit, Git, Gone, Refused, Send, Stood};
 use commits::{Commits, Id};
@@ -139,6 +141,86 @@ pub(super) fn news(git: &Git, store: &Store, branch: &str, here: &str, over: &st
     }
     // The same commits, which somebody or the host put on another base.
     git.only_in(over, &[here], None)
+}
+
+/// The commits a branch has here and origin's has not, by whose they are. Newest first each.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Own {
+    pub all: Vec<String>,
+    /// Never on origin, or nothing says that they were: none goes without a word.
+    pub mine: Vec<String>,
+    /// They were there, and somebody took them off or rewrote them since.
+    pub gone: Vec<String>,
+}
+
+/// The one rule for what is mine and was never sent. What origin had since the last push from here was sent, whoever
+/// brought it there and by whatever; what that push took off is this person's again. A commit put on another base counts
+/// as it was, by its change and its whole message. One made another of here is new.
+pub(super) fn own(git: &Git, store: &Store, branch: &str, here: &str, over: &str) -> Result<Own> {
+    let mut not = under(git, store, branch)?;
+    not.extend(super::lacks_fold(git, store, branch).map(|n| n.from.clone()));
+    not.push(over.to_string());
+    not.retain(|at| git.has_commit(at));
+    let not: Vec<&str> = not.iter().map(String::as_str).collect();
+    let all = git.only_in(here, &not, None)?;
+    if all.is_empty() {
+        return Ok(Own::default());
+    }
+    let sent = store.get(branch).and_then(|t| t.upstream.as_ref()).map(|u| u.head.as_str());
+    let once = git.known_since_push(branch, sent).0;
+    let mut was = Vec::new();
+    if !git.sent_unheard(branch, over, &once) {
+        for at in &once {
+            let more = git.only_in(at, &not, None)?;
+            was.extend(more.into_iter().filter(|c| !was.contains(c)).collect::<Vec<_>>());
+        }
+    }
+    let merges = git.only_in(here, &not, Some("--merges"))?;
+    // What origin has still is neither, also where it is on another base there.
+    let there = git.only_in(over, &[here], None)?;
+    let left = git.not_kept(&all, &there)?;
+    let left: Vec<String> = all.iter().filter(|c| left.contains(c) || merges.contains(c)).cloned().collect();
+    let (gone, new): (Vec<String>, Vec<String>) = left.iter().cloned().partition(|c| was.contains(c));
+    was.retain(|c| !gone.contains(c));
+    let unsent = git.not_kept(&new, &was)?;
+    let is_mine = |c: &String| new.contains(c) && (merges.contains(c) || unsent.contains(c));
+    let (mine, gone) = left.into_iter().partition(is_mine);
+    Ok(Own { all, mine, gone })
+}
+
+/// What `branch` has here that origin had once and has no more.
+pub(crate) fn gone_there(git: &Git, branch: &str) -> Vec<String> {
+    let read = || -> Result<Own> {
+        let Some(over) = git.remote_tip("origin", branch) else { return Ok(Own::default()) };
+        own(git, &Store::load(git)?, branch, &git.rev_parse(branch)?, &over)
+    };
+    read().unwrap_or_default().gone
+}
+
+/// Whether `branch`, at `here`, sits on `tip` of its parent. One that has more of the parent than that does not, where
+/// the rest was on origin and was taken off there: a restack leaves it out.
+pub(super) fn sits_on(git: &Git, store: &Store, branch: &str, here: &str, tip: &str) -> bool {
+    git.is_ancestor(tip, here) && !store.get(branch).is_some_and(|t| has_old(git, store, t, tip))
+}
+
+/// Whether `t` starts above `tip` of its parent, with only what the parent had on origin and lost between the two.
+pub(super) fn has_old(git: &Git, store: &Store, t: &Tracked, tip: &str) -> bool {
+    if t.base == tip || !git.is_ancestor(tip, &t.base) {
+        return false;
+    }
+    let sent = store.get(&t.parent).and_then(|p| p.upstream.as_ref()).map(|u| u.head.as_str());
+    let once = git.known_since_push(&t.parent, sent).0;
+    once.iter().any(|at| git.is_ancestor(&t.base, at))
+}
+
+/// What the commits of `branch` sit on, which are trunk's or another branch's and not made for this one.
+fn under(git: &Git, store: &Store, branch: &str) -> Result<Vec<String>> {
+    let trunk = git.trunk()?;
+    let tracked = store.get(branch);
+    let parent = tracked.map_or(&trunk, |t| &t.parent);
+    let tip =
+        Some(parent).filter(|parent| *parent != branch).and_then(|p| git.rev_parse(&git.newest(p)).ok());
+    Ok(tracked.map(|t| t.base.clone()).into_iter().chain(tip).collect())
 }
 
 /// Where origin had `branch`: by git's own record, and by what was noted here of each push.

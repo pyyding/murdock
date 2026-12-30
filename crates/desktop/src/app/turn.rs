@@ -481,12 +481,22 @@ mod tests {
         let long = "release/2026/q4/enterprise/billing-v2/and-more";
         let mut theirs = unpushed(&fake, false, 1);
         theirs.facts.remote_changed = true;
+        // All that is here was on origin once: Pull stands alone.
+        let mut gone = theirs.clone();
+        restate(&mut gone);
+        theirs.facts.unsent = 1;
         let mut behind = theirs.clone();
         behind.facts.behind_origin = 1;
         restate(&mut theirs);
         restate(&mut behind);
-        main.update(cx, |m, _| lists(m, vec![behind.clone()], behind.pr.clone()));
-        assert!(drawn(&main, cx, "button push-over").is_none(), "nothing of one's own to push over theirs");
+        for row in [behind, gone] {
+            main.update(cx, |m, _| lists(m, vec![row.clone()], row.pr.clone()));
+            assert!(drawn(&main, cx, "button pull").is_some());
+            assert!(
+                drawn(&main, cx, "button push-over").is_none(),
+                "nothing of one's own to push over theirs"
+            );
+        }
         for (at, row) in [
             ("button push", unpushed(&fake, true, 1)),
             ("button push", unpushed(&fake, false, 1)),

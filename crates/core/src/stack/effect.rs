@@ -536,7 +536,8 @@ pub fn after_merge(
         let now = || super::parent_tip(git, &t.parent).map_or(t.base.clone(), |onto| onto.tip);
         let tip = onto.clone().unwrap_or_else(now);
         goes.push([b.clone(), t.parent.clone(), t.base.clone(), tip]);
-        let stands = onto.is_some_and(|tip| tip == t.base || git.is_ancestor(&tip, &b));
+        let stands =
+            onto.is_some_and(|tip| tip == t.base || super::exact::sits_on(git, &store, &b, &b, &tip));
         if moved.contains(&t.parent) || !stands {
             moved.push(b);
         }
