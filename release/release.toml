@@ -13,7 +13,7 @@ manifest_url = ""
 files_url = ""
 
 # The line under the comment in murdock.pub (`cargo run -p murdock-release -- keygen DIR`).
-public_key = ""
+public_key = "RWT+Icrr9ixOhPRaomPJML7OpuiF20vXoSeIfIw5rkQ6CQc22GRJexab"
 
 # The Apple Developer team the macOS app is signed by: ten letters and digits. An update signed
 # by anyone else is refused.
