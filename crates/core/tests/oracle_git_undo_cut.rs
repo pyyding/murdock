@@ -267,7 +267,9 @@ impl World {
         }
         let store = Store::load(&self.git()).unwrap();
         for (b, t) in &store.branches {
-            all.insert(format!("store {b}"), format!("{t:?}"));
+            // Where a refresh found it on origin is nobody's act, and no undo takes that back.
+            let acts = murdock_core::stack::Tracked { seen: Vec::new(), ..t.clone() };
+            all.insert(format!("store {b}"), format!("{acts:?}"));
         }
         all
     }

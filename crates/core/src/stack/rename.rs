@@ -799,12 +799,12 @@ fn here(git: &Git, plan: &Plan, opened: Option<u64>) -> Result<Vec<String>> {
     let mut store = Store::load(git)?;
     let mut changed = rename_in(&mut store, from, to);
     if let Some(t) = store.branches.get_mut(to) {
-        let was = t.upstream.clone();
+        let was = t.clone();
         match plan.upstream {
             true => t.in_sync(to, &plan.tip),
-            false => t.upstream = None,
+            false => t.forget_origin(),
         }
-        changed |= t.upstream != was;
+        changed |= *t != was;
         // The new one goes where the old one went, and what was known of that holds for it.
         if let Some((id, pr)) = opened.zip(plan.pr.as_ref()) {
             let known = t.on_host.take().filter(|there| there.pr == pr.id).map(|there| there.onto);

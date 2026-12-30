@@ -388,6 +388,8 @@ Where every commit here was on origin once, the branch is then exactly what orig
 
 A commit never pushed goes on top of theirs, or nothing moves and it says why. `--theirs` names those that leave the branch, and asks.
 
+Where nothing here says whether yours were on origin before, it prints the plan and asks. So does the next push of them.
+
 Where origin only has yours from before you rewrote them, there is nothing to pull.
 
 On trunk it fast-forwards, or refuses.

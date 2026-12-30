@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
+use murdock_core::git::journal::Recording;
 use murdock_core::progress::{Progress, State};
 use murdock_core::stack::{
-    BranchState, Store, Take, plan, pull_as, pull_remote, push_branch, restack, track, untrack,
+    BranchState, Store, Take, Unpicked, plan, pull_as, pull_remote, push_branch, restack, tidy, track,
+    untrack,
 };
 use support::*;
 
@@ -117,7 +119,7 @@ fn a_pull_that_conflicts_changes_nothing_and_says_what_brings_theirs_in() {
         assert_eq!(both.blocked, Some(why));
         // It opens with what goes, and names what leaves.
         let opens = plan::pull(&git, "feat-b").unwrap();
-        assert_eq!((opens.blocked, opens.keeps.unwrap().take), (None, Take::Theirs));
+        assert_eq!((opens.blocked, opens.keeps.unwrap().take), (None, Some(Take::Theirs)));
         assert!(
             opens.notes.iter().any(|n| n.contains("“b: my bee”") && n.contains("Undo")),
             "{:?}",
@@ -616,7 +618,14 @@ fn what_is_left_of_mine_on_origin_is_not_news() {
     sh(&work, &["rebase", "-q", "--exec", "git commit -q --amend --no-edit --date=now", "feat-a"]);
     sh(&work, &["fetch", "-q"]);
     let info = row(&git, &forge, "feat-b").unwrap();
-    assert!(info.origin_only.is_empty() && info.state != BranchState::RemoteChanged, "{:?}", info.state);
+    assert!(info.origin_only.is_empty(), "{:?}", info.origin_only);
+    // The one they took off is, as a push says too.
+    assert!(push_branch(&git, "feat-b").unwrap_err().to_string().contains("took 1 commit off origin/feat-b"));
+    let opens = plan::pull(&git, "feat-b").unwrap();
+    assert_eq!(opens.steps[1], "Take 1 commit that origin has no more off feat-b");
+    pull_as(&git, "feat-b", Take::Theirs, opens.pin.as_ref()).unwrap();
+    assert_eq!(git.rev_parse("feat-b").unwrap(), git.rev_parse("origin/feat-b").unwrap());
+    assert!(opens.notes.iter().any(|n| n.contains("“b: newest, reworded”")), "{:?}", opens.notes);
 }
 
 /// feat-a moves and feat-b is restacked on it, in one step.
@@ -661,4 +670,234 @@ fn what_a_fresh_clone_found_on_origin_is_not_mine_for_a_push_on_it() {
     let git = murdock_core::git::journal::Recording::unkept(murdock_core::git::Git::open(&fresh).unwrap());
     let why = push_branch(&git, "feat-b").unwrap_err().to_string();
     assert!(why.contains("mate: first") && !why.contains("\"here\""), "{why}");
+}
+
+/// Two commits of mine went up by plain git, and a teammate started over on it.
+fn started_over(lost: &str) -> (tempfile::TempDir, PathBuf, Recording) {
+    let (t, work, git) = repo();
+    if lost == "never kept" {
+        sh(&work, &["config", "core.logAllRefUpdates", "false"]);
+    }
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    for n in [1, 2] {
+        commit(&work, &format!("mine-{n}"), "mine\n", &format!("me: {n}"));
+    }
+    track(&git, "feat", "main").unwrap();
+    sh(&work, &["push", "-q", "-u", "origin", "feat"]);
+    if lost == "refreshed" {
+        tidy(&git, &FakeForge::new(ProviderKind::GitHub)).unwrap();
+    }
+    let mate = t.path().join("mate");
+    sh(t.path(), &["clone", "-q", "-b", "feat", "origin.git", "mate"]);
+    if lost == "made again" {
+        sh(&mate, &["push", "-q", "origin", ":feat"]);
+        sh(&work, &["fetch", "-q", "--prune"]);
+    }
+    sh(&mate, &["reset", "-q", "--hard", "origin/main"]);
+    commit(&mate, "hers", "hers\n", "mate: her way");
+    sh(&mate, &["push", "-q", "-f", "origin", "feat"]);
+    sh(&work, &["fetch", "-q"]);
+    if ["expired", "refreshed"].contains(&lost) {
+        sh(&work, &["reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all"]);
+    }
+    (t, work, git)
+}
+
+/// With no record of what was on origin nobody but a person can say whether mine were taken off there.
+#[test]
+fn where_nothing_says_what_was_on_origin_a_person_picks() {
+    for lost in ["expired", "made again", "never kept"] {
+        let (_t, work, git) = started_over(lost);
+        let was = heads(&work);
+        let opens = plan::pull(&git, "feat").unwrap();
+        assert!(opens.steps.is_empty() && opens.keeps.unwrap().take.is_none(), "{lost}: {opens:?}");
+        let says = "My 2 commits may have been on origin and taken off: “me: 1”, “me: 2”";
+        assert_eq!(opens.blocked.as_deref(), Some(says), "{lost}");
+        assert!(pull_remote(&git, "feat").unwrap_err().is::<Unpicked>(), "{lost}");
+        assert_eq!(heads(&work), was, "{lost}");
+
+        pull_as(&git, "feat", Take::Both, None).unwrap();
+        assert_eq!(git.subjects("main", "feat").unwrap(), ["me: 2", "me: 1", "mate: her way"], "{lost}");
+        commit(&work, "since", "since\n", "me: since");
+        let why = push_branch(&git, "feat").unwrap_err().to_string();
+        assert!(why.contains("may have taken 2 commits off origin/feat"), "{lost}: {why}");
+        support::puts_back(&git, "feat").unwrap();
+        assert_eq!(git.rev_parse("origin/feat").unwrap(), git.rev_parse("feat").unwrap());
+        // That push says they are mine there.
+        commit(&work, "after", "after\n", "me: after");
+        push_branch(&git, "feat").unwrap();
+    }
+}
+
+#[test]
+fn only_theirs_is_exactly_theirs_where_nothing_says_what_was_on_origin() {
+    for lost in ["expired", "made again", "never kept"] {
+        let (_t, work, git) = started_over(lost);
+        let told = pull_as(&git, "feat", Take::Theirs, None).unwrap();
+        assert!(told.contains("My 2 commits leave feat") && !told.contains("never pushed"), "{told}");
+        assert_eq!(git.subjects("main", "feat").unwrap(), ["mate: her way"], "{lost}");
+        assert_eq!(sh(&work, &["status", "--porcelain"]), "", "{lost}");
+    }
+}
+
+/// What a refresh saw on origin is noted with the stack, so nobody is asked once git has let go of it.
+#[test]
+fn what_a_refresh_saw_on_origin_is_known_without_gits_record() {
+    let (_t, _work, git) = started_over("refreshed");
+    let opens = plan::pull(&git, "feat").unwrap();
+    assert_eq!((opens.blocked, opens.keeps), (None, None));
+    pull_remote(&git, "feat").unwrap();
+    assert_eq!(git.subjects("main", "feat").unwrap(), ["mate: her way"]);
+}
+
+/// A push says it was lost there, so Pull takes it off here too.
+#[test]
+fn a_reworded_commit_that_a_teammate_took_off_is_there_to_pull() {
+    let (_t, work, git, forge, mate) = pushed();
+    let kept = git.rev_parse("feat-b").unwrap();
+    commit(&work, "newest", "newest\n", "b: newest");
+    push_branch(&git, "feat-b").unwrap();
+    sh(&mate, &["push", "-q", "-f", "origin", &format!("{kept}:feat-b")]);
+    sh(&work, &["commit", "-q", "--amend", "-m", "b: other words"]);
+    sh(&work, &["fetch", "-q"]);
+    let info = row(&git, &forge, "feat-b").unwrap();
+    assert_eq!(info.state, BranchState::RemoteChanged);
+    assert!(push_branch(&git, "feat-b").unwrap_err().to_string().contains("took 1 commit off origin/feat-b"));
+    let opens = plan::pull(&git, "feat-b").unwrap();
+    assert_eq!(opens.steps[1], "Take 1 commit that origin has no more off feat-b");
+    assert!(opens.blocked.is_none() && opens.keeps.unwrap().ways().is_empty(), "{:?}", opens.blocked);
+    let left = opens.notes.join("\n");
+    assert!(left.contains("“b: newest”") && left.contains("“b: other words”"), "{left}");
+    let told = pull_remote(&git, "feat-b").unwrap();
+    assert!(told.contains("origin has nothing new") && told.contains("pull feat-b --theirs"), "{told}");
+    pull_as(&git, "feat-b", Take::Theirs, opens.pin.as_ref()).unwrap();
+    assert_eq!(git.rev_parse("feat-b").unwrap(), kept);
+}
+
+/// Commits that never went up are not taken along by one that a teammate took off, and a plain pull moves nothing.
+#[test]
+fn what_was_never_sent_stays_where_a_reworded_one_goes() {
+    let (_t, work, git, forge, mate) = pushed();
+    let kept = git.rev_parse("feat-b").unwrap();
+    commit(&work, "newest", "newest\n", "b: newest");
+    push_branch(&git, "feat-b").unwrap();
+    sh(&mate, &["push", "-q", "-f", "origin", &format!("{kept}:feat-b")]);
+    sh(&work, &["commit", "-q", "--amend", "-m", "b: other words"]);
+    commit(&work, "more", "more\n", "b: more");
+    sh(&work, &["fetch", "-q"]);
+    assert_eq!(row(&git, &forge, "feat-b").unwrap().facts.unsent, 1);
+    let was = heads(&work);
+    assert!(pull_remote(&git, "feat-b").unwrap().contains("--theirs"));
+    assert_eq!(heads(&work), was);
+    let opens = plan::pull(&git, "feat-b").unwrap();
+    assert_eq!((opens.keeps.unwrap().take, opens.keeps.unwrap().ways().len()), (Some(Take::Both), 2));
+    assert!(opens.notes.iter().any(|n| n.contains("leaves feat-b: “b: other words”")), "{:?}", opens.notes);
+    pull_as(&git, "feat-b", Take::Both, opens.pin.as_ref()).unwrap();
+    assert_eq!(git.subjects(&kept, "feat-b").unwrap(), ["b: more"]);
+    push_branch(&git, "feat-b").unwrap();
+}
+
+/// A second pull does not take the question away, and one of only theirs settles it.
+#[test]
+fn what_may_have_been_taken_off_is_asked_about_until_it_is_settled() {
+    let (t, work, git) = started_over("expired");
+    pull_as(&git, "feat", Take::Both, None).unwrap();
+    let again = pull_remote(&git, "feat").unwrap();
+    assert!(again.contains("that feat still has: `"), "{again}");
+    let mate = t.path().join("mate");
+    commit(&mate, "again", "again\n", "mate: again");
+    sh(&mate, &["push", "-q", "origin", "feat"]);
+    sh(&work, &["fetch", "-q"]);
+    assert!(pull_remote(&git, "feat").unwrap_err().is::<Unpicked>());
+    pull_as(&git, "feat", Take::Both, None).unwrap();
+    assert!(push_branch(&git, "feat").unwrap_err().to_string().contains("may have taken 2 commits off"));
+    pull_as(&git, "feat", Take::Theirs, None).unwrap();
+    assert_eq!(git.rev_parse("feat").unwrap(), git.rev_parse("origin/feat").unwrap());
+    assert_eq!(Store::load(&git).unwrap().get("feat").unwrap().kept, None);
+}
+
+/// Each one they took off is remembered, and not the last alone, so a branch on top brings none back.
+#[test]
+fn two_that_were_taken_off_one_by_one_stay_off_a_branch_on_top() {
+    let (t, work, git) = repo();
+    sh(&work, &["config", "core.logAllRefUpdates", "false"]);
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    for n in [1, 2, 3] {
+        commit(&work, &format!("mine-{n}"), "mine\n", &format!("me: {n}"));
+    }
+    track(&git, "feat", "main").unwrap();
+    push_branch(&git, "feat").unwrap();
+    sh(&work, &["checkout", "-q", "-b", "top"]);
+    commit(&work, "top", "top\n", "me: on top");
+    track(&git, "top", "feat").unwrap();
+    for _ in 0..2 {
+        support::takes_off(&t.path().join("origin.git"), "feat");
+        pull_remote(&git, "feat").unwrap();
+        tidy(&git, &FakeForge::new(ProviderKind::GitHub)).unwrap();
+    }
+    restack(&git, "top").unwrap();
+    assert_eq!(git.subjects("main", "top").unwrap(), ["me: on top", "me: 1"]);
+}
+
+/// With no record nobody can say whose push took it off, so a commit I dropped, pushed over by plain git and brought
+/// back does not leave without a word.
+#[test]
+fn what_i_took_off_myself_is_not_read_as_taken_off_by_a_teammate() {
+    let (t, work, git) = repo();
+    sh(&work, &["config", "core.logAllRefUpdates", "false"]);
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    commit(&work, "mine", "mine\n", "me: 1");
+    commit(&work, "dropped", "dropped\n", "me: dropped");
+    let dropped = git.rev_parse("feat").unwrap();
+    track(&git, "feat", "main").unwrap();
+    let refresh = || tidy(&git, &FakeForge::new(ProviderKind::GitHub)).unwrap();
+    sh(&work, &["push", "-q", "-u", "origin", "feat"]);
+    refresh();
+    sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
+    commit(&work, "instead", "instead\n", "me: instead");
+    sh(&work, &["push", "-q", "-f", "origin", "feat"]);
+    refresh();
+    sh(&work, &["cherry-pick", &dropped]);
+    support::mate_pushes(&t.path().join("origin.git"), "feat", ("hers", "hers\n"), "mate: hers");
+    let was = git.rev_parse("feat").unwrap();
+    assert!(pull_remote(&git, "feat").unwrap_err().is::<Unpicked>());
+    assert_eq!(git.rev_parse("feat").unwrap(), was);
+}
+
+/// Where origin has a branch is nobody's act, so the newest undo stays the person's last one.
+#[test]
+fn a_refresh_that_only_notes_where_origin_is_leaves_nothing_to_undo() {
+    use murdock_core::git::journal::{By, recorded};
+    let (_t, work, git) = repo();
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    commit(&work, "mine", "mine\n", "me: 1");
+    track(&git, "feat", "main").unwrap();
+    let forge = FakeForge::new(ProviderKind::GitHub);
+    for sync in [false, true] {
+        sh(&work, &["push", "-q", "-u", "origin", "feat"]);
+        let (ran, record) = recorded(&git, By::Command, "refresh", |git| match sync {
+            true => murdock_core::stack::sync(git, &forge),
+            false => tidy(git, &forge),
+        })
+        .unwrap();
+        ran.unwrap();
+        assert!(record.entry.is_none(), "{:?}", record.entry.map(|e| e.says(&git)));
+        let at = git.rev_parse("feat").unwrap();
+        assert!(Store::load(&git).unwrap().get("feat").unwrap().seen.contains(&at), "it was not noted");
+        commit(&work, &format!("more-{sync}"), "more\n", "me: 2");
+    }
+}
+
+/// What was noted of the branch on origin was of the old name there.
+#[test]
+fn a_rename_forgets_all_that_was_noted_of_origin_together() {
+    use murdock_core::stack::rename;
+    let (_t, work, git) = started_over("expired");
+    pull_as(&git, "feat", Take::Both, None).unwrap();
+    sh(&work, &["push", "-q", "origin", ":feat"]);
+    let plan = rename::plan(&git, None, "feat", "other").unwrap();
+    rename::run(&git, None, &plan, false).unwrap();
+    let store = Store::load(&git).unwrap();
+    let t = store.get("other").unwrap();
+    assert_eq!((&t.upstream, &t.seen, &t.kept), (&None, &Vec::new(), &None));
 }

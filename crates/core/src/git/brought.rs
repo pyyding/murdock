@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 
-use super::{Git, args, not_a_rev, on_origin};
+use super::{Git, args, layout, not_a_rev, on_origin};
 
 /// Where origin had a branch, and whether a push from here took it there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +34,29 @@ impl Git {
         }
         all.reverse();
         all
+    }
+
+    /// Whether what is written down of where origin had `branch` goes back, without a gap, to a push from here or to one
+    /// of `known`. Where it does not, nobody can say what was there before it.
+    pub(crate) fn record_reaches(&self, branch: &str, known: &[&str]) -> bool {
+        let Some(tip) = self.remote_tip("origin", branch) else { return false };
+        let log = layout::reflog(&self.common_dir, &on_origin(branch)).unwrap_or_default();
+        let (mut at, mut stood) = (tip.as_str(), vec![tip.as_str()]);
+        for line in log.lines().rev() {
+            let (ids, said) = line.split_once('\t').unwrap_or((line, ""));
+            let mut ids = ids.split(' ');
+            let (Some(old), Some(new)) = (ids.next(), ids.next()) else { break };
+            if new != at {
+                break;
+            }
+            if said.starts_with(BY_PUSH) {
+                return true;
+            }
+            stood.push(old);
+            at = old;
+        }
+        let made = self.made_from_origin(branch);
+        known.iter().copied().chain(made.as_deref()).any(|at| stood.contains(&at))
     }
 
     /// The commit origin has `branch` at, as known here, and when it came to be: seconds since 1970.

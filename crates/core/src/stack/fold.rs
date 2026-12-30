@@ -356,7 +356,12 @@ fn refuse_taken_off(git: &Git, look: &Look, plan: &Plan, stack: &Store, moves: &
         if let Some(m) = moves.iter().find(|m| m.branch == b) {
             comes.extend(rest.part(git, &m.to)?.0);
         }
-        back.extend(comes.into_iter().map(|c| Back { branch: b.to_string(), commit: Some(c), theirs: None }));
+        back.extend(comes.into_iter().map(|c| Back {
+            branch: b.to_string(),
+            commit: Some(c),
+            theirs: None,
+            maybe: super::exact::is_kept(stack, b),
+        }));
     }
     Ok(back)
 }
@@ -703,6 +708,7 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
         let sent = sent.get(b);
         t.upstream = sent.and_then(|t| t.upstream.clone());
         t.pushed = sent.map(|t| t.pushed.clone()).unwrap_or_default();
+        (t.seen, t.kept) = sent.map(|t| (t.seen.clone(), t.kept.clone())).unwrap_or_default();
     }
     let earlier = lacks_fold(git, &store, parent).map(|n| [&*n.had, std::slice::from_ref(&n.fold)].concat());
     if let Some(t) = store.branches.get_mut(parent) {

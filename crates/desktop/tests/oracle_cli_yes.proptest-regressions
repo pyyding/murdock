@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 2459cbe26e9479e0855e29383e15b36fef6e7fefd0dd732d335462f8caa40ae0 # what merged over it was taken off trunk again, so it did not land with that
+cc 76a3e5b59e179a30e6697903c5d8531469960c47e195a6ea29f7c44bca55aff8 # shrinks to (ask, between, rounds) = (7, [Stacked("b"), Rewound("b")], 1)

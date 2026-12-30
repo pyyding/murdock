@@ -32,7 +32,7 @@ pub(super) enum Way {
 #[derive(Debug)]
 pub(super) enum Pulls {
     Nothing { why: String, held: bool },
-    Takes(Takes),
+    Takes(Box<Takes>),
 }
 
 #[derive(Debug)]
@@ -62,14 +62,56 @@ impl std::fmt::Display for Apart {
 
 impl std::error::Error for Apart {}
 
+/// Nobody picked what becomes of commits that may have been taken off origin.
+#[derive(Debug)]
+pub struct Unpicked(String);
+
+impl std::fmt::Display for Unpicked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}. Pick what becomes of them first", self.0)
+    }
+}
+
+impl std::error::Error for Unpicked {}
+
 fn apart<T>(why: String, then: impl Into<String>) -> Result<T> {
     Err(Apart { why, then: then.into() }.into())
 }
 
 impl Takes {
-    /// What is picked where nobody picked: nothing of anybody's is lost where that goes by itself.
-    pub fn first(&self) -> Take {
-        if matches!(self.both, Some((_, Ok(_)))) { Take::Both } else { Take::Theirs }
+    /// What is picked where nobody picked: nothing of anybody's is lost where that goes by itself. None where only a
+    /// person can say.
+    pub fn first(&self) -> Option<Take> {
+        match &self.both {
+            _ if self.alone() => Some(Take::Theirs),
+            Some(_) if self.own.unknown => None,
+            Some((_, Ok(_))) => Some(Take::Both),
+            _ => Some(Take::Theirs),
+        }
+    }
+
+    /// Origin has nothing new, and nothing of mine is left beside what they took off: there is one way to pull.
+    pub fn alone(&self) -> bool {
+        !self.own.reworded.is_empty() && self.own.rest().is_empty()
+    }
+
+    /// Whether what a pull keeps of mine may have been taken off there, which the next push then asks about.
+    pub fn keeps_unknown(&self, take: Take) -> bool {
+        take == Take::Both && self.own.unknown && self.own.reworded.is_empty()
+    }
+
+    /// Why a person has to pick.
+    pub fn not_known(&self, git: &Git) -> Result<String> {
+        let of = if self.own.reworded.is_empty() { &self.own.mine } else { &self.own.carry };
+        let of: Vec<String> = of.iter().rev().cloned().collect();
+        Ok(said::not_known(&git.read_commits(&of)?))
+    }
+
+    /// What a pull that nobody picked for says where it moves nothing.
+    pub fn stays(&self, branch: &str) -> Option<String> {
+        let n = self.own.reworded.len();
+        let still = said::has_still(branch, n, self.own.unknown);
+        (n > 0).then(|| format!("Nothing to pull into {branch}: origin has nothing new. {still}"))
     }
 
     pub fn came(&self, git: &Git) -> Result<Vec<Commit>> {
@@ -80,7 +122,7 @@ impl Takes {
     pub fn leaves(&self, take: Take) -> Vec<String> {
         match take {
             Take::Theirs => self.own.mine.iter().rev().cloned().collect(),
-            Take::Both => Vec::new(),
+            Take::Both => self.own.carry.iter().rev().cloned().collect(),
         }
     }
 }
@@ -97,6 +139,15 @@ pub(super) fn worked_out(git: &Git, store: &Store, branch: &str, remote: &str) -
         (_, true) => git.only_in(remote, &[&from], None)?,
         _ => news(git, store, branch, &from, remote)?,
     };
+    if news.is_empty() && !own.reworded.is_empty() {
+        let rest = Own { mine: own.rest(), gone: own.carry.clone(), ..Own::default() };
+        let on_top = match rest.mine.is_empty() {
+            true => Ok(from.clone()),
+            false => mine_on_top(git, store, branch, (&from, remote, &news, &rest)),
+        };
+        let both = Some((Way::MineOnTop, on_top));
+        return Ok(Pulls::Takes(Box::new(Takes { from, news, own, old: Vec::new(), both })));
+    }
     if news.is_empty() && own.gone.is_empty() {
         return Ok(match ahead {
             true => nothing("origin has nothing new", true),
@@ -110,9 +161,9 @@ pub(super) fn worked_out(git: &Git, store: &Store, branch: &str, remote: &str) -
     let both = match (own.mine.is_empty(), old.is_empty()) {
         (true, true) => None,
         (_, false) => Some((Way::TheirsOnTop, theirs_on_top(git, store, branch, of))),
-        (false, true) => Some((Way::MineOnTop, mine_on_top(git, branch, of))),
+        (false, true) => Some((Way::MineOnTop, mine_on_top(git, store, branch, of))),
     };
-    Ok(Pulls::Takes(Takes { from, news, own, old, both }))
+    Ok(Pulls::Takes(Box::new(Takes { from, news, own, old, both })))
 }
 
 /// Here, origin's, what is news of that, and what is not there.
@@ -217,7 +268,11 @@ fn named(git: &Git, branch: &str, remote: &str, commits: &[String]) -> Result<St
 }
 
 /// What was made here and never sent goes on top of what origin has.
-fn mine_on_top(git: &Git, branch: &str, (from, remote, _, own): Of) -> Result<String> {
+fn mine_on_top(git: &Git, store: &Store, branch: &str, (from, remote, _, own): Of) -> Result<String> {
+    if own.unknown && !store.is_tracked(branch) {
+        let why = "they may have been taken off origin and it is in no stack, so its next push would not ask about them";
+        return apart(why.into(), "Track it first, then pull again");
+    }
     let mine: Vec<String> = own.mine.iter().rev().cloned().collect();
     no_merge(git, &mine)?;
     let (to, left_out) = match git.put_on(remote, &mine, true)? {
@@ -279,12 +334,26 @@ fn refuse_wordless(git: &Git, left_out: &[String], (from, remote): (&str, &str))
 }
 
 /// Takes in what origin has, and keeps every commit that was made here and never sent, or moves nothing.
+/// Where only a person can say what becomes of mine it stops with [`Unpicked`].
 pub fn pull_remote(git: &Recording, branch: &str) -> Result<String> {
-    pull_as(git, branch, Take::Both, None)
+    pull(git, branch, None, None)
+}
+
+/// What [`pull_remote`] says where it would move nothing, without a fetch.
+pub fn stays(git: &Git, branch: &str) -> Result<Option<String>> {
+    let Some(remote) = git.remote_tip("origin", branch) else { return Ok(None) };
+    Ok(match worked_out(git, &Store::load(git)?, branch, &remote)? {
+        Pulls::Nothing { why, .. } => Some(why),
+        Pulls::Takes(takes) => takes.stays(branch),
+    })
 }
 
 /// The same as a person picked. `pin`: where the branch stood when they were shown what leaves it.
 pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> Result<String> {
+    pull(git, branch, Some(take), pin)
+}
+
+fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {
     guard_worktree(git)?;
     progress::run(plan::title::fetch(branch), || git.fetch_branch("origin", branch))?;
     let mut store = Store::load(git)?;
@@ -293,7 +362,7 @@ pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> 
     };
     let mut takes = match worked_out(git, &store, branch, &remote)? {
         Pulls::Nothing { why, held } => {
-            if held && took(&mut store, branch, &remote) {
+            if held && took(git, &mut store, branch, &remote) {
                 store.save(git, &format!("pull {branch}: origin {} is already in it", twelve(&remote)))?;
             }
             return Ok(why);
@@ -301,20 +370,35 @@ pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> 
         Pulls::Takes(takes) => takes,
     };
     ensure!(pin.is_none_or(|pin| pin.here(branch) == Some(&takes.from)), plan::Moved);
+    if take.is_none() || takes.alone() && take == Some(Take::Both) {
+        if let Some(stays) = takes.stays(branch) {
+            return Ok(stays);
+        }
+        if takes.first().is_none() {
+            return Err(Unpicked(takes.not_known(git)?).into());
+        }
+    }
+    let take = take.unwrap_or(Take::Both);
     let (to, way) = match (take, takes.both.take()) {
         (Take::Both, Some((way, to))) => (to.map_err(|why| not_pulled(branch, &why))?, Some(way)),
         _ => (remote.clone(), None),
     };
     let leaves = git.read_commits(&takes.leaves(take))?;
     let came = takes.came(git)?;
-    let step = progress::step(plan::title::pull(branch, &came, takes.own.gone.len()));
+    let gone = takes.own.gone.len() + takes.own.reworded.len();
+    let step = progress::step(plan::title::pull(branch, &came, gone));
     let from = takes.from.clone();
     let moves: Vec<Move> =
         (from != to).then(|| Move { branch: branch.to_string(), from, to: to.clone() }).into_iter().collect();
     // With the branch, or a push would not know of what was pulled.
-    let mut noted = took(&mut store, branch, &remote);
+    let mut noted = took(git, &mut store, branch, &remote);
     noted |= carries_none(git, &mut store, branch, (&takes.from, &leaves), &takes.own)?;
     noted |= sits_on(git, &mut store, branch, &to)?;
+    // The next push asks about what nobody can say of now, and about nothing that has left.
+    let kept = takes.keeps_unknown(take).then(|| to.clone());
+    if let Some(t) = store.branches.get_mut(branch).filter(|t| t.kept != kept) {
+        (t.kept, noted) = (kept, true);
+    }
     let wrote = match noted {
         true => store.save_with(git, &format!("pull {branch}: origin {} pulled", twelve(&remote)), &moves),
         false => git.move_branches(&moves),
@@ -325,9 +409,10 @@ pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> 
     }
     step.done();
     if let Some(way) = way {
-        progress::step(plan::title::both(branch, way, takes.own.mine.len())).done();
+        progress::step(plan::title::both(branch, way, takes.own.rest().len())).done();
     }
-    Ok(said::pulled(branch, (&came, takes.own.gone.len()), &leaves, to != remote))
+    let unsent = !takes.own.unknown && takes.own.reworded.is_empty();
+    Ok(said::pulled(branch, (&came, gone), (&leaves, unsent), to != remote))
 }
 
 pub(super) fn not_pulled(branch: &str, why: &anyhow::Error) -> anyhow::Error {
@@ -386,12 +471,15 @@ fn carries_none(
     Ok(noted)
 }
 
-/// Origin's is taken in. Whether that was not known.
-fn took(store: &mut Store, branch: &str, remote: &str) -> bool {
+/// Origin's is taken in. Whether that was not known. What was there before and is gone stays noted: what sits on the
+/// branch has it still.
+fn took(git: &Git, store: &mut Store, branch: &str, remote: &str) -> bool {
     let Some(t) = store.branches.get_mut(branch) else { return false };
     let new = t.upstream.as_ref().is_none_or(|u| u.head != remote);
     if new {
+        let gone = t.gone_from(git, remote);
         t.in_sync(branch, remote);
+        t.seen = gone;
     }
     new
 }

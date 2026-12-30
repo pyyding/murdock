@@ -50,7 +50,7 @@ pub use gone::{ParentGone, parent_gone};
 pub use hop::{hop, hop_back, tops};
 pub use merge::{Plan as MergePlan, Step as MergeStep, Stop as MergeStop, Why as MergeStopped};
 use placed::OnHost;
-pub use pull::{Take, pull_as, pull_remote};
+pub use pull::{Take, Unpicked, pull_as, pull_remote, stays};
 pub use state::{
     Action, BranchInfo, BranchState, Facts, IN_FLIGHT_ASKED, InFlight, Op, Page, approved_of, branch_states,
     in_flight, in_flight_over, of_pull_request, pushed, restate, rewritten_with, state_of, uploaded,
@@ -649,7 +649,8 @@ pub enum Stays {
     /// Origin's copy has these commits, by subject, and the one here does not.
     Unpulled(Vec<String>),
     /// Somebody took these off origin's copy, and the one here still has them.
-    TakenOff(Vec<crate::git::Commit>),
+    /// `maybe`: nothing says whether they were ever there.
+    TakenOff { commits: Vec<crate::git::Commit>, maybe: bool },
     /// Somebody took these off origin's copy, and what the one here goes onto has them.
     BroughtBack { by: String, commits: Vec<crate::git::Commit> },
     /// Somebody deleted origin's copy.
@@ -795,7 +796,7 @@ pub fn left_reason(left: &[Leaving], again: &str) -> String {
                     format!("it is checked out, and {why} (at {})", at.display())
                 }
                 Stays::Unpulled(commits) => plan::origin_has(branch, commits),
-                Stays::TakenOff(commits) => plan::taken_off(branch, commits),
+                Stays::TakenOff { commits, maybe } => plan::taken_off(branch, commits, *maybe),
                 Stays::BroughtBack { by, commits } => plan::brought_back(branch, by, commits),
                 Stays::Deleted => format!("somebody deleted {branch} on origin"),
                 Stays::ParentGone { parent } => format!("it sat on {parent}, which is gone"),
@@ -827,7 +828,7 @@ pub fn left_reason(left: &[Leaving], again: &str) -> String {
             Stays::Unpulled(_) => behind.push(l.branch.as_str()),
             Stays::Ahead { then, .. } if !level.contains(&then) => level.push(then),
             Stays::Ahead { .. } => {}
-            Stays::TakenOff(_) => lost.push(l.branch.as_str()),
+            Stays::TakenOff { .. } => lost.push(l.branch.as_str()),
             Stays::Deleted => gone.push(l.branch.as_str()),
             Stays::ParentGone { .. } => nowhere.push(l.branch.as_str()),
             // A sync takes along what it is asked to.
@@ -1353,7 +1354,7 @@ pub(crate) fn may_move(
             if held.is_empty() {
                 continue;
             }
-            Stays::TakenOff(held)
+            Stays::TakenOff { commits: held, maybe: exact::is_kept(store, b) }
         };
         let with = with_it(git, store, b);
         stay.push(b.clone());
@@ -3775,6 +3776,7 @@ fn sync_inner(
     })?;
     let there = there.or_else(|| Some(Ok(heard?.ok()?.there.clone())));
     let found = found?;
+    exact::note_seen(git, &mut s.store)?;
     s.began = s.store.clone();
     let found = s.without_absent(found)?;
     let there = there.map(|there| there.map(|there| s.there = Some(there)));

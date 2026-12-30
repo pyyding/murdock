@@ -143,14 +143,43 @@ pub(super) fn back(old: &[Commit]) -> String {
     format!("{} {comes} back, which I dropped or rewrote here", titles(old))
 }
 
-/// What was made here and never sent, and goes with a pull of only theirs.
-pub(super) fn leave(branch: &str, mine: &[Commit]) -> String {
+/// What was made here and goes with a pull of only theirs. `unsent`: it is known that they never went up.
+pub(super) fn leave(branch: &str, mine: &[Commit], unsent: bool) -> String {
     let (n, them) = (mine.len(), crate::text::one_or(mine.len(), "it", "them"));
     let leave = crate::text::one_or(n, "leaves", "leave");
     format!(
-        "My {n} commit{} never pushed {leave} {branch}: {}. Undo brings {them} back",
+        "My {n} commit{}{} {leave} {branch}: {}. Undo brings {them} back",
         plural(n),
+        if unsent { " never pushed" } else { "" },
         titles(mine)
+    )
+}
+
+/// Why nobody but a person can say what becomes of `mine`.
+pub(super) fn not_known(mine: &[Commit]) -> String {
+    let n = mine.len();
+    format!("My {n} commit{} may have been on origin and taken off: {}", plural(n), titles(mine))
+}
+
+/// The same for who pulls by a command, which leaves all of mine.
+pub(super) fn has_still(branch: &str, n: usize, maybe: bool) -> String {
+    let (cli, it) = (crate::brand::CLI, crate::text::one_or(n, "it", "them"));
+    format!(
+        "Somebody {} {n} commit{} off there that {branch} still has: `{cli} pull {branch} --theirs` \
+         takes {it} off here too",
+        if maybe { "may have taken" } else { "took" },
+        plural(n)
+    )
+}
+
+/// What somebody took off origin, and this branch has still, but not as it was there.
+pub(super) fn reworded(there: &[Commit]) -> String {
+    let n = there.len();
+    let it = crate::text::one_or(n, "it", "them");
+    format!(
+        "Somebody took {n} commit{} off origin that I changed here since: {}. This takes {it} off here too",
+        plural(n),
+        titles(there)
     )
 }
 
@@ -162,7 +191,7 @@ pub(super) fn waits(mine: usize) -> String {
 pub(super) fn pulled(
     branch: &str,
     (came, gone): (&[Commit], usize),
-    mine: &[Commit],
+    (mine, unsent): (&[Commit], bool),
     pushes: bool,
 ) -> String {
     let did = match came {
@@ -172,7 +201,7 @@ pub(super) fn pulled(
             format!("got {}{}", &gets(came, gone)["get ".len()..], if gone > 0 { &off } else { "" })
         }
     };
-    let left = (!mine.is_empty()).then(|| format!(". {}", leave(branch, mine)));
+    let left = (!mine.is_empty()).then(|| format!(". {}", leave(branch, mine, unsent)));
     let push = if pushes { ". Push when ready" } else { "" };
     format!("Pulled {branch}: {did}{}{push}", left.unwrap_or_default())
 }

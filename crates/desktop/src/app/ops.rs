@@ -35,9 +35,9 @@ use murdock_core::{
     stack::{
         BranchInfo, Op, Opened, PutsBack, Submitted, Take, Yes, clean_up_shown,
         cleanup::{Shown, Stay},
-        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_as, push_trunk,
-        pushed, resubmit, retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with,
-        update_seen, uploaded,
+        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_as, pull_remote,
+        push_trunk, pushed, resubmit, retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops,
+        untrack_with, update_seen, uploaded,
     },
     trace::timed,
 };
@@ -1343,7 +1343,10 @@ impl Main {
                         vec![delete_branch(git, session.forge.as_ref(), &branch)?]
                     }
                     StackOp::Pull { branch, take } => {
-                        vec![pull_as(git, &branch, take.unwrap_or(Take::Both), pin.as_ref())?]
+                        vec![match take {
+                            Some(take) => pull_as(git, &branch, take, pin.as_ref())?,
+                            None => pull_remote(git, &branch)?,
+                        }]
                     }
                     StackOp::PushOver(branch) => {
                         let seen = pin.as_ref().and_then(|p| p.on_origin(&branch));

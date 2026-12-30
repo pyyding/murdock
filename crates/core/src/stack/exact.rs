@@ -151,6 +151,20 @@ pub(super) struct Own {
     pub mine: Vec<String>,
     /// They were there, and somebody took them off or rewrote them since.
     pub gone: Vec<String>,
+    /// Nothing written down says whether `mine` were there, so nobody but a person can tell what becomes of them.
+    pub unknown: bool,
+    /// Where origin has nothing new and nothing is `gone`: what somebody took off there and `mine` has still, in
+    /// other words or beside another change. A push asks about the same.
+    pub reworded: Vec<Commit>,
+    /// Those of `mine` that have `reworded` in them.
+    pub carry: Vec<String>,
+}
+
+impl Own {
+    /// Those of `mine` that go on top of theirs.
+    pub fn rest(&self) -> Vec<String> {
+        self.mine.iter().filter(|c| !self.carry.contains(c)).cloned().collect()
+    }
 }
 
 /// The one rule for what is mine and was never sent. What origin had since the last push from here was sent, whoever
@@ -166,8 +180,8 @@ pub(super) fn own(git: &Git, store: &Store, branch: &str, here: &str, over: &str
     if all.is_empty() {
         return Ok(Own::default());
     }
-    let sent = store.get(branch).and_then(|t| t.upstream.as_ref()).map(|u| u.head.as_str());
-    let once = git.known_since_push(branch, sent).0;
+    let sent = store.get(branch).map(Tracked::once_there).unwrap_or_default();
+    let (once, is_guess) = git.known_since_push(branch, &sent);
     let mut was = Vec::new();
     if !git.sent_unheard(branch, over, &once) {
         for at in &once {
@@ -184,8 +198,23 @@ pub(super) fn own(git: &Git, store: &Store, branch: &str, here: &str, over: &str
     was.retain(|c| !gone.contains(c));
     let unsent = git.not_kept(&new, &was)?;
     let is_mine = |c: &String| new.contains(c) && (merges.contains(c) || unsent.contains(c));
-    let (mine, gone) = left.into_iter().partition(is_mine);
-    Ok(Own { all, mine, gone })
+    let (mine, gone): (Vec<String>, Vec<String>) = left.into_iter().partition(is_mine);
+    let over_is_here = git.is_ancestor(over, here);
+    let may_have = is_guess || is_kept(store, branch);
+    let had_more = || may_have || once.iter().any(|at| !git.is_ancestor(at, over));
+    let may_be = gone.is_empty() && !mine.is_empty() && had_more();
+    let (reworded, carry) = match may_be && (over_is_here || news(git, store, branch, here, over)?.is_empty())
+    {
+        true => Look::known(git, &[branch])?.held_by(git, store, branch, &mine)?,
+        false => Default::default(),
+    };
+    let unknown = match (reworded.is_empty(), over_is_here && gone.is_empty()) {
+        (false, _) => may_have,
+        // An ordinary push of what is on top.
+        (true, true) => false,
+        (true, false) => !mine.is_empty() && (is_kept(store, branch) || !git.record_reaches(branch, &sent)),
+    };
+    Ok(Own { all, mine, gone, unknown, reworded, carry })
 }
 
 /// What `branch` has here that origin had once and has no more.
@@ -208,9 +237,36 @@ pub(super) fn has_old(git: &Git, store: &Store, t: &Tracked, tip: &str) -> bool 
     if t.base == tip || !git.is_ancestor(tip, &t.base) {
         return false;
     }
-    let sent = store.get(&t.parent).and_then(|p| p.upstream.as_ref()).map(|u| u.head.as_str());
-    let once = git.known_since_push(&t.parent, sent).0;
+    let sent = store.get(&t.parent).map(Tracked::once_there).unwrap_or_default();
+    let once = git.known_since_push(&t.parent, &sent).0;
     once.iter().any(|at| git.is_ancestor(&t.base, at))
+}
+
+/// Whether a pull put commits of mine on origin's that may have been taken off there.
+pub(super) fn is_kept(store: &Store, branch: &str) -> bool {
+    store.get(branch).is_some_and(|t| t.kept.is_some())
+}
+
+/// Notes where origin has each branch, where all of that is here. What was noted before and is gone there stays noted,
+/// but where a push from here took it off, or no record says whose push it was.
+pub(super) fn note_seen(git: &Git, store: &mut Store) -> Result<()> {
+    let refs = git.refs()?;
+    let mut noted = false;
+    for (b, t) in &mut store.branches {
+        let (Some(here), Some(there)) = (refs.heads.get(b), refs.origin_tip(b).map(String::as_str)) else {
+            continue;
+        };
+        if t.once_there().contains(&there) || !git.is_ancestor(there, &here.sha) {
+            continue;
+        }
+        let mut seen = match git.stood_there(b).last() {
+            Some(Stood { pushed: false, .. }) => t.gone_from(git, there),
+            _ => Vec::new(),
+        };
+        seen.push(there.to_string());
+        (t.seen, noted) = (seen, true);
+    }
+    if noted { store.save(git, "note where origin has the branches") } else { Ok(()) }
 }
 
 /// What the commits of `branch` sit on, which are trunk's or another branch's and not made for this one.
@@ -279,15 +335,21 @@ pub struct Back {
     pub branch: String,
     pub commit: Option<Commit>,
     pub theirs: Option<Theirs>,
+    /// Nothing says whether it was taken off there.
+    pub maybe: bool,
 }
 
 impl Back {
     /// The same as it is printed, in a sentence with no commit.
     pub(super) fn plain(&self) -> String {
-        let Self { branch, commit, theirs } = self;
+        let Self { branch, commit, theirs, maybe } = self;
         match commit.as_ref().filter(|_| theirs.is_none()) {
             Some(c) => {
-                format!("“{}” comes back on {branch}, where somebody took it off origin.", c.message.subject)
+                let took = if *maybe { "may have taken" } else { "took" };
+                format!(
+                    "“{}” comes back on {branch}, where somebody {took} it off origin.",
+                    c.message.subject
+                )
             }
             None => format!("{self}."),
         }
@@ -302,11 +364,12 @@ impl Back {
 
 impl std::fmt::Display for Back {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { branch, commit, theirs } = self;
+        let Self { branch, commit, theirs, maybe } = self;
         if let Some(theirs) = theirs {
             return write!(f, "{branch}: {theirs}");
         }
         match commit {
+            Some(c) if *maybe => write!(f, "Puts {} on {branch}, which may have lost it on origin", by_id(c)),
             Some(c) => write!(f, "Puts {} back on {branch}, which lost it on origin", by_id(c)),
             None => write!(f, "Puts {branch} back on origin, where somebody deleted it"),
         }
@@ -328,8 +391,9 @@ impl std::fmt::Display for PutsBack {
         branches.dedup();
         for of in &branches {
             let here = back.iter().filter(|b| b.branch == **of);
+            let maybe = here.clone().any(|b| b.maybe);
             match here.map(|b| b.commit.clone()).collect::<Option<Vec<Commit>>>() {
-                Some(commits) => write!(f, "{}. ", taken_off(of, &commits))?,
+                Some(commits) => write!(f, "{}. ", taken_off(of, &commits, maybe))?,
                 None => write!(f, "somebody deleted {of} on origin. ")?,
             }
         }
@@ -446,7 +510,7 @@ impl Look {
         };
         let read = read.as_ref().map_err(|e| anyhow!("reading the open pull requests: {e}"))?;
         let met = read.met(git, stack, (branch, tip, if goes { over } else { Some(tip) }))?;
-        let back = |t| Back { branch: branch.to_string(), commit: None, theirs: Some(t) };
+        let back = |t| Back { branch: branch.to_string(), commit: None, theirs: Some(t), maybe: false };
         Ok(met.into_iter().map(back).collect())
     }
 
@@ -523,12 +587,44 @@ impl Look {
         stack: &Store,
         branch: &str,
     ) -> Result<(Vec<Commit>, TakenOff)> {
-        let Some(Seen { commit, over: Some(now), sent, .. }) = self.at.get(branch) else {
+        let Some(Seen { commit, .. }) = self.at.get(branch) else { return Ok(Default::default()) };
+        self.lost(git, stack, branch)?.part(git, commit)
+    }
+
+    /// The same that is here, and which of `mine`, newest first, have it in them.
+    fn held_by(
+        &self,
+        git: &Git,
+        stack: &Store,
+        branch: &str,
+        mine: &[String],
+    ) -> Result<(Vec<Commit>, Vec<String>)> {
+        let held = self.taken_off(git, stack, branch)?.0;
+        if held.is_empty() {
             return Ok(Default::default());
+        }
+        let lost = self.lost(git, stack, branch)?;
+        let holds = |at: &str| -> Result<usize> { Ok(lost.clone().part(git, at)?.0.len()) };
+        let mut carry = Vec::new();
+        for c in mine {
+            if holds(c)? > holds(&format!("{c}^"))? {
+                carry.push(c.clone());
+            }
+        }
+        Ok((held, if carry.is_empty() { mine.to_vec() } else { carry }))
+    }
+
+    fn lost(&self, git: &Git, stack: &Store, branch: &str) -> Result<TakenOff> {
+        let Some(Seen { over: Some(now), sent, .. }) = self.at.get(branch) else {
+            return Ok(TakenOff::default());
         };
-        let once = git.had_since_push(branch, sent.as_deref());
+        let noted = stack.get(branch);
+        let mut there = noted.map(Tracked::once_there).unwrap_or_default();
+        there.extend(sent.as_deref().filter(|at| !there.contains(at)));
+        let mut once = git.had_since_push(branch, &there);
+        once.extend(noted.and_then(|t| t.kept.clone()).filter(|at| git.has_commit(at)));
         if once.iter().all(|at| **at == **now) || git.sent_unheard(branch, now, &once) {
-            return Ok(Default::default());
+            return Ok(TakenOff::default());
         }
         let below = stack.ancestors(branch);
         let lowest = below.first().map_or(branch, String::as_str);
@@ -539,14 +635,15 @@ impl Look {
         });
         let under: Vec<String> = bottom.into_iter().chain(on_origin).collect();
         let now: Vec<&str> = [&**now].into_iter().chain(under.iter().map(String::as_str)).collect();
-        TakenOff { commits: git.commits_gone(&once, &now)?, once }.part(git, commit)
+        Ok(TakenOff { commits: git.commits_gone(&once, &now)?, once })
     }
 
     /// What a push of these asks about first.
     pub fn puts_back(&self, git: &Git, stack: &Store, branches: &[&str]) -> Result<Vec<Back>> {
         let mut all = Vec::new();
         for b in branches {
-            let back = |commit| Back { branch: b.to_string(), commit, theirs: None };
+            let maybe = is_kept(stack, b);
+            let back = |commit| Back { branch: b.to_string(), commit, theirs: None, maybe };
             if self.is_gone(b) {
                 all.push(back(None));
             }
@@ -571,7 +668,7 @@ impl Look {
         }
         let (held, rest) = self.taken_off(git, stack, branch)?;
         if !held.is_empty() {
-            bail!("{}. {}", taken_off(branch, &held), put_back_or_drop(&[branch]));
+            bail!("{}. {}", taken_off(branch, &held, is_kept(stack, branch)), put_back_or_drop(&[branch]));
         }
         Ok(rest)
     }

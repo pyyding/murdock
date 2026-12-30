@@ -1182,13 +1182,16 @@ impl Walk<'_> {
         let was_past = || {
             let all = self.git.stood_there(branch);
             let since = all.iter().rposition(|s| s.pushed).unwrap_or(0);
-            all[since..].iter().any(|s| !self.is_ancestor(&s.at, remote))
+            let noted = self.store.get(branch).map(|t| t.once_there()).unwrap_or_default();
+            all[since..].iter().map(|s| &*s.at).chain(noted).any(|at| !self.is_ancestor(at, remote))
         };
         here != remote
             && self.refs.head(branch).is_some()
             && !self.is_ancestor(&here, remote)
             && was_past()
-            && own(self.git, self.store, branch, &here, remote).is_ok_and(|own| !own.gone.is_empty())
+            && own(self.git, self.store, branch, &here, remote)
+                // One that a person has just picked to keep is asked about by the push.
+                .is_ok_and(|own| !own.gone.is_empty() || !own.reworded.is_empty() && !own.unknown)
     }
 
     /// How many commits origin has on top of every one here.
@@ -1356,7 +1359,8 @@ fn describe(
     let facts = match refs.origin_tip(branch).filter(|_| state == BranchState::RemoteChanged) {
         Some(at) => {
             let own = own(git, store, branch, &refs.id(branch), at).unwrap_or_default();
-            Facts { unsent: own.mine.len(), gone_there: own.gone.len(), ..facts }
+            let reworded = own.reworded.len();
+            Facts { unsent: own.rest().len(), gone_there: own.gone.len() + reworded, ..facts }
         }
         None => facts,
     };

@@ -2367,8 +2367,8 @@ impl Git {
     }
 
     /// Every commit origin had `branch` at since a push from here took it to the last of them, as far as was heard
-    /// here and is still here. Where no such push is written down, `sent` is the last one that was noted.
-    pub fn had_since_push(&self, branch: &str, sent: Option<&str>) -> Vec<String> {
+    /// here and is still here. Where no such push is written down, `sent` is what was noted of it.
+    pub fn had_since_push(&self, branch: &str, sent: &[&str]) -> Vec<String> {
         let (mut had, is_guess) = self.known_since_push(branch, sent);
         if is_guess {
             had.extend(self.rev_parse(branch).ok().filter(|at| !had.contains(at)));
@@ -2378,7 +2378,7 @@ impl Git {
 
     /// The same by what is written down alone, and whether that says nothing of where the branch here came from: it
     /// follows one that is gone or was made again, so all of it may have been there.
-    pub(crate) fn known_since_push(&self, branch: &str, sent: Option<&str>) -> (Vec<String>, bool) {
+    pub(crate) fn known_since_push(&self, branch: &str, sent: &[&str]) -> (Vec<String>, bool) {
         let there = not_a_rev(on_origin(branch));
         let out = self.run(&args!["reflog", "show", "--format=%H %gs", there, "--"]).unwrap_or_default();
         let mut had: Vec<String> = self.remote_tip("origin", branch).into_iter().collect();
@@ -2395,7 +2395,8 @@ impl Git {
             // oldest entry by a number one past it.
             let before = format!("{}@{{{}}}", on_origin(branch), out.lines().count());
             let before = self.run(&args!["rev-parse", "--verify", "-q", not_a_rev(before)]).ok();
-            let of_old = [before, sent.map(str::to_string), self.made_from_origin(branch)];
+            let mut of_old = vec![before, self.made_from_origin(branch)];
+            of_old.extend(sent.iter().map(|at| Some((*at).to_string())));
             let anew = had.is_empty() || !out.is_empty();
             is_guess = anew && of_old.iter().all(Option::is_none) && self.follows_its_own(branch);
             had.extend(of_old.into_iter().flatten());

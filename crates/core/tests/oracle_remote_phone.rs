@@ -1412,6 +1412,36 @@ proptest! {
     }
 }
 
+/// Nothing says what was on origin before, so neither way is ticked and a press without one runs nothing.
+#[test]
+fn a_pull_that_cannot_tell_waits_for_a_pick() {
+    let w = World::new(false);
+    let g = &w.work;
+    commit(g, "mine.txt", "mine\n", "Mine");
+    let other = w.somebody();
+    sh(&other, &["checkout", "-q", "-B", "low", "origin/low"]);
+    commit(&other, "hers.txt", "hers\n", "Hers");
+    sh(&other, &["push", "-q", "origin", "low"]);
+    sh(g, &["fetch", "-q"]);
+    sh(g, &["reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all"]);
+    let was = w.refs();
+    let ask = |how: &str| w.get(&format!("plan?branch=low&op=pull{how}"));
+    let press = |plan: &Value, how: Value| {
+        let sent = json!({ "branch": "low", "op": "pull", "fingerprint": plan["fingerprint"], "how": how });
+        w.post("act", sent).status
+    };
+    let opens = ask("");
+    assert!(opens["blocked"].as_str().unwrap().starts_with("My 1 commit may have been on origin"), "{opens}");
+    let ways = opens["ways"].as_array().unwrap();
+    assert!(ways.len() == 2 && ways.iter().all(|x| x["on"] == false), "{opens}");
+    assert_ne!(press(&opens, Value::Null), 200);
+    assert_eq!(w.refs(), was);
+    let how = ways[1]["id"].clone();
+    let plan = ask(&format!("&how={}", how.as_str().unwrap()));
+    assert_eq!((&plan["blocked"], press(&plan, how)), (&Value::Null, 200), "{plan}");
+    assert_eq!(sh(g, &["log", "-2", "--format=%s", "low"]), "Mine\nHers");
+}
+
 /// A removed line is numbered on where the branch left its base, so another base numbers it anew
 /// though the head is the one that was read.
 #[test]

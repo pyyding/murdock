@@ -482,14 +482,14 @@ pub(super) fn plan(
             let made = plans::pull_as(&git, branch, take)?;
             let keeps = made.keeps;
             if let Some(keeps) = keeps {
-                let way = |take| WayView {
+                let way = |&take: &Take| WayView {
                     id: take_as(take).into(),
                     label: keeps.label(take),
-                    on: take == keeps.take,
+                    on: Some(take) == keeps.take,
                 };
-                told.ways = plans::Keeps::WAYS.map(way).into();
+                told.ways = keeps.ways().iter().map(way).collect();
             }
-            let take = keeps.map_or(Take::Both, |k| k.take);
+            let take = keeps.and_then(|k| k.take).unwrap_or(Take::Both);
             (format!("Pull {branch}"), made, Run::Pull { take })
         }
         OpKind::Merge => merging(s, &infos, info, asked, (read, how_to), &mut told)?,

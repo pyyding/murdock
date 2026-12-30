@@ -494,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 44] = [
+const ASKS: [Asks; 45] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "merge", typed: "merge b --keep-branches", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
@@ -516,6 +516,17 @@ const ASKS: [Asks; 44] = [
         ready: |w| {
             w.here("b");
             w.there("b");
+        },
+    },
+    // Nothing says any more what was on origin before.
+    Asks {
+        command: "pull",
+        typed: "pull b",
+        ready: |w| {
+            w.here("b");
+            w.there("b");
+            w.git(&["fetch", "-q"]);
+            w.git(&["reflog", "expire", "--expire=now", "--expire-unreachable=now", "--all"]);
         },
     },
     Asks { command: "push", typed: "push", ready: |w| w.go("d") },
@@ -1122,7 +1133,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 45] = [
+const CHANGES: [(&str, &[Between]); 46] = [
     (
         "merge b",
         &[
@@ -1161,6 +1172,7 @@ const CHANGES: [(&str, &[Between]); 45] = [
         &[Here("a"), Titled("a"), Goes("a", "t"), Goes("t", "a"), Ended("a", "Declined"), Stacked("a")],
     ),
     ("pull b --theirs", &[Here("b"), Amended("b"), There("b"), Rewound("b")]),
+    ("pull b", &[Here("b"), Amended("b"), There("b"), Rewound("b")]),
     ("clean-up", &[Here("m"), Ended("b", "Declined")]),
     ("push", &[Here("d"), Amended("d"), Worded, Opened]),
     ("push d", &[Here("d"), Amended("d"), Worded, Opened]),
@@ -1755,7 +1767,7 @@ fn every_command_that_asks_is_judged() {
         ("packs.rs", 3),
         ("safe.rs", 2),
         ("setup.rs", 1),
-        ("stack.rs", 13),
+        ("stack.rs", 14),
         ("update.rs", 2),
         ("waiting.rs", 2),
     ];

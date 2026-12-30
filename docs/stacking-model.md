@@ -100,7 +100,14 @@ The base is never worked out from history.
      nothing of its own; one I reworded or changed is new work, and one I dropped here stays out where nobody took
      anything off, or is named as it comes back. Git's own record of origin's branch says what was
      there, whoever pushed it, from the last push from here on: what that push took off is not somebody else's word.
-     What another computer sent and this one never fetched has no record: it is mine, and asked about.
+     A refresh, a push and a pull note with the stack where origin had it too (`seen`), as git's record expires, goes
+     with a branch that is deleted there, and can be off. Such a note is nobody's act: it is no undo entry, and an undo
+     leaves it. With no record at all it is of the tip alone, as nobody can say whose push took the rest off.
+     - **No record is "not known", never "never sent"** (2026-12-30). Where neither goes back, without a gap, to a push
+       from here or to such a note, and origin has something new, Pull says so and picks nothing: Enter does nothing
+       until the person has, and the command asks with its code. The push after they kept theirs asks too (`kept`).
+     - **What a push would ask about, Pull offers.** A commit they took off that I reworded or changed since is there to
+       take off, though origin has nothing new. A plain `pull` moves nothing and names `--theirs`.
      - **Commits never sent have a choice**, theirs first: **Only theirs**, or **Theirs, and my 2 commits on
        top**. It opens with both where they go together, else with only theirs, so a conflict still leaves a way
        on. Only theirs names what leaves the branch, and `undo` brings it back. The command keeps both, or moves

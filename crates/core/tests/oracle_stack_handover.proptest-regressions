@@ -7,3 +7,4 @@
 cc 618296cdd54180531f38fcc27e097a265047548091fe287d0d4a5a241f38bd1a # shrinks to case = Case { commits: 1, sent: App, mate: [TakesOff, TakesOffAll], each: false, heard: false, mine: [], tracked: false, child: false }
 cc fa9719914254409bb8d8d6e3641f44af46052d6b7bb51bad5ee4b4c4b460af3a # shrinks to case = Case { commits: 3, sent: App, mate: [TakesOff], each: false, heard: false, mine: [], tracked: true, child: true }
 cc 3694c31db837056d9ed72006ea89a889c06f5699fbd6d6195294ceb233e18701 # shrinks to case = Case { commits: 1, sent: App, mate: [TakesOffAll], each: false, heard: false, mine: [Clash], tracked: true, child: true, late: true, picked: None }
+cc be9ef52f5239927cb05b0cfc147aee1905fca474a5e3ac4d8e32117a6ea4bdfa # one of mine was known to be gone and the other was not known, and that one came back unasked

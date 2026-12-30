@@ -157,6 +157,8 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
                 adopted: pick(&r.adopted, &m.adopted, &t.adopted),
                 upstream: pick(&r.upstream, &m.upstream, &t.upstream),
                 pushed: pick(&r.pushed, &m.pushed, &t.pushed),
+                seen: pick(&r.seen, &m.seen, &t.seen),
+                kept: pick(&r.kept, &m.kept, &t.kept),
                 not_here: pick(&r.not_here, &m.not_here, &t.not_here),
                 on_host: pick(&r.on_host, &m.on_host, &t.on_host),
                 in_worktree: pick(&r.in_worktree, &m.in_worktree, &t.in_worktree),
@@ -167,6 +169,8 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
             (None, Some(t), Some(m)) => Some(Tracked {
                 upstream: m.upstream.clone().or(t.upstream.clone()),
                 pushed: if m.pushed.is_empty() { t.pushed.clone() } else { m.pushed.clone() },
+                seen: if m.seen.is_empty() { t.seen.clone() } else { m.seen.clone() },
+                kept: m.kept.clone().or(t.kept.clone()),
                 not_here: m.not_here.clone().or(t.not_here.clone()),
                 on_host: m.on_host.clone().or(t.on_host.clone()),
                 in_worktree: m.in_worktree.or(t.in_worktree),

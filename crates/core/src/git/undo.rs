@@ -164,7 +164,7 @@ impl Git {
         let open = cut_off && !lock::held(&self.common_dir);
         let now = if cut_off { self.refs_now()? } else { BTreeMap::new() };
         let moved = log.by_ref(&now);
-        let here = !moved.is_empty();
+        let mut here = false;
         for (name, steps) in moved {
             let before = match &steps[..] {
                 [(from, _)] => from.clone(),
@@ -180,9 +180,16 @@ impl Git {
                     });
                     from.clone()
                 }
-                [] => continue,
+                [] => {
+                    here = true;
+                    continue;
+                }
             };
             let after = steps.last().and_then(|(_, to)| to.clone());
+            if name == DATA_REF && Store::only_seen(self, before.as_deref(), after.as_deref())? {
+                continue;
+            }
+            here = true;
             let mut c = Change { name, before, after };
             if let Some(branch) = c.name.strip_prefix(ORIGIN).map(str::to_string) {
                 let Some(tip) = c.after.clone() else { continue };

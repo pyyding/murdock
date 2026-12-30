@@ -832,6 +832,9 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         _ if card.asks().is_some() => (card.asks().unwrap_or_default(), false),
         None => ("Reading what this would do…".to_string(), false),
         Some(Err(e)) => (format!("Could not read what this would do: {e}"), true),
+        Some(Ok(Plan { blocked: Some(why), keeps: Some(k), .. })) if k.take.is_none() => {
+            (format!("{why}. Pick what becomes of them."), false)
+        }
         Some(Ok(Plan { blocked: Some(why), .. })) => {
             (format!("Would stop before writing anything: {why}"), true)
         }
@@ -921,17 +924,19 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
             });
             Some(crate::ui::segments(t, ways.into()))
         }
-        Some(Work::Stack(StackOp::Pull { take: picked, .. })) => plan.and_then(|p| p.keeps).map(|keeps| {
-            let ways = flow_plan::Keeps::WAYS.map(|take| {
-                let id = if take == Take::Theirs { "flow-theirs" } else { "flow-both" };
-                let press = cx.listener(move |this, _: &ClickEvent, _, cx| this.other_take(take, cx));
-                button(id, keeps.label(take))
-                    .small()
-                    .selected(take == picked.unwrap_or(keeps.take))
-                    .on_click(press)
-            });
-            crate::ui::segments(t, ways.into())
-        }),
+        Some(Work::Stack(StackOp::Pull { take: picked, .. })) => {
+            plan.and_then(|p| p.keeps).filter(|k| !k.ways().is_empty()).map(|keeps| {
+                let ways = keeps.ways().iter().map(|&take| {
+                    let id = if take == Take::Theirs { "flow-theirs" } else { "flow-both" };
+                    let press = cx.listener(move |this, _: &ClickEvent, _, cx| this.other_take(take, cx));
+                    button(id, keeps.label(take))
+                        .small()
+                        .selected(Some(take) == picked.or(keeps.take))
+                        .on_click(press)
+                });
+                crate::ui::segments(t, ways.collect())
+            })
+        }
         _ => None,
     };
     let ready = matches!(&card.plan, Some(Ok(p)) if p.blocked.is_none() && !p.steps.is_empty());
@@ -993,7 +998,7 @@ fn read_plan(session: &Session, work: &Work, status: Option<&BranchStatus>) -> a
     // What it opens with is what runs.
     let opened = match (work, plan.keeps) {
         (Work::Stack(StackOp::Pull { branch, .. }), Some(keeps)) => {
-            Some(Work::Stack(StackOp::Pull { branch: branch.clone(), take: Some(keeps.take) }))
+            Some(Work::Stack(StackOp::Pull { branch: branch.clone(), take: keeps.take }))
         }
         _ => None,
     };
@@ -1262,6 +1267,32 @@ mod tests {
             down(cx, "enter", false);
             up(cx, "enter");
             assert!(ran(&main, cx), "its own Enter runs it (marked: {marked})");
+        }
+    }
+
+    /// So it is where a pull cannot tell what becomes of mine: no choice is made for them.
+    #[gpui::test]
+    fn enter_does_nothing_until_one_way_is_picked(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        let shows = |take, plan: Plan| FlowCard {
+            work: Some(Work::Stack(StackOp::Pull { branch: "b".into(), take })),
+            plan: Some(Ok(plan)),
+            ..FlowCard::new(1, 0, String::new())
+        };
+        let open = Plan { blocked: Some("My 1 commit may have been on origin".into()), ..Plan::default() };
+        let picked = Plan { steps: vec!["Get 1 commit into b".into()], ..Plan::default() };
+        for (take, plan, runs) in [(None, open, false), (Some(Take::Theirs), picked, true)] {
+            main.update(cx, |m, cx| {
+                m.cards.flow_card = Some(shows(take, plan));
+                crate::frames::notify(cx);
+            });
+            cx.run_until_parked();
+            crate::held::tests::down(cx, "enter", false);
+            crate::held::tests::up(cx, "enter");
+            let ran = main.read_with(cx, |m, _| m.cards.flow_card.as_ref().is_none_or(|c| c.work.is_none()));
+            assert_eq!(ran, runs, "{take:?}");
         }
     }
 

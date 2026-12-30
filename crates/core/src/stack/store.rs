@@ -65,6 +65,14 @@ pub struct Tracked {
     /// that got no answer, and all of them where it keeps none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pushed: Vec<Pushed>,
+    /// Where a refresh found it on origin with all of that here, and what a pull took off, since the last push. Git's
+    /// own record lets go of that in time, and at once where the branch is deleted there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seen: Vec<String>,
+    /// Commits of mine that a pull put on origin's, with nothing to say whether they were taken off there: the last of
+    /// them. The next push asks about them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_here: Option<NotHere>,
     /// The pull request it merged with while a worktree had it open, 0 for none. From then on only a person deletes it.
@@ -118,7 +126,23 @@ impl Upstream {
 impl Tracked {
     /// Origin's `head` of it is all here, whoever put it there.
     pub(super) fn in_sync(&mut self, branch: &str, head: &str) {
+        self.forget_origin();
         self.upstream = Some(Upstream::at(branch, head));
+    }
+
+    /// Nothing is known of where origin had it.
+    pub(super) fn forget_origin(&mut self) {
+        (self.upstream, self.seen, self.kept) = (None, Vec::new(), None);
+    }
+
+    /// What is noted here of where origin had it.
+    pub(super) fn once_there(&self) -> Vec<&str> {
+        self.upstream.iter().map(|u| u.head.as_str()).chain(self.seen.iter().map(String::as_str)).collect()
+    }
+
+    /// What of that `there` has no more.
+    pub(super) fn gone_from(&self, git: &Git, there: &str) -> Vec<String> {
+        self.once_there().into_iter().filter(|at| !git.is_ancestor(at, there)).map(str::to_string).collect()
     }
 
     /// A push from here put `commit` there over `over`, or may have.
@@ -213,9 +237,9 @@ impl Store {
         ) -> bool {
             b.keys().chain(a.keys()).all(|k| b.get(k) == a.get(k) || a.get(k) == now.get(k))
         }
-        // Where the host has a pull request go is no work of anybody's, and is read again.
+        // Where the host has a pull request go, and origin a branch, is no work of anybody's, and is read again.
         let but_there = |s: &Self| -> BTreeMap<String, Tracked> {
-            let bare = |t: &Tracked| Tracked { on_host: None, ..t.clone() };
+            let bare = |t: &Tracked| Tracked { on_host: None, seen: Vec::new(), ..t.clone() };
             s.branches.iter().map(|(b, t)| (b.clone(), bare(t))).collect()
         };
         Ok(kept(&but_there(&b), &but_there(&a), &but_there(&now))
@@ -223,6 +247,15 @@ impl Store {
             && kept(&b.kept, &a.kept, &now.kept)
             && (b.hop == a.hop || a.hop == now.hop)
             && (b.opens_onto == a.opens_onto || a.opens_onto == now.opens_onto))
+    }
+
+    /// Whether one is the other but for where a refresh found the branches on origin, which is nobody's act.
+    pub(crate) fn only_seen(git: &Git, before: Option<&str>, after: Option<&str>) -> Result<bool> {
+        let [mut b, mut a] = [Self::at(git, before)?, Self::at(git, after)?];
+        for t in b.branches.values_mut().chain(a.branches.values_mut()) {
+            t.seen.clear();
+        }
+        Ok(a == b)
     }
 
     pub(crate) fn touched(git: &Git, before: Option<&str>, after: Option<&str>) -> Result<Vec<String>> {
@@ -465,6 +498,8 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                 t.adopted = pick(&r.adopted, &m.adopted, t.adopted);
                 t.upstream = pick(&r.upstream, &m.upstream, t.upstream.take());
                 t.pushed = pick(&r.pushed, &m.pushed, std::mem::take(&mut t.pushed));
+                t.seen = pick(&r.seen, &m.seen, std::mem::take(&mut t.seen));
+                t.kept = pick(&r.kept, &m.kept, t.kept.take());
                 t.not_here = pick(&r.not_here, &m.not_here, t.not_here.take());
                 t.on_host = pick(&r.on_host, &m.on_host, t.on_host.take());
                 t.in_worktree = pick(&r.in_worktree, &m.in_worktree, t.in_worktree);
@@ -479,6 +514,10 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                 if t.pushed.is_empty() {
                     t.pushed = theirs.pushed;
                 }
+                if t.seen.is_empty() {
+                    t.seen = theirs.seen;
+                }
+                t.kept = t.kept.take().or(theirs.kept);
                 t.not_here = t.not_here.take().or(theirs.not_here);
                 t.on_host = t.on_host.take().or(theirs.on_host);
                 t.in_worktree = t.in_worktree.or(theirs.in_worktree);

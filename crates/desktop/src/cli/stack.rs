@@ -18,16 +18,17 @@ use murdock_core::{
     session::pull_request_number,
     setup::here::Here,
     stack::{
-        BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Take, Yes,
+        BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Take, Unpicked, Yes,
         branch_states, cleanup,
         decline::{self, First, Picks},
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_as, push_chain, push_chains, rename, residue, restack_explain, restack_seen,
+        pr_of, pr_text, pull_as, pull_remote, push_chain, push_chains, rename, residue, restack_explain,
+        restack_seen,
         said::Landed,
-        stack_of, stale_below, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed, to_adopt,
-        track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
+        stack_of, stale_below, stays, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed,
+        to_adopt, track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
     },
 };
 
@@ -330,14 +331,22 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         return Ok(());
     }
     if !args.on("--theirs") {
-        ensure!(
-            !args.on("--dry-run"),
-            "--dry-run goes with --theirs: a plain pull keeps every commit made here"
-        );
-        let done = pull_as(git, &branch, Take::Both, None);
+        // A code is a yes to its own plan alone, which is read first.
+        if args.on("--dry-run") || safe::must_ask() {
+            git.fetch_branch("origin", &branch)?;
+            return match stays(git, &branch)? {
+                Some(why) => {
+                    println!("{why}");
+                    Ok(())
+                }
+                None => on_top(git, &branch, args),
+            };
+        }
+        let done = pull_remote(git, &branch);
         let apart =
-            || plan::pull(git, &branch).is_ok_and(|p| p.keeps.is_some_and(|k| k.take == Take::Theirs));
+            || plan::pull(git, &branch).is_ok_and(|p| p.keeps.is_some_and(|k| k.take == Some(Take::Theirs)));
         match done {
+            Err(why) if why.is::<Unpicked>() => return on_top(git, &branch, args),
             Err(why) if apart() => bail!("{why:#}. `{CLI} pull {branch} --theirs` gets only theirs"),
             done => println!("{}", done?),
         }
@@ -353,6 +362,20 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         }
     }
     println!("{}", pull_as(git, &branch, Take::Theirs, plan.pin.as_ref())?);
+    Ok(())
+}
+
+/// Mine stay on theirs, once a person has read what nobody can say of them.
+fn on_top(git: &Recording, branch: &str, args: &Args) -> Result<()> {
+    let plan = plan::pull_as(git, branch, Some(Take::Both))?;
+    let mut said = safe::Plan::new();
+    say_plan(&mut said, &plan, git, &[branch.to_string()])?;
+    if plan.keeps.is_some() {
+        said.say(format!("  `{CLI} pull {branch} --theirs` gets only theirs"));
+    }
+    if said.ask(args, &format!("Pull {branch} and keep mine?"))? {
+        println!("{}", pull_as(git, branch, Take::Both, plan.pin.as_ref())?);
+    }
     Ok(())
 }
 

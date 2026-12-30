@@ -39,14 +39,19 @@ pub struct Plan {
 /// What a pull does with commits of mine that were never sent, and the other way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Keeps {
-    pub take: Take,
+    /// None where nobody can say but the person, who has not yet.
+    pub take: Option<Take>,
     mine: usize,
+    /// Origin has nothing that is not here, so there is one way to pull.
+    alone: bool,
     /// Mine go on top of theirs, and not the other way round.
     on_top: bool,
 }
 
 impl Keeps {
-    pub const WAYS: [Take; 2] = [Take::Theirs, Take::Both];
+    pub fn ways(&self) -> &'static [Take] {
+        if self.alone { &[] } else { &[Take::Theirs, Take::Both] }
+    }
 
     pub fn label(&self, take: Take) -> String {
         let mine = format!("my {} commit{}", self.mine, crate::text::plural(self.mine));
@@ -342,6 +347,10 @@ pub mod title {
 
     /// `gone`: how many commits that origin had and lost go from here.
     pub fn pull(branch: &str, came: &[crate::git::Commit], gone: usize) -> String {
+        if came.is_empty() {
+            let s = crate::text::plural(gone);
+            return format!("Take {gone} commit{s} that origin has no more off {branch}");
+        }
         crate::text::capital(&format!("{} into {branch}", super::super::said::gets(came, gone)))
     }
 
@@ -480,10 +489,12 @@ pub(super) fn made_since(branch: &str, commits: &[String], sent: bool) -> String
     if sent { what } else { format!("{what}. {still} not pushed") }
 }
 
-pub(super) fn taken_off(branch: &str, commits: &[Commit]) -> String {
+/// `maybe`: nothing says whether somebody did.
+pub(super) fn taken_off(branch: &str, commits: &[Commit], maybe: bool) -> String {
     let (n, s) = (commits.len(), crate::text::plural(commits.len()));
     format!(
-        "somebody took {n} commit{s} off origin/{branch} that {branch} here still has: {}",
+        "somebody {} {n} commit{s} off origin/{branch} that {branch} here still has: {}",
+        if maybe { "may have taken" } else { "took" },
         named(&super::ids(commits))
     )
 }
@@ -1516,17 +1527,31 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
             Pulls::Nothing { why, .. } => return Ok(Plan::blocked(why)),
             Pulls::Takes(takes) => takes,
         };
-        let (take, mine) = (take.unwrap_or(takes.first()), takes.own.mine.len());
+        let mine = takes.own.rest().len();
         let gone = git.read_commits(&takes.own.gone)?;
         let came = takes.came(git)?;
+        let reworded = &takes.own.reworded;
         let mut plan = Plan {
-            steps: vec![title::fetch(branch), title::pull(branch, &came, gone.len())],
+            steps: vec![title::fetch(branch), title::pull(branch, &came, gone.len() + reworded.len())],
             ..Plan::default()
         };
-        let keeps = |(way, _): &(Way, _)| Keeps { take, mine, on_top: *way == Way::MineOnTop };
+        let picked = take.or(takes.first());
+        let alone = takes.alone();
+        let keeps = |(way, _): &(Way, _)| Keeps { take: picked, mine, alone, on_top: *way == Way::MineOnTop };
         plan.keeps = takes.both.as_ref().map(keeps);
         if !gone.is_empty() {
             plan.notes.push(said::gone_there(&gone));
+        }
+        let Some(take) = picked else {
+            return Ok(Plan { blocked: Some(takes.not_known(git)?), steps: Vec::new(), ..plan });
+        };
+        if alone && take == Take::Both {
+            return Ok(Plan::blocked(format!("Nothing to pull into {branch}: origin has nothing new")));
+        }
+        if takes.own.unknown {
+            plan.notes.push(takes.not_known(git)?);
+        } else if !reworded.is_empty() {
+            plan.notes.push(said::reworded(reworded));
         }
         match (take, &takes.both) {
             (Take::Both, Some((_, Err(why)))) => {
@@ -1534,8 +1559,15 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
             }
             (Take::Both, Some((way, Ok(_)))) => {
                 plan.steps.push(title::both(branch, *way, mine));
+                let leaves = git.read_commits(&takes.leaves(take))?;
+                if !leaves.is_empty() {
+                    plan.notes.push(said::leave(branch, &leaves, false));
+                }
                 plan.notes.push(match mine {
                     0 => "Nothing is pushed".into(),
+                    _ if takes.keeps_unknown(take) => {
+                        format!("Nothing is pushed: {}, and the next push asks", said::waits(mine))
+                    }
                     _ => format!("Nothing is pushed: {} for the next push", said::waits(mine)),
                 });
             }
@@ -1556,7 +1588,7 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
                     plan.notes.push(said::back(&git.read_commits(&takes.old)?));
                 }
                 if !leaves.is_empty() {
-                    plan.notes.push(said::leave(branch, &leaves));
+                    plan.notes.push(said::leave(branch, &leaves, !takes.own.unknown && reworded.is_empty()));
                 }
                 plan.notes.push(format!("{branch} is then as origin has it"));
             }
