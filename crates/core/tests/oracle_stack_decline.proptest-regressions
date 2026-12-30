@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc a7410d41225fca84b4d2688958c61dcd305550ded41d574dad587ecb49ca103f # shrinks to tree = [(0, 1, false, false), (1, 1, false, false), (2, 1, false, false), (3, 2, false, true), (3, 2, false, false)], k = Index(78147943712573701), host = GitHub, linked = 5, moves = true, fail = None, amended = false
+cc 53514465a02b9de3ccccbaa8d42af426b92fac59e3b038529d3f9cfcc87cc75e # shrinks to tree = [(0, 1, false, false), (1, 1, true, false)], k = Index(0), host = Bitbucket, linked = 0, moves = true, fail = Decline("422 not that one"), amended = false, since = Amended(false), local = false, gone = false

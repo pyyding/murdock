@@ -154,6 +154,8 @@ pub(super) struct FlowCard {
     seen: u64,
     ended: Option<Ended>,
     commands: bool,
+    /// The pull request whose Decline waits for this, and is asked again once it is done.
+    pub(super) then_decline: Option<u64>,
 }
 
 impl FlowCard {
@@ -173,6 +175,7 @@ impl FlowCard {
             seen: 0,
             ended: None,
             commands: false,
+            then_decline: None,
         }
     }
 
@@ -366,14 +369,14 @@ impl Main {
     /// Shows what `work` does now in place of the card that was to run it: something it acts on moved
     /// since it was read, and nothing was done.
     pub(super) fn plan_again(&mut self, repo: usize, work: Work, cx: &mut Context<Self>) {
-        let was = self.cards.drop_live(repo).and_then(|c| c.plan);
+        let (was, then) = self.cards.drop_live(repo).map_or((None, None), |c| (c.plan, c.then_decline));
         if self.cards.flow_card.is_some() {
             return self.fail(format!("{}: {}", work.title(), flow_plan::Moved));
         }
         self.note(format!("{}: a branch moved, so nothing was done", work.title()));
         self.propose(repo, work, cx);
         if let Some(card) = self.cards.flow_card.as_mut() {
-            (card.was, card.again) = (was, true);
+            (card.was, card.again, card.then_decline) = (was, true, then);
         }
     }
 
@@ -451,6 +454,11 @@ impl Main {
             };
         }
         card.ended = Some(ended);
+        if let Some(pr) = card.then_decline.take().filter(|_| ok) {
+            self.cards.drop_card(id);
+            self.ask_decline(repo, pr, cx);
+            return;
+        }
         if stop.is_some() {
             let ended = card.clone();
             self.cards.cards_behind.retain(|c| c.id != id);
@@ -746,6 +754,11 @@ impl super::state::Cards {
     pub(super) fn says_origin_away(&self) -> bool {
         let ended = self.flow_card.as_ref().and_then(|c| c.ended.as_ref());
         ended.is_some_and(|e| !e.ok && notice::origin_away(&e.text))
+    }
+
+    fn drop_card(&mut self, id: u64) {
+        self.cards_behind.retain(|c| c.id != id);
+        self.flow_card.take_if(|c| c.id == id);
     }
 
     pub(super) fn drop_live(&mut self, repo: usize) -> Option<FlowCard> {

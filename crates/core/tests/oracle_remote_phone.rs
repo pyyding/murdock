@@ -3169,6 +3169,66 @@ fn acts(w: &World, which: &str, pr: Option<u64>, op: OpKind) -> Response {
     w.post("act", json!({ "branch": which, "pr": pr, "op": op, "fingerprint": print, "how": how }))
 }
 
+/// The question names what stands on it, and all of it happens: the same as the window and the command.
+#[test]
+fn a_decline_from_the_phone_moves_what_stands_on_it() {
+    let w = World::scene(Scene { up: true, ..LOW });
+    let high = w.forge.pr("high").id;
+    let plan = w.get("plan?branch=low&pr=1&op=decline");
+    let steps: Vec<&str> = plan["steps"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
+    assert!(
+        steps[0].starts_with(&format!("#{high} ")) && steps[0].contains("goes onto main instead."),
+        "{plan}"
+    );
+    assert!(steps[0].contains("It keeps the "), "{plan}");
+    assert_eq!((steps.last(), &plan["confirm"]), (Some(&"Decline #1"), &json!("Decline #1")));
+    let ways: Vec<_> = plan["ways"].as_array().unwrap().iter().map(|w| (&w["label"], &w["on"])).collect();
+    assert_eq!(
+        ways,
+        [(&json!(format!("Move #{high}")), &json!(true)), (&json!(format!("Leave #{high}")), &json!(false))]
+    );
+    let did = acts(&w, "low", Some(1), OpKind::Decline);
+    let did: Value = serde_json::from_str(&did.body).unwrap();
+    assert_eq!(did["title"], "Declined #1");
+    assert!(did["lines"][1].as_str().unwrap().ends_with("goes onto main and has its commits"), "{did}");
+    assert_eq!(
+        (w.forge.pr("low").state, &*w.forge.pr("high").destination_branch),
+        (PrState::Declined, "main")
+    );
+}
+
+/// The computer is where a restack happens, and a teammate's is left unless the person picks it.
+#[test]
+fn a_decline_from_the_phone_stops_and_asks_as_the_window_does() {
+    let w = World::scene(Scene { up: true, ..LOW });
+    w.forge.set_author("high", "Astrid");
+    let ask = |how: &str| w.get(&format!("plan?branch=low&pr=1&op=decline{how}"));
+    assert_eq!((&ask("")["ways"][1]["on"], &ask("&how=move")["ways"][0]["on"]), (&json!(true), &json!(true)));
+    let w = World::scene(Scene { up: true, ahead: true, ..LOW });
+    let plan = w.get("plan?branch=low&pr=1&op=decline");
+    let why = plan["blocked"].as_str().unwrap();
+    assert!(
+        why.contains("does not have the newest commits of #1 yet. Restack first. Do that on your computer"),
+        "{why}"
+    );
+    // Left where it is, nothing stops it.
+    assert_eq!(plan["ways"][1]["id"], "leave", "{plan}");
+    let plan = w.get("plan?branch=low&pr=1&op=decline&how=leave");
+    assert_eq!((&plan["blocked"], &plan["ways"][1]["on"]), (&Value::Null, &json!(true)), "{plan}");
+}
+
+/// Half done, the phone says what was and what was not.
+#[test]
+fn a_decline_that_stops_halfway_says_so_on_the_phone() {
+    let w = World::scene(Scene { up: true, ..LOW });
+    w.forge.refuse_next("decline", 1, "422 not now");
+    let did = acts(&w, "low", Some(1), OpKind::Decline);
+    let did: Value = serde_json::from_str(&did.body).unwrap();
+    assert_eq!(did["title"], "Stopped partway");
+    assert!(did["stopped"].as_str().unwrap().contains("it is still open"), "{did}");
+    assert!(did["lines"][0].as_str().unwrap().contains("goes onto main"), "{did}");
+}
+
 /// A draft out of date: the phone puts Ready first, has Sync in the menu and no Merge, and both do what they say.
 #[test]
 fn a_draft_out_of_date_is_synced_from_the_phone_and_stays_a_draft() {
@@ -3283,6 +3343,7 @@ every_op! {
     CleanUp => on(LOW),
     OpenOnHost => on(Scene { loose_up: true, ..LOOSE }),
     Hide => on(LOOSE),
+    Decline => (Box::new(|| World::scene(Scene { up: true, ..LOW })), "low", Some(1)),
 }
 
 macro_rules! every_edit {
@@ -3323,7 +3384,6 @@ every_edit! {
     Comment => |w| json!({ "type": "comment", "comment": my_comment(w), "was": "Mine", "now": "Ours" }),
     DeleteComment => |w| json!({ "type": "delete_comment", "comment": my_comment(w) }),
     Task => |_| json!({ "type": "task", "task": "KAN-3", "to": "Done" }),
-    Decline => |_| json!({ "type": "decline" }),
 }
 
 /// `call` was never answered, or `call` is a push and origin went away as it took it: what the phone may say of it.

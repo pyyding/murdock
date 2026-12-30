@@ -161,8 +161,19 @@ impl ProviderKind {
     /// What becomes of a pull request that is declined, for whoever is asked before it is.
     pub fn after_decline(self) -> &'static str {
         match self {
-            Self::Bitbucket => "Bitbucket cannot reopen it: the work would need a new pull request.",
+            Self::Bitbucket => {
+                "Bitbucket cannot reopen it: the work would need a new pull request. The branch and its commits stay."
+            }
             _ => "The branch and its commits stay, and it can be reopened on the host.",
+        }
+    }
+
+    /// How a comment there links to another pull request of the repository.
+    pub fn links_to(self, id: u64) -> String {
+        match self {
+            Self::Bitbucket => format!("pull request #{id}"),
+            Self::GitLab => format!("!{id}"),
+            Self::GitHub | Self::Local => format!("#{id}"),
         }
     }
 

@@ -98,7 +98,7 @@ impl Git {
     }
 
     /// The files of the two merged, unless they conflict.
-    pub(super) fn squash_tree(&self, onto: &str, branch: &str) -> Result<Option<String>> {
+    pub(crate) fn squash_tree(&self, onto: &str, branch: &str) -> Result<Option<String>> {
         let out = self
             .output(&args!["merge-tree", "--write-tree", self.rev(onto)?, self.rev(branch)?])
             .with_context(|| format!("squashing {branch} onto {onto} in memory"))?;

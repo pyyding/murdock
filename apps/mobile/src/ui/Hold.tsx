@@ -51,13 +51,6 @@ export const links = (url: string | null, branch: string): Item[] => [
 
 export const foundHold = (r: { url: string | null }): HoldItem[][] => [links(r.url, '')];
 
-export function askToDecline(pr: number, decline: () => void) {
-  Alert.alert(`Decline #${pr}?`, 'It closes without merging. The branch and its commits stay.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Decline', style: 'destructive', onPress: decline },
-  ]);
-}
-
 const askThem = (names: string) =>
   new Promise<boolean>((said) =>
     Alert.alert(`Ready for review, and ask ${names}?`, undefined, [
@@ -88,14 +81,14 @@ export function useMineHold() {
     const head = readUpTo.get()[about('change', target)];
     const op = (b: OpButton): HoldItem => ({
       says: b.label, symbol: symbolOf(b.op), grave: isGrave(b.op),
-      go: () => router.push({ pathname: '/confirm', params: { repo: r.repo, branch: r.branch, op: b.op, ...(b.op === 'merge' ? { head, pr: r.pr } : {}) } }),
+      go: () => router.push({ pathname: '/confirm', params: { repo: r.repo, branch: r.branch, op: b.op, ...(b.op === 'merge' ? { head, pr: r.pr } : b.op === 'decline' ? { pr: r.pr } : {}) } }),
     });
     const pr: HoldItem[] = r.open && r.pr ? [
       { says: 'Edit title', symbol: 'textformat', go: () => router.push({ pathname: '/edit', params: { ...target, field: 'title' } }) },
       { says: 'Edit description', symbol: 'text.alignleft', go: () => router.push({ pathname: '/edit', params: { ...target, field: 'description' } }) },
       { says: 'Change reviewers', symbol: 'person.badge.plus', go: () => router.push({ pathname: '/people', params: target }) },
       { says: r.draft ? 'Ready for review' : 'Back to draft', symbol: r.draft ? 'eyes' : 'pencil', go: () => void (r.draft ? ready(target) : press(target, { type: 'draft', on: true })) },
-      { says: 'Decline', symbol: 'xmark.circle', grave: true, go: () => askToDecline(r.pr!, () => void press(target, { type: 'decline' })) },
+      op({ op: 'decline', label: 'Decline' }),
     ] : [];
     const ops = may ? [...(r.op ? [r.op] : []), ...r.more].filter((b) => b.op !== 'merge' || head) : [];
     return [ops.map(op), links(r.url, r.branch), may ? pr : []];

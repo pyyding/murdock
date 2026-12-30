@@ -20,6 +20,7 @@ const drawn = {
   untrack: { symbol: 'minus.circle' },
   open_on_host: { symbol: 'arrow.up' },
   hide: { symbol: 'eye.slash' },
+  decline: { symbol: 'xmark.circle', grave: true },
   ready: { symbol: 'eyes' },
   clean_up: { symbol: 'trash', grave: true },
 } as const satisfies Record<OpKind, { symbol: string; grave?: true }>;

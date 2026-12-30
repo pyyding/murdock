@@ -79,7 +79,8 @@ A branch is in exactly one state, with at most one primary action. Core decides
   button unless that takes something away for good, and gives it back to what had it.
 - **Decline…** asks first, wherever it is pressed, and says whether the host can reopen it
   (`ProviderKind::after_decline`). It names each pull request that stands on it and where that goes, with one tick to
-  leave them, off where one is somebody else's. The first of them opens in its place; with none the list does.
+  leave them, off where one is somebody else's. Where one of mine lacks the newest commits, its button is **Restack…**
+  instead, and the question comes back after it. The first of them opens in its place; with none the list does.
 - A button that shows Ctrl+Enter (`Button::sends`) is pressed by it from anywhere in its dialog.
 - The click that closes a menu only closes it. A right-click may open the next menu in one go.
 - A right-click on any text that can be selected offers Copy: of the selection, else of the paragraph under the

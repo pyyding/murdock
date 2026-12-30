@@ -2,7 +2,7 @@
 
 export type Tone = "quiet" | "info" | "good" | "warn" | "bad";
 
-export type OpKind = "push" | "restack" | "sync" | "pull" | "merge" | "cancel_auto_merge" | "undo" | "open" | "retarget" | "push_draft" | "push_stack" | "push_over" | "push_trunk" | "fold" | "delete" | "untrack" | "clean_up" | "open_on_host" | "hide" | "ready";
+export type OpKind = "push" | "restack" | "sync" | "pull" | "merge" | "cancel_auto_merge" | "undo" | "open" | "retarget" | "push_draft" | "push_stack" | "push_over" | "push_trunk" | "fold" | "delete" | "untrack" | "clean_up" | "open_on_host" | "hide" | "decline" | "ready";
 
 export type OpButton = { op: OpKind, label: string, };
 
@@ -216,7 +216,7 @@ export type FoundRow = { repo: string, pr: number, title: string, author: string
 
 export type EditRequest = { key: string, repo: string, pr: number | null, branch: string | null, edit: Edit, };
 
-export type Edit = { "type": "title", was: string, now: string, } | { "type": "description", was: string, now: string, } | { "type": "waiting", act: WaitingAct, texts: Array<WaitingText>, } | { "type": "draft", on: boolean, } | { "type": "reviewers", add: Array<string>, remove: Array<string>, } | { "type": "ask_again", who: string, } | { "type": "comment", comment: number, was: string, now: string, } | { "type": "delete_comment", comment: number, } | { "type": "task", task: string, to: string, } | { "type": "decline" };
+export type Edit = { "type": "title", was: string, now: string, } | { "type": "description", was: string, now: string, } | { "type": "waiting", act: WaitingAct, texts: Array<WaitingText>, } | { "type": "draft", on: boolean, } | { "type": "reviewers", add: Array<string>, remove: Array<string>, } | { "type": "ask_again", who: string, } | { "type": "comment", comment: number, was: string, now: string, } | { "type": "delete_comment", comment: number, } | { "type": "task", task: string, to: string, };
 
 export type ResolveRequest = { key: string, repo: string, pr: number, thread: number, resolved: boolean, };
 

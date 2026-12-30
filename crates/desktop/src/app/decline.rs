@@ -2,6 +2,7 @@
 //! (`stack::decline`).
 
 use super::guess::Guess;
+use super::ops::StackOp;
 use super::runner::{OpKind, OpSpec};
 use super::{DetailKey, Main, OrGone, undo};
 use crate::off::Off;
@@ -12,7 +13,7 @@ use crate::{
 use gpui::{ClickEvent, Context, InteractiveElement as _, ParentElement as _, div};
 use murdock_core::flow::Report;
 use murdock_core::forge::{PrState, PullRequest};
-use murdock_core::stack::decline::{self, Plan};
+use murdock_core::stack::decline::{self, Behind, First, Plan};
 use murdock_core::stack::deed::Changed;
 
 pub(super) struct DeclineAsk {
@@ -33,6 +34,10 @@ impl DeclineAsk {
     fn moves(&self) -> bool {
         !matches!(self.read, Some(Err(_))) && self.ticked.unwrap_or(!self.plan.asks())
     }
+
+    fn behind(&self) -> Option<Behind> {
+        self.plan.behind(self.moves())
+    }
 }
 
 impl Main {
@@ -45,7 +50,8 @@ impl Main {
             id,
             title: pr.title.clone(),
             theirs: (!pr.author_is_me).then(|| pr.author.clone()),
-            plan: Plan::at_hand(pr, rows.iter().filter_map(|i| i.pr.as_ref())),
+            plan: Plan::at_hand(pr, rows.iter().filter_map(|i| i.pr.as_ref()))
+                .with_local(rows.iter().copied().filter(|_| !pr.from_fork)),
             read: None,
             ticked: None,
         };
@@ -91,9 +97,28 @@ impl Main {
     }
 
     fn decline_asked(&mut self, cx: &mut Context<Self>) {
-        let Some(ask) = self.running.decline.take_if(|ask| ask.read.is_some()) else { return };
+        let ready = |ask: &mut DeclineAsk| ask.read.is_some() && ask.behind().is_none();
+        let Some(ask) = self.running.decline.take_if(ready) else { return };
         let moves = ask.moves();
         self.decline_pr(ask.repo, ask.plan, moves, cx);
+    }
+
+    /// Brings the one that lacks the newest commits up to date, by its own plan, and then asks again.
+    fn first_asked(&mut self, cx: &mut Context<Self>) {
+        let Some(ask) = self.running.decline.take_if(|ask| ask.behind().is_some()) else { return };
+        let Some(Behind { first, branch, .. }) = ask.behind() else { return };
+        let repo = ask.repo;
+        match first {
+            First::Restack => self.stack_op(repo, StackOp::Update(branch), cx),
+            First::Push => self.submit_local(repo, (branch, None), false, cx),
+            First::Pull => self.stack_op(repo, StackOp::Pull(branch), cx),
+            First::Unread => self.ask_decline(repo, ask.id, cx),
+            First::CheckOut | First::Fetch => {}
+        }
+        if let Some(card) = self.cards.flow_card.as_mut().filter(|card| card.planning()) {
+            card.then_decline = Some(ask.id);
+        }
+        crate::frames::notify(cx);
     }
 
     /// Declines what `plan` is of. Where its page is in front, the one that stood on it comes in its place.
@@ -209,7 +234,9 @@ impl Main {
                 },
             ))
         });
-        let says = ask.plan.says(moves).into_iter().chain(failed).map(crate::select::read);
+        let behind = ask.behind();
+        let stop = behind.as_ref().map(|b| b.says.clone());
+        let says = ask.plan.says(moves).into_iter().chain(failed).chain(stop).map(crate::select::read);
         let says = says.map(|line| div().child(line));
         let card = dialog("decline", DialogWidth::Narrow)
             .title(format!("Decline #{}?", ask.id))
@@ -225,14 +252,27 @@ impl Main {
                     .shortcut("back")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_decline(cx))),
             )
-            .action(
-                button("decline-go", format!("Decline #{}", ask.id))
-                    .small()
-                    .primary()
-                    .tone(Tone::Danger)
-                    .pressed(reading)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.decline_asked(cx))),
-            )
+            .actions(match behind.map(|b| b.first) {
+                Some(first) => {
+                    let label = match first {
+                        First::Restack => Some("Restack…"),
+                        First::Push => Some("Push…"),
+                        First::Pull => Some("Pull…"),
+                        First::Unread => Some("Try again"),
+                        First::CheckOut | First::Fetch => None,
+                    };
+                    let go = cx.listener(|this, _: &ClickEvent, _, cx| this.first_asked(cx));
+                    label.map(|label| button("decline-first", label).small().primary().on_click(go))
+                }
+                None => Some(
+                    button("decline-go", format!("Decline #{}", ask.id))
+                        .small()
+                        .primary()
+                        .tone(Tone::Danger)
+                        .pressed(reading)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.decline_asked(cx))),
+                ),
+            })
             .draw(t);
         Some(
             modal(t, card, crate::layer::INTERRUPT)
@@ -310,12 +350,38 @@ mod tests {
         }
     }
 
+    fn git(at: &std::path::Path, args: &[&str]) {
+        crate::app::line_written_on::git(at, args, "");
+    }
+
+    /// `two` on `feat` on main, here and on an origin.
+    fn pushed(at: &std::path::Path) {
+        use murdock_core::{
+            git::{Git, journal::Recording},
+            stack::track,
+        };
+        let commit = |says: &str| git(at, &["commit", "-q", "--allow-empty", "-m", says]);
+        git(at, &["config", "user.name", "t"]);
+        git(at, &["config", "user.email", "t@example.com"]);
+        commit("first");
+        let bare = at.join("origin.git");
+        git(at, &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+        git(at, &["remote", "add", "origin", bare.to_str().unwrap()]);
+        for (branch, under) in [("feat", "main"), ("two", "feat")] {
+            git(at, &["checkout", "-q", "-b", branch]);
+            commit(branch);
+            track(&Recording::unkept(Git::open(at).unwrap()), branch, under).unwrap();
+        }
+        git(at, &["push", "-q", "-u", "origin", "main", "feat", "two"]);
+    }
+
     /// Two open pull requests of mine, `two` on `one`, on their rows and with the page of `one` in front.
     fn stack_up(
         cx: &mut gpui::TestAppContext,
         theirs: bool,
     ) -> (gpui::Entity<Main>, &mut gpui::VisualTestContext, Arc<FakeForge>, [u64; 2], tempfile::TempDir) {
         let (main, cx, fake, id, dir) = page_up(cx);
+        pushed(dir.path());
         let two = match theirs {
             true => fake.open_as("Astrid", "two", "feat"),
             false => fake.create_pr(&opens("two", "feat")).unwrap().id,
@@ -453,6 +519,41 @@ mod tests {
             cx.run_until_parked();
             assert_eq!((goes(&fake, one).0, goes(&fake, two).0), (PrState::Open, PrState::Declined));
             assert_eq!(main.read_with(cx, |m, _| m.reading.detail_key.clone()), None);
+        });
+    }
+
+    /// One that lacks the newest commits gets a Restack in the place of the Decline, and the question is there again
+    /// once that is done. Put away, the restack asks nothing.
+    #[test]
+    fn a_restack_comes_first_and_the_question_comes_back() {
+        as_the_window(|cx| {
+            let (main, cx, fake, [one, two], dir) = stack_up(cx, false);
+            let at = dir.path();
+            git(at, &["checkout", "-q", "feat"]);
+            git(at, &["commit", "-q", "--allow-empty", "-m", "better"]);
+            git(at, &["push", "-q", "origin", "feat"]);
+
+            main.update(cx, |m, cx| m.ask_decline(0, one, cx));
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("button decline-go").is_none(), "nothing to decline with yet");
+            press(cx, "button decline-first");
+            cx.run_until_parked();
+            main.update(cx, |m, cx| {
+                assert!(m.running.decline.is_none());
+                assert_eq!(m.cards.flow_card.as_ref().unwrap().then_decline, Some(one));
+                m.run_card(cx);
+            });
+            cx.run_until_parked();
+            main.read_with(cx, |m, _| {
+                assert!(m.cards.flow_card.is_none(), "the restack's card made room");
+                let ask = m.running.decline.as_ref().expect("it asks again");
+                assert_eq!((ask.id, ask.behind()), (one, None));
+            });
+            assert_eq!(fake.calls("decline"), 0, "nothing was declined yet");
+            press(cx, "button decline-go");
+            cx.run_until_parked();
+            assert_eq!(goes(&fake, one).0, PrState::Declined);
+            assert_eq!(goes(&fake, two), (PrState::Open, "main".into()));
         });
     }
 }

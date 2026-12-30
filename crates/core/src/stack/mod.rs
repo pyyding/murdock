@@ -3220,9 +3220,14 @@ pub fn clean_up(git: &Recording, forge: &dyn Forge, branches: &[String]) -> Resu
     let mut refused = Vec::new();
     let mut raw = crate::notice::GitSaid::default();
     let keep = bases::Keep::of(git, forge)?;
+    let alone = decline::kept_alone(git, forge, branches)?;
     for b in branches {
         if keep.told(b) {
             left.push(Left::of(b, bases::Stays::Base.says(b)));
+            continue;
+        }
+        if let Some(why) = alone.get(b) {
+            left.push(Left::of(b, why.clone()));
             continue;
         }
         match delete_branch(git, forge, b) {

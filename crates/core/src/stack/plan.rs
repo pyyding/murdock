@@ -1484,9 +1484,14 @@ pub fn clean_up(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Pla
     let mut steps = Vec::new();
     let mut notes = Vec::new();
     let keep = super::bases::Keep::of(git, forge)?;
+    let alone = super::decline::kept_alone(git, forge, branches)?;
     for b in branches {
         if keep.told(b) {
             notes.push(super::bases::Stays::Base.says(b));
+            continue;
+        }
+        if let Some(why) = alone.get(b) {
+            notes.push(why.clone());
             continue;
         }
         match git.worktree_of(b)? {

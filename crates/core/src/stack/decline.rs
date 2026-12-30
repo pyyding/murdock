@@ -3,17 +3,19 @@
 
 use anyhow::{Context, Result, bail};
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::bases::{Keep, Stays};
 use super::deed::{Changed, Deed};
 use super::links::{self, Link};
 use super::plan::title;
-use super::{BranchInfo, Store, offers};
+use super::{BranchInfo, Store, exact, offers};
 use crate::flow::{Next, Report, Stopped};
-use crate::forge::{ErrorKind, Forge, PrState, PullRequest};
-use crate::git::Git;
+use crate::forge::{Before, ErrorKind, Forge, NewComment, PrState, PullRequest, post::post};
 use crate::git::journal::Recording;
+use crate::git::{Git, twelve};
 use crate::progress;
-use crate::text::and;
+use crate::text::{and, in_quotes, plural, some};
 
 /// Of the commits of the declined one, those that another still has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,15 +29,52 @@ pub enum Holds {
     },
 }
 
+/// What brings the newest commits of the declined one into one of mine on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum First {
+    Restack,
+    /// Its branch here has them.
+    Push,
+    /// Origin has commits of the declined one that are not here, and no restack takes those along.
+    Pull,
+    /// Its branch is on another computer.
+    CheckOut,
+    /// The declined one's branch is not here, and what is known of origin's is older.
+    Fetch,
+    /// Nobody knows what it has: origin does not answer.
+    Unread,
+}
+
+/// Why nothing is declined yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Behind {
+    pub says: String,
+    pub first: First,
+    /// The branch that is for.
+    pub branch: String,
+    /// The one that lacks them.
+    pub on: String,
+}
+
 /// One that stands on the declined one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Goes {
     pub deed: Deed,
     pub title: String,
     pub holds: Holds,
+    /// Where it lacks some, and is mine to bring up to date.
+    first: Option<First>,
     from_fork: bool,
     /// In a stack of the host's own, of so many.
     linked: Option<u32>,
+}
+
+/// A branch here that sits on the declined one and has no pull request yet. Only our record says where it goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Local {
+    branch: String,
+    holds: Holds,
+    first: Option<First>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,10 +83,16 @@ pub struct Plan {
     /// Its branch, and what it went onto.
     pub branch: String,
     pub onto: String,
+    /// The commit it is at on the host.
+    head: Option<String>,
+    /// Its commits that no other open pull request has, by number and title.
+    alone: Vec<String>,
     /// Each that can go onto that instead.
     pub goes: Vec<Goes>,
+    /// The branches with no pull request that go with them.
+    local: Vec<Local>,
     /// Those that go to the branch and stay there, and why.
-    stays: Option<(Vec<u64>, String)>,
+    stays: Option<(Vec<String>, String)>,
     /// Why nobody knows that moving them is right.
     unsure: Option<String>,
     links: Vec<Link>,
@@ -59,20 +104,37 @@ impl Goes {
             deed: Deed::moves(pr, onto),
             title: pr.title.clone(),
             holds: Holds::Reading,
+            first: None,
             from_fork: pr.from_fork,
             linked: pr.stack.as_ref().map(|s| s.size),
         }
     }
+}
 
+impl Holds {
     fn has(&self, id: u64) -> Option<String> {
-        match self.holds {
-            Holds::Reading => Some(format!("Counting the commits of #{id} it still has…")),
-            Holds::NotKnown => Some(format!("It may still have commits of #{id}.")),
-            Holds::Of { has: 0, .. } => None,
-            Holds::Of { has: 1, all: 1 } => Some(format!("It still has the commit of #{id}.")),
-            Holds::Of { has, all } if has == all => Some(format!("It still has the {all} commits of #{id}.")),
-            Holds::Of { has, all } => Some(format!("It still has {has} of the {all} commits of #{id}.")),
+        match *self {
+            Holds::Reading => Some(format!("Counting the commits of #{id} it has…")),
+            Holds::NotKnown => {
+                Some(format!("It may not have every commit of #{id}: that could not be read here."))
+            }
+            Holds::Of { all: 0, .. } => None,
+            Holds::Of { has: 1, all: 1 } => Some(format!("It keeps the commit of #{id}.")),
+            Holds::Of { has: 0, all: 1 } => Some(format!("It does not have the commit of #{id}.")),
+            Holds::Of { has, all } if has == all => Some(format!("It keeps the {all} commits of #{id}.")),
+            Holds::Of { has: 0, all } => Some(format!("It has none of the {all} commits of #{id}.")),
+            Holds::Of { has, all } => Some(format!("It has only {has} of the {all} commits of #{id}.")),
         }
+    }
+
+    /// The same once it went there.
+    fn went(&self, id: u64, what: &str, onto: &str) -> String {
+        let has = match *self {
+            Holds::Reading | Holds::NotKnown | Holds::Of { all: 0, .. } => String::new(),
+            Holds::Of { has, all } if has == all => " and has its commits".into(),
+            Holds::Of { has, all } => format!(" with {has} of the {all} commits of #{id}"),
+        };
+        format!("{what} goes onto {onto}{has}")
     }
 }
 
@@ -92,15 +154,38 @@ impl Plan {
             pr: pr.id,
             branch: pr.source_branch.clone(),
             onto: pr.destination_branch.clone(),
+            head: pr.source_commit.clone(),
+            alone: Vec::new(),
             goes: goes.collect(),
+            local: Vec::new(),
             stays: None,
             unsure: None,
             links: Vec::new(),
         }
     }
 
+    /// With the branches of `rows` that sit on it and have no pull request.
+    pub fn with_local<'a>(mut self, rows: impl IntoIterator<Item = &'a BranchInfo>) -> Self {
+        let sits = |i: &&BranchInfo| {
+            i.facts.tracked && i.facts.local && i.pr.is_none() && i.parent.as_ref() == Some(&self.branch)
+        };
+        let local = |i: &BranchInfo| Local { branch: i.branch.clone(), holds: Holds::Reading, first: None };
+        self.local = rows.into_iter().filter(sits).map(local).collect();
+        self.local.sort_by(|a, b| a.branch.cmp(&b.branch));
+        self
+    }
+
     pub fn ids(&self) -> Vec<u64> {
         self.goes.iter().map(|g| g.deed.pr).collect()
+    }
+
+    fn local_names(&self) -> String {
+        and(&self.local.iter().map(|l| l.branch.as_str()).collect::<Vec<_>>())
+    }
+
+    fn names(&self) -> Vec<String> {
+        let prs = self.goes.iter().map(|g| format!("#{}", g.deed.pr));
+        prs.chain(self.local.iter().map(|l| l.branch.clone())).collect()
     }
 
     /// Whether moving them is for a person to say: one is somebody else's, or it may be no stack.
@@ -108,20 +193,58 @@ impl Plan {
         self.unsure.is_some() || self.goes.iter().any(|g| g.deed.asks())
     }
 
+    /// Set where one of mine would go on without the newest commits. Nothing is declined until it has them.
+    pub fn behind(&self, moves: bool) -> Option<Behind> {
+        let prs = self.goes.iter().map(|g| (format!("#{}", g.deed.pr), &g.deed.branch, g.first));
+        let all = prs.chain(self.local.iter().map(|l| (l.branch.clone(), &l.branch, l.first)));
+        let (name, branch, first) = all.filter(|_| moves).find_map(|(n, b, first)| Some((n, b, first?)))?;
+        let (id, under, on) = (self.pr, &self.branch, branch.clone());
+        let (then, branch) = match first {
+            First::Restack => ("Restack first".to_string(), branch),
+            First::Push => (format!("{branch} has them here: push it first"), branch),
+            First::Pull => (format!("Pull {under} first, then restack"), under),
+            First::CheckOut => (format!("{branch} is not here: check it out and restack it first"), branch),
+            First::Fetch => (format!("{under} is not here: fetch first, then restack"), under),
+            First::Unread => ("Try again once origin answers".to_string(), branch),
+        };
+        let lacks = match first {
+            First::Unread => {
+                format!("Whether {name} has every commit of #{id} could not be read from origin")
+            }
+            _ => format!("{name} does not have the newest commits of #{id} yet"),
+        };
+        let says = format!("{lacks}. {then}.");
+        Some(Behind { says, first, branch: branch.clone(), on })
+    }
+
     /// What the tick that moves them says.
     pub fn also(&self) -> Option<String> {
-        let ids: Vec<String> = self.goes.iter().map(|g| format!("#{}", g.deed.pr)).collect();
+        Some(format!("Also move {} onto {}", self.those()?, self.onto))
+    }
+
+    /// The same as a choice of two: they move, or they stay.
+    pub fn ways(&self) -> Option<[String; 2]> {
+        let them = self.those()?;
+        Some([format!("Move {them}"), format!("Leave {them}")])
+    }
+
+    fn those(&self) -> Option<String> {
+        let ids = self.names();
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        let them = match ids.len() {
-            0 => return None,
-            1..=3 => and(&ids),
-            n => format!("all {n}"),
-        };
-        Some(format!("Also move {them} onto {}", self.onto))
+        match ids.len() {
+            0 => None,
+            1..=3 => Some(and(&ids)),
+            n => Some(format!("all {n}")),
+        }
     }
 
     /// What becomes of what stands on it, a paragraph for each.
     pub fn says(&self, moves: bool) -> Vec<String> {
+        [self.goes(moves), self.warns(moves), self.links(moves)].concat()
+    }
+
+    /// Where each goes or stays, and what it has of the commits.
+    pub fn goes(&self, moves: bool) -> Vec<String> {
         let (branch, onto) = (&self.branch, &self.onto);
         let mut out: Vec<String> = Vec::new();
         for g in &self.goes {
@@ -130,15 +253,40 @@ impl Plan {
                 true => format!("{named} goes onto {onto} instead."),
                 false => format!("{named} stays on {branch}."),
             };
-            out.push([Some(goes), g.has(self.pr)].into_iter().flatten().collect::<Vec<_>>().join(" "));
+            out.push([Some(goes), g.holds.has(self.pr)].into_iter().flatten().collect::<Vec<_>>().join(" "));
         }
+        for l in &self.local {
+            let goes = match moves {
+                true => format!("{}, which has no pull request yet, goes onto {onto} too.", l.branch),
+                false => format!("{}, which has no pull request yet, stays on {branch}.", l.branch),
+            };
+            out.push([Some(goes), l.holds.has(self.pr)].into_iter().flatten().collect::<Vec<_>>().join(" "));
+        }
+        out
+    }
+
+    /// What a person may not expect.
+    pub fn warns(&self, moves: bool) -> Vec<String> {
+        let branch = &self.branch;
+        let mut out: Vec<String> = Vec::new();
         out.extend(self.stays.iter().map(|(ids, why)| {
-            let ids: Vec<String> = ids.iter().map(|id| format!("#{id}")).collect();
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
             let stay = if ids.len() == 1 { "stays" } else { "stay" };
             format!("{} {stay} on {branch}: {why}.", and(&ids))
         }));
         out.extend(self.unsure.clone());
+        if !self.alone.is_empty() && self.behind(moves).is_none() {
+            let (n, id) = (self.alone.len(), self.pr);
+            let are = if n == 1 { "is" } else { "are" };
+            let named = some(&self.alone, NAMED);
+            out.push(format!("{n} commit{} of #{id} {are} in no other pull request: {named}.", plural(n)));
+        }
+        out
+    }
+
+    /// What becomes of the host's own stack.
+    pub fn links(&self, moves: bool) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
         if moves {
             out.extend(self.links.iter().map(Link::plain));
             // The host takes the whole stack apart as one of it goes elsewhere.
@@ -158,13 +306,19 @@ pub fn next(infos: &[&BranchInfo], branch: &str) -> Option<u64> {
 
 /// `bases`: those of the settings, where there is no checkout to read them of.
 pub fn plan(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) -> Result<Plan> {
+    // What a restack or somebody else pushed meanwhile counts.
+    forge.invalidate_cache();
     let pr = forge.get_pr(id)?;
     if pr.state != PrState::Open {
         bail!("#{id} is {} already", format!("{:?}", pr.state).to_lowercase());
     }
     let open = forge.list_open_prs()?;
     let mut plan = Plan::at_hand(&pr, &open);
-    if plan.goes.is_empty() {
+    if let Some(git) = git.filter(|_| !pr.from_fork) {
+        plan.local = on_it_only_here(git, forge, &plan, &open)?;
+    }
+    if plan.goes.is_empty() && plan.local.is_empty() {
+        plan.alone = git.filter(|_| !pr.from_fork).map(|git| left_over(git, &pr, &open)).unwrap_or_default();
         return Ok(plan);
     }
     let also = open.iter().find(|p| p.id != id && !p.from_fork && p.source_branch == pr.source_branch);
@@ -182,57 +336,233 @@ pub fn plan(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) -> 
         }
         (None, None) => None,
     };
-    if let Some(why) = why {
-        plan.stays = Some((plan.ids(), why));
-        plan.goes.clear();
-        return Ok(plan);
-    }
     let heads: Vec<&PullRequest> =
         plan.goes.iter().filter_map(|g| open.iter().find(|p| p.id == g.deed.pr)).collect();
-    let holds: Vec<Holds> = match git {
-        Some(git) => counted(git, &pr, &heads),
-        None => heads.iter().map(|_| Holds::NotKnown).collect(),
-    };
-    plan.goes.iter_mut().zip(holds).for_each(|(g, holds)| g.holds = holds);
+    let work = git.and_then(|git| Work::of(git, &pr, &heads));
+    for (g, p) in plan.goes.iter_mut().zip(&heads) {
+        (g.holds, g.first) = work.as_ref().map_or((Holds::NotKnown, None), |work| work.held_by(p));
+        // With no checkout nobody can ever know, and a fork's is not at origin.
+        if g.holds == Holds::NotKnown && git.is_some() && p.author_is_me && !p.from_fork {
+            g.first = Some(First::Unread);
+        }
+    }
+    for l in &mut plan.local {
+        let at = format!("refs/heads/{}", l.branch);
+        (l.holds, l.first) =
+            work.as_ref().map_or((Holds::NotKnown, None), |work| work.held_here(&l.branch, &at));
+        if l.holds == Holds::NotKnown {
+            l.first = Some(First::Unread);
+        }
+    }
+    plan.alone = work.map(|work| work.alone(&heads, &open)).unwrap_or_default();
+    if let Some(why) = why {
+        plan.stays = Some((plan.names(), why));
+        plan.goes.clear();
+        plan.local.clear();
+        return Ok(plan);
+    }
     if let Some(git) = git {
         plan.links = linked(git, forge, &pr, &plan, heads)?;
     }
     Ok(plan)
 }
 
-/// How much of `pr` each of `on_it` has, by the commits the host has them at.
-fn counted(git: &Git, pr: &PullRequest, on_it: &[&PullRequest]) -> Vec<Holds> {
-    let here = |p: &PullRequest| {
-        let sent = p.source_commit.clone().filter(|sha| !sha.is_empty());
-        match sent {
-            Some(sha) => git.has_commit(&sha).then_some(sha),
-            None if p.from_fork => None,
-            None => {
-                git.remote_tip("origin", &p.source_branch).or_else(|| git.rev_parse(&p.source_branch).ok())
-            }
-        }
-    };
-    let all = [&[pr], on_it].concat();
-    let lacks: Vec<&str> =
-        all.iter().filter(|p| !p.from_fork && here(p).is_none()).map(|p| p.source_branch.as_str()).collect();
+/// More of the commits that are nowhere else are counted.
+const NAMED: usize = 5;
+
+/// The commits of the declined one, those that are only here too.
+struct Work<'a> {
+    git: &'a Git,
+    pr: &'a PullRequest,
+    /// Where it is, and where its work begins in that. Two where origin has something else than the branch here.
+    tips: Vec<(String, String)>,
+    own: Vec<String>,
+    /// Origin has some that are not here.
+    to_pull: bool,
+}
+
+/// The commit `p` is at on the host, where that is here, by its whole ID: Bitbucket says the first 12 digits.
+fn sent(git: &Git, p: &PullRequest) -> Option<String> {
+    match p.source_commit.clone().filter(|sha| !sha.is_empty()) {
+        Some(sha) => git.has_commit(&sha).then(|| git.rev_parse(&sha).ok()).flatten(),
+        None if p.from_fork => None,
+        None => git.remote_tip("origin", &p.source_branch).or_else(|| git.rev_parse(&p.source_branch).ok()),
+    }
+}
+
+fn bring(git: &Git, prs: &[&PullRequest]) {
+    let lacks = prs.iter().filter(|p| !p.from_fork && sent(git, p).is_none());
+    let lacks: Vec<&str> = lacks.map(|p| p.source_branch.as_str()).collect();
     if !lacks.is_empty()
         && let Err(e) = git.fetch_commits("origin", &lacks)
     {
-        tracing::debug!(target: "murdock::ui", "fetching what stands on #{}: {e:#}", pr.id);
+        tracing::debug!(target: "murdock::ui", "fetching {}: {e:#}", lacks.join(", "));
     }
-    let store = Store::load(git).unwrap_or_default();
-    let own = here(pr).and_then(|head| {
-        let from = git.newest(&pr.destination_branch);
-        let from = began(git, &store, (&pr.source_branch, &pr.destination_branch), &head).unwrap_or(from);
-        Some((git.commits_between(&from, &head).ok()?, head))
-    });
-    let count = |p: &&PullRequest| {
-        let (own, head) = own.as_ref()?;
-        let lacks = git.commits_between(&here(p)?, head).ok()?;
-        let has = own.iter().filter(|c| !lacks.contains(c)).count();
-        Some(Holds::Of { has, all: own.len() })
+}
+
+impl<'a> Work<'a> {
+    fn of(git: &'a Git, pr: &'a PullRequest, on_it: &[&PullRequest]) -> Option<Self> {
+        bring(git, &[&[pr], on_it].concat());
+        let store = Store::load(git).unwrap_or_default();
+        let (branch, onto) = (pr.source_branch.as_str(), pr.destination_branch.as_str());
+        let there = sent(git, pr)?;
+        if !git.branch_exists(onto)
+            && git.remote_tip("origin", onto).is_none()
+            && let Err(e) = git.fetch_branch("origin", onto)
+        {
+            tracing::debug!(target: "murdock::ui", "fetching {onto}: {e:#}");
+        }
+        let here = git.rev_parse(&format!("refs/heads/{branch}")).ok().filter(|_| !pr.from_fork);
+        let (at, to_pull) = match here {
+            Some(here) if here != there => {
+                if git.is_ancestor(&here, &there) {
+                    (vec![there], true)
+                } else if exact::news(git, &store, branch, &here, &there).is_ok_and(|n| n.is_empty()) {
+                    // Rewritten or gone on with here, and not pushed yet.
+                    (vec![here], false)
+                } else {
+                    (vec![there, here], true)
+                }
+            }
+            _ => (vec![there], false),
+        };
+        let mut work = Self { git, pr, tips: Vec::new(), own: Vec::new(), to_pull };
+        for tip in at {
+            let from = began(git, &store, (branch, onto), &tip).unwrap_or_else(|| git.newest(onto));
+            let new = git.commits_between(&from, &tip).ok()?;
+            work.own.extend(new.into_iter().filter(|c| !work.own.contains(c)).collect::<Vec<_>>());
+            work.tips.push((from, tip));
+        }
+        Some(work)
+    }
+
+    /// Those of its commits that none of `heads` has.
+    fn lacking(&self, heads: &[&str]) -> Option<Vec<String>> {
+        let mut out = Vec::new();
+        for (_, tip) in &self.tips {
+            out.extend(self.git.only_in(tip, heads, None).ok()?);
+        }
+        Some(self.own.iter().filter(|c| out.contains(c)).cloned().collect())
+    }
+
+    fn held_by(&self, p: &PullRequest) -> (Holds, Option<First>) {
+        let Some(at) = sent(self.git, p) else { return (Holds::NotKnown, None) };
+        let (holds, first) = self.held_here(&p.source_branch, &at);
+        (holds, first.filter(|_| p.author_is_me && !p.from_fork))
+    }
+
+    /// What `branch` has of them at `at`, and what brings it the rest.
+    fn held_here(&self, branch: &str, at: &str) -> (Holds, Option<First>) {
+        let Some(lacks) = self.lacking(&[at]) else { return (Holds::NotKnown, None) };
+        let holds = Holds::Of { has: self.own.len() - lacks.len(), all: self.own.len() };
+        (holds, (!lacks.is_empty()).then(|| self.first(branch)))
+    }
+
+    fn first(&self, branch: &str) -> First {
+        let here = format!("refs/heads/{branch}");
+        match self.to_pull {
+            _ if !self.git.branch_exists(branch) => First::CheckOut,
+            true => First::Pull,
+            false if self.lacking(&[&here]).is_some_and(|lacks| lacks.is_empty()) => First::Push,
+            false if self.is_old_here() => First::Fetch,
+            false => First::Restack,
+        }
+    }
+
+    /// A restack takes the declined one as origin was last known to have it, where it is not here.
+    fn is_old_here(&self) -> bool {
+        let branch = &self.pr.source_branch;
+        let known = self.git.remote_tip("origin", branch);
+        !self.git.branch_exists(branch) && !self.tips.iter().any(|(_, tip)| known.as_ref() == Some(tip))
+    }
+
+    fn alone(&self, on_it: &[&PullRequest], open: &[PullRequest]) -> Vec<String> {
+        let heads = |of: &[&PullRequest]| of.iter().filter_map(|p| sent(self.git, p)).collect::<Vec<_>>();
+        let lacking = |heads: &[String]| {
+            self.lacking(&heads.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_default()
+        };
+        if lacking(&heads(on_it)).is_empty() {
+            return Vec::new();
+        }
+        let others: Vec<&PullRequest> = open.iter().filter(|p| p.id != self.pr.id).collect();
+        bring(self.git, &others);
+        titled(self.git, &lacking(&heads(&others)))
+    }
+}
+
+/// The commits of one that nothing stands on, where another has the rest of them by now: what stood on it went at a
+/// decline that stopped half way, and it got more since.
+fn left_over(git: &Git, pr: &PullRequest, open: &[PullRequest]) -> Vec<String> {
+    let beside: Vec<&PullRequest> =
+        open.iter().filter(|p| p.id != pr.id && p.destination_branch == pr.destination_branch).collect();
+    if beside.is_empty() {
+        return Vec::new();
+    }
+    let Some(work) = Work::of(git, pr, &beside) else { return Vec::new() };
+    let heads: Vec<String> = beside.iter().filter_map(|p| sent(git, p)).collect();
+    let lacks = work.lacking(&heads.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_default();
+    if lacks.len() == work.own.len() { Vec::new() } else { work.alone(&beside, open) }
+}
+
+/// Commits as a sentence names them, oldest first.
+fn titled(git: &Git, commits: &[String]) -> Vec<String> {
+    let ids: Vec<String> = commits.iter().rev().cloned().collect();
+    let known = git.read_commits(&ids[..ids.len().min(NAMED)]).unwrap_or_default();
+    let title = |sha: &String| {
+        let known = known.iter().find(|c| c.sha == *sha);
+        known.map_or_else(
+            || twelve(sha).to_string(),
+            |c| format!("{} {}", c.short(), in_quotes(&c.message.subject)),
+        )
     };
-    on_it.iter().map(|p| count(p).unwrap_or(Holds::NotKnown)).collect()
+    ids.iter().map(title).collect()
+}
+
+/// Why a clean-up of `branches` keeps some of them: each was declined, and has commits that no branch has which stays,
+/// here or on origin, asked now, and that trunk does not have as one of its own either.
+pub(super) fn kept_alone(
+    git: &Git,
+    forge: &dyn Forge,
+    branches: &[String],
+) -> Result<BTreeMap<String, String>> {
+    let names: Vec<&str> = branches.iter().map(String::as_str).collect();
+    let prs = forge.prs_for_branches(&names)?;
+    let ended = |b: &&String| {
+        prs.get(*b).is_some_and(|pr| matches!(pr.state, PrState::Declined | PrState::Superseded))
+    };
+    let declined: Vec<&String> = branches.iter().filter(ended).collect();
+    let mut kept = BTreeMap::new();
+    if declined.is_empty() {
+        return Ok(kept);
+    }
+    let there = git.all_remote_heads("origin").unwrap_or_else(|e| {
+        tracing::warn!(target: "murdock::stack", "origin's branches could not be read: {e:#}");
+        Default::default()
+    });
+    let here = git.refs()?.heads.into_values().filter(|t| !branches.contains(&t.branch)).map(|t| t.sha);
+    let mut held: BTreeSet<String> = here.collect();
+    held.extend(there.into_values().filter(|sha| git.has_commit(sha)));
+    let trunk = git.newest(&git.trunk()?);
+    // The highest first: one that is kept has the commits of those under it.
+    let mut declined =
+        declined.into_iter().map(|b| Ok((git.count_reachable(b)?, b))).collect::<Result<Vec<_>>>()?;
+    declined.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    for (_, b) in declined {
+        let heads: Vec<&str> = held.iter().map(String::as_str).collect();
+        let left = git.only_in(&format!("refs/heads/{b}"), &heads, None)?;
+        if left.is_empty()
+            || git.squash_tree(&trunk, b)?.is_some_and(|t| git.tree_of(&trunk).is_ok_and(|n| n == t))
+        {
+            continue;
+        }
+        held.insert(git.rev_parse(b)?);
+        let left = titled(git, &left);
+        let (n, are) = (left.len(), if left.len() == 1 { "is" } else { "are" });
+        let why =
+            format!("{b} is kept: {n} commit{} on it {are} nowhere else: {}", plural(n), some(&left, NAMED));
+        kept.insert(b.clone(), why);
+    }
+    Ok(kept)
 }
 
 /// Where the work of `branch` begins in `tip`, where our record knows it better than git does: `onto` was rewritten since,
@@ -275,6 +605,20 @@ fn linked(
     Ok(out)
 }
 
+/// The branches here that our record has on it and that never had a pull request.
+fn on_it_only_here(git: &Git, forge: &dyn Forge, plan: &Plan, open: &[PullRequest]) -> Result<Vec<Local>> {
+    let store = Store::load(git)?;
+    let mut names = store.children(&plan.branch);
+    names.retain(|b| git.branch_exists(b) && !open.iter().any(|p| p.is_of(b)));
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let had = forge.prs_for_branches(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+    names.retain(|b| !had.contains_key(b));
+    names.sort();
+    Ok(names.into_iter().map(|branch| Local { branch, holds: Holds::Reading, first: None }).collect())
+}
+
 /// Those that our own record has on it too.
 fn on_it_here<'a>(plan: &'a Plan, store: &Store) -> Vec<&'a Goes> {
     let sits = |g: &&Goes| store.get(&g.deed.branch).is_some_and(|t| t.parent == plan.branch);
@@ -292,32 +636,43 @@ pub fn run(
     bases: &[String],
 ) -> Result<Report> {
     let id = shown.pr;
+    let changed = || {
+        Changed(format!(
+            "#{id} or what stands on it changed since this was shown, so nothing was done; look again"
+        ))
+    };
     if !moves {
+        // The question named its commits.
+        forge.invalidate_pr(id);
+        let now = forge.get_pr(id)?;
+        if now.state != PrState::Open || now.source_commit != shown.head {
+            bail!(changed());
+        }
         return match declined(forge, id) {
             Ok(()) => Ok(Report::ok(vec![format!("Declined #{id}")])),
             Err(NotDone { e, may: false }) => Err(e),
             Err(NotDone { e, may: true }) => Ok(stopped(id, Vec::new(), unanswered(&e))),
         };
     }
-    forge.invalidate_cache();
     let now = plan(git.map(|g| &**g), forge, id, bases)?;
     if now != *shown {
-        bail!(Changed(format!(
-            "#{id} or what stands on it changed since this was shown, so nothing was done; look again"
-        )));
+        bail!(changed());
+    }
+    if let Some(behind) = now.behind(true) {
+        bail!("{} Nothing was changed", behind.says);
     }
     let record = match git {
         Some(git) => Some((git, noted_after(git, &now)?)),
         None => None,
     };
 
-    let (mut done, mut refused) = (Vec::<&Deed>::new(), None);
+    let (mut done, mut refused) = (Vec::<&Goes>::new(), None);
     for g in &now.goes {
         if let Err(e) = moved(forge, &g.deed) {
             refused = Some((&g.deed, e));
             break;
         }
-        done.push(&g.deed);
+        done.push(g);
     }
     let onto = &now.onto;
     let refused = match refused {
@@ -331,10 +686,10 @@ pub fn run(
         }
         None => None,
     };
-    let ids: Vec<String> = done.iter().map(|d| format!("#{}", d.pr)).collect();
-    let mut log: Vec<String> = ids.iter().map(|d| format!("{d} now goes onto {onto}")).collect();
+    let mut log: Vec<String> =
+        done.iter().map(|g| g.holds.went(id, &format!("#{}", g.deed.pr), onto)).collect();
     // What the host has by now is noted whatever came after it.
-    let went = |pr: u64| done.iter().any(|d| d.pr == pr);
+    let went = |pr: Option<u64>| pr.is_some_and(|pr| done.iter().any(|g| g.deed.pr == pr));
     let noted = match &record {
         Some((git, records)) => write_down(git, &now, records, &went),
         None => Ok(()),
@@ -353,9 +708,44 @@ pub fn run(
         }
         Err(NotDone { e, may: true }) => return Ok(stopped(id, log, unanswered(&e))),
     }
-    log.push(format!("Declined #{id}"));
+    log.insert(0, format!("Declined #{id}"));
+    if let Some((git, records)) = record.as_ref().filter(|_| !now.local.is_empty()) {
+        // These follow no pull request, so they stay where they are for as long as it is open.
+        match write_down(git, &now, records, &|pr| pr.is_none()) {
+            Ok(()) => log.extend(now.local.iter().map(|l| l.holds.went(id, &l.branch, onto))),
+            Err(e) => {
+                log.push(format!("Where {} goes could not be noted here: {e:#}", now.local_names()));
+            }
+        }
+    }
+    log.extend(note(forge, &now));
     log.extend(now.links.iter().filter_map(|l| links::told(forge, Some(l), None)));
     Ok(Report::ok(log))
+}
+
+/// Tells whoever reads the declined one where its commits went, once. A line where the host did not take that.
+fn note(forge: &dyn Forge, now: &Plan) -> Option<String> {
+    let has_all = |g: &&Goes| matches!(g.holds, Holds::Of { has, all } if has == all && all > 0);
+    let on: Vec<u64> = now.goes.iter().filter(has_all).map(|g| g.deed.pr).collect();
+    if on.is_empty() {
+        return None;
+    }
+    let named = |name: &dyn Fn(u64) -> String| {
+        let all: Vec<String> = on.iter().map(|id| name(*id)).collect();
+        and(&all.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let body = format!("Declined. Its commits go on in {}.", named(&|id| forge.kind().links_to(id)));
+    let there = || -> Result<bool> {
+        Ok(forge.comments(now.pr)?.iter().any(|c| c.author_is_me && c.body.contains(&body)))
+    };
+    let post = || post(forge, now.pr, &NewComment::general(&body), Before::Unread).map(drop);
+    let e = there().and_then(|there| if there { Ok(()) } else { post() }).err()?;
+    let went = if ErrorKind::lost(&e) { "may have gone through" } else { "was not taken" };
+    Some(format!(
+        "The note on #{} that its commits go on in {} {went}: {e:#}",
+        now.pr,
+        named(&|id| format!("#{id}"))
+    ))
 }
 
 fn stopped(id: u64, log: Vec<String>, why: String) -> Report {
@@ -399,7 +789,8 @@ fn moved(forge: &dyn Forge, deed: &Deed) -> std::result::Result<(), NotDone> {
 }
 
 struct Noted {
-    pr: u64,
+    /// None for a branch without one.
+    pr: Option<u64>,
     branch: String,
     base: String,
 }
@@ -408,7 +799,8 @@ struct Noted {
 /// the next restack would drop them.
 fn noted_after(git: &Git, plan: &Plan) -> Result<Vec<Noted>> {
     let store = Store::load(git)?;
-    let here = on_it_here(plan, &store);
+    let prs = on_it_here(plan, &store).into_iter().map(|g| (Some(g.deed.pr), &g.deed.branch));
+    let here: Vec<_> = prs.chain(plan.local.iter().map(|l| (None, &l.branch))).collect();
     if here.is_empty() {
         return Ok(Vec::new());
     }
@@ -426,19 +818,19 @@ fn noted_after(git: &Git, plan: &Plan) -> Result<Vec<Noted>> {
         }
         git.remote_tip("origin", b).context("it is not on origin")
     };
-    let noted = |g: &&Goes| -> Result<Noted> {
-        let branch = g.deed.branch.clone();
+    let noted = |(pr, branch): &(Option<u64>, &String)| -> Result<Noted> {
+        let (pr, branch) = (*pr, branch.to_string());
         let tip = tip(&branch).with_context(|| format!("nothing was changed: {branch} could not be read"))?;
         let base = match began(git, &store, (&plan.branch, onto), &tip) {
             Some(base) => base,
             None => git.merge_base(&git.newest(onto), &tip)?,
         };
-        Ok(Noted { pr: g.deed.pr, branch, base })
+        Ok(Noted { pr, branch, base })
     };
     here.iter().map(noted).collect()
 }
 
-fn write_down(git: &Git, plan: &Plan, records: &[Noted], went: &dyn Fn(u64) -> bool) -> Result<()> {
+fn write_down(git: &Git, plan: &Plan, records: &[Noted], went: &dyn Fn(Option<u64>) -> bool) -> Result<()> {
     let mut store = Store::load(git)?;
     let mut names = Vec::new();
     for Noted { branch, base, .. } in records.iter().filter(|n| went(n.pr)) {

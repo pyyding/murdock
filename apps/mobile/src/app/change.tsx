@@ -25,7 +25,7 @@ import { before, readUpTo, visited } from '@/lib/seen';
 import { about, changeOf, paramsOf, targetOf, type Target } from '@/lib/target';
 import { isOpen, threadsSay } from '@/lib/threads';
 import { RowFace } from '@/ui/Face';
-import { links, askToDecline, Hold } from '@/ui/Hold';
+import { links, Hold } from '@/ui/Hold';
 import { FilesHead, useKinds } from '@/ui/Kinds';
 import { Markdown, openLink } from '@/ui/Markdown';
 import { Behind, Empty, nearTop, Page, Parted, Press, Row, Stacked, T } from '@/ui/native';
@@ -514,12 +514,11 @@ function Answer({ ch, read, target, head }: { ch: ChangeT; read: ReturnType<type
   const router = useRouter();
   const canAct = machine.useNow()?.canAct ?? false;
   const { busy, press } = useEditHere(target);
-  const plan = (op: OpKind) => router.push({ pathname: '/confirm', params: { repo: ch.repo, branch: ch.branch, op, head, ...(op === 'merge' && ch.pr ? { pr: ch.pr } : {}) } });
+  const plan = (op: OpKind) => router.push({ pathname: '/confirm', params: { repo: ch.repo, branch: ch.branch, op, head, ...((op === 'merge' || op === 'decline') && ch.pr ? { pr: ch.pr } : {}) } });
   const rewrite = (field: string) => router.push({ pathname: '/edit', params: { ...paramsOf(target), field } });
   const waits = waiting(ch);
   const names = waits.map((r) => r.name).join(', ');
   const ready = () => markReady(ch, press);
-  const decline = () => askToDecline(ch.pr!, () => void press({ type: 'decline' }));
   const withdraw = useWithdraw();
   const op = canAct && !mayAnswer(ch, canAct) ? ch.op : null;
   const merge = ch.more.find((b) => b.op === 'merge');
@@ -566,7 +565,7 @@ function Answer({ ch, read, target, head }: { ch: ChangeT; read: ReturnType<type
               {ch.pr && !ch.draft ? (
                 <Stack.Toolbar.MenuAction icon="pencil" onPress={() => press({ type: 'draft', on: true })}>Back to draft</Stack.Toolbar.MenuAction>
               ) : null}
-              {ch.pr ? <Stack.Toolbar.MenuAction icon="xmark.circle" destructive onPress={decline}>Decline</Stack.Toolbar.MenuAction> : null}
+              {ch.pr ? <Stack.Toolbar.MenuAction icon={symbolOf('decline')} destructive onPress={() => plan('decline')}>Decline</Stack.Toolbar.MenuAction> : null}
             </Stack.Toolbar.Menu>
           ) : null}
         </Stack.Toolbar.Menu>

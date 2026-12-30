@@ -170,7 +170,15 @@ Run this on the branch you changed. Murdock rebases that branch and the ones abo
 murdock decline 1
 ```
 
-The pull requests on top go onto the branch #1 went onto, and then #1 is declined. They keep the commits of #1, and the question says how many. If one of them is somebody else's, it moves only when you say so: tick it in the app, or repeat the command with the `--yes=CODE` it printed. `--alone` declines #1 and moves nothing else. In the app, the pull request that stood on it opens next.
+Decline #1 when its work should go on in #2. **Declining keeps the upper pull request. Folding keeps the lower one**: `murdock fold` puts the commits of #2 into #1 and closes #2.
+
+1. Murdock shows what moves: #2 goes onto the branch #1 went onto and keeps the commits of #1. A branch on top with no pull request yet moves too.
+2. Say yes. #2 changes its target on the host, and then #1 is declined. No branch is rebased or pushed.
+3. #1 gets a note that its commits go on in #2.
+
+If you changed #1 and #2 does not have the newest commits yet, nothing is declined. Restack and push #2 first. The app has a button for it and then asks again.
+
+If one of the pull requests on top is somebody else's, it moves only when you say so: tick it in the app, or repeat the command with the `--yes=CODE` it printed. `--alone` declines #1 and moves nothing else. In the app, the pull request that stood on it opens next.
 
 ## Sync
 

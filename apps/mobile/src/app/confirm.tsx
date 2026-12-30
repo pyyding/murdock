@@ -201,7 +201,7 @@ function Confirm() {
               <Text selectable style={[styles.note, styles.grow, { color: tones[s.tone] }]}>{s.says}</Text>
             </View>
           ))}
-          {plan.ways.length && (!plan.blocked || unpicked) ? (
+          {plan.ways.length ? (
             <Segments
               of={plan.ways.map((w) => ({ id: w.id, says: w.label }))}
               on={plan.ways.find((w) => w.on)?.id ?? null}

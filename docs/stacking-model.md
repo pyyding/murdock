@@ -408,7 +408,22 @@ The base is never worked out from history.
     - Deleting a branch whose parent is gone hands those commits to its children the same way, unless it merged itself.
     - It keeps its title and description. **Remove local pull request** is an untrack: the branch and its commits stay.
 35. **Declining one others stand on** (2026-12-28). Each open pull request that goes to its branch goes onto what it
-    went onto, on the host and in our record, and only then is it declined. What stands on those stays.
+    went onto, on the host and in our record, and only then is it declined. What stands on those stays. A branch on it
+    that has no pull request yet goes too, in our record, once it is declined.
+    - **Its commits always go on in what stood on it** (2026-12-29). After a decline that was not refused, every commit
+      of the declined one is in the pull request above it, or the question had said that it is not. Its commits are the
+      newest there are: on the host, and here where they are not pushed yet.
+    - One of mine that would go on without some of them stops it before anything is written, with what helps: restack
+      it, push it, pull the declined one first, check it out where it is not here, or fetch the declined one where
+      that is not here. The window does the first three by their own plans and asks again. Nothing is restacked
+      unasked. Where origin does not answer and nobody knows what mine has, it stops too. A teammate's, or one left
+      where it is, stops nothing: the question says what it lacks, and names the commits that no other open pull
+      request has.
+    - Stopped half way and run again, it names what the declined one got since and those that went do not have.
+    - The declined one gets a note, "Declined. Its commits go on in #2.", if what went on has all of them. It is left
+      once. Where the host does not take it, the decline stands and the answer says so.
+    - Clean up keeps a declined branch with a commit that no branch which stays has, and names it. Origin's branches
+      count by what origin says then. One whose work trunk has already goes, also where it landed with the next.
     - No branch moves and nothing is pushed, so they keep its commits: the question says how many. Their base is where
       they left the new parent, so a later restack keeps those commits too.
     - One of somebody else's goes only on a yes that names it: the tick is off, a command ends with 3. The same where

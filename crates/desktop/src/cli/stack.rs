@@ -18,7 +18,8 @@ use murdock_core::{
     setup::here::Here,
     stack::{
         BranchInfo, BranchState, BranchStatus, PutsBack, Residue, Restacked, Store, Submitted, Yes,
-        branch_states, decline,
+        branch_states,
+        decline::{self, First},
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
@@ -442,7 +443,11 @@ pub(super) fn clean_up_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     stay.iter().for_each(|line| said.say(line.clone()));
     let plan = murdock_core::stack::plan::clean_up(git, s.forge.as_ref(), &branches)?;
     say_plan(&mut said, &plan, git, &branches)?;
-    if plan.steps.is_empty() || !said.ask(args, "Delete these?")? {
+    if plan.steps.is_empty() {
+        stay.iter().chain(&plan.notes).for_each(|line| println!("{line}"));
+        return Ok(());
+    }
+    if !said.ask(args, "Delete these?")? {
         return Ok(());
     }
     let mut flow = murdock_core::trace::Flow::start("clean-up", &status.trunk);
@@ -1082,6 +1087,21 @@ pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let plan = decline::plan(rec.map(|git| &**git), forge, id, &bases)?;
     let pr = forge.get_pr(id)?;
     let moves = !args.on("--alone");
+    if let Some(behind) = plan.behind(moves) {
+        let (on, under) = (&behind.on, &behind.branch);
+        let then = match behind.first {
+            First::Restack => format!("`{CLI} restack {on}`, then push {on}"),
+            First::Push => format!("push {on}"),
+            First::CheckOut => format!("`git checkout {on}`, `{CLI} restack {on}`, then push {on}"),
+            First::Fetch => format!("`git fetch`, `{CLI} restack {on}`, then push {on}"),
+            First::Unread => "try again once origin answers".to_string(),
+            First::Pull => format!("`{CLI} pull {under}`, then `{CLI} restack {on}`, then push {on}"),
+        };
+        bail!(
+            "{} Nothing was changed.\nTo bring it up to date: {then}. `{CLI} decline {id} --alone` leaves it where it is",
+            behind.says
+        );
+    }
     let mut said = safe::Plan::new();
     said.say(format!("#{id} {}", pr.title));
     let at = pr.source_commit.as_deref().map(|c| format!(" at {}", twelve(c))).unwrap_or_default();

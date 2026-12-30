@@ -20,7 +20,7 @@ use crate::stack::bases::Keep;
 use crate::stack::effect::{After, Agreed, Effect, after_merge};
 use crate::stack::offers::First;
 use crate::stack::plan::{self as plans, Pin};
-use crate::stack::{self, BranchInfo, Op, Store, fold, merge, newer, said};
+use crate::stack::{self, BranchInfo, Op, Store, decline, fold, merge, newer, said};
 use crate::trace::{Flow, Outcome};
 use crate::tracker;
 use crate::usage;
@@ -109,6 +109,58 @@ pub(super) enum Run {
     CleanUp {
         branches: Vec<String>,
     },
+    Decline {
+        plan: Box<decline::Plan>,
+        moves: bool,
+        bases: Vec<String>,
+    },
+}
+
+const MOVE: &str = "move";
+const LEAVE: &str = "leave";
+
+/// The question of the window and the command, with the pull requests that stand on it.
+fn declining(s: &Session, branch: &str, id: u64, how: Option<&str>) -> Result<Ready> {
+    let pr = s.pr_now(id)?;
+    if pr.state != PrState::Open || pr.source_branch != branch {
+        return Err(moved(format!("#{id} is not open any more")));
+    }
+    let bases = s.bases.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let plan = decline::plan(s.git().ok(), s.forge.as_ref(), id, &bases)?;
+    let moves = match how {
+        Some(MOVE) => true,
+        Some(LEAVE) => false,
+        Some(_) => return Err(no(400, "it moves what stands on it, or leaves it")),
+        None => !plan.asks(),
+    };
+    let mut told = Told::default();
+    told.pins.push(format!("{plan:?}"));
+    let title = plans::title::decline(id);
+    let mut made = plans::Plan::default();
+    if let Some([goes, stays]) = plan.ways() {
+        let way = |id: &str, label, on| WayView { id: id.into(), label, on };
+        told.ways = vec![way(MOVE, goes, moves), way(LEAVE, stays, !moves)];
+    }
+    if let Some(behind) = plan.behind(moves) {
+        made.blocked = Some(match behind.first {
+            decline::First::Unread => behind.says,
+            _ => format!("{} Do that on your computer, then decline it here.", behind.says),
+        });
+    } else {
+        match moves {
+            true => made.steps = plan.goes(true),
+            false => plan.goes(false).into_iter().for_each(|line| told.note(line, Tone::Info)),
+        }
+        made.steps.push(title.clone());
+        plan.warns(moves).into_iter().for_each(|line| told.note(line, Tone::Warn));
+        plan.links(moves).into_iter().for_each(|line| told.note(line, Tone::Quiet));
+        if !pr.author_is_me {
+            told.note(format!("{} opened it", pr.author), Tone::Info);
+        }
+        told.note(s.forge.kind().after_decline(), Tone::Quiet);
+    }
+    let run = Run::Decline { plan: Box::new(plan), moves, bases };
+    Ok(ready(branch, OpKind::Decline, title.clone(), (title, made, run), told))
 }
 
 fn last_write(s: &Session, branch: &str) -> Option<(Entry, Undo)> {
@@ -199,6 +251,9 @@ pub(super) fn plan(
             (format!("Cancel auto-merge for #{id}"), made, Run::CancelAutoMerge(id)),
             told,
         ));
+    }
+    if op == OpKind::Decline {
+        return declining(s, branch, pr.ok_or_else(|| no(400, "Which pull request?"))?, how_to);
     }
     let (asked, known) = match pr.filter(|_| op == OpKind::Merge) {
         Some(id) => {
@@ -292,6 +347,10 @@ fn ready(
     let mut made = made;
     if made.blocked.is_none() && made.steps.is_empty() {
         made.blocked = Some("There is nothing to do".into());
+    }
+    if made.blocked.is_some() && op == OpKind::Merge {
+        // What stops a merge stops each way to do it.
+        told.ways.clear();
     }
     let run = if made.blocked.is_some() { Run::Nothing } else { run };
     let notes = made.says(matches!(run, Run::PushDraft { .. }));
@@ -973,11 +1032,12 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         OpKind::CleanUp => "clean-up",
         OpKind::OpenOnHost => "push",
         OpKind::Hide => "dismiss",
+        OpKind::Decline => "decline",
         OpKind::Ready => return Err(no(400, "that is an edit, and has no plan")),
     };
     let before = std::time::Instant::now();
     let host_only = matches!(ready.run, Run::Schedule { .. } | Run::CancelAutoMerge(_));
-    let by_number = host_only || matches!(ready.run, Run::MergeNumber { .. });
+    let by_number = host_only || matches!(ready.run, Run::MergeNumber { .. } | Run::Decline { .. });
     let git = match q.op {
         _ if host_only => None,
         _ if by_number => s.git.clone(),
@@ -1036,7 +1096,7 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         _ if waits => None,
         _ if report.stopped.is_some() && nothing => Some(not_done(q.op).into()),
         _ if report.stopped.is_some() => Some("Stopped partway".into()),
-        [] => None,
+        [] => (q.op == OpKind::Decline).then(|| report.done.first().cloned()).flatten(),
         [id] => Some(format!("Merged #{id}")),
         many => Some(format!("Merged {} pull requests", many.len())),
     };
@@ -1072,6 +1132,7 @@ fn not_done(op: OpKind) -> &'static str {
     match op {
         OpKind::Restack => "Not restacked",
         OpKind::Merge => "Not merged",
+        OpKind::Decline => "Not declined",
         // Its commits may be up, with no pull request opened.
         OpKind::Push | OpKind::PushStack | OpKind::PushDraft | OpKind::OpenOnHost => "Not finished",
         _ => "Not done",
@@ -1143,6 +1204,7 @@ fn carry_out(
             Ok(Report::ok(vec![branch::said(branch, &above)]))
         }
         Run::CleanUp { branches } => stack::clean_up(&own()?, forge, &branches),
+        Run::Decline { plan, moves, bases } => decline::run(rec, forge, &plan, moves, &bases),
         Run::Undo(it) => put_back(s, branch, &it),
         Run::Schedule { id, into, request, shown } => {
             let done = merge::schedule(s.git().ok(), forge, (id, &into), &request, shown.as_ref())?;
@@ -1613,13 +1675,6 @@ pub(super) fn edit(s: &Session, q: EditRequest) -> Result<Done> {
                 Some(t) => format!("{task} is {}", t.to),
                 None => return Err(moved(format!("{task} cannot go to {to} from where it is now"))),
             }
-        }
-        Edit::Decline => {
-            if now_of(s, id)?.state != PrState::Open {
-                return Err(moved(format!("#{id} is not open any more")));
-            }
-            f.decline(id)?;
-            format!("#{id} declined")
         }
     };
     Ok(Done { said })

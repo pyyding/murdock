@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use murdock_core::brand::ID;
+use murdock_core::brand::{CLI, ID};
 use murdock_core::env_var;
 
 #[path = "support/home.rs"]
@@ -928,4 +928,44 @@ fn the_commits_of_a_local_pull_request_are_listed_oldest_first() {
     w.git(&w.at("work"), &["push", "-q", "origin", "HEAD~1:refs/heads/feat-b"]);
     assert_eq!(sent(&json()), [true, true, false]);
     assert_eq!((read[2]["number"].as_u64(), read[2]["title"].as_str()), (Some(3), Some("three")));
+}
+
+/// What the steps printed lead out of: the commits of a declined pull request go on in the one on it, never
+/// without the newest. And a clean-up that finds the only copy keeps it and says so.
+#[test]
+fn a_decline_names_the_way_to_the_newest_commits() {
+    let w = World::stacked(false);
+    let work = w.at("work");
+    w.git(&work, &["checkout", "-q", "b"]);
+    w.commit("work", "b 3", "b 3");
+    w.git(&work, &["push", "-q", "origin", "b"]);
+    let was = std::fs::read_to_string(w.at("keep.json")).ok();
+    let (code, said) = w.hosted(&["decline", "2"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("#3 does not have the newest commits of #2 yet. Restack first."), "{said}");
+    assert!(said.contains(&format!("`{CLI} restack c`, then push c")), "{said}");
+    assert!(said.contains("decline 2 --alone`"), "{said}");
+    assert_eq!(std::fs::read_to_string(w.at("keep.json")).ok(), was, "{said}");
+
+    let (code, said) = w.hosted(&["restack", "c"]);
+    assert_eq!(code, Some(0), "{said}");
+    let (_, said) = w.hosted(&["decline", "2"]);
+    assert!(said.contains("c has them here: push it first."), "{said}");
+    w.git(&work, &["push", "-qf", "origin", "c"]);
+    let (code, said) = w.agreed(&["decline", "2"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("#3 goes onto a and has its commits"), "{said}");
+    assert!(said.contains("It keeps the 3 commits of #2."), "{said}");
+}
+
+#[test]
+fn a_clean_up_says_which_commit_is_nowhere_else() {
+    let w = World::stacked(false);
+    w.git(&w.at("work"), &["checkout", "-q", "main"]);
+    let (code, said) = w.agreed(&["decline", "3"]);
+    assert_eq!(code, Some(0), "{said}");
+    w.git(&w.at("work"), &["push", "-q", "origin", ":c"]);
+    let (_, said) = w.hosted(&["clean-up"]);
+    assert!(said.contains("1 commit on it is nowhere else"), "{said}");
+    assert!(!said.contains("Delete the branch c"), "{said}");
 }

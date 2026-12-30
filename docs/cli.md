@@ -572,7 +572,7 @@ murdock decline PR [--alone] [--yes]
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
-An open pull request that goes to its branch goes onto what it went onto instead. No branch is rebased and nothing is pushed, so it keeps the commits. Where one is somebody else's, a bare `--yes` is not enough. If the host refuses one, nothing is declined.
+An open pull request that goes to its branch goes onto what it went onto instead. No branch is rebased and nothing is pushed, so it keeps the commits. A branch there with no pull request yet goes too. Where one of yours does not have the newest commits, nothing is declined and the way to bring it up to date is printed. The declined one gets a note where its commits go on. Where one is somebody else's, a bare `--yes` is not enough. If the host refuses one, nothing is declined.
 
 Bitbucket cannot reopen a declined pull request.
 

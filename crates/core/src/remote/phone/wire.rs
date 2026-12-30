@@ -29,6 +29,7 @@ wire! {
         Untrack, CleanUp,
         OpenOnHost,
         Hide,
+        Decline,
         /// Out of draft, and those are asked who are to be. An edit, with no plan to read first.
         Ready,
     }
@@ -645,7 +646,6 @@ wire! {
         Comment { comment: u64, was: String, now: String },
         DeleteComment { comment: u64 },
         Task { task: String, to: String },
-        Decline,
     }
 
     pub struct ResolveRequest {
