@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+const clean = 'export const g = __DEV__ ? process.env.EXPO_PUBLIC_A : __DEV__ && process.env.EXPO_PUBLIC_B; if (__DEV__) void process.env.EXPO_PUBLIC_C; void process.env.HOME;';
+
 const trap: Record<string, string> = {
   'no-bare-use': 'export const a = (s: { use(): number }) => s.use();',
   'no-tap-gesture': "export { onTapGesture as b } from 'x'; import { onTapGesture } from 'x'; onTapGesture();",
@@ -13,6 +15,7 @@ const trap: Record<string, string> = {
   'no-raw-fetch': "export const c = () => fetch('/v1/act');",
   'no-back-after-wait': 'export const i = async (router: { back(): void }) => { await null; router.back(); };',
   'no-asserted-reach': 'export function k(x: { y: number } | null) { const l = () => x!.y; return l; }',
+  'env-only-in-dev': 'export const n = __DEV__ ? null : process.env.EXPO_PUBLIC_A;',
   'stack-symbol-means-stack': "export const e = 'square.stack.3d.up';",
   'no-system-ink': "export const j = 'borderedProminent';",
   'no-raw-colour': "export const h = '#1C7A3E';",
@@ -25,7 +28,7 @@ test('each trap is caught by its own rule, and clean code by none', () => {
   const dir = mkdtempSync(join(tmpdir(), 'murdock-lint-'));
   const config = join(import.meta.dirname, '../.oxlintrc.json');
   try {
-    for (const [rule, code] of Object.entries({ ...trap, clean: 'export const g = 1;' })) writeFileSync(join(dir, `${rule}.tsx`), code);
+    for (const [rule, code] of Object.entries({ ...trap, clean })) writeFileSync(join(dir, `${rule}.tsx`), code);
     let said = '';
     try {
       said = execFileSync('npx', ['oxlint', '-c', config, '-f', 'json', dir], { encoding: 'utf8' });

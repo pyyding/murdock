@@ -16,7 +16,7 @@ import { openIssue, thisApp } from '@/ui/issue';
 import { Page, Press, T } from '@/ui/native';
 import { c, codeSize, tones } from '@/ui/theme';
 
-const REAL = pairLink(process.env.EXPO_PUBLIC_REAL ?? '');
+const REAL = __DEV__ ? pairLink(process.env.EXPO_PUBLIC_REAL ?? '') : null;
 const PRESSES = 5;
 
 export default function Settings() {

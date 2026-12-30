@@ -27,6 +27,7 @@
     "murdock/no-raw-fetch": "error",
     "murdock/no-asserted-reach": "error",
     "murdock/no-back-after-wait": "error",
+    "murdock/env-only-in-dev": "error",
     "murdock/stack-symbol-means-stack": "error",
     "murdock/no-em-dash": "error",
     "murdock/no-raw-colour": "error",

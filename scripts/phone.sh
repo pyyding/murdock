@@ -223,6 +223,9 @@ share() {
   until_ok 900 curl -sf "http://$ip:7468/v1/machine" || die "no sandbox: journalctl --user -u murdock-share-computer"
   local own; own="$(my_own_repositories_to_read_only "$ip" "$to/demo")"
   rsync -a --delete --exclude .env.local --exclude .expo "$APP/" "$to/app/"
+  # The share is a release bundle, where __DEV__ is false: its own copy alone reads the link all the same.
+  sed -i 's/__DEV__ ? \(pairLink(process\.env\.EXPO_PUBLIC_REAL\)/true ? \1/' "$to/app/src/app/settings.tsx"
+  grep -q 'true ? pairLink(process\.env\.EXPO_PUBLIC_REAL' "$to/app/src/app/settings.tsx" || die "settings.tsx reads EXPO_PUBLIC_REAL another way now: see share() here"
   if [ -z "$keep" ]; then
     stop share-app
     printf "EXPO_PUBLIC_REAL='%s'\n" "$own" >"$to/app/.env.local"

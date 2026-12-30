@@ -128,6 +128,22 @@ const alertAndLeave = defineRule({
   }),
 });
 
+const onlyInDev = defineRule({
+  meta: { type: 'problem' },
+  create: (context) => ({
+    'MemberExpression[object.object.name="process"][object.property.name="env"]'(node: ESTree.MemberExpression) {
+      const name = node.property.type === 'Literal' ? node.property.value : node.property.type === 'Identifier' && node.property.name;
+      if (!String(name).startsWith('EXPO_PUBLIC_')) return;
+      const dev = (test: any) => test?.type === 'Identifier' && test.name === '__DEV__';
+      for (let at = node as any, up = at.parent; up; at = up, up = up.parent) {
+        if (/^(ConditionalExpression|IfStatement)$/.test(up.type) && dev(up.test) && up.consequent === at) return;
+        if (up.type === 'LogicalExpression' && up.operator === '&&' && dev(up.left) && up.right === at) return;
+      }
+      context.report({ node, message: 'A released app would carry what this checkout has set here. Read it as `__DEV__ ? process.env.EXPO_PUBLIC_X : undefined`.' });
+    },
+  }),
+});
+
 export default definePlugin({
   meta: { name: 'murdock' },
   rules: {
@@ -139,6 +155,7 @@ export default definePlugin({
     'no-raw-fetch': oneWayOut,
     'no-asserted-reach': noAssertedReach,
     'no-back-after-wait': noBackAfterWait,
+    'env-only-in-dev': onlyInDev,
     'stack-symbol-means-stack': onText((t) =>
       t.startsWith('square.stack') ? 'The stack symbol means a stack of branches. Take `stackSymbol` from src/ui/stackSymbol.ts for one, and another symbol for anything else.' : null),
     'no-system-ink': onText((t) =>
