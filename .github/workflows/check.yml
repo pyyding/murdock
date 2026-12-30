@@ -23,7 +23,8 @@ jobs:
         with:
           node-version-file: site/package.json
       - run: ./scripts/rust.sh
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: cache
         with:
           path: |
             ~/.cargo/registry
@@ -35,3 +36,12 @@ jobs:
       # The licence check reads the Mac's crates too, which a build here does not fetch.
       - run: cargo fetch --locked
       - run: ./scripts/check.sh
+      # Also after a check that failed, if it got as far as building the app. A key is never written twice, so half a
+      # build would stay until Cargo.lock changes. GitHub throws the oldest away at 10 GB.
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && hashFiles('target/check/app/debug/murdock') != '' && steps.cache.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            target/check
+          key: ${{ steps.cache.outputs.cache-primary-key }}

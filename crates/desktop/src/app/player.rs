@@ -847,12 +847,13 @@ mod files {
         assert!(play(&list, MAX_SIDE).failed.is_some());
     }
 
-    /// 24 kB, flat grey. A decoder keeps 16 frames of it at 6 bytes a pixel: 810 MB without the limit. It is
-    /// as large as one can be made within `A_TEST`.
+    /// 25 kB, flat grey. A decoder keeps 16 frames of it at 6 bytes a pixel: 810 MB without the limit. It is
+    /// as large as one can be made within `A_TEST`. Of its 30 frames about 15 are read before the memory is full:
+    /// of 20, an older `ffmpeg` read 15, a quarter was lost, and that is still played.
     #[test]
     fn a_file_made_to_fill_the_memory_is_refused_with_a_reason() {
         let keep = "ref=16:bframes=0:rc-lookahead=0:sync-lookahead=0:threads=1:lookahead-threads=1";
-        let grey = "color=c=gray:s=3440x1920:r=10:d=2";
+        let grey = "color=c=gray:s=3440x1920:r=10:d=3";
         let x264 = ["-c:v", "libx264", "-preset", "ultrafast", "-x264-params", keep, "-threads", "1"];
         let one = ["-threads", "1", "-filter_threads", "1", "-f", "lavfi", "-i", grey];
         let (dir, file) = made("grey.mp4", &[&one[..], &x264, &["-pix_fmt", "yuv444p10le"]].concat());

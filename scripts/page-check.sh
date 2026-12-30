@@ -23,9 +23,25 @@ if [ -z "${PAGE_CHECK_WORK:-}" ]; then
   export PAGE_CHECK_WORK="$(mktemp -d)"
   mkdir -p "$PAGE_CHECK_WORK"/run/{systemd/resolve,nscd,avahi-daemon,dbus,user}
   mkdir -m 700 "$PAGE_CHECK_WORK/run/user/$(id -u)"
-  printf 'passwd: files\nhosts: mdns_minimal resolve files\n' > "$PAGE_CHECK_WORK/nsswitch.conf"
-  exec bwrap --dev-bind / / --unshare-net --bind "$PAGE_CHECK_WORK/run" /run --ro-bind "$PAGE_CHECK_WORK/nsswitch.conf" \
-    "$(realpath /etc/nsswitch.conf)" --die-with-parent -- "$HERE/scripts/page-check.sh" "$@"
+  printf 'passwd: files\nhosts: mdns_minimal resolve files dns\n' > "$PAGE_CHECK_WORK/nsswitch.conf"
+  printf 'nameserver 127.0.0.1\noptions timeout:1 attempts:1\n' > "$PAGE_CHECK_WORK/resolv.conf"
+  walls=(--dev-bind / / --bind "$PAGE_CHECK_WORK/run" /run
+    --ro-bind "$PAGE_CHECK_WORK/nsswitch.conf" "$(realpath /etc/nsswitch.conf)")
+  # Without the file glibc asks 127.0.0.1 too. Where it is a link into /run, it goes into the /run of our own.
+  resolv="$(realpath -m /etc/resolv.conf)"
+  if [[ "$resolv" = /run/* ]]; then
+    install -D "$PAGE_CHECK_WORK/resolv.conf" "$PAGE_CHECK_WORK$resolv"
+  elif [ -e "$resolv" ]; then
+    walls+=(--ro-bind "$PAGE_CHECK_WORK/resolv.conf" "$resolv")
+  fi
+  # Older GLibs (Ubuntu 24.04's) look no name up on a machine whose only address is the loopback's, so it has one
+  # more, which leads nowhere. A page cut off has a network of its own without it.
+  exec unshare --map-current-user --net --keep-caps bash -euc '
+    ip link set lo up
+    ip addr add 192.0.2.1/32 dev lo
+    echo 53 > /proc/sys/net/ipv4/ip_unprivileged_port_start
+    exec setpriv --ambient-caps=-all --inh-caps=-all "$@"' - \
+    bwrap "${walls[@]}" --die-with-parent -- "$HERE/scripts/page-check.sh" "$@"
 fi
 WORK="$PAGE_CHECK_WORK"
 [ -z "${PAGE_CHECK_KEEP:-}" ] || echo "kept in $WORK"
@@ -92,6 +108,19 @@ for who in ["nscd/socket", "systemd/resolve/io.systemd.Resolve", "avahi-daemon/s
     n.bind(who)
     n.listen(64)
     threading.Thread(target=answer, args=(who, n), daemon=True).start()
+# And plain DNS, which is told that there is no such name.
+dns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+dns.bind(("127.0.0.1", 53))
+def no_such_name():
+    while True:
+        said, who = dns.recvfrom(4096)
+        labels, at = [], 12
+        while at < len(said) and said[at]:
+            labels.append(said[at + 1 : at + 1 + said[at]].decode("latin1"))
+            at += 1 + said[at]
+        asked.write(f"DNS: {'.'.join(labels)!r}\n")
+        dns.sendto(said[:2] + struct.pack(">HHHHH", 0x8183, 1, 0, 0, 0) + said[12 : at + 5], who)
+threading.Thread(target=no_such_name, daemon=True).start()
 open(os.path.join(work, "port"), "w").write(str(s.getsockname()[1]))
 while True:
     c, _ = s.accept()
@@ -139,6 +168,8 @@ stays() {
   done
 }
 
+name_asked() { grep -q 'leak-[0-9]*\.invalid' "$WORK/asked"; }
+
 # Run the page with ARGS, wait for it to show and try everything, and say what its processes see.
 run() {
   local name="$1"; shift
@@ -169,8 +200,8 @@ sys.exit(box[0].wait())' "$WORK/out-$name" "$PROGRAM" "$@" < "$WORK/in-$name" > 
     cat /proc/loadavg /proc/pressure/cpu 2>/dev/null || true
     exit 1
   fi
-  # Three seconds to try everything. The control is over at the first way out that arrives: one is its proof.
-  for _ in $(seq 30); do [ "$name" = remote ] && [ -s "$WORK/hits" ] && break; sleep 0.1; done
+  # Three seconds to try everything. The control is over once one way out arrived and the name was asked for.
+  for _ in $(seq 30); do [ "$name" = remote ] && [ -s "$WORK/hits" ] && name_asked && break; sleep 0.1; done
   if [ -z "$(below "$pid")" ]; then
     echo "$name: the page stopped after it showed: $(tail -3 "$WORK/err-$name")"
     exit 1
@@ -230,8 +261,9 @@ remote_hits="$(wc -l < "$WORK/hits")"
 if [ "$remote_hits" -eq 0 ]; then
   echo "FAILED: with the network the page reached nothing either, so this check proves nothing"; exit 1
 fi
-if ! grep -q 'leak-[0-9]*\.invalid' "$WORK/asked"; then
-  echo "FAILED: with the network no name was looked up either, so this check proves nothing"; exit 1
+if ! name_asked; then
+  echo "FAILED: with the network no name was looked up either, so this check proves nothing. What was asked:"
+  sed 's/^/  /' "$WORK/asked"; exit 1
 fi
 if ! grep -qx nscd "$WORK/run-remote"; then
   echo "FAILED: with the network the page's own /run was not seen, so this check proves nothing"; exit 1
