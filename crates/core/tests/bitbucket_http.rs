@@ -12,8 +12,8 @@ use murdock_bitbucket::testing::{Seen, Server, route, route_then, serve};
 use murdock_core::config::RepoRef;
 use murdock_core::forge::bitbucket::{Bitbucket, Timeouts};
 use murdock_core::forge::{
-    BuildState, CommentOn, CreatePr, ErrorKind, Forge, InlineAnchor, Member, MergeAnswer, MergeRequest,
-    Posting, PrState, ProviderKind, rules,
+    BuildState, CommentOn, CreatePr, Declined, ErrorKind, Forge, InlineAnchor, Member, MergeAnswer,
+    MergeRequest, Posting, PrState, ProviderKind, rules,
 };
 use serde_json::json;
 
@@ -72,14 +72,19 @@ fn lists_across_pages_with_basic_auth_and_own_uuid() {
 
 #[test]
 fn write_calls_hit_the_documented_endpoints_with_the_documented_bodies() {
-    let server = serve(|_| {
+    let declined = pr_json(7, "DECLINED", "feat", "main").replacen(
+        '{',
+        r#"{"reason":"Not now","closed_by":{"display_name":"Bo"},"#,
+        1,
+    );
+    let server = serve(move |_| {
         vec![
             route("GET", "/user", 200, USER),
             route("POST", REPO, 201, pr_json(7, "OPEN", "feat", "main")),
             route("POST", format!("{REPO}/7/approve"), 200, "{}"),
             route("DELETE", format!("{REPO}/7/approve"), 204, ""),
             route("POST", format!("{REPO}/7/request-changes"), 200, "{}"),
-            route("POST", format!("{REPO}/7/decline"), 200, pr_json(7, "DECLINED", "feat", "main")),
+            route("POST", format!("{REPO}/7/decline"), 200, declined.clone()),
             route("PUT", format!("{REPO}/7"), 200, pr_json(7, "OPEN", "feat", "parent")),
             route("GET", format!("{REPO}/7{DATED}"), 200, pr_json(7, "OPEN", "feat", "parent")),
             route(
@@ -100,7 +105,10 @@ fn write_calls_hit_the_documented_endpoints_with_the_documented_bodies() {
     bb.approve(7, "abc").unwrap();
     bb.unapprove(7).unwrap();
     bb.request_changes(7, "abc").unwrap();
-    assert_eq!(bb.decline(7).unwrap().state, PrState::Declined);
+    let pr = bb.decline(7, Some("Not now")).unwrap();
+    let said = Declined { by: Some("Bo".into()), why: Some("Not now".into()) };
+    assert_eq!((pr.state, pr.declined), (PrState::Declined, Some(said)));
+    bb.decline(7, None).unwrap();
     assert_eq!(bb.update_pr_destination(7, "parent").unwrap().destination_branch, "parent");
     assert_eq!(bb.update_pr_text(7, Some("t2"), None).unwrap().id, 7, "the same PUT, with the text");
     let on = |a| CommentOn::line(a, Some(&"abc123abc123".into())).unwrap();
@@ -113,6 +121,9 @@ fn write_calls_hit_the_documented_endpoints_with_the_documented_bodies() {
     bb.comment(Posting::for_a_test(), 7, "range", &on(range)).unwrap();
 
     let json = |s: Seen| serde_json::from_str::<serde_json::Value>(&s.body).unwrap();
+    let declines = server.find_all("POST", &format!("{REPO}/7/decline"));
+    assert_eq!(json(declines[0].clone()), serde_json::json!({ "message": "Not now" }));
+    assert!(!declines[1].body.contains("message"), "nothing typed, nothing sent");
     let base = json(server.find_all("POST", REPO)[1].clone());
     assert_eq!(base["close_source_branch"], false, "a base outlives a merge on the host's own page");
     let create = json(server.find("POST", REPO));

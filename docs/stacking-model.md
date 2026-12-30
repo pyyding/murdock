@@ -430,6 +430,10 @@ The base is never worked out from history.
     - Stopped half way and run again, it names what the declined one got since and those that went do not have.
     - The declined one gets a note, "Declined. Its commits go on in #2.", if what went on has all of them. It is left
       once. Where the host does not take it, the decline stands and the answer says so.
+    - **Why** (2026-12-30) is optional. It goes along where the host takes one, and else is a comment right before the
+      decline, with the note in the same one. Where the host refuses that comment nothing is declined, and where it then refuses the decline the comment goes again. Where it took the
+      decline and does not say the reason back, that becomes a comment, and if that fails too the answer has the words. One
+      reason stands on each of a whole stack.
     - Clean up keeps a declined branch with the only copy of its work, by the one rule in 37.
     - No branch moves and nothing is pushed, so they keep its commits: the question says how many. Their base is where
       they left the new parent, so a later restack keeps those commits too.
@@ -477,6 +481,8 @@ The base is never worked out from history.
       lines, the command with every reason. What sits on it stays where it is, as a restack would take the work out
       of that.
     - Where only a branch on it still has the work, deleting it lets that one keep the commits as its own.
+    - One that merged and has commits since is a new draft of those alone only where what merged is on a branch that
+      stays. Else all of it is still its own, and it says so (2026-12-30).
     - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
 
 ### Branch states the UI must show

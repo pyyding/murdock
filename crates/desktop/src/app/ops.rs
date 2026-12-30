@@ -3993,7 +3993,7 @@ pub(super) mod asked_merge_wiring {
         fake.merge(one, &MergeRequest::default()).unwrap();
         look(cx);
         assert!(git.branch_exists("feat"), "nothing is done here while the host has the rest");
-        fake.decline(two).unwrap();
+        fake.decline(two, None).unwrap();
         look(cx);
         assert!(!git.branch_exists("feat"), "the checkout followed");
         main.update(cx, |m, _| {
@@ -4218,7 +4218,7 @@ pub(super) mod asked_merge_wiring {
         main.update(cx, |m, _| m.reading.detail_key = Some(DetailKey::Pr { repo: 0, id: two }));
         assert_eq!(lines(cx), [String::new(), says(two)], "pressed again, under another card");
 
-        fake.decline(two).unwrap();
+        fake.decline(two, None).unwrap();
         main.update(cx, |m, cx| m.look_asked(0, cx));
         let refused = format!("Stopped here: #{two} did not merge: #{two} is no longer open.");
         assert_eq!(lines(cx), [String::new(), refused]);
@@ -4302,7 +4302,7 @@ pub(super) mod asked_merge_wiring {
             merge(m, id, cx)
         });
         cx.run_until_parked();
-        fake.decline(id).unwrap();
+        fake.decline(id, None).unwrap();
         main.update(cx, |m, cx| m.look_asked(0, cx));
         cx.run_until_parked();
         main.update(cx, |m, _| {

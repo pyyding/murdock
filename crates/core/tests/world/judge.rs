@@ -89,7 +89,7 @@ impl Scene<'_> {
     /// the one judged was that too, and not one of what a merge was shown with.
     pub fn judge(&self, before: &Before, (report, whole): (&Report, bool), again: Again) -> Vec<Found> {
         let mut found = self.outcome(before, report);
-        found.extend(self.said(report, whole, again));
+        found.extend(self.said(before, report, whole, again));
         found
     }
 
@@ -102,36 +102,50 @@ impl Scene<'_> {
         !acts.late && !took_off && report.stopped.is_none() && !report.done.iter().any(more)
     }
 
+    /// Work that was on a branch before the press and is on none now, or somebody else's that origin has no more.
+    fn lost(&self, before: &Before, report: &Report) -> Vec<Found> {
+        let told = report.lines().join("\n");
+        let found = |kind: &str, detail: String| Found {
+            kind: kind.into(),
+            detail: format!("{detail}; it said:\n{told}"),
+        };
+        let all = |at: &std::path::Path| -> BTreeSet<String> {
+            tips(at).values().flat_map(|tip| files(at, tip)).collect()
+        };
+        let (on_mine, on_origin) = (all(&self.w.work), all(&self.w.origin));
+        let acts = self.acts();
+        // What they took off or deleted while this ran is theirs to answer for. What was off before, this could see.
+        let gone = before
+            .mine
+            .iter()
+            .filter(|f| !on_mine.contains(*f) && !on_origin.contains(*f) && !acts.went.contains(*f));
+        let gone = gone.map(|f| found("my work is on no branch any more", f.clone()));
+        let theirs = acts.on.iter().filter(|(b, f)| !acts.deleted.contains(b) && !on_origin.contains(f));
+        let theirs = theirs.map(|(b, f)| {
+            found("somebody else's work is on no branch of origin any more", format!("{f} on {b}"))
+        });
+        gone.chain(theirs).collect()
+    }
+
     fn outcome(&self, before: &Before, report: &Report) -> Vec<Found> {
-        let mut out = Vec::new();
+        let mut out = self.lost(before, report);
         let told = report.lines().join("\n");
         let mut hold = |kind: &str, detail: String| {
             out.push(Found { kind: kind.into(), detail: format!("{detail}; it said:\n{told}") });
         };
-        let (here, there) = (tips(&self.w.work), tips(&self.w.origin));
+        let there = tips(&self.w.origin);
         let there_has: BTreeMap<&String, BTreeSet<String>> =
             there.iter().map(|(b, at)| (b, files(&self.w.origin, at))).collect();
-        let on_origin: BTreeSet<&String> = there_has.values().flatten().collect();
-        let on_mine: BTreeSet<String> = here.values().flat_map(|at| files(&self.w.work, at)).collect();
         let acts = self.acts();
 
-        // What they took off or deleted while this ran is theirs to answer for. What was off before, this could see.
-        let theirs = |f: &String| acts.went.contains(f);
-        for f in before.mine.iter().filter(|f| !on_mine.contains(*f) && !on_origin.contains(f) && !theirs(f))
-        {
-            hold("my work is on no branch any more", f.clone());
-        }
-        for (b, f) in &acts.on {
-            let gone = acts.deleted.contains(b);
-            if !gone && !on_origin.contains(f) {
-                hold("somebody else's work is on no branch of origin any more", format!("{f} on {b}"));
-            }
-        }
         let store = self.store();
         // One that merged and is sent again on purpose gets a pull request of its own.
         let opened = |b: &String| {
-            let last = self.w.forge.all_now().into_iter().rfind(|p| p.source_branch == *b && !p.from_fork);
-            acts.deleted.contains(b) && last.is_some_and(|p| told.contains(&format!("Opened #{} ", p.id)))
+            let all = self.w.forge.all_now().into_iter().filter(|p| p.source_branch == *b && !p.from_fork);
+            let [.., was, new] = &all.collect::<Vec<_>>()[..] else { return false };
+            acts.deleted.contains(b)
+                && was.state == PrState::Merged
+                && told.contains(&format!("Opened #{} ", new.id))
         };
         for (b, f) in &acts.off {
             let under = store.ancestors(b).into_iter().chain(["main".to_string()]);
@@ -206,7 +220,7 @@ impl Scene<'_> {
         out
     }
 
-    fn said(&self, report: &Report, whole: bool, again: Again) -> Vec<Found> {
+    fn said(&self, before: &Before, report: &Report, whole: bool, again: Again) -> Vec<Found> {
         let mut out = words(report);
         self.now(When::BeforeAgain);
         let all = || (heads(&self.w.work), heads(&self.w.origin), self.w.forge.writes().len());
@@ -237,6 +251,12 @@ impl Scene<'_> {
         let (mut was, mut quiet) = (all(), None);
         for _ in 0..3 {
             let Some(next) = run("a second clean-up", &mut out) else { return out };
+            // One that is allowed to move something loses nothing either.
+            let lost = self.lost(before, &next);
+            if !lost.is_empty() {
+                out.extend(lost);
+                return out;
+            }
             let more =
                 last.done.iter().any(|l| l.contains("brought up to origin") || l.ends_with("done already"))
                     || (all() != was

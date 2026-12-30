@@ -239,6 +239,10 @@ pub struct PullRequest {
     #[serde(default)]
     pub destination: Endpoint,
     pub merge_commit: Option<CommitRef>,
+    /// Why it was declined, as it was typed.
+    pub reason: Option<String>,
+    /// Who merged or declined it.
+    pub closed_by: Option<Account>,
     #[serde(default)]
     pub comment_count: u64,
     #[serde(default)]
@@ -446,8 +450,10 @@ impl<'a> PullRequests<'a> {
         self.client.delete(&self.at(id, "/request-changes"))
     }
 
-    pub fn decline(&self, id: u64) -> Result<PullRequest> {
-        self.client.post(&self.at(id, "/decline"), &json!({}))
+    /// `message` comes back as `reason`. It is not in the published description of the API (tried 2026-12-30).
+    pub fn decline(&self, id: u64, message: Option<&HostText>) -> Result<PullRequest> {
+        let body = message.map_or_else(|| json!({}), |message| json!({ "message": message }));
+        self.client.post(&self.at(id, "/decline"), &body)
     }
 
     /// `POST /{id}/merge`. 200 means it merged; 202 means the host queued the

@@ -726,7 +726,7 @@ fn what_the_host_was_told_is_taken_back_by_hand() {
         }),
         ("update_pr_text", "changed the text of #1", |f| f.update_pr_text(1, Some("new"), None).map(drop)),
         ("set_draft", "marked #1 a draft", |f| f.set_draft(1, true).map(drop)),
-        ("decline", "declined #1", |f| f.decline(1).map(drop)),
+        ("decline", "declined #1", |f| f.decline(1, None).map(drop)),
         ("merge", "merged #1", |f| f.merge(1, &MergeRequest::default()).map(drop)),
     ];
     for (call, says, tell) in all {

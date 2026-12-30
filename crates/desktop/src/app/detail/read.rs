@@ -790,8 +790,12 @@ impl Main {
     ) -> Div {
         let stand = self.reading.stand();
         let open = known.as_ref().is_none_or(|k| k.open);
+        let declined = |k: &super::overview::Known| {
+            k.pr.as_ref().is_some_and(|pr| pr.state.is_declined()) || k.state == Some(BranchState::Declined)
+        };
+        let stands = open || known.as_ref().is_some_and(declined);
         let newer = self.early().and_then(|c| self.newer_line(c, t, cx));
-        let head = self.known_head(known.as_ref(), stand.text, open, true, newer, t);
+        let head = self.known_head(known.as_ref(), stand.text, stands, true, newer, t);
         // The page's own text, where the list has it: a preview of it would be laid out again as the read lands.
         let written = self.early().filter(|c| !c.description.trim().is_empty());
         let lines = match written {
@@ -1015,8 +1019,17 @@ impl Main {
         })
     }
 
-    /// Where an open change stands; none for one merged or declined.
+    /// Where an open change stands, or who declined it and why; none for one merged.
     pub(super) fn verdict_line(&self, c: &Change, t: &Theme) -> Option<Div> {
+        if let Some(pr) = c.pr.as_ref().filter(|pr| pr.state.is_declined()) {
+            let declined = pr.declined.clone().unwrap_or_default();
+            let why = declined.why.as_ref().map(|why| {
+                let says = div().min_w_0().child(select::read_ticked(self.read_names(why)));
+                says.debug_selector(|| "declined-why".into())
+            });
+            let who = Self::status_row(t, Tone::Neutral.color(t), declined.who());
+            return Some(div().flex().flex_col().gap_1().typeset(t, Role::Body).child(who).children(why));
+        }
         let Verdict { says, tone, names_failed_builds } = self.verdict_of(c)?;
         let review = self.review_said(c);
         let failed = murdock_core::forge::build_summary(&c.builds)

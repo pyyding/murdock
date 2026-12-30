@@ -275,7 +275,8 @@ pub(crate) fn sends(again: bool, window: &mut Window, cx: &mut App) -> bool {
 }
 
 /// The button with this handle answers for the dialog it stands in, which has the keyboard on it from the start
-/// where there is nothing to fill in. One that was `asked` to comes before those that are only drawn as the main one.
+/// where there is nothing to fill in. One that was `asked` to comes before any field, and before those that are only
+/// drawn as the main one.
 pub fn main(button: &FocusHandle, asked: bool) {
     MAINS.with_borrow_mut(|mains| mains.push((!asked, button.clone())));
 }
@@ -705,8 +706,13 @@ fn main_in(card: &FocusHandle, window: &mut Window, cx: &mut App) -> bool {
     mains.min_by_key(|(drawn, _)| *drawn).inspect(|(_, main)| window.focus(main, cx)).is_some()
 }
 
-/// Puts the keyboard in a dialog: its first field, else its main button, else the dialog as a whole.
+/// Puts the keyboard in a dialog: the button that was asked to answer, else its first field, else its main button, else
+/// the dialog as a whole.
 fn begins(card: &FocusHandle, typing: fn(&Window, &App) -> bool, window: &mut Window, cx: &mut App) {
+    if MAINS.with_borrow(|all| all.iter().any(|(drawn, main)| !drawn && card.contains(main, window))) {
+        main_in(card, window, cx);
+        return;
+    }
     window.focus(card, cx);
     let mut first = None;
     loop {
@@ -1095,7 +1101,7 @@ mod tests {
         fn begins(&self, of: usize) -> At {
             let stops = self.stops(of);
             let first = |kind| stops.iter().copied().find(|at| self.kind(*at) == Some(kind));
-            let all = [Kind::Field, Kind::Answers, Kind::Main];
+            let all = [Kind::Answers, Kind::Field, Kind::Main];
             all.into_iter().find_map(first).unwrap_or((Some(of), None))
         }
 

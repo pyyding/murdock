@@ -3692,6 +3692,7 @@ pub(crate) mod tests {
             partial: false,
             destination_commit: None,
             joined_by: None,
+            declined: None,
             as_of: Default::default(),
             id: 7,
             title: "feat".into(),

@@ -12,9 +12,9 @@ use super::directory::RepoSummary;
 use super::filter::{Filter, Status};
 use super::probe::{Identity, ProbeError};
 use super::{
-    Asked, Build, BuildState, Capabilities, Comment, CommentOn, CreatePr, Forge, InlineAnchor, Landed,
-    Member, MergeAnswer, MergeRequest, MergeStrategy, NewComment, NewReview, Person, Posting, PrState,
-    ProviderKind, PullRequest, RanOn, ReadAt, Reviewer,
+    Asked, Build, BuildState, Capabilities, Comment, CommentOn, CreatePr, Declined, Forge, InlineAnchor,
+    Landed, Member, MergeAnswer, MergeRequest, MergeStrategy, NewComment, NewReview, Person, Posting,
+    PrState, ProviderKind, PullRequest, RanOn, ReadAt, Reviewer, no_reason,
 };
 use crate::config::{ProviderAuth, RepoRef};
 use crate::review::ahead::LineMap;
@@ -569,6 +569,10 @@ impl GitLab {
             stack: None,
             partial: false,
             destination_commit: None,
+            declined: (state == PrState::Declined).then(|| Declined {
+                by: raw.pointer("/closed_by/username").and_then(Value::as_str).map(str::to_owned),
+                why: None,
+            }),
             joined_by: string(raw, "merge_commit_sha")
                 .filter(|_| state == PrState::Merged && string(raw, "squash_commit_sha").is_some())
                 .map(str::to_owned),
@@ -982,6 +986,7 @@ impl Forge for GitLab {
     fn capabilities(&self) -> Capabilities {
         let read = self.settings.get().and_then(Option::as_ref);
         Capabilities {
+            decline_takes_why: false,
             merge_strategies: match read {
                 Some(p) => strategies(p),
                 None => vec![MergeStrategy::Squash, MergeStrategy::MergeCommit],
@@ -1441,7 +1446,8 @@ impl Forge for GitLab {
         Ok(())
     }
 
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
+        no_reason(self.kind(), why)?;
         self.put(&self.mr(id), json!({"state_event": "close"}))?;
         let pr = self.get_pr(id)?;
         if pr.state == PrState::Open {

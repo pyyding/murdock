@@ -7,19 +7,28 @@ use super::runner::{OpKind, OpSpec};
 use super::{DetailKey, Main, OrGone, undo};
 use crate::off::Off;
 use crate::{
+    field::{InputEvent, TextField},
     theme::Theme,
     typo::{Role, Typeset as _},
     ui::{DialogWidth, Modal, Tone, button, checkbox, dialog, labeled_checkbox, modal, segments},
 };
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Styled as _, div, relative,
+    AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Styled as _, div, relative,
 };
+use murdock_core::config::RepoRef;
 use murdock_core::flow::Report;
 use murdock_core::forge::{PrState, ProviderKind, PullRequest};
 use murdock_core::stack::BranchInfo;
 use murdock_core::stack::decline::{self, Behind, First, Picks, Plan};
 use murdock_core::stack::deed::Changed;
+
+/// What was typed for the pull request `id`. It outlives the question, as the host may refuse the decline.
+pub(super) struct Why {
+    repo: RepoRef,
+    id: u64,
+    field: Entity<TextField>,
+}
 
 pub(super) struct DeclineAsk {
     repo: usize,
@@ -39,6 +48,7 @@ pub(super) struct DeclineAsk {
     high: f32,
     /// All that its button may say by the rows, which it goes on having room for.
     acts: Vec<String>,
+    why: Entity<TextField>,
 }
 
 /// The two ticks of the question. Which the first is, goes by what is declined.
@@ -69,7 +79,9 @@ impl DeclineAsk {
             lines(&self.after(host, *picks)) + says + ticks
         };
         let choice = if self.plan.reach().is_some() { 40. } else { 0. };
-        ENDS + choice + 3. * LINE + self.others().iter().map(of).fold(0., f32::max)
+        // The field for why, with its label.
+        const WHY: f32 = 100.;
+        ENDS + WHY + choice + 3. * LINE + self.others().iter().map(of).fold(0., f32::max)
     }
 
     /// Without a plan that was read, only the one is declined.
@@ -181,6 +193,7 @@ impl Main {
             picked: Picks::default(),
             high: 0.,
             acts: Vec::new(),
+            why: self.why_of(&session.repo, id, cx),
         };
         ask.acts = ask.acts();
         ask.high = ask.high(session.forge.kind());
@@ -209,6 +222,22 @@ impl Main {
         .detach();
     }
 
+    fn why_of(&mut self, repo: &RepoRef, id: u64, cx: &mut Context<Self>) -> Entity<TextField> {
+        if let Some(why) = self.running.whys.iter().find(|why| why.id == id && why.repo.same(repo)) {
+            return why.field.clone();
+        }
+        // As many at least as at most: it grows under nobody's hands.
+        let field = cx.new(|cx| TextField::new("", cx).at_least(2).at_most(2));
+        cx.subscribe(&field, |this, _, ev, cx| {
+            if let InputEvent::Cancel = ev {
+                this.close_decline(cx);
+            }
+        })
+        .detach();
+        self.running.whys.push(Why { repo: repo.clone(), id, field: field.clone() });
+        field
+    }
+
     /// The open pull request `id` as the page has it, the list in view or In flight.
     fn pr_shown(&self, repo: usize, id: u64) -> Option<&PullRequest> {
         let on_page = match self.reading.detail() {
@@ -231,7 +260,8 @@ impl Main {
             return;
         }
         let Some(ask) = self.running.decline.shut() else { return };
-        let (repo, plan, picks) = (ask.repo, ask.plan.clone(), ask.picks());
+        let plan = ask.plan.clone().because(&ask.why.read(cx).text(cx));
+        let (repo, picks) = (ask.repo, ask.picks());
         self.decline_pr(repo, plan, picks, cx);
     }
 
@@ -304,6 +334,7 @@ impl Main {
         self.close_tabs_where(&closed, cx);
 
         let bases = self.bases_of(&session.repo);
+        let of = session.repo.clone();
         self.run_op_judged(
             spec,
             move || {
@@ -337,6 +368,7 @@ impl Main {
                 };
                 match result {
                     Ok(report) if went => {
+                        this.running.whys.retain(|why| why.id != id || !why.repo.same(&of));
                         this.said_done(repo, report.told(), None, cx);
                         this.close_tabs_where(&closed, cx);
                     }
@@ -445,6 +477,7 @@ impl Main {
             .children(choice)
             .child(steady(says, unsaid).items_start())
             .child(steady(ticks, unticked).items_end())
+            .child(crate::settings::widgets::field("Why (optional)", &ask.why).draw(t))
             .action(
                 button("decline-cancel", "Cancel")
                     .small()
@@ -485,7 +518,7 @@ mod tests {
     };
     use murdock_core::{
         forge::{
-            Forge as _, PrState, ProviderKind,
+            Declined, Forge as _, PrState, ProviderKind,
             fake::{FakeForge, opens},
         },
         stack::{BranchInfo, of_pull_request},
@@ -777,6 +810,64 @@ mod tests {
                     "nothing is left to open"
                 );
             }
+        });
+    }
+
+    /// It is typed on the card, is kept for as long as nothing was declined, and moves nothing.
+    #[test]
+    fn why_is_kept_until_it_is_declined() {
+        as_the_window(|cx| {
+            let (main, cx, fake, [one, two], _dir) = stack_up(cx, false);
+            let words = |cx: &mut gpui::VisualTestContext| {
+                main.read_with(cx, |m, cx| m.running.decline.as_ref().unwrap().why.read(cx).text(cx))
+            };
+            let go = |cx: &mut gpui::VisualTestContext| cx.debug_bounds("button decline-go").unwrap();
+            main.update(cx, |m, cx| m.ask_decline(0, one, cx));
+            cx.run_until_parked();
+            let at = go(cx);
+            main.update(cx, |m, cx| {
+                let why = m.running.decline.as_ref().unwrap().why.clone();
+                why.update(cx, |f, cx| f.set_text("Not now.\nLater.\nOr never.", cx));
+            });
+            cx.run_until_parked();
+            assert_eq!(go(cx), at, "it takes its room from the start");
+            press(cx, "field ");
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            assert!(main.read_with(cx, |m, _| m.running.decline.is_none()), "Escape in it is Cancel too");
+            fake.refuse_next("decline", 1, "422 not that one");
+            for _ in 0..2 {
+                main.update(cx, |m, cx| m.ask_decline(0, one, cx));
+                cx.run_until_parked();
+                assert_eq!(words(cx), "Not now.\nLater.\nOr never.");
+                assert_eq!(goes(&fake, one).0, PrState::Open);
+                press(cx, "button decline-go");
+                cx.run_until_parked();
+            }
+            assert_eq!(goes(&fake, one).0, PrState::Declined);
+            let has = fake.get_pr(one).unwrap().declined.and_then(|d| d.why);
+            let said = fake.comments_of(one).into_iter().map(|c| c.body);
+            assert!(said.chain(has).any(|s| s.starts_with("Not now.\nLater.\nOr never.")));
+            main.update(cx, |m, cx| m.ask_decline(0, two, cx));
+            assert_eq!(words(cx), "", "of another one");
+        });
+    }
+
+    #[test]
+    fn the_page_of_a_declined_one_says_why() {
+        as_the_window(|cx| {
+            let (main, cx, fake, [one, _], _dir) = stack_up(cx, false);
+            assert!(cx.debug_bounds("declined-why").is_none());
+            let mut pr = fake.get_pr(one).unwrap();
+            pr.state = PrState::Declined;
+            pr.declined = Some(Declined { by: Some("bo".into()), why: Some("Not now".into()) });
+            main.update(cx, |m, cx| {
+                let Some(Load::Ready(c)) = m.reading.detail_mut() else { panic!("the page is read") };
+                c.pr = Some(pr);
+                crate::frames::notify(cx);
+            });
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("declined-why").is_some());
         });
     }
 

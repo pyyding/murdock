@@ -579,6 +579,30 @@ fn with_others((host, press, others): (ProviderKind, Press, world::Cast)) -> wor
     )
 }
 
+/// The host says "merged", trunk was put back, and `alpha` has a commit since: its first commit is only here, or in what
+/// origin still has of it, which its next push goes over.
+#[test]
+fn work_that_was_taken_off_trunk_stays_as_the_branch_goes_on() {
+    for on_origin in [false, true] {
+        let w = world::World::new(ProviderKind::Bitbucket);
+        w.line(&["alpha", "beta"], &[]);
+        let was = sh(&w.origin, &["rev-parse", "main"]);
+        merges(&w.origin, &w.forge, "alpha");
+        sh(&w.origin, &["update-ref", "refs/heads/main", &was]);
+        if !on_origin {
+            sh(&w.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+        }
+        sh(&w.work, &["checkout", "-q", "alpha"]);
+        adds(&w.work, "since");
+        sh(&w.work, &["checkout", "-q", "main"]);
+        let said: Vec<String> =
+            (0..2).flat_map(|_| murdock_core::stack::sync(&w.git, &*w.forge).unwrap().lines()).collect();
+        let kept = tips(&w.work).values().any(|at| world::files(&w.work, at).contains("alpha-1"));
+        assert!(kept, "{on_origin}: {said:?}");
+        assert!(said.iter().any(|l| l.contains("somebody took that off main on origin")), "{said:?}");
+    }
+}
+
 /// `just others`.
 #[test]
 fn others_around_a_restack_or_a_push() {

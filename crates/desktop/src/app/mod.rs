@@ -816,6 +816,7 @@ impl Main {
                 stack_setup: Default::default(),
                 rewrite: Default::default(),
                 decline: Default::default(),
+                whys: Vec::new(),
                 words: None,
                 words_drawn: Default::default(),
                 rewrite_ok: None,

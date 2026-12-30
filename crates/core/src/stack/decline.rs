@@ -108,6 +108,8 @@ pub struct Plan {
     sits: Vec<(String, String)>,
     /// What origin has of the branches of the stack.
     origin: Origin,
+    /// What the person typed, for each that is declined. Empty: nothing goes to the host.
+    why: String,
 }
 
 impl Goes {
@@ -178,7 +180,19 @@ impl Plan {
             near: Vec::new(),
             sits: Vec::new(),
             origin: Origin::Reading,
+            why: String::new(),
         }
+    }
+
+    /// With the reason a person gave.
+    #[must_use]
+    pub fn because(mut self, why: &str) -> Self {
+        self.why(why);
+        self
+    }
+
+    pub fn why(&mut self, why: &str) {
+        self.why = why.replace("\r\n", "\n").trim().to_string();
     }
 
     /// With the branches of `rows` that sit on it and have no pull request.
@@ -685,13 +699,13 @@ pub fn run(
         if now.state != PrState::Open || now.source_commit != shown.head {
             bail!(changed());
         }
-        return match declined(forge, id) {
-            Ok(()) => Ok(Report::ok(vec![format!("Declined #{id}")])),
+        return match declined(forge, id, &Words::of(shown)) {
+            Ok(untold) => Ok(Report::ok([vec![format!("Declined #{id}")], untold].concat())),
             Err(NotDone { e, may: false }) => Err(e),
             Err(NotDone { e, may: true }) => Ok(stopped(id, Vec::new(), unanswered(&e))),
         };
     }
-    let mut now = plan(git.map(|g| &**g), forge, id, bases)?;
+    let mut now = plan(git.map(|g| &**g), forge, id, bases)?.because(&shown.why);
     if now.seen(picks) != shown.seen(picks) {
         bail!(changed());
     }
@@ -743,14 +757,15 @@ pub fn run(
     if !wrong.is_empty() {
         return Ok(stopped(id, log, format!("it is still open, as {}", wrong.join(", and "))));
     }
-    match declined(forge, id) {
-        Ok(()) => {}
+    let words = Words { note: gone_on(&now, forge), ..Words::of(&now) };
+    let untold = match declined(forge, id, &words) {
+        Ok(untold) => untold,
         Err(NotDone { e, may: false }) if log.is_empty() => return Err(e),
         Err(NotDone { e, may: false }) => {
             return Ok(stopped(id, log, still_open(&e)));
         }
         Err(NotDone { e, may: true }) => return Ok(stopped(id, log, unanswered(&e))),
-    }
+    };
     log.insert(0, format!("Declined #{id}"));
     if let Some((git, records)) = record.as_ref().filter(|_| !now.local.is_empty()) {
         // These follow no pull request, so they stay where they are for as long as it is open.
@@ -761,6 +776,7 @@ pub fn run(
             }
         }
     }
+    log.extend(untold);
     log.extend(note(forge, &now));
     log.extend(now.links.iter().filter_map(|l| links::told(forge, Some(l), None)));
     let mut taken = Taken::default();
@@ -772,29 +788,62 @@ pub fn run(
     Ok(taken.told(Report::ok(log)))
 }
 
-/// Tells whoever reads the declined one where its commits went, once. A line where the host did not take that.
-fn note(forge: &dyn Forge, now: &Plan) -> Option<String> {
+const GOES_ON: &str = "Declined. Its commits go on in ";
+
+/// Those that have all its commits, for whoever reads the declined one. `name`: how each is named.
+fn goes_on_in(now: &Plan, name: &dyn Fn(u64) -> String) -> Option<String> {
     let has_all = |g: &&Goes| matches!(g.holds, Holds::Of { has, all } if has == all && all > 0);
-    let on: Vec<u64> = now.goes.iter().filter(has_all).map(|g| g.deed.pr).collect();
-    if on.is_empty() {
-        return None;
+    let on: Vec<String> = now.goes.iter().filter(has_all).map(|g| name(g.deed.pr)).collect();
+    let on: Vec<&str> = on.iter().map(String::as_str).collect();
+    (!on.is_empty()).then(|| and(&on))
+}
+
+fn gone_on(now: &Plan, forge: &dyn Forge) -> Option<String> {
+    Some(format!("{GOES_ON}{}.", goes_on_in(now, &|id| forge.kind().links_to(id))?))
+}
+
+/// Writes `body` once, however often this runs: whether it is there is asked by `is_it`. The comment, where it is new.
+fn comment_once(forge: &dyn Forge, id: u64, body: &str, is_it: &dyn Fn(&str) -> bool) -> Result<Option<u64>> {
+    if forge.comments(id)?.iter().any(|c| c.author_is_me && !c.deleted && is_it(&c.body)) {
+        return Ok(None);
     }
-    let named = |name: &dyn Fn(u64) -> String| {
-        let all: Vec<String> = on.iter().map(|id| name(*id)).collect();
-        and(&all.iter().map(String::as_str).collect::<Vec<_>>())
-    };
-    let body = format!("Declined. Its commits go on in {}.", named(&|id| forge.kind().links_to(id)));
-    let there = || -> Result<bool> {
-        Ok(forge.comments(now.pr)?.iter().any(|c| c.author_is_me && c.body.contains(&body)))
-    };
-    let post = || post(forge, now.pr, &NewComment::general(&body), Before::Unread).map(drop);
-    let e = there().and_then(|there| if there { Ok(()) } else { post() }).err()?;
-    let went = if ErrorKind::lost(&e) { "may have gone through" } else { "was not taken" };
-    Some(format!(
-        "The note on #{} that its commits go on in {} {went}: {e:#}",
-        now.pr,
-        named(&|id| format!("#{id}"))
-    ))
+    post(forge, id, &NewComment::general(body), Before::Unread).map(|c| Some(c.id))
+}
+
+fn not_taken(e: &anyhow::Error) -> &'static str {
+    if ErrorKind::lost(e) { "may have gone through" } else { "was not taken" }
+}
+
+/// A line where the host did not take the note. One that went with the reason is there already.
+fn note(forge: &dyn Forge, now: &Plan) -> Option<String> {
+    let body = gone_on(now, forge)?;
+    let e = comment_once(forge, now.pr, &body, &|said| said.contains(&body)).err()?;
+    let on = goes_on_in(now, &|id| format!("#{id}"))?;
+    Some(format!("The note on #{} that its commits go on in {on} {}: {e:#}", now.pr, not_taken(&e)))
+}
+
+/// What the host is told of one as it is declined.
+#[derive(Debug, Default)]
+struct Words<'a> {
+    why: &'a str,
+    /// Goes along where the reason is a comment.
+    note: Option<String>,
+}
+
+impl<'a> Words<'a> {
+    fn of(plan: &'a Plan) -> Self {
+        Self { why: &plan.why, note: None }
+    }
+
+    /// The reason as a comment, once. The comment, where it is new.
+    fn comment(&self, forge: &dyn Forge, id: u64) -> Result<Option<u64>> {
+        let body = [Some(self.why), self.note.as_deref()].into_iter().flatten().collect::<Vec<_>>();
+        let is_it = |said: &str| {
+            let rest = said.trim().strip_prefix(self.why);
+            rest.is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with(GOES_ON))
+        };
+        comment_once(forge, id, &body.join("\n\n"), &is_it)
+    }
 }
 
 fn stopped(id: u64, log: Vec<String>, why: String) -> Report {
@@ -821,16 +870,45 @@ fn lost_or(e: &anyhow::Error, is_done: impl FnOnce() -> Result<bool>) -> Option<
     if ErrorKind::lost(e) { is_done().ok() } else { Some(false) }
 }
 
-fn declined(forge: &dyn Forge, id: u64) -> std::result::Result<(), NotDone> {
-    let Err(e) = progress::run(title::decline(id), || forge.decline(id)) else { return Ok(()) };
-    let is_declined = || {
+/// Declines it with the reason. Where the host keeps none apart, that is a comment right before, and without it nothing is
+/// declined. Where the decline is refused then, it is taken back. A line where the reason could not be left.
+fn declined(forge: &dyn Forge, id: u64, words: &Words) -> std::result::Result<Vec<String>, NotDone> {
+    let why = Some(words.why).filter(|why| !why.is_empty());
+    let along = why.filter(|_| forge.capabilities().decline_takes_why);
+    let mut left = None;
+    if why.is_some() && along.is_none() {
         forge.invalidate_pr(id);
-        Ok(forge.get_pr(id)?.state != PrState::Open)
-    };
-    match lost_or(&e, is_declined) {
-        Some(true) => Ok(()),
-        known => Err(NotDone { e, may: known.is_none() }),
+        let no = |e: anyhow::Error| e.context("why it is declined could not be left on it");
+        left = words.comment(forge, id).map_err(|e| NotDone { e: no(e), may: false })?;
     }
+    let mut now = None;
+    if let Err(e) = progress::run(title::decline(id), || forge.decline(id, along).map(|pr| now = Some(pr))) {
+        let is_declined = || {
+            forge.invalidate_pr(id);
+            let pr = forge.get_pr(id)?;
+            let is = pr.state != PrState::Open;
+            now = Some(pr);
+            Ok(is)
+        };
+        match lost_or(&e, is_declined) {
+            Some(true) => {}
+            None => return Err(NotDone { e, may: true }),
+            Some(false) => {
+                let stays = left.is_some_and(|left| forge.delete_comment(id, left).is_err());
+                let e =
+                    if stays { e.context("why it was to be declined stays on it as a comment") } else { e };
+                return Err(NotDone { e, may: false });
+            }
+        }
+    }
+    let Some(why) = along else { return Ok(Vec::new()) };
+    let has = now.and_then(|pr| pr.declined?.why);
+    // A host may set the lines otherwise.
+    if has.is_some_and(|has| has.split_whitespace().eq(why.split_whitespace())) {
+        return Ok(Vec::new());
+    }
+    let Err(e) = words.comment(forge, id) else { return Ok(Vec::new()) };
+    Ok(vec![format!("Why #{id} was declined {}: {e:#}. It was: {why}", not_taken(&e))])
 }
 
 fn moved(forge: &dyn Forge, deed: &Deed) -> std::result::Result<(), NotDone> {

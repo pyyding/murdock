@@ -12,6 +12,9 @@
 //! where it was asked, and nothing where it was not. Of the stack all mine are declined from the top down and somebody
 //! else's only where that was picked, so that a stop leaves none on a declined one, and the same again ends it.
 //!
+//! Law of the reason: each that is declined says it once, in the host's place for it or in a comment, or the answer has
+//! the words. Without one nothing is written.
+//!
 //! Source: `docs/stacking-model.md` decisions 35 and 36.
 //! Domain: two to five branches in any tree on trunk, one or two commits each, each with an open pull request, some of
 //! them somebody else's and some not tracked here; on each host, and on GitHub maybe linked from the bottom up; beside
@@ -1117,7 +1120,8 @@ proptest! {
             let e = format!("{e:#}");
             let open: Vec<usize> = closes.iter().copied().filter(|i| forge.get_pr(id[*i]).unwrap().state == PrState::Open).collect();
             // Only a second one from a branch, or that all left are a teammate's, may keep it from going on.
-            prop_assert!(second.is_some() || open.iter().all(|i| is_theirs(*i)), "{}", e);
+            let two = second.is_some() || odd == Some((k, Odd::AlsoOpen));
+            prop_assert!(two || open.iter().all(|i| is_theirs(*i)), "{}", e);
             let left = forge.list_open_prs().unwrap();
             let named = left.iter().any(|p| e.contains(&format!("decline {} --stack`", p.id)));
             prop_assert!(open.is_empty() || second.is_some() || named, "{}", e);
@@ -1126,9 +1130,16 @@ proptest! {
             let mine = forge.get_pr(*on).unwrap().author_is_me;
             prop_assert!(*on == id[k] || mine, "a teammate's #{} is taken for the one that was picked", on);
         }
-        if !ended && let Ok(on) = again && let Ok(p) = plan(Some(&git), &forge, on, &[]) && p.behind(picks).is_none() {
+        // One of two from a branch went, so more stands on it than was shown: nobody decided that.
+        let of_two = |id: u64| forge.get_pr(id).unwrap().state == PrState::Declined;
+        let reaches_on = second_in.is_some_and(|s| of_two(id[s.0]) != of_two(s.3));
+        if !ended && !reaches_on && let Ok(on) = &again && let Ok(p) = plan(Some(&git), &forge, *on, &[]) && p.behind(picks).is_none() {
             let ran = run(Some(&git), &forge, &p, picks, &[]).unwrap();
             check(ran.stopped.is_none(), &format!("{said}; {}", ran.describe()))?;
+        }
+        if !ended && reaches_on && let Ok(on) = &again && let Ok(p) = plan(Some(&git), &forge, *on, &[]) {
+            let _ = run(Some(&git), &forge, &p, picks, &[]);
+            prop_assert_eq!(all_commits(&work, &origin), commits.clone());
         }
         // What tidies up after it takes none of them either.
         let mine: Vec<String> = closes.iter().map(|i| name(*i)).filter(|b| git.branch_exists(b)).collect();
@@ -1137,6 +1148,121 @@ proptest! {
             prop_assert_eq!(all_commits(&work, &origin), commits);
         }
     }
+}
+
+#[test]
+#[ignore = "docs/oracle.md, Open: A stack that got longer by a decline that stopped"]
+fn the_same_decline_again_declines_only_what_the_first_one_named() {
+    let (_t, work, git, forge) = two(ProviderKind::Bitbucket);
+    for (b, on) in [("three", "two"), ("four", "three")] {
+        sh(&work, &["checkout", "-q", "-b", b, on]);
+        commit(&work, b, "x\n", b);
+        track(&git, b, on).unwrap();
+    }
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    forge.open_as("Bo", "three", "one");
+    forge.set_author("four", "Astrid");
+    let (one, four) = (forge.pr("one").id, forge.pr("four").id);
+    let picks = Picks { theirs: true, ..STACK };
+    let asked = |id: u64| plan(Some(&git), &forge, id, &[]).unwrap();
+    let names = |p: &decline::Plan| p.declines(picks).iter().any(|one| one.pr == four);
+    let first = asked(one);
+    assert!(!names(&first));
+    forge.refuse_next("decline", 2, "422 not that one");
+    assert!(run(Some(&git), &forge, &first, picks, &[]).unwrap().is_partial());
+    assert!(!names(&asked(goes_on(Some(&git), &forge, one, &[]).unwrap())), "#{four} was to stay open");
+}
+
+/// Where the host has `why` of one: in its own place or as comments.
+fn whys_on(forge: &FakeForge, id: u64, why: &str) -> usize {
+    let kept = forge.get_pr(id).unwrap().declined.and_then(|d| d.why).is_some_and(|has| has == why);
+    let said = forge.comments_of(id).into_iter().filter(|c| !c.deleted && c.body.starts_with(why)).count();
+    usize::from(kept) + said
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: oracle::config().cases / 16, ..oracle::config() })]
+
+    /// Whatever the host refuses or leaves without an answer, one that is declined says why once, or the answer has the
+    /// words. One that is still open is declined by the same again. Nothing typed, nothing written.
+    #[test]
+    fn why_it_is_declined_is_on_the_host_once_or_in_the_answer(
+        host in prop::sample::select(ProviderKind::ALL.to_vec()),
+        why in prop::sample::select(vec!["", "Superseded by the rewrite", "Two reasons:\n- slow\n- wrong", " no \r\n"]),
+        (whole, moves, drops) in (any::<bool>(), any::<bool>(), any::<bool>()),
+        fails in prop::collection::vec((
+            prop::sample::select(vec!["decline", "comment", "update_pr_destination"]),
+            1..=3usize,
+            prop::sample::select(vec!["422 not that one", "timeout", "lost"]),
+        ), 0..=2),
+    ) {
+        let (_t, _work, git, forge) = two(host);
+        if drops {
+            forge.drops_why();
+        }
+        let (one, two) = (forge.pr("one").id, forge.pr("two").id);
+        let picks = if whole { STACK } else { moves.into() };
+        let typed = why.replace("\r\n", "\n").trim().to_string();
+        for (call, n, how) in &fails {
+            forge.refuse_next(call, *n, how);
+        }
+        let mut said = String::new();
+        for _ in 0..4 {
+            let Ok(on) = (if whole { goes_on(Some(&git), &forge, one, &[]) } else { Ok(one) }) else { break };
+            let Ok(p) = plan(Some(&git), &forge, on, &[]) else { break };
+            match run(Some(&git), &forge, &p.because(why), picks, &[]) {
+                Ok(r) => said += &r.describe(),
+                Err(e) => said += &format!("{e:#}"),
+            }
+        }
+        let closed = |id: u64| forge.get_pr(id).unwrap().state == PrState::Declined;
+        prop_assert!(closed(one), "{}", said);
+        for id in [one, two] {
+            let there = if typed.is_empty() { 0 } else { whys_on(&forge, id, &typed) };
+            prop_assert!(there <= 1, "#{} says it {} times: {}", id, there, said);
+            let told = said.contains(&format!("It was: {typed}"));
+            prop_assert!(typed.is_empty() || !closed(id) || there == 1 || told, "#{} does not say why: {}", id, said);
+            // None is told why it is declined, and then is not.
+            let lost = fails.iter().any(|(.., how)| *how != "422 not that one");
+            prop_assert!(closed(id) || lost || there == 0, "#{} is open and says why: {}", id, said);
+            prop_assert!(!typed.is_empty() || forge.comments_of(id).iter().all(|c| c.body.starts_with("Declined. ")));
+        }
+        // Where both are comments they are one.
+        if !whole && moves && fails.is_empty() && !typed.is_empty() {
+            prop_assert_eq!(forge.comments_of(one).len(), 1, "{}", said);
+        }
+    }
+}
+
+/// Without it nobody would ever read why.
+#[test]
+fn a_reason_that_the_host_refuses_leaves_it_open() {
+    let (_t, _work, git, forge) = two(ProviderKind::GitHub);
+    let one = forge.pr("one").id;
+    forge.refuse_next("comment", 1, "403 no comments here");
+    let p = plan(Some(&git), &forge, one, &[]).unwrap().because("Not now");
+    let e = run(Some(&git), &forge, &p, false, &[]).unwrap_err();
+    let e = format!("{e:#}");
+    assert!(e.starts_with("why it is declined could not be left on it: "), "{e}");
+    assert_eq!(forge.get_pr(one).unwrap().state, PrState::Open);
+}
+
+/// Else the next words would stand beside these.
+#[test]
+fn a_decline_that_is_refused_takes_its_reason_back() {
+    let (_t, _work, git, forge) = two(ProviderKind::GitLab);
+    let one = forge.pr("one").id;
+    let ask = |why: &str| {
+        run(Some(&git), &forge, &plan(Some(&git), &forge, one, &[]).unwrap().because(why), true, &[])
+    };
+    let there = || -> Vec<String> {
+        forge.comments_of(one).into_iter().filter(|c| !c.deleted).map(|c| c.body).collect()
+    };
+    forge.refuse_next("decline", 1, "403 not yours");
+    assert!(ask("Not now").unwrap().stopped.is_some());
+    assert_eq!(there(), [""; 0]);
+    assert!(ask("Superseded").unwrap().stopped.is_none());
+    assert_eq!(there(), ["Superseded"]);
 }
 
 const STACK: Picks = Picks { whole: true, theirs: false, moves: false, deletes: false };

@@ -403,7 +403,7 @@ impl Forge for Host {
         self.close(id, PrState::Merged)?;
         self.heard(murdock_core::forge::MergeAnswer::Done)
     }
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, _: Option<&str>) -> Result<PullRequest> {
         self.heard(self.close(id, PrState::Declined)?.given())
     }
     fn update_pr_destination(&self, id: u64, branch: &str) -> Result<PullRequest> {
@@ -821,7 +821,7 @@ impl Rig {
                 (vec![nth(n)], c.comment(Posting::for_a_test(), nth(n), "hi", &CommentOn::Change).is_ok())
             }
             Write::Merge(n) => (vec![nth(n)], c.merge(nth(n), &MergeRequest::default()).is_ok()),
-            Write::Decline(n) => (vec![nth(n)], c.decline(nth(n)).is_ok()),
+            Write::Decline(n) => (vec![nth(n)], c.decline(nth(n), None).is_ok()),
             Write::Retarget(n) => (vec![nth(n)], c.update_pr_destination(nth(n), "next").is_ok()),
             Write::Create(b) => {
                 let new = CreatePr { title: String::new(), ..opens(BRANCHES[b], "main") };
@@ -1877,7 +1877,7 @@ fn one_that_closes_is_told_once_wherever_no_list_was_kept_and_never_where_i_clos
         let forge = &w.session.forge;
         match merge {
             true => drop(forge.merge(w.pr, &MergeRequest::default()).unwrap()),
-            false => drop(forge.decline(w.pr).unwrap()),
+            false => drop(forge.decline(w.pr, None).unwrap()),
         }
         assert_eq!(w.told(900), Vec::<u64>::new(), "mine, and the page not read again yet");
         w.session.load_pr(w.pr).unwrap();

@@ -208,7 +208,7 @@ fn asking_a_reviewer_makes_no_link() {
 fn a_pull_request_from_a_base_opens_without_deleting_it() {
     for (life, stays) in [(Life::Protected, true), (Life::Silent, true), (Life::None, false)] {
         let (_t, work, git, forge) = develop(ProviderKind::Bitbucket, false, life, (true, false));
-        forge.decline(forge.list_open_prs().unwrap()[0].id).unwrap();
+        forge.decline(forge.list_open_prs().unwrap()[0].id, None).unwrap();
         sh(&work, &["checkout", "-q", "develop"]);
         let asks = asks_nobody(&git);
         murdock_core::stack::submit_current_branch(&git, &forge, Some("main"), false, &asks).unwrap();

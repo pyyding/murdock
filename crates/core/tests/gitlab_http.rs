@@ -148,10 +148,17 @@ fn what_gitlab_took_and_did_not_do_is_refused() {
     assert_eq!(merged.update_pr_destination(7, "main").unwrap().destination_branch, "main");
     let e = merged.update_pr_destination(7, "other").unwrap_err();
     assert!(e.is::<murdock_http::ActionRefused>(), "{e:#}");
-    assert_eq!(merged.decline(7).unwrap().state, PrState::Merged, "it ended, as a folded one may meanwhile");
-    assert!(client(&open).decline(7).is_err(), "it is still open");
-    let closed = server(feature_mr(7, "closed", 5));
-    assert_eq!(client(&closed).decline(7).unwrap().state, PrState::Declined);
+    assert_eq!(
+        merged.decline(7, None).unwrap().state,
+        PrState::Merged,
+        "it ended, as a folded one may meanwhile"
+    );
+    assert!(client(&open).decline(7, None).is_err(), "it is still open");
+    let by = r#"{"closed_by":{"username":"bo"},"#;
+    let closed = server(feature_mr(7, "closed", 5).replacen('{', by, 1));
+    let pr = client(&closed).decline(7, None).unwrap();
+    assert_eq!((pr.state, pr.declined.unwrap().by.as_deref()), (PrState::Declined, Some("bo")));
+    assert!(client(&closed).decline(7, Some("Not now")).is_err(), "that would be lost here");
 }
 
 #[test]

@@ -169,6 +169,8 @@ pub(super) struct Running {
     pub(super) stack_setup: murdock_kit::dialog::Held<super::stacksetup::StackSetup>,
     pub(super) rewrite: murdock_kit::dialog::Held<super::stacksetup::RewriteAsk>,
     pub(super) decline: murdock_kit::dialog::Held<super::decline::DeclineAsk>,
+    /// Why each is declined, as typed, until it is.
+    pub(super) whys: Vec<super::decline::Why>,
     /// The page whose two texts are shown beside each other.
     pub(super) words: Option<super::DetailKey>,
     pub(super) words_drawn: crate::popup::Kept<murdock_core::review::words::Unsent>,

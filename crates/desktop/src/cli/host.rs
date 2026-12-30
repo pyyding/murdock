@@ -105,6 +105,7 @@ fn pr_json(s: &Session, pr: &PullRequest) -> serde_json::Value {
         "title": pr.title,
         "description": pr.description,
         "state": format!("{:?}", pr.state),
+        "declined": pr.declined,
         "draft": pr.draft,
         "author": pr.author,
         "mine": pr.author_is_me,
@@ -1233,6 +1234,9 @@ fn print_pr_text(s: &Session, pr: &PullRequest, json: bool) -> Result<()> {
     let (title, description) = waiting::stand(unsent.as_ref(), pr);
     println!("#{} {title}", pr.id);
     println!("{} → {}  ({:?}{draft}, by {})", pr.source_branch, pr.goes_to(), pr.state, pr.author);
+    if let Some(declined) = &pr.declined {
+        println!("{}", declined.said());
+    }
     println!();
     println!("{}", if description.trim().is_empty() { "(no description)" } else { description.trim() });
     if let Some(u) = &unsent {

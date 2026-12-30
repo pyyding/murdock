@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{NotDone, Plan, declined, still_open, stopped, unanswered};
+use super::{NotDone, Plan, Words, declined, still_open, stopped, unanswered};
 use crate::brand::CLI;
 use crate::flow::{Left, Report};
 use crate::forge::{Forge, PrState, ProviderKind, PullRequest};
@@ -633,14 +633,14 @@ pub fn goes_on(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) 
 pub(super) fn run(git: Option<&Git>, forge: &dyn Forge, now: &Plan, picks: Picks) -> Result<Report> {
     let off: BTreeMap<String, String> = now.off_origin(picks).into_iter().collect();
     let (mut done, mut taken) = (Vec::<u64>::new(), Taken::default());
-    let mut stop = None;
+    let (mut stop, mut untold) = (None, Vec::new());
     let goes = now.declines(picks);
     let last = last_of_each(&goes);
     for one in goes {
         let off = off.get(&one.branch).filter(|_| last.iter().any(|l| l.pr == one.pr));
         let went = match still(forge, one) {
-            Ok(true) => declined(forge, one.pr),
-            Ok(false) => Ok(()),
+            Ok(true) => declined(forge, one.pr, &Words::of(now)),
+            Ok(false) => Ok(Vec::new()),
             Err(e) if done.is_empty() => return Err(e.context(nothing(one))),
             Err(e) => {
                 stop = Some((one.pr, format!("it was not declined: {e:#}")));
@@ -648,7 +648,10 @@ pub(super) fn run(git: Option<&Git>, forge: &dyn Forge, now: &Plan, picks: Picks
             }
         };
         match went {
-            Ok(()) => done.push(one.pr),
+            Ok(said) => {
+                done.push(one.pr);
+                untold.extend(said);
+            }
             Err(NotDone { e, may: false }) if done.is_empty() => return Err(e.context(nothing(one))),
             Err(NotDone { e, may: false }) => {
                 stop = Some((one.pr, still_open(&e)));
@@ -670,7 +673,8 @@ pub(super) fn run(git: Option<&Git>, forge: &dyn Forge, now: &Plan, picks: Picks
     }
     let names: Vec<String> = done.iter().map(|id| format!("#{id}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let log = if names.is_empty() { Vec::new() } else { vec![format!("Declined {}", and(&names))] };
+    let mut log = if names.is_empty() { Vec::new() } else { vec![format!("Declined {}", and(&names))] };
+    log.extend(untold);
     Ok(taken.told(match stop {
         Some((id, why)) => stopped(id, log, why),
         None => Report::ok(log),

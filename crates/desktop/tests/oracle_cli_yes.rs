@@ -494,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 39] = [
+const ASKS: [Asks; 40] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -553,6 +553,7 @@ const ASKS: [Asks; 39] = [
     },
     Asks { command: "decline", typed: "decline 1", ready: |_| {} },
     Asks { command: "decline", typed: "decline 1 --alone", ready: |_| {} },
+    Asks { command: "decline", typed: "decline 1 --alone --reason Later", ready: |_| {} },
     Asks { command: "decline", typed: "decline 1 --stack --delete-branches", ready: |_| {} },
     Asks {
         command: "decline",
@@ -1101,7 +1102,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 40] = [
+const CHANGES: [(&str, &[Between]); 41] = [
     (
         "merge b",
         &[
@@ -1160,6 +1161,7 @@ const CHANGES: [(&str, &[Between]); 40] = [
         ],
     ),
     ("decline 1 --alone", &[There("a"), Goes("a", "t"), Goes("b", "main")]),
+    ("decline 1 --alone --reason Later", &[There("a"), Goes("b", "main")]),
     (
         "decline 1 --stack --delete-branches",
         &[There("a"), There("b"), Rewritten("b"), Goes("b", "main"), Titled("b"), Ended("b", "Declined")],

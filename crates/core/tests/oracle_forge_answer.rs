@@ -130,7 +130,7 @@ fn write(fake: &FakeForge, forge: &dyn Forge, id: u64, w: Write) {
         Write::Reviewers => forge.set_reviewers(id, &[]).map(drop),
         Write::Retarget => forge.update_pr_destination(id, "develop").map(drop),
         Write::Merge => forge.merge(id, &MergeRequest::default()).map(drop),
-        Write::Decline => forge.decline(id).map(drop),
+        Write::Decline => forge.decline(id, None).map(drop),
         Write::BuildEnds(passed) => {
             let state = if passed { BuildState::Passed } else { BuildState::Failed };
             fake.set_builds(id, vec![build(state)]);

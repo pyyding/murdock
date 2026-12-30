@@ -184,7 +184,11 @@ export type TaskMove = { keys: Array<string>, to: Array<string>, on: string | nu
 
 export type NoteView = { says: string, tone: Tone, };
 
-export type WritesView = { label: string, text: string, may_edit: boolean, };
+export type WritesView = { label: string, text: string, may_edit: boolean,
+/**
+ * It may stay empty.
+ */
+optional: boolean, };
 
 export type WayView = { id: string, label: string, on: boolean, };
 

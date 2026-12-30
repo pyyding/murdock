@@ -11,9 +11,9 @@ use super::directory::RepoSummary;
 use super::filter::{Filter, Status};
 use super::probe::{Identity, ProbeError};
 use super::{
-    Asked, Build, BuildState, Capabilities, Comment, CommentOn, CreatePr, Forge, InlineAnchor, Landed,
-    Member, MergeAnswer, MergeRequest, MergeStrategy, NewComment, NewReview, Person, Posting, PrState,
-    ProviderKind, PullRequest, RanOn, ReadAt, Reviewer, Verdict, still_at,
+    Asked, Build, BuildState, Capabilities, Comment, CommentOn, CreatePr, Declined, Forge, InlineAnchor,
+    Landed, Member, MergeAnswer, MergeRequest, MergeStrategy, NewComment, NewReview, Person, Posting,
+    PrState, ProviderKind, PullRequest, RanOn, ReadAt, Reviewer, Verdict, no_reason, still_at,
 };
 use crate::config::{ProviderAuth, RepoRef};
 
@@ -594,6 +594,7 @@ impl GitHub {
             partial: false,
             destination_commit: None,
             joined_by: None,
+            declined: None,
             as_of: Default::default(),
             merge_commit: string(raw, "merge_commit_sha")
                 .filter(|_| state == PrState::Merged)
@@ -1220,6 +1221,7 @@ impl Forge for GitHub {
     }
     fn capabilities(&self) -> Capabilities {
         Capabilities {
+            decline_takes_why: false,
             merge_strategies: vec![MergeStrategy::Squash, MergeStrategy::MergeCommit, MergeStrategy::Rebase],
             request_changes: true,
             deletes_source_on_merge: false,
@@ -1311,7 +1313,14 @@ impl Forge for GitHub {
 
     fn get_pr(&self, id: u64) -> Result<PullRequest> {
         let (raw, reviews) = both(|| self.shared(&self.pulls(id)), || self.reviews(id));
-        Ok(self.parse_pr(&raw?, &reviews?))
+        let mut pr = self.parse_pr(&raw?, &reviews?);
+        if pr.state == PrState::Declined {
+            // Only its issue says who closed it.
+            let issue = self.get(&format!("{}/issues/{id}", self.root())).unwrap_or_default();
+            let by = issue.pointer("/closed_by/login").and_then(Value::as_str).map(str::to_owned);
+            pr.declined = Some(Declined { by, why: None });
+        }
+        Ok(pr)
     }
     fn comments(&self, id: u64) -> Result<Vec<Comment>> {
         let ((said, reviews), on_lines) = both(
@@ -1623,7 +1632,8 @@ impl Forge for GitHub {
         }
         Ok(MergeAnswer::Done)
     }
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
+        no_reason(self.kind(), why)?;
         self.patch(&self.pulls(id), json!({"state":"closed"}))?;
         self.get_pr(id)
     }

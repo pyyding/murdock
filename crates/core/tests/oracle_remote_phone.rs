@@ -3188,17 +3188,26 @@ fn a_whole_stack_is_declined_from_the_phone() {
     assert_eq!(plan["steps"].as_array().unwrap().len(), 2, "{plan}");
     let how = id(&plan["ticks"][0]);
     let plan = ask(&how);
+    assert_eq!(
+        plan["writes"],
+        json!({ "label": "Why (optional)", "text": "", "may_edit": true, "optional": true })
+    );
     let steps = plan["steps"].as_array().unwrap();
     assert!(steps[0].as_str().unwrap().starts_with(&format!("Decline #{high} ")), "{plan}");
     assert_eq!(steps[2..], [json!("Delete high on origin"), json!("Delete low on origin")]);
     let did = w.post(
         "act",
-        json!({ "branch": "low", "pr": 1, "op": "decline", "fingerprint": plan["fingerprint"], "how": how }),
+        json!({ "branch": "low", "pr": 1, "op": "decline", "fingerprint": plan["fingerprint"], "how": how,
+            "message": "Not now" }),
     );
     let did: Value = serde_json::from_str(&did.body).unwrap();
     assert_eq!(did["title"], format!("Declined #{high} and #1"), "{did}");
     assert_eq!(did["lines"][1], "Deleted high and low on origin. They are still on this computer");
-    assert!(["low", "high"].iter().all(|b| w.forge.pr(b).state == PrState::Declined));
+    for one in ["low", "high"].map(|b| w.forge.pr(b)) {
+        assert_eq!(one.state, PrState::Declined);
+        let kept = one.declined.and_then(|d| d.why).is_some_and(|why| why == "Not now");
+        assert!(kept || w.forge.comments_of(one.id).iter().any(|c| c.body == "Not now"));
+    }
 
     // Picked, and by then there is no stack: only the one is asked about.
     let w = World::scene(Scene { up: true, ..LOW });

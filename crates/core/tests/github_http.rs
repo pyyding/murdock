@@ -1725,6 +1725,23 @@ fn the_declined_ones_of_a_branch_are_asked_for_by_the_branch() {
     assert_eq!(ids, [1]);
 }
 
+/// The pull request itself does not say who closed it, and is read though its issue is not.
+#[test]
+fn who_declined_one_is_read_from_its_issue() {
+    for (code, by) in [(200, Some("bo")), (500, None)] {
+        let server = serve(move |_| {
+            vec![
+                route("GET", "/user", 200, r#"{"login":"alice"}"#),
+                route("GET", "/repos/acme/widgets/pulls/7", 200, PR.replace("\"open\"", "\"closed\"")),
+                route("GET", "/repos/acme/widgets/pulls/7/reviews?per_page=100&page=1", 200, "[]"),
+                route("GET", "/repos/acme/widgets/issues/7", code, r#"{"closed_by":{"login":"bo"}}"#),
+            ]
+        });
+        let pr = client(&server).get_pr(7).unwrap();
+        assert_eq!((pr.state, pr.declined.unwrap().by.as_deref()), (PrState::Declined, by));
+    }
+}
+
 #[test]
 fn the_commits_of_a_pull_request_are_read_and_no_answer_is_an_error() {
     let of = "/repos/acme/widgets/pulls/7/commits?per_page=100&page=1";

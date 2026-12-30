@@ -76,6 +76,7 @@ fn pr(head: Option<&str>, into: &str) -> PullRequest {
         partial: false,
         destination_commit: None,
         joined_by: None,
+        declined: None,
         as_of: Default::default(),
         stack: None,
     }
@@ -296,7 +297,7 @@ impl Forge for Host {
     fn merge(&self, _: u64, _: &MergeRequest) -> Result<murdock_core::forge::MergeAnswer> {
         unimplemented!("nobody asked for a merge now")
     }
-    fn decline(&self, _: u64) -> Result<PullRequest> {
+    fn decline(&self, _: u64, _: Option<&str>) -> Result<PullRequest> {
         unimplemented!("not asked")
     }
     fn update_pr_destination(&self, _: u64, _: &str) -> Result<PullRequest> {

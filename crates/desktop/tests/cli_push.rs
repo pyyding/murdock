@@ -958,6 +958,26 @@ fn a_decline_names_the_way_to_the_newest_commits() {
     assert!(said.contains("It keeps the 3 commits of #2."), "{said}");
 }
 
+/// The words are part of what is agreed to, and `pr` says them once it is declined.
+#[test]
+fn a_decline_says_why() {
+    let w = World::stacked(false);
+    let (code, said) = w.hosted(&["decline", "3", "--reason", "Not now"]);
+    assert_eq!(code, Some(3), "{said}");
+    assert!(said.contains("Why: Not now"), "{said}");
+    let (_, other) = w.hosted(&["decline", "3", "--reason", "Never"]);
+    let yes = |said: &str| said.split("--yes=").nth(1).unwrap()[..4].to_string();
+    assert_ne!(yes(&said), yes(&other));
+    let (code, said) = w.hosted(&["decline", "3", "--reason", "Not now", "--reason-file", "-"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert_eq!(w.hosted(&["decline", "3", "--reason", " "]).0, Some(2));
+    std::fs::write(w.at("why.md"), "Not now.\n\nSee #2.\n").unwrap();
+    let (code, said) = w.agreed(&["decline", "3", "--reason-file", w.at("why.md").to_str().unwrap()]);
+    assert_eq!(code, Some(0), "{said}");
+    let (_, said) = w.hosted(&["pr", "3"]);
+    assert!(said.contains("Declined by me: Not now.\n\nSee #2.\n"), "{said}");
+}
+
 /// The same command goes on after a stop, though the one it names is declined by then. What the host left unsaid is for
 /// a person: the answer has the command, and so has the history of a run that changed a branch.
 #[test]

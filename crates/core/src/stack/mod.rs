@@ -3495,8 +3495,8 @@ fn sync_inner(
     let found = found?;
     s.began = s.store.clone();
     let found = s.without_absent(found)?;
-    let (prs, mut moved) = s.start_new_drafts(found)?;
     let there = there.map(|there| there.map(|there| s.there = Some(there)));
+    let (prs, mut moved) = s.start_new_drafts(found)?;
     s.note_deleted()?;
     let retired = s.retire_landed(&prs)?;
     if let Some(there) = there {
@@ -3658,6 +3658,11 @@ impl Syncing<'_> {
     fn follows(&self, p: &PullRequest, sat: (&str, &str), prs: &Prs) -> bool {
         let landed = |b: &str| prs.get(b).filter(|p| p.state == PrState::Merged);
         follows(self.git, self.forge.kind(), p, sat, &|b| landed(b).map(|p| (p.lands_on(), false)))
+    }
+
+    /// The branches of origin. Without one there are none, and without an answer nobody knows.
+    fn there(&self) -> Option<std::collections::HashMap<String, String>> {
+        self.there.clone().or_else(|| (!self.git.has_origin().ok()?).then(Default::default))
     }
 
     /// Whether the merge was shown without it.
@@ -3863,6 +3868,7 @@ impl Syncing<'_> {
         if noted {
             self.store.save(git, "sync: merged with commits that are not here")?;
         }
+        let merged: Prs = found.iter().filter(|(_, p)| p.state == PrState::Merged).cloned().collect();
         for (b, pr) in found {
             if pr.state != PrState::Open && !covers(git, &pr, &b) {
                 // Where the merge itself is not here either, taking its commits off could lose them.
@@ -3877,6 +3883,7 @@ impl Syncing<'_> {
                     && !base.starts_with(sha)
                     && self.store.is_tracked(&b)
                     && went_in(sha)
+                    && !self.was_taken_off((&b, &pr, sha), &merged)?
                     && let Some(t) = self.store.branches.get_mut(&b)
                 {
                     t.base = git.rev_parse(sha)?;
@@ -3905,6 +3912,38 @@ impl Syncing<'_> {
             prs.insert(b, pr);
         }
         Ok((prs, advanced))
+    }
+
+    /// Whether `b` merged at `sha` and that is on no branch that stays: then all of it is the branch's own still, and
+    /// not only what it got since.
+    fn was_taken_off(&mut self, (b, pr, sha): (&str, &PullRequest, &str), merged: &Prs) -> Result<bool> {
+        if pr.state != PrState::Merged {
+            return Ok(false);
+        }
+        // One with commits since stays, and has them.
+        let goes = |(b, pr): (&String, &PullRequest)| {
+            let ended = alone::ended_on(self.git, pr)?;
+            self.git.is_ancestor(b, &ended).then(|| b.clone())
+        };
+        let go: Vec<String> = merged.iter().filter_map(goes).collect();
+        // The next push puts what is left of it over what origin has of it.
+        let gone_there = [self.then_gone.as_slice(), &[b.to_string()]].concat();
+        let all = alone::Branches::of(
+            self.git,
+            (self.forge, merged),
+            &self.store,
+            self.there(),
+            (&go, &gone_there),
+        )?;
+        let work = all.work_of(b, sha)?;
+        if work == alone::Work::Elsewhere {
+            return Ok(false);
+        }
+        if self.restack && !self.joined(b) && !self.told.iter().any(|t| t == b) {
+            self.left.push(all.kept(b, &work)?);
+        }
+        self.told.push(b.to_string());
+        Ok(true)
     }
 
     /// Each with the commit that was found merged.
@@ -4156,9 +4195,13 @@ impl Syncing<'_> {
         if order.is_empty() {
             return Ok(only);
         }
-        let there = self.there.clone().or_else(|| (!git.has_origin().ok()?).then(Default::default));
-        let mut all =
-            alone::Branches::of(git, (self.forge, prs), &self.store, there, (&order, &self.then_gone))?;
+        let mut all = alone::Branches::of(
+            git,
+            (self.forge, prs),
+            &self.store,
+            self.there(),
+            (&order, &self.then_gone),
+        )?;
         for b in order {
             let tip = git.rev_parse(&b)?;
             // Commits made here since are kept, and said, as it is deleted.

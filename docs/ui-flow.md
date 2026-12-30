@@ -76,13 +76,15 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - A list is read more often than acted on. One stray press in it must not write to a remote. A button that
   comes up under a pointer already on its way is not pressed by that press.
 - Nothing behind a dialog answers a press or a key. It opens with the keyboard in its first field, else on its main
-  button unless that takes something away for good, and gives it back to what had it.
+  button unless that takes something away for good, and gives it back to what had it. A field nobody has to fill in does
+  not come first (`answers()`).
 - **Decline…** asks first, wherever it is pressed, and says whether the host can reopen it
   (`ProviderKind::after_decline`). It names each pull request that stands on it and where that goes, with one tick to
   leave them, off where one is somebody else's. Where one of mine lacks the newest commits, its button is **Restack…**
   instead, and the question comes back after it. The first of them opens in its place; with none the list does.
   Where there is a stack it also offers all of it, and its branches on origin go only on a tick. The choice moves
-  nothing in the card.
+  nothing in the card. **Why (optional)** is one field for each that is declined and no step on the way: the keyboard
+  opens on Cancel, not in it. What was typed stays until the decline went through.
 - A button that shows Ctrl+Enter (`Button::sends`) is pressed by it from anywhere in its dialog.
 - The click that closes a menu only closes it. A right-click may open the next menu in one go.
 - A right-click on any text that can be selected offers Copy: of the selection, else of the paragraph under the
@@ -168,6 +170,7 @@ A branch is in exactly one state, with at most one primary action. Core decides
   says which commits were its own, that is said.
 - A repository without an origin is told so on its page, with **Add origin…**, and offers no push anywhere.
 - The page of a declined pull request says so for as long as its branch is here, and the one on top of it names it.
+  It says who declined it, and why where the host keeps that apart. Elsewhere why is a comment on the page.
 - **In flight** is not every branch. What it leaves out is always reachable, and that list is read from git
   alone, so it answers offline.
 

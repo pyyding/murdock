@@ -214,10 +214,10 @@ impl Filter {
             parts.push(format!("author.uuid!=\"{}\"", without_quotes_or_backslashes(me)));
         }
         if let Some(b) = &self.base {
-            parts.push(format!("destination.branch.name=\"{}\"", without_quotes_or_backslashes(b)));
+            parts.push(format!("destination.branch.name=\"{}\"", murdock_bitbucket::query_text(b)));
         }
         if let Some(h) = &self.head {
-            parts.push(format!("source.branch.name=\"{}\"", without_quotes_or_backslashes(h)));
+            parts.push(format!("source.branch.name=\"{}\"", murdock_bitbucket::query_text(h)));
         }
         for w in &self.words {
             if let Some(n) = number(w).filter(|_| w.starts_with('#')) {
@@ -321,6 +321,13 @@ fn without_quotes_or_backslashes(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quote_in_a_branchs_name_is_part_of_the_name() {
+        let f = Filter { head: Some("fix-\"it\"".into()), base: Some("ma\"in".into()), ..Filter::default() };
+        let asks = r#"destination.branch.name="ma\"in" AND source.branch.name="fix-\"it\"""#;
+        assert_eq!(f.bbql(None).as_deref(), Some(asks));
+    }
 
     #[test]
     fn not_mine_leaves_out_mine_and_mine_to_review() {

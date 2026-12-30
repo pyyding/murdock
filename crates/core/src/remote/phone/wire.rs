@@ -520,6 +520,8 @@ wire! {
         pub label: String,
         pub text: String,
         pub may_edit: bool,
+        /// It may stay empty.
+        pub optional: bool,
     }
 
     pub struct WayView {

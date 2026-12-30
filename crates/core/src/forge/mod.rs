@@ -265,6 +265,8 @@ pub struct PullRequest {
     pub merge_commit: Option<String>,
     /// The merge that put `merge_commit` on the destination, where the host squashed it first (GitLab).
     pub joined_by: Option<String>,
+    /// Of a declined one, as far as the host says it.
+    pub declined: Option<Declined>,
     /// Where the destination stood just before it merged, or some time before that (`docs/hosts.md`). Only
     /// Bitbucket is known to say it.
     pub destination_commit: Option<String>,
@@ -275,6 +277,23 @@ pub struct PullRequest {
     /// list row and a page — are told apart by it (`PrStore`).
     #[serde(skip)]
     pub as_of: AsOf,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Declined {
+    pub by: Option<String>,
+    /// Only Bitbucket keeps it apart. Elsewhere it is a comment.
+    pub why: Option<String>,
+}
+
+impl Declined {
+    pub fn said(&self) -> String {
+        self.why.as_ref().map_or(self.who(), |why| format!("{}: {why}", self.who()))
+    }
+
+    pub fn who(&self) -> String {
+        self.by.as_ref().map_or("Declined".into(), |by| format!("Declined by {by}"))
+    }
 }
 
 /// When an answer was asked for, as the order this program asked in: no clock, so one set back or
@@ -371,6 +390,9 @@ impl PrStore {
             (h.pr.approvals, h.pr.reviewer_is_me, h.pr.partial) = (pr.approvals, pr.reviewer_is_me, false);
             h.answered = Some(pr.as_of);
         }
+        if !h.at.is_after(pr.as_of) && (pr.declined.is_some() || !h.pr.state.is_declined()) {
+            h.pr.declined.clone_from(&pr.declined);
+        }
         if h.pr.merge_commit.is_none() {
             h.pr.merge_commit.clone_from(&pr.merge_commit);
         }
@@ -403,6 +425,9 @@ impl PrStore {
         if h.landed.is_some() {
             pr.destination_branch.clone_from(&h.pr.destination_branch);
             pr.stack = h.pr.stack.clone().or(pr.stack.take());
+        }
+        if h.pr.declined.is_some() {
+            pr.declined.clone_from(&h.pr.declined);
         }
         if h.pr.merge_commit.is_some() {
             pr.merge_commit.clone_from(&h.pr.merge_commit);
@@ -887,6 +912,11 @@ impl PrState {
     pub fn stands_for_branch(self) -> bool {
         matches!(self, PrState::Open | PrState::Merged)
     }
+
+    /// Ended and not merged.
+    pub fn is_declined(self) -> bool {
+        matches!(self, PrState::Declined | PrState::Superseded)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1277,6 +1307,8 @@ pub struct Capabilities {
     pub rerequests: bool,
     /// Words in a commit message that keep the host's CI off it. `None`: every push builds.
     pub skip_ci: Option<&'static str>,
+    /// A decline takes the reason along. Else it is a comment.
+    pub decline_takes_why: bool,
 }
 
 impl Default for Capabilities {
@@ -1295,6 +1327,7 @@ impl Default for Capabilities {
             authors_approve: true,
             rerequests: false,
             skip_ci: None,
+            decline_takes_why: false,
         }
     }
 }
@@ -1305,6 +1338,11 @@ pub struct CarriedBuild {
     pub name: String,
     pub description: String,
     pub url: String,
+}
+
+/// A reason nobody would ever read is not taken in silence.
+fn no_reason(kind: ProviderKind, why: Option<&str>) -> Result<()> {
+    if why.is_some() { unsupported(kind, "place for the reason of a decline") } else { Ok(()) }
 }
 
 fn unsupported<T>(kind: ProviderKind, what: &str) -> Result<T> {
@@ -1707,7 +1745,8 @@ pub trait Forge: Send + Sync {
     fn rules_old_since(&self, _id: u64) -> AsOf {
         AsOf::default()
     }
-    fn decline(&self, id: u64) -> Result<PullRequest>;
+    /// `why`: only where `Capabilities::decline_takes_why`.
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest>;
     fn update_pr_destination(&self, id: u64, branch: &str) -> Result<PullRequest>;
     fn settings_links(&self) -> Vec<(&'static str, String)> {
         Vec::new()

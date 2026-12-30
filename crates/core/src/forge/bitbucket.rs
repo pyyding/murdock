@@ -15,9 +15,9 @@ use super::filter::{Filter, Status};
 use super::probe::{Identity, ProbeError};
 use super::rules::MergeRules;
 use super::{
-    Asked, Build, BuildState, CarriedBuild, Comment, CommentOn, CreatePr, Forge, InlineAnchor, Member,
-    MergeAnswer, MergeRequest, MergeStrategy, Person, Posting, PrState, ProviderKind, PullRequest, RanOn,
-    Reviewer, Tracker, Unasked, charts, markup,
+    Asked, Build, BuildState, CarriedBuild, Comment, CommentOn, CreatePr, Declined, Forge, InlineAnchor,
+    Member, MergeAnswer, MergeRequest, MergeStrategy, Person, Posting, PrState, ProviderKind, PullRequest,
+    RanOn, Reviewer, Tracker, Unasked, charts, markup,
 };
 use crate::config::{ProviderAuth, RepoRef};
 
@@ -215,7 +215,7 @@ impl Bitbucket {
     fn branch_query(branches: &[&str], pagelen: u32) -> ListQuery {
         let q = branches
             .iter()
-            .map(|b| format!("source.branch.name=\"{}\"", b.replace('"', "")))
+            .map(|b| format!("source.branch.name=\"{}\"", murdock_bitbucket::query_text(b)))
             .collect::<Vec<_>>()
             .join(" OR ");
         ListQuery {
@@ -320,6 +320,10 @@ fn pull_request(raw: &pr::PullRequest, me: &str) -> PullRequest {
         partial: false,
         destination_commit: raw.destination.commit.as_ref().map(|c| c.hash.clone()),
         joined_by: None,
+        declined: matches!(raw.state.as_str(), "DECLINED" | "SUPERSEDED").then(|| Declined {
+            by: raw.closed_by.as_ref().map(Account::name),
+            why: raw.reason.clone().filter(|why| !why.trim().is_empty()),
+        }),
         as_of: Default::default(),
         merge_commit: raw.merge_commit.as_ref().map(|c| c.hash.clone()),
         title: raw.title.clone(),
@@ -480,6 +484,7 @@ impl Bitbucket {
     fn unread(&self) -> Capabilities {
         Capabilities {
             authors_approve: false,
+            decline_takes_why: true,
             skip_ci: self.client.is_cloud().then_some("[skip ci]"),
             ..Capabilities::default()
         }
@@ -899,8 +904,9 @@ impl Forge for Bitbucket {
         self.prs().request_changes(id).map(drop)
     }
 
-    fn decline(&self, id: u64) -> Result<PullRequest> {
-        Ok(pull_request(&self.prs().decline(id)?, self.me()))
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
+        let why = why.map(words).transpose()?;
+        Ok(pull_request(&self.prs().decline(id, why.as_ref())?, self.me()))
     }
 
     fn update_pr_destination(&self, id: u64, branch: &str) -> Result<PullRequest> {

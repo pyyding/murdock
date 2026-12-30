@@ -92,7 +92,7 @@ impl Forge for Told<'_> {
     fn commits_of(&self, id: u64) -> Result<Vec<String>> {
         self.0.commits_of(id)
     }
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, _: Option<&str>) -> Result<PullRequest> {
         Ok(PullRequest { state: PrState::Declined, ..self.0.get_pr(id)? })
     }
     fn update_pr_destination(&self, id: u64, branch: &str) -> Result<PullRequest> {

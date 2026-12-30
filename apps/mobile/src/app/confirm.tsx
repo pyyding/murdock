@@ -177,7 +177,7 @@ function Confirm() {
                   color={isGrave(p.op) || (isGo(p.op) && plan.notes.some((n) => n.tone === 'bad')) ? c.grave : isGo(p.op) && !plan.waits ? c.go : undefined}
                   busy={now.state === 'sending'}
                   doing={plan.schedules ? 'Setting auto-merge…' : plan.waits ? 'Asking again…' : p.op === 'merge' ? 'Merging…' : undefined}
-                  off={!held || asking || says?.trim() === '' || (now.state !== 'unheard' && (old || read.loading))}
+                  off={!held || asking || (!plan.writes?.optional && says?.trim() === '') || (now.state !== 'unheard' && (old || read.loading))}
                   onPress={go}
                 />
               )}
@@ -237,7 +237,19 @@ function Confirm() {
           {plan.notes.filter((s) => !weighs(s)).map((s, n) => <Text key={n} selectable style={styles.note}>{s.says}</Text>)}
           {plan.blocked ? null : (
             <View>
-              {plan.writes?.may_edit ? (
+              {plan.writes?.may_edit && plan.writes.optional ? (
+                <View style={styles.why}>
+                  <Text style={styles.label}>{plan.writes.label}</Text>
+                  <TextInput
+                    multiline
+                    editable={!sent}
+                    value={words ?? plan.writes.text}
+                    onChangeText={setWords}
+                    accessibilityLabel={plan.writes.label}
+                    style={styles.input}
+                  />
+                </View>
+              ) : plan.writes?.may_edit ? (
                 <Opens says={plan.writes.label} value={writing ? '' : says?.trim() === '' ? 'Write a message first' : (words ?? plan.writes.text).trim()} way={writing ? 'Done' : 'Edit'} press={() => setWriting(!writing)}>
                   {writing ? (
                     <TextInput
@@ -329,5 +341,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 15, lineHeight: 21, color: c.text2 },
   label: { fontSize: 13, lineHeight: 18, color: c.text2 },
   message: { marginTop: 6, gap: 6, padding: 14, borderRadius: 12, backgroundColor: c.fill },
+  why: { gap: 6, marginTop: 6 },
+  input: { minHeight: 72, padding: 12, borderRadius: 12, backgroundColor: c.fill, fontSize: 17, lineHeight: 24, color: c.text, textAlignVertical: 'top' },
   code: { paddingBottom: 12, fontFamily: mono, fontSize: 13, lineHeight: 19, color: c.text },
 });

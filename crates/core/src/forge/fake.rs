@@ -119,6 +119,7 @@ struct State {
     holds: Vec<(String, usize, Arc<Gate>)>,
     befores: Vec<(String, usize, Then)>,
     stacks: bool,
+    drops_why: bool,
     shared: Vec<String>,
     shared_unknown: bool,
     /// The branches it was told to leave as their pull request opened.
@@ -383,6 +384,7 @@ pub fn plain() -> PullRequest {
         partial: false,
         destination_commit: None,
         joined_by: None,
+        declined: None,
         as_of: Default::default(),
         id: 0,
         title: String::new(),
@@ -1531,6 +1533,11 @@ impl FakeForge {
         s.befores.push((call.to_string(), so_far + nth, Box::new(then)));
     }
 
+    /// Bitbucket, once it answers a decline and keeps no reason.
+    pub fn drops_why(&self) {
+        self.state.lock().unwrap().drops_why = true;
+    }
+
     /// A host that links stacked pull requests (`Capabilities::merges_stacks`).
     pub fn links_stacks(&self) {
         self.state.lock().unwrap().stacks = true;
@@ -1902,6 +1909,7 @@ impl Forge for FakeForge {
             authors_approve: self.kind == ProviderKind::GitLab,
             rerequests: self.kind == ProviderKind::GitHub,
             skip_ci,
+            decline_takes_why: self.kind == ProviderKind::Bitbucket,
             merges_stacks,
             merge_after_squash,
             ..caps
@@ -2314,14 +2322,17 @@ impl Forge for FakeForge {
         Ok(self.rules(&s, pr))
     }
 
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
+        super::no_reason(self.kind, why.filter(|_| self.kind != ProviderKind::Bitbucket))?;
         let mut s = self.tick("decline")?;
         if s.prs.iter().any(|p| p.id == id && p.state == PrState::Merged) {
             bail!("409 #{id} is merged");
         }
         s.declined.push(id);
+        let why = why.filter(|_| !s.drops_why).map(str::to_string);
         let out = with_pr(&mut s, id, |p| {
             p.state = PrState::Declined;
+            p.declined = Some(super::Declined { by: Some("me".into()), why });
             p.clone()
         });
         Self::kept(s, "decline", out)

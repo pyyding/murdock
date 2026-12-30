@@ -57,7 +57,7 @@ macro_rules! refuse_all {
         fn merge(&self, _: u64, _: &$crate::forge::MergeRequest) -> Result<$crate::forge::MergeAnswer> {
             $refusal()
         }
-        fn decline(&self, _: u64) -> Result<$crate::forge::PullRequest> {
+        fn decline(&self, _: u64, _: Option<&str>) -> Result<$crate::forge::PullRequest> {
             $refusal()
         }
         fn update_pr_destination(&self, _: u64, _: &str) -> Result<$crate::forge::PullRequest> {
@@ -78,6 +78,7 @@ pub(super) use refuse_all;
 /// What is offered where no host answers.
 pub(super) fn no_host_does() -> Capabilities {
     Capabilities {
+        decline_takes_why: false,
         merge_strategies: Vec::new(),
         request_changes: false,
         deletes_source_on_merge: false,

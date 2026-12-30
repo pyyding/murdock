@@ -186,6 +186,6 @@ export const contract: Contract = {
     "WaitingAct": ["send","use_mine","discard"],
     "WaitingText": {"host":"string","mine":"string","what":"string"},
     "WayView": {"id":"string","label":"string","on":"boolean"},
-    "WritesView": {"label":"string","may_edit":"boolean","text":"string"}
+    "WritesView": {"label":"string","may_edit":"boolean","optional":"boolean","text":"string"}
   }
 };

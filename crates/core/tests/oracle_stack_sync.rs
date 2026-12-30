@@ -389,8 +389,9 @@ fn syncs(c: Case, others: &Cast) -> Judged {
     }
 
     // One that somebody merged after that was shown is asked about for the first time.
-    let twice = report.asks.iter().any(|deed| scene.is_calm() || asked.asks.contains(deed));
-    prop_assert!(!twice || !scene.is_settled(&report), "it was told yes, and asks again: {:?}", report);
+    let twice = report.asks.iter().any(|deed| asked.asks.contains(deed)) && scene.is_settled(&report);
+    let twice = twice || scene.is_calm() && !report.asks.is_empty();
+    prop_assert!(!twice, "it was told yes, and asks again: {:?}", report);
 
     prop_assert_eq!(strangers(), as_opened, "a stranger's pull request changed; {:?}", report);
 

@@ -240,8 +240,12 @@ fn folding(f: fold::Plan, told: &mut Told) -> (String, plans::Plan, Run) {
     f.plain_costs().into_iter().for_each(|c| told.note(c, Tone::Warn));
     f.plain_moves().into_iter().for_each(|c| told.note(c, Tone::Info));
     if matches!(f.shape, fold::Shape::Squash { .. }) {
-        told.writes =
-            Some(WritesView { label: "Commit message".into(), text: f.message_text(), may_edit: true });
+        told.writes = Some(WritesView {
+            label: "Commit message".into(),
+            text: f.message_text(),
+            may_edit: true,
+            optional: false,
+        });
     }
     (format!("Fold {} into {}", f.branch, f.parent), made, Run::Fold(Box::new(f), None))
 }

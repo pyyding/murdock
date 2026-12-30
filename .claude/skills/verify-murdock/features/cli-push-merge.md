@@ -8,7 +8,7 @@ merges, merge a stack bottom first, decline.
 - `push`: `push --dry-run`; `push [--draft]` prints the plan, exit 3, then `--yes=CODE` (with `push=draft` set up, `push --draft` goes on by itself; a bare `--yes` is refused); `push --onto BRANCH` opens or points it there, and a bare word is refused; new commits on an open pull request go up without asking, and so does a push with no host, which opens nothing.
 - `merge-setup`: `merge setup` says what stack merges need here.
 - `merge`: `merge PR --dry-run`, the plan, `--yes=CODE`; it stops at the first that cannot merge and says why.
-- `decline`: `decline PR [--alone]` or `--stack [--theirs]`, `--delete-branches`, the plan with where what stands on it goes, `--yes=CODE`.
+- `decline`: `decline PR [--alone]` or `--stack [--theirs]`, `--delete-branches`, `--reason TEXT` or `--reason-file FILE`, the plan with where what stands on it goes, `--yes=CODE`.
 - `sync`: `sync --dry-run` on a throwaway copy, then `sync`.
 
 ## How to get to it (user POV)

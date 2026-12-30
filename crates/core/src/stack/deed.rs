@@ -188,7 +188,7 @@ impl Deed {
                     if let Some(note) = note {
                         post(forge, self.pr, &NewComment::general(note), Before::Unread)?;
                     }
-                    forge.decline(self.pr)
+                    forge.decline(self.pr, None)
                 };
                 progress::run(title::decline(self.pr), close)?;
             }

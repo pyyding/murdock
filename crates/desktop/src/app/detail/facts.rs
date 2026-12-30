@@ -898,7 +898,8 @@ impl Main {
                 _ => {}
             }
             let id = pr.id;
-            if !open {
+            // A declined one says so under its title, with by whom and why.
+            if !open && !pr.state.is_declined() {
                 let tone = if pr.state == PrState::Merged { Tone::Success } else { Tone::Neutral };
                 let said = match pr.state {
                     PrState::Merged => "merged",

@@ -35,7 +35,7 @@ artifact-adapters.md docs/artifact-adapters.md#choosing-one-by-hand 64e85a242a2a
 artifact-adapters.md docs/artifact-adapters.md#the-protocol-version-1 2615bb43b296
 artifact-adapters.md skills/murdock-artifact-adapter/SKILL.md 6ea6a76a9529
 bitbucket/all-pull-requests.md cli:prs 9a0fa071670e
-bitbucket/all-pull-requests.md crates/core/src/forge/filter.rs c89f5e989899
+bitbucket/all-pull-requests.md crates/core/src/forge/filter.rs 25a81ee0b329
 bitbucket/all-pull-requests.md docs/ui-flow.md#the-list-is-home b2877bd87c69
 bitbucket/all-pull-requests.md docs/ui-flow.md#the-lists-filter ffb925fc0300
 bitbucket/cli.md cli:auth 391593b61855
@@ -55,7 +55,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 1dae3fd408f5
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions a03bb3ad619f
 bitbucket/images-in-pull-requests.md cli:artifact 7d0b9a5f2415
 bitbucket/images-in-pull-requests.md cli:artifact d4a95ed21be0
 bitbucket/images-in-pull-requests.md cli:asset a8447d23696c
@@ -89,7 +89,7 @@ bitbucket/stacked-pull-requests.md cli:top 7278ad237aa6
 bitbucket/stacked-pull-requests.md cli:track 5948b2daea78
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
 bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs beb5e2c12aa6
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 1dae3fd408f5
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions a03bb3ad619f
 connect/bitbucket.md cli:auth 391593b61855
 connect/bitbucket.md cli:auth bcef94b8ac7e
 connect/bitbucket.md cli:doctor 6b84fcc8c352
@@ -99,12 +99,12 @@ connect/bitbucket.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/bitbucket.md docs/permissions.md 5e488969d739
 connect/github.md cli:auth 391593b61855
 connect/github.md crates/core/src/forge/access.rs c8fef39b2a36
-connect/github.md crates/core/src/forge/github.rs a767cea75825
+connect/github.md crates/core/src/forge/github.rs 5d454c23acd4
 connect/github.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/github.md docs/permissions.md 5e488969d739
 connect/gitlab.md cli:auth 391593b61855
 connect/gitlab.md crates/core/src/forge/access.rs c8fef39b2a36
-connect/gitlab.md crates/core/src/forge/gitlab.rs ea764ae600f6
+connect/gitlab.md crates/core/src/forge/gitlab.rs f13b607941cf
 connect/gitlab.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/gitlab.md crates/desktop/src/app/onboarding.rs 8d78fac0e730
 connect/gitlab.md crates/desktop/src/settings/connection.rs db3a5cfc1c44
@@ -133,7 +133,7 @@ review.md docs/ui-flow.md#shortcuts 0e3f233c83d9
 review.md docs/ui-flow.md#shortcuts fc98dc3ce638
 stacks.md cli:branches 89ef7130d171
 stacks.md cli:create f64adba63f4f
-stacks.md cli:decline f72108a5f3ad
+stacks.md cli:decline eb65721102ce
 stacks.md cli:down f45d8462fab4
 stacks.md cli:fold cca5181ba63a
 stacks.md cli:history 87b84d535c2c

@@ -1745,14 +1745,14 @@ impl Forge for Cached {
         self.write(Action::Merge, Changes::Pr(id), |f| f.cancel_auto_merge(id))
     }
 
-    fn decline(&self, id: u64) -> Result<PullRequest> {
+    fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
         let says = |_: Option<&PullRequest>| {
             said(
                 format!("declined #{id}"),
                 "open it again there, or push the branch for a new one where the host cannot",
             )
         };
-        self.noted(Action::Decline, Changes::Pr(id), says, |f| f.decline(id))
+        self.noted(Action::Decline, Changes::Pr(id), says, |f| f.decline(id, why))
             .inspect(|_| self.closed_by_me(id))
     }
 

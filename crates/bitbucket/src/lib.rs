@@ -288,7 +288,7 @@ impl Client {
             urlencode(role)
         ));
         if !query.is_empty() {
-            let quoted = query.replace('\\', "\\\\").replace('"', "\\\"");
+            let quoted = query_text(query);
             url.push_str(&format!("&q={}", urlencode(&format!("name ~ \"{quoted}\""))));
         }
         let page: Page<Repository> = self.get(&url)?;
@@ -649,4 +649,9 @@ pub struct Answer {
 
 fn agent(t: Timeouts) -> ureq::Agent {
     murdock_http::agent(t.connect, t.total)
+}
+
+/// `s` as it stands between two quotes of a query. Git allows a `"` in a branch's name.
+pub fn query_text(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
 }

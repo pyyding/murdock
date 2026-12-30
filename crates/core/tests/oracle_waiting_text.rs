@@ -431,7 +431,7 @@ fn nothing_goes_to_one_that_is_closed() {
     commit(&w.work, "new.txt", "new\n", "b: new");
     w.write(Description, "Mine", false).unwrap();
     w.forge.update_pr_text(w.id, None, Some("Theirs")).unwrap();
-    w.forge.decline(w.id).unwrap();
+    w.forge.decline(w.id, None).unwrap();
     let pr = w.forge.pr("feat-b");
     let seen = [Seen { field: Description, mine: "Mine", host: "Theirs" }];
     assert!(words::use_mine(&w.git, &w.forge, &pr, &seen).is_err());

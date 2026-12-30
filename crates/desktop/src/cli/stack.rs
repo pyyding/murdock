@@ -1096,12 +1096,23 @@ pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
         moves: !args.on("--alone") && !args.on("--stack"),
         deletes: args.on("--delete-branches"),
     };
+    let why = match (args.val("--reason"), args.val("--reason-file")) {
+        (Some(_), Some(_)) => {
+            return Err(safe::Misuse(
+                "give `--reason` or `--reason-file`, not both\nnothing was changed".into(),
+            )
+            .into());
+        }
+        (Some(text), None) => super::typed::some_text(text.to_string())?,
+        (None, Some(file)) => super::typed::text_in(file)?,
+        (None, None) => String::new(),
+    };
     let s = connect()?;
     let forge = s.forge.as_ref();
     let bases = s.bases.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let git = rec.map(|git| &**git);
     let id = if picks.whole { decline::goes_on(git, forge, asked, &bases)? } else { asked };
-    let plan = decline::plan(git, forge, id, &bases)?;
+    let plan = decline::plan(git, forge, id, &bases)?.because(&why);
     let pr = forge.get_pr(id)?;
     if let Some(behind) = plan.behind(picks) {
         let (on, under) = (&behind.on, &behind.branch);
@@ -1151,6 +1162,9 @@ pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
         if off.is_empty() {
             said.say("No branch is deleted on origin.");
         }
+    }
+    if !why.is_empty() {
+        said.say(format!("Why: {why}"));
     }
     let question = match picks.whole {
         true => format!("Decline the stack of #{id}?"),

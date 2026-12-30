@@ -209,6 +209,8 @@ fn declining(s: &Session, branch: &str, id: u64, how: Option<&str>) -> Result<Re
             told.note(format!("{} opened it", pr.author), Tone::Info);
         }
         told.note(plan.after(s.forge.kind(), picks), Tone::Quiet);
+        let label = "Why (optional)".into();
+        told.writes = Some(WritesView { label, text: String::new(), may_edit: true, optional: true });
     }
     let run = Run::Decline { plan: Box::new(plan), picks, bases };
     Ok(ready(branch, OpKind::Decline, title.clone(), (title, made, run), told))
@@ -358,6 +360,7 @@ pub(super) fn plan(
                         label: "The pull request will say".into(),
                         text: format!("{}\n\n{}", words.subject, words.body).trim().into(),
                         may_edit: false,
+                        optional: false,
                     });
                     told.note("It opens ready for review", Tone::Quiet);
                     format!("Push {branch} and open a pull request")
@@ -882,8 +885,12 @@ fn one(
             Some(if body.is_empty() { subject } else { format!("{subject}\n\n{body}") })
         }
     };
-    told.writes =
-        message.clone().map(|text| WritesView { label: "Commit message".into(), text, may_edit: true });
+    told.writes = message.clone().map(|text| WritesView {
+        label: "Commit message".into(),
+        text,
+        may_edit: true,
+        optional: false,
+    });
     let head = pr.source_commit.clone();
     let request = MergeRequest {
         strategy,
@@ -1052,8 +1059,12 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
         return Err(no(409, why));
     }
     if let Some(words) = q.message.as_deref() {
-        let words = filled(words, "the commit message")?;
+        let words = match ready.run {
+            Run::Decline { .. } => words,
+            _ => filled(words, "the commit message")?,
+        };
         match &mut ready.run {
+            Run::Decline { plan, .. } => plan.why(words),
             Run::Schedule { request: MergeRequest { message: Some(text), .. }, .. }
             | Run::Merge { request: MergeRequest { message: Some(text), .. }, .. }
             | Run::MergeNumber { request: MergeRequest { message: Some(text), .. }, .. } => {

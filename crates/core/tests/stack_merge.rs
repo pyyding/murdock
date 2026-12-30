@@ -745,7 +745,7 @@ fn a_merge_not_known_yet_is_looked_at_again_and_nothing_is_written_until_then() 
         assert_eq!((heads(&origin), heads(&work)), before, "{ends}");
 
         if ends == "declined" {
-            forge.decline(asked.prs[0].0).unwrap();
+            forge.decline(asked.prs[0].0, None).unwrap();
         }
         let mut looked = rules::look_again(&forge, &asked);
         for _ in 0..6 {
@@ -835,7 +835,7 @@ fn a_second_press_on_one_pull_request_the_host_still_has_writes_nothing() {
     words(press("one"));
     assert_eq!(forge.calls("merge"), 2, "the second asked merge did not push the first out");
 
-    forge.decline(forge.pr("one").id).unwrap();
+    forge.decline(forge.pr("one").id, None).unwrap();
     assert!(matches!(press("one"), Merge::Refused { .. }));
     sh(&work, &["checkout", "-q", "two"]);
     commit(&work, "two.txt", "y\n", "two, again");

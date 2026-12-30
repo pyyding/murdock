@@ -73,7 +73,7 @@ pub(super) fn text_in(file: &str) -> Result<String> {
     }
 }
 
-fn some_text(text: String) -> Result<String> {
+pub(super) fn some_text(text: String) -> Result<String> {
     match text.trim() {
         "" => Err(Misuse("there is no text in it\nnothing was changed".into()).into()),
         text => Ok(text.to_string()),

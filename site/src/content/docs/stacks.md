@@ -183,6 +183,8 @@ If one of the pull requests on top is somebody else's, it moves only when you sa
 
 To give up all of it, pick **The whole stack** in the app, or add `--stack`. Every open pull request of the stack is declined, from the top down, and nothing changes its target. The work is then in no open pull request. If it stops halfway, run the same command again. Somebody else's in the stack stays open unless you tick it, or add `--theirs`.
 
+Write why in **Why (optional)**, or add `--reason TEXT` or `--reason-file FILE`. Bitbucket keeps it as the reason of the decline, and the pull request’s page in Murdock shows it with who declined it. On GitHub and GitLab it is a comment. Of a whole stack, each one gets the same words.
+
 **Also delete … on origin** in the app, or `--delete-branches`, deletes the branches of what is declined. It is off until you pick it. The branches on your computer stay, so `git push origin BRANCH` brings one back. A branch stays on origin if it has a commit that yours lacks, if another open pull request needs it, if others build on it, or if a teammate once had a pull request from it that was declined. Murdock says which and why. If the host gave no answer, the command prints the `git push` that deletes it.
 
 ## Sync

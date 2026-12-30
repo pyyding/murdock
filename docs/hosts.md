@@ -44,6 +44,9 @@ and what a token may do is in `permissions.md`.
   takes in the project's, and sends them in the call that opens it. It refuses a whole list, and the pull
   request with it, for one it will not take (the author, or an account that is not active, BCLOUD-20266). It
   is then opened without them and each is asked alone, beside the ones it has.
+- A decline takes the reason as `message`. The published description of the call does not name that, but it was taken
+  on a test repository (2026-12-30). It does name `reason`, "Explains why a pull request was declined", and `closed_by`, which any read of the pull
+  request has. Where the answer has another `reason` than what was sent, that is left as a comment.
 - `destination.commit` of a merged pull request is where its destination stood just before the merge, or an older
   commit of it. Seen 2026-12-23 in eight merged ones of one public repository, none known to be a fast-forwarded
   stack, and not documented. So it never overrules what was read here, but where it is the later of the two.
@@ -72,6 +75,8 @@ same two, in any case ([docs](https://docs.gitlab.com/ci/pipelines/#skip-a-pipel
   its commits and of those a force push went over. Not tried on a real repository.
 - Approving or requesting changes on your own pull request is refused.
 - Setting draft and resolving threads have only GraphQL calls.
+- Closing one takes no reason, so it is a comment right before. Who closed it is `closed_by` of its issue, not of the
+  pull request itself.
 - A reviewer who has submitted a review can be neither asked again by the list nor removed. One who is asked
   again is in `requested_reviewers` while their last verdict still stands.
 - It has no default reviewers. It asks the owners in `CODEOWNERS` by itself, also on a pull request made by a
@@ -128,6 +133,7 @@ same two, in any case ([docs](https://docs.gitlab.com/ci/pipelines/#skip-a-pipel
 - One that was squashed and then merged has both `squash_commit_sha` and `merge_commit_sha`, and a tag is as often on
   the second.
 - It calls a merge request merged once its head is in the target, so a folded one can end merged and not closed.
+- Closing one takes no reason, so it is a comment right before. Who closed it is `closed_by`.
 - A new target takes the approvals away where the project is set to reset them.
 - A draft is the `Draft:` at the start of the title. There is no request for changes and there are no tasks.
 - Asking a reviewer again takes their verdict back. New commits do not, and no list says when it was given.

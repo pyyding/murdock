@@ -602,7 +602,7 @@ mod tests {
         assert!(!desk.main.read_with(desk.cx, |m, _| m.notices.toasts.is_empty()), "this one is");
 
         desk.passes(2000);
-        desk.fake.decline(id).unwrap();
+        desk.fake.decline(id, None).unwrap();
         desk.press();
         desk.settle();
         desk.passes(2000);

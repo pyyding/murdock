@@ -237,7 +237,7 @@ fn a_merge_request_from_open_to_merged() {
     assert!(a.draft && a.state == PrState::Open);
     let changed = gl.prs_updated_since(since).unwrap().expect("a catch-up answer");
     assert!(changed.iter().any(|p| p.id == a.id), "the new MR is in what changed");
-    let closed = gl.decline(a.id).unwrap();
+    let closed = gl.decline(a.id, None).unwrap();
     assert_eq!(closed.state, PrState::Declined);
 
     // CI on the branch to be merged: follow a pipeline to the end, read a job's log.
