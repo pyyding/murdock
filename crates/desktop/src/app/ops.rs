@@ -1722,7 +1722,8 @@ impl Main {
             *b == pr.source_branch || planning && at(b).is_some_and(|at| at + above < chain.len())
         };
         let trees = |s: Arc<Session>| {
-            let held = s.in_worktrees().into_iter().filter(|(b, _)| lands(b));
+            let own = s.git().ok().map(|git| git.root());
+            let held = s.checked_out().into_iter().filter(|(b, at)| lands(b) && Some(at.as_path()) != own);
             held.map(|(b, path)| b.len() + path.as_os_str().len()).collect()
         };
         let nothing = self.running.nothing_merged.as_ref().is_some_and(|(r, i, _)| (*r, *i) == (repo_ix, id));

@@ -35,7 +35,7 @@ fn local_repository_reads_history_diffs_and_drafts_without_credentials() {
     let git = Git::open(dir.path()).unwrap();
     let identity = git.repository().unwrap();
     assert!(identity.is_local());
-    let session = open(Config::default(), identity.clone(), Some(git.clone()), Vec::new()).unwrap();
+    let session = open(Config::default(), identity.clone(), Some(git.clone())).unwrap();
     assert!(session.forge.list_open_prs().unwrap().is_empty());
     let trunk = || crate::stack::trunk_ahead(&session.branch_status().unwrap().0).unwrap();
     assert_eq!(
@@ -75,7 +75,7 @@ fn local_repository_reads_history_diffs_and_drafts_without_credentials() {
     }
     git.add_origin("git@example.invalid:team/repo.git").unwrap();
     assert_eq!(session.load_draft("main", None).unwrap().diff.files.len(), 1);
-    let reopened = open(Config::default(), identity, Some(git), Vec::new()).unwrap();
+    let reopened = open(Config::default(), identity, Some(git)).unwrap();
     assert!(reopened.repo.is_local());
 }
 
@@ -85,7 +85,7 @@ fn a_host_that_does_not_answer_leaves_the_list_to_git() {
     let (dir, git, _) = repo();
     run_local(dir.path(), &["remote", "add", "origin", "git@bitbucket.org:team/repo.git"]);
     crate::stack::track(&crate::git::journal::Recording::unkept(git.clone()), "feat", "main").unwrap();
-    let session = open(Config::default(), git.repository().unwrap(), Some(git), Vec::new()).unwrap();
+    let session = open(Config::default(), git.repository().unwrap(), Some(git)).unwrap();
     let fake = Arc::new(FakeForge::new(ProviderKind::Bitbucket));
     let session = Session { forge: fake.clone(), ..session };
 
@@ -134,7 +134,7 @@ fn the_open_pull_requests_have_the_bases_the_rows_have() {
         change(dir.path(), &fake);
         let session = || {
             let git = Git::open(dir.path()).unwrap();
-            let session = open(Config::default(), git.repository().unwrap(), Some(git), Vec::new()).unwrap();
+            let session = open(Config::default(), git.repository().unwrap(), Some(git)).unwrap();
             Session { forge: fake.clone(), ..session }
         };
         let (rows, down) = session().branch_states().unwrap();
@@ -289,7 +289,7 @@ fn github_checkout_remains_readable_with_its_remote_identity() {
     let (dir, git, _) = repo();
     run_local(dir.path(), &["remote", "add", "origin", "git@github.com:ada/example.git"]);
     let identity = git.repository().unwrap();
-    let session = open(Config::default(), identity.clone(), Some(git), Vec::new()).unwrap();
+    let session = open(Config::default(), identity.clone(), Some(git)).unwrap();
     assert_eq!(session.repo, identity);
     assert_eq!(session.repo.workspace_label(), "ada");
     assert!(session.local_only());
@@ -302,7 +302,7 @@ fn empty_local_repository_is_a_valid_session() {
     let dir = tempfile::tempdir().unwrap();
     run_local(dir.path(), &["init", "-q", "-b", "development"]);
     let git = Git::open(dir.path()).unwrap();
-    let session = open(Config::default(), git.repository().unwrap(), Some(git), Vec::new()).unwrap();
+    let session = open(Config::default(), git.repository().unwrap(), Some(git)).unwrap();
     assert!(session.branch_states().unwrap().0.is_empty());
     assert_eq!(session.branch_status().unwrap().0.trunk, "development");
 }
@@ -567,4 +567,59 @@ fn git_reads_from_the_hosts_name_and_not_from_how_its_api_is_written() {
     ] {
         assert_eq!(at(provider, host), format!("git@{want}:w/r.git"), "{host:?}");
     }
+}
+
+/// Agents keep theirs in `~/.t3/worktrees`, where the scan of the computer does not go.
+#[test]
+fn a_worktree_in_a_hidden_folder_is_one_of_the_checkouts() {
+    let (dir, git, _) = repo();
+    let hidden = tempfile::tempdir().unwrap();
+    let at = |name: &str| hidden.path().canonicalize().unwrap().join(".agent/worktrees").join(name);
+    let session = open(Config::default(), git.repository().unwrap(), Some(git.clone())).unwrap();
+    let old = "2020-01-01T00:00:00Z";
+    for name in ["old", "busy", "gone", "taken", "shut"] {
+        run_local(dir.path(), &["worktree", "add", "-qb", name, at(name).to_str().unwrap(), "main"]);
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-C"])
+            .arg(at(name))
+            .args(["commit", "-q", "--allow-empty", "-m", name])
+            .envs([("GIT_AUTHOR_DATE", old), ("GIT_COMMITTER_DATE", old)])
+            .status();
+        assert!(out.unwrap().success());
+    }
+    let here = |session: &Session| {
+        let mut all: Vec<String> = session.checked_out().into_iter().map(|(branch, _)| branch).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(here(&session), ["busy", "feat", "gone", "old", "shut", "taken"]);
+    let rows = |session: &Session| {
+        let (rows, _) = session.branch_states().unwrap();
+        let mut rows: Vec<_> = rows.into_iter().map(|r| (r.branch, r.current)).collect();
+        rows.sort();
+        rows
+    };
+    let all = ["busy", "feat", "gone", "old", "shut", "taken"].map(|b| (b.to_string(), true));
+    assert_eq!(rows(&session), all, "each has its row, however old it is");
+
+    std::fs::write(at("busy").join("new.txt"), "new\n").unwrap();
+    run_local(&at("busy"), &["add", "."]);
+    assert_eq!(["busy", "old", "feat"].map(|b| session.uncommitted_files(b)), [1, 0, 0]);
+
+    // Deleted by hand; another repository in its place; a drive that is away.
+    std::fs::remove_dir_all(at("gone")).unwrap();
+    std::fs::remove_dir_all(at("taken")).unwrap();
+    std::fs::create_dir(at("taken")).unwrap();
+    run_local(&at("taken"), &["init", "-q", "-b", "taken"]);
+    run_local(dir.path(), &["worktree", "lock", at("shut").to_str().unwrap()]);
+    std::fs::rename(at("shut"), at("elsewhere")).unwrap();
+    std::fs::write(dir.path().join("mine.txt"), "mine\n").unwrap();
+    run_local(dir.path(), &["add", "."]);
+    assert_eq!(here(&session), ["busy", "feat", "old"]);
+    for away in ["gone", "taken", "shut"] {
+        assert_eq!(session.checkout_of(away), None, "{away}");
+        assert_eq!(session.uncommitted_files(away), 0, "{away}: what the clone has is not of it");
+        assert!(session.load_uncommitted(away).is_err(), "{away}");
+    }
+    assert_eq!(session.uncommitted_files("feat"), 1);
 }

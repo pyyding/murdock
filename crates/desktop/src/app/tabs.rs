@@ -145,7 +145,7 @@ impl DetailKey {
     /// Where what the page has no commit for is on disk: a branch may be checked out in a worktree of its own.
     pub(super) fn git(&self, session: &Session) -> anyhow::Result<Git> {
         match self.change() {
-            ChangeKey::Uncommitted { branch, .. } => session.git_for(&branch),
+            ChangeKey::Uncommitted { branch, .. } => session.work_on(&branch),
             _ => session.review_git(),
         }
     }

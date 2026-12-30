@@ -256,8 +256,12 @@ fn configured(common_dir: &Path, section: &str, name: &str) -> Option<String> {
 }
 
 pub fn checkout_at(path: &Path) -> Option<Checkout> {
-    let mut common_dirs = BTreeMap::new();
-    path.ancestors().find_map(|dir| read_checkout(dir, &mut common_dirs))
+    path.ancestors().find_map(checkout_in)
+}
+
+/// The checkout whose folder is `dir` itself.
+pub fn checkout_in(dir: &Path) -> Option<Checkout> {
+    read_checkout(dir, &mut BTreeMap::new())
 }
 
 pub fn itself(path: &Path) -> Option<RepoRef> {

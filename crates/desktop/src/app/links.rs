@@ -92,32 +92,16 @@ impl Opening {
 }
 
 impl crate::app::Repos {
-    pub(super) fn checkout_at(&self, path: &std::path::Path) -> Option<(usize, String, std::path::PathBuf)> {
-        let mut best: Option<(usize, String, std::path::PathBuf)> = None;
-        for (repo, r) in self.iter().enumerate() {
-            for (branch, dir) in r.session.branches_at() {
-                if !path.starts_with(&dir) {
-                    continue;
-                }
-                let deeper = best
-                    .as_ref()
-                    .is_none_or(|(_, _, best)| dir.components().count() > best.components().count());
-                if deeper {
-                    best = Some((repo, branch, dir));
-                }
-            }
-        }
-        best
-    }
-
-    pub(super) fn adopt_checkout(
-        &mut self,
-        path: &std::path::Path,
-    ) -> Option<(usize, String, std::path::PathBuf)> {
-        let checkout = scan::checkout_at(path)?;
-        let repo = self.iter().position(|r| r.session.repo.same(&checkout.repo))?;
-        self[repo].session.adopt(checkout);
-        self.checkout_at(path)
+    /// The repository of the nearest checkout above `path`, and its folder. One of a repository that is not on the list,
+    /// as a submodule, is part of what it is in.
+    pub(super) fn checkout_at(&self, path: &std::path::Path) -> Option<(usize, std::path::PathBuf)> {
+        path.ancestors().find_map(|at| {
+            let named = scan::checkout_in(at)?.repo;
+            let own = self.iter().position(|r| r.session.has_checkout(at));
+            // Another clone of the same repository.
+            let repo = own.or_else(|| self.iter().position(|r| r.session.repo.same(&named)))?;
+            Some((repo, at.to_path_buf()))
+        })
     }
 }
 
@@ -381,8 +365,10 @@ impl Main {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
         self.links.opening.open(Opening::new(url, path.display().to_string()));
         crate::frames::notify(cx);
-        let found = self.repos.checkout_at(&path).or_else(|| self.repos.adopt_checkout(&path));
-        let Some((repo, branch, root)) = found else {
+        let found = self.repos.checkout_at(&path);
+        let on_a_branch =
+            |(repo, root): (usize, std::path::PathBuf)| Some((repo, scan::branch_at(&root)?, root));
+        let Some((repo, branch, root)) = found.and_then(on_a_branch) else {
             if path.exists() && matches!(self.home.rows(), Load::Loading) {
                 self.links.held.push(url.to_string());
                 return;
@@ -433,11 +419,7 @@ impl Main {
     ) {
         let path = std::fs::canonicalize(path).unwrap_or(path.to_path_buf());
         let named = scan::checkout_at(&path).map(|there| there.repo);
-        let stands = self.repos.checkout_at(&path).or_else(|| self.repos.adopt_checkout(&path));
-        // On no branch it is known by its name alone.
-        let by_name =
-            || self.repos.iter().position(|r| named.as_ref().is_some_and(|n| r.session.repo.same(n)));
-        let Some(repo) = stands.map(|(repo, ..)| repo).or_else(by_name) else {
+        let Some((repo, _)) = self.repos.checkout_at(&path) else {
             if named.is_some() && matches!(self.home.rows(), Load::Loading) {
                 return self.links.held.push(url.to_string());
             }
@@ -644,7 +626,7 @@ impl Main {
         {
             // The settings are of every repository.
             let of_one = matches!(what, "pr" | "stack" | "artifacts");
-            let wrote = at.as_deref().filter(|_| of_one).and_then(|at| self.repo_at(at));
+            let wrote = at.as_deref().filter(|_| of_one).and_then(|at| Some(self.repos.checkout_at(at)?.0));
             match wrote {
                 Some(repo) => self.read_written(repo, cx),
                 None => self.window.missed = true,
@@ -661,11 +643,6 @@ impl Main {
             self.reload_detail(cx);
         }
         self.reload_list(cx);
-    }
-
-    fn repo_at(&mut self, path: &std::path::Path) -> Option<usize> {
-        let there = self.repos.checkout_at(path).or_else(|| self.repos.adopt_checkout(path));
-        there.map(|(repo, ..)| repo)
     }
 
     pub(super) fn watch_themes(&mut self, cx: &mut Context<Self>) {

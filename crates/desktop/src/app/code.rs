@@ -506,9 +506,10 @@ impl Main {
                 .background_executor()
                 .off(move || {
                     let strike = || {
-                        let git = session
-                            .git_for(&branch)
-                            .map_err(|e| format!("no checkout of {branch}: {e:#}"))?;
+                        // Never `git_for`: the clone may have the same lines on another branch.
+                        let at = session.checkout_of(&branch);
+                        let at = at.ok_or_else(|| format!("{branch} is not checked out any more"))?;
+                        let git = Git::open(&at).map_err(|e| format!("no checkout of {branch}: {e:#}"))?;
                         let done = match what {
                             Strikes::Amend => {
                                 undo::recorded(&git, format!("strike lines from {branch}"), |git| {

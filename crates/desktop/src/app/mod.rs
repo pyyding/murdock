@@ -77,6 +77,8 @@ mod foot;
 mod groups;
 mod guess;
 mod handoff;
+#[cfg(test)]
+mod hidden_worktrees;
 mod home;
 mod in_step;
 mod keyboard;

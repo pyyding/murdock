@@ -811,17 +811,6 @@ impl Main {
         let starts: Vec<_> = wanted.iter().map(|&ix| self.repos[ix].read.last_begun).collect();
         self.home.list.start(None);
         let task = cx.spawn(async move |this, cx| {
-            if let Some(cfg) = sessions.first().map(|(_, s, ..)| s.config.clone()) {
-                let scanned: Vec<Arc<Session>> = sessions.iter().map(|(_, s, ..)| s.clone()).collect();
-                cx.background_executor()
-                    .off(move || {
-                        let found = discover(&cfg);
-                        for session in &scanned {
-                            session.rescan(&found);
-                        }
-                    })
-                    .await;
-            }
             let (sent, arrived) = std::sync::mpsc::channel::<RepoRead>();
             let tasks: Vec<_> = sessions
                 .into_iter()
@@ -1446,13 +1435,7 @@ impl Main {
         repo.read.stamp = session.repo_stamp();
         let begun = repo.read.last_begun;
         repo.read.task = Some(cx.spawn(async move |this, cx| {
-            let read = cx
-                .background_executor()
-                .off(move || {
-                    session.rescan(&discover(&session.config));
-                    here_rows(&session)
-                })
-                .await;
+            let read = cx.background_executor().off(move || here_rows(&session)).await;
             this.update(cx, |this, cx| {
                 let Some(repo) = this.repos.get_mut(ix).filter(|r| !r.read.overtaken(begun)) else { return };
                 match read {

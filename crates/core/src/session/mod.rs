@@ -1,6 +1,6 @@
 use crate::config::{Config, RepoRef};
 use crate::forge::{Forge, MergeStrategy};
-use crate::git::{Checkout, Git};
+use crate::git::Git;
 use crate::tracker::IssueTracker;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -11,7 +11,6 @@ pub struct Session {
     pub git: Option<Git>,
     review: Option<Git>,
     private_fetch_lock: Mutex<()>,
-    checkouts: RwLock<Vec<Checkout>>,
     pub forge: Arc<dyn Forge>,
     pub tracker: Option<Arc<dyn IssueTracker>>,
     pub merge: MergeStrategy,

@@ -194,7 +194,7 @@ mod tests {
         }
         let git = Git::open(dir.path()).unwrap();
         let repo = git.repository().unwrap();
-        (crate::session::connect::open(Default::default(), repo, Some(git), Vec::new()).unwrap(), dir)
+        (crate::session::connect::open(Default::default(), repo, Some(git)).unwrap(), dir)
     }
 
     fn drawn(session: &Session) -> Option<String> {
@@ -328,7 +328,7 @@ mod tests {
             }
             let git = Git::open(dir.path()).unwrap();
             let repo = git.repository().unwrap();
-            let session = crate::session::connect::open(Default::default(), repo, Some(git.clone()), Vec::new());
+            let session = crate::session::connect::open(Default::default(), repo, Some(git.clone()));
             let session = session.unwrap();
             let read = session.read_trunk(session.trunk_at().unwrap()).unwrap();
             let shown = if origin { &sent } else { &trunk };

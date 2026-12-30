@@ -30,11 +30,7 @@ pub fn connect() -> Result<Session> {
     if git.is_none() && repo.is_local() {
         bail!("{} is not inside a git repository", std::env::current_dir()?.display());
     }
-    let checkouts = git
-        .as_ref()
-        .map(|g| vec![here_checkout(g, &repo)])
-        .unwrap_or_else(|| scan::checkouts_of(&discover(&cfg), &repo).into_iter().cloned().collect());
-    open(cfg, repo, git, checkouts)
+    open(cfg, repo, git)
 }
 
 pub fn open_repository(connection: String, summary: crate::forge::directory::RepoSummary) -> Result<Session> {
@@ -72,7 +68,6 @@ pub fn open_unsaved(
 ) -> Result<(PickedRepo, Session)> {
     let mut cfg = cfg.clone();
     let had = cfg.picked(&repo).cloned();
-    let checkouts: Vec<Checkout> = scan::checkouts_of(found, &repo).into_iter().cloned().collect();
     let cloned = had.as_ref().and_then(PickedRepo::cloned_at);
     let reads = cfg.configured().into_iter().find(|c| Some(c.id()) == connection);
     let path = cloned.or_else(|| clone_of(reads.as_ref(), found, &repo));
@@ -85,7 +80,7 @@ pub fn open_unsaved(
     cfg.repos.retain(|p| !p.repo.same(&repo));
     cfg.repos.push(picked.clone());
     let git = path.as_deref().map(Git::open).transpose()?;
-    Ok((picked, open(cfg, repo, git, checkouts)?))
+    Ok((picked, open(cfg, repo, git)?))
 }
 
 /// The same with the clone in `folder`, which a person named: it goes before a clone known until now.
@@ -165,15 +160,6 @@ fn to_open(cfg: &Config) -> impl Iterator<Item = &PickedRepo> {
     one_for_each_clone(&cfg.repos).into_iter().filter(|p| !p.hidden)
 }
 
-fn here_checkout(git: &Git, repo: &RepoRef) -> Checkout {
-    Checkout {
-        repo: repo.clone(),
-        path: git.root().to_path_buf(),
-        worktree: git.git_dir() != git.git_common_dir(),
-        branch: git.current_branch().ok(),
-    }
-}
-
 pub struct Opened {
     pub sessions: Vec<Session>,
     pub problems: Vec<String>,
@@ -234,14 +220,13 @@ pub fn connect_all() -> Result<Opened> {
     }
     let mut opened = Opened { sessions: Vec::new(), problems: Vec::new() };
     for picked in to_open(&cfg) {
-        let checkouts: Vec<Checkout> =
-            scan::checkouts_of(&found, &picked.repo).into_iter().cloned().collect();
+        let checkouts = scan::checkouts_of(&found, &picked.repo);
         let path = picked
             .cloned_at()
             .filter(|p| checkouts.is_empty() || checkouts.iter().any(|c| &c.path == p))
             .or_else(|| clone_of(cfg.binding(&picked.repo, None).ok().as_ref(), &found, &picked.repo));
         let Some(path) = path else {
-            match open(cfg.clone(), picked.repo.clone(), None, checkouts) {
+            match open(cfg.clone(), picked.repo.clone(), None) {
                 Ok(s) => opened.sessions.push(s),
                 Err(e) => opened.problems.push(format!("{}: {e:#}", picked.repo.full_name())),
             }
@@ -255,7 +240,7 @@ pub fn connect_all() -> Result<Opened> {
                 tracing::warn!(target: "murdock::ui", "remembering {}: {e:#}", path.display());
             }
         }
-        match Git::open(&path).and_then(|git| open(cfg.clone(), picked.repo.clone(), Some(git), checkouts)) {
+        match Git::open(&path).and_then(|git| open(cfg.clone(), picked.repo.clone(), Some(git))) {
             Ok(s) => opened.sessions.push(s),
             Err(e) => opened.problems.push(format!("{}: {e:#}", picked.repo.full_name())),
         }
@@ -329,8 +314,7 @@ pub fn discover_local(known: &[RepoRef]) -> Result<Vec<Session>> {
     for picked in to_open(&cfg).filter(|p| !known.iter().any(|r| r.same(&p.repo))) {
         let Some(path) = picked.cloned_at() else { continue };
         let git = Git::open(&path)?;
-        let checkouts = scan::checkouts_of(&found, &picked.repo).into_iter().cloned().collect();
-        out.push(open(cfg.clone(), picked.repo.clone(), Some(git), checkouts)?);
+        out.push(open(cfg.clone(), picked.repo.clone(), Some(git))?);
     }
     Ok(out)
 }
@@ -370,14 +354,14 @@ impl Session {
     #[doc(hidden)]
     pub fn over(git: Git, forge: std::sync::Arc<dyn crate::forge::Forge>) -> Result<Session> {
         let repo = git.repository()?;
-        Ok(Session { forge, ..open(Config::default(), repo, Some(git), Vec::new())? })
+        Ok(Session { forge, ..open(Config::default(), repo, Some(git))? })
     }
 }
 
 /// One of the listed repositories, nothing written down about it.
 pub fn open_listed(cfg: &Config, listed: &super::repositories::Listed) -> Result<Session> {
     let git = listed.path.as_deref().map(Git::open).transpose()?;
-    open(cfg.clone(), listed.repo.clone(), git, listed.checkouts.clone())
+    open(cfg.clone(), listed.repo.clone(), git)
 }
 
 /// Where git reads a repository there is no clone of.
@@ -409,12 +393,7 @@ fn place(cfg: &Config, repo: &RepoRef, git: Option<&Git>) -> Place {
     Place::on(host.as_deref().unwrap_or("bitbucket.org"), repo.clone())
 }
 
-pub(super) fn open(
-    mut cfg: Config,
-    repo: RepoRef,
-    git: Option<Git>,
-    checkouts: Vec<Checkout>,
-) -> Result<Session> {
+pub(super) fn open(mut cfg: Config, repo: RepoRef, git: Option<Git>) -> Result<Session> {
     let repo = match &git {
         Some(g) if !g.has_origin()? => g.repository()?,
         _ => repo,
@@ -454,12 +433,6 @@ pub(super) fn open(
     } else {
         None
     };
-    let mut checkouts = checkouts;
-    if let Some(git) = &git
-        && checkouts.is_empty()
-    {
-        checkouts.push(here_checkout(git, &repo));
-    }
     let reader = git.as_ref().or(review.as_ref());
     let dirs =
         reader.map(|g| super::Dirs { git_dir: g.git_dir().into(), common_dir: g.git_common_dir().into() });
@@ -472,7 +445,6 @@ pub(super) fn open(
         git,
         review,
         private_fetch_lock: Mutex::new(()),
-        checkouts: RwLock::new(checkouts),
         forge,
         tracker,
         merge,

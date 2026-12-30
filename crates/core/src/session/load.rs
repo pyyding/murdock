@@ -582,14 +582,14 @@ impl Session {
     }
 
     pub fn load_uncommitted(&self, branch: &str) -> Result<WorktreeDetail> {
-        let git = self.git_for(branch)?;
+        let git = self.work_on(branch)?;
         let diff = timed(format!("diff uncommitted {branch}"), || git.diff_uncommitted())?;
         let docs = self.docs_for(None);
         Ok(WorktreeDetail { branch: branch.to_string(), root: git.root().to_path_buf(), diff, docs })
     }
 
     pub fn uncommitted_files(&self, branch: &str) -> usize {
-        self.git_for(branch).and_then(|g| g.dirty_files()).unwrap_or(0)
+        self.work_on(branch).and_then(|g| g.dirty_files()).unwrap_or(0)
     }
 
     pub fn load_pr(&self, id: u64) -> Result<PrDetail> {

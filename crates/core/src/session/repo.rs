@@ -1,8 +1,9 @@
 use super::Session;
 use crate::config::RepoRef;
-use crate::git::{Checkout, Git, RepoStamp, repo_stamp, scan};
+use crate::git::{Git, RepoStamp, repo_stamp, scan};
 use anyhow::Context as _;
 use anyhow::Result;
+use std::path::{Path, PathBuf};
 
 impl Session {
     /// The connection this repository is filed under: the one it is bound to, signed in or not,
@@ -49,54 +50,41 @@ impl Session {
         self.local_branches.read().unwrap_or_else(|e| e.into_inner()).iter().any(|b| b == branch)
     }
 
-    pub fn checked_out(&self) -> Vec<(String, std::path::PathBuf)> {
-        let checkouts = self.checkouts.read().unwrap_or_else(|e| e.into_inner());
-        checkouts.iter().filter_map(|c| Some((scan::head_of(&c.path)?, c.path.clone()))).collect()
+    /// Each branch that is checked out, and where: in the clone or in a worktree of it, wherever that is.
+    pub fn checked_out(&self) -> Vec<(String, PathBuf)> {
+        self.checkouts(scan::head_of)
     }
 
-    /// Each branch a linked worktree has open, wherever that is. `checked_out` has those a scan came by, which enters no
-    /// hidden folder. By git's files and not by git, for the moment something opens.
-    pub fn in_worktrees(&self) -> Vec<(String, std::path::PathBuf)> {
-        let Some(dirs) = &self.dirs else { return Vec::new() };
-        let own = self.git.as_ref().and_then(|git| git.root().canonicalize().ok());
-        let linked = |path: &std::path::PathBuf| {
-            Some(path) != own.as_ref() && scan::git_dir_of(path).is_some_and(|(_, linked)| linked)
-        };
-        let folders = scan::folders_of(&dirs.common_dir).into_iter().filter(linked);
-        folders.filter_map(|path| Some((scan::head_of(&path)?, path))).collect()
-    }
-
-    /// `checked_out`, and what a rebase is unfinished on: for finding a branch by its place, not for writing there.
-    pub fn branches_at(&self) -> Vec<(String, std::path::PathBuf)> {
-        let checkouts = self.checkouts.read().unwrap_or_else(|e| e.into_inner());
-        checkouts.iter().filter_map(|c| Some((scan::branch_at(&c.path)?, c.path.clone()))).collect()
-    }
-
-    pub fn rescan(&self, found: &[Checkout]) {
-        let mut fresh: Vec<Checkout> = scan::checkouts_of(found, &self.repo).into_iter().cloned().collect();
-        let mut checkouts = self.checkouts.write().unwrap_or_else(|e| e.into_inner());
-        for old in checkouts.drain(..) {
-            if !fresh.iter().any(|c| c.path == old.path) && old.path.join(".git").exists() {
-                fresh.push(old);
+    /// The checkouts that are there now and have a branch, as `branch` reads it. By git's files and not by git, for the
+    /// moment something opens; the scan of the computer enters no hidden folder.
+    fn checkouts(&self, branch: fn(&Path) -> Option<String>) -> Vec<(String, PathBuf)> {
+        let (Some(git), Some(dirs)) = (&self.git, &self.dirs) else { return Vec::new() };
+        // Where the clone keeps its `.git` elsewhere, that does not say where the clone is.
+        let mut folders = Vec::from_iter(git.root().canonicalize().ok());
+        for folder in scan::folders_of(&dirs.common_dir) {
+            if !folders.contains(&folder) && self.has_checkout(&folder) {
+                folders.push(folder);
             }
         }
-        *checkouts = fresh;
+        folders.into_iter().filter_map(|at| Some((branch(&at)?, at))).collect()
     }
 
-    pub fn adopt(&self, checkout: Checkout) {
-        let mut checkouts = self.checkouts.write().unwrap_or_else(|e| e.into_inner());
-        if !checkouts.iter().any(|c| c.path == checkout.path) {
-            tracing::info!(target: "murdock::ui", "{} has a checkout at {}", self.repo.full_name(), checkout.path.display());
-            checkouts.push(checkout);
-        }
+    /// Whether the checkout at `folder` is of this clone.
+    pub fn has_checkout(&self, folder: &Path) -> bool {
+        let of_this = |repo: RepoRef| self.common_dir().is_some_and(|dir| RepoRef::local(dir).same(&repo));
+        scan::itself(folder).is_some_and(of_this)
     }
 
-    pub fn checkout_of(&self, branch: &str) -> Option<std::path::PathBuf> {
-        if let Some((_, path)) = self.checked_out().into_iter().find(|(b, _)| b == branch) {
-            return Some(path);
-        }
-        let git = self.git.as_ref()?;
-        git.worktree_of(branch).ok().flatten()
+    pub fn checkout_of(&self, branch: &str) -> Option<PathBuf> {
+        Some(self.checked_out().into_iter().find(|(b, _)| b == branch)?.1)
+    }
+
+    /// The checkout whose uncommitted files are `branch`'s, also in the middle of a rebase of it.
+    pub fn work_on(&self, branch: &str) -> Result<Git> {
+        let mut all = self.checkouts(scan::branch_at).into_iter();
+        let (_, at) =
+            all.find(|(b, _)| b == branch).with_context(|| format!("{branch} is not checked out"))?;
+        Git::open(&at)
     }
 
     /// git refuses to rebase or check out a branch that another worktree holds.

@@ -68,12 +68,6 @@ impl Sessions {
         }
         let Some(k) = kept.as_mut() else { return Vec::new() };
         if fresh || k.walked.elapsed() > WALK {
-            if let Ok(cfg) = murdock_core::config::Config::load() {
-                let found = crate::session::discover(&cfg);
-                for s in &k.sessions {
-                    s.rescan(&found);
-                }
-            }
             let cloned = k.sessions.iter().filter(|s| s.git.is_some());
             let known: Vec<_> = cloned.map(|s| s.repo.clone()).collect();
             match crate::session::discover_local(&known) {
