@@ -296,7 +296,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             ])
             .eg(&[
                 ("link 12 14 --web --markdown", "two pull requests, as lines for a chat"),
-                ("link rate-limit-api", "a local pull request, by its branch"),
+                ("link count-slack-lines", "a local pull request, by its branch"),
             ]),
     ),
     (
@@ -945,10 +945,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 "NAME is WORKSPACE/REPO, or REPO alone where only one has it. An unclear one lists what it could be.",
             ])
             .eg(&[
-                ("repos search billing", "find it on your hosts"),
+                ("repos search foghorn", "find it on your hosts"),
                 ("repos add ~/code/api", "a clone that is there"),
                 ("repos add ~/code", "all clones in a folder, and what is cloned there later"),
-                ("repos add billing-api billing-web ledger", "several at once"),
+                ("repos add foghorn-sync seed-drawer loft-pitch", "several at once"),
             ])
             .subs(&[
                 s(&["list"], Reads, "Every repository here").forms(&["[--json]"]).flags(&[JSON]),
@@ -973,7 +973,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 "NAME is WORKSPACE/REPO, its clone address, or REPO alone where only one has it. `github:`, `bitbucket:` or `gitlab:` before it says which host.",
                 "Without DIR it goes beside the other clones of its owner, or into the one folder that `repos add` was given. One that is cloned already is not cloned again.",
             ])
-            .eg(&[("clone acme/billing-api", "beside what is cloned of acme"), ("clone billing-api ~/code/billing", "into a folder of your own")]),
+            .eg(&[("clone baltic-marina-guild/foghorn-sync", "beside what is cloned of baltic-marina-guild"), ("clone foghorn-sync ~/boats", "into a folder of your own")]),
     ),
     (
         Group::Setup,

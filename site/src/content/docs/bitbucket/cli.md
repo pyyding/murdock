@@ -14,8 +14,8 @@ It is the same program as the app, and needs [the same token](/docs/connect/bitb
 
 ```sh
 murdock auth add bitbucket --email ada@example.com
-murdock repos search billing
-murdock clone acme/billing-api
+murdock repos search foghorn
+murdock clone baltic-marina-guild/foghorn-sync
 ```
 
 The first command prints where to create the token and asks for it without showing what you paste. For a script, put the token in a file and add `--token-file FILE`.
@@ -40,16 +40,16 @@ murdock prs review-requested:@me --json
 **One pull request, and its diff**
 
 ```sh
-murdock pr 1
-murdock diff 1
+murdock pr 142
+murdock diff 142
 ```
 
 ```text
-kinds  code +37 -0 (4 files)  ·  tests +8 -0 (1 file)
-head fd5ebad2b1bc8abb022ec2164301d5e1db9a6b99
-scope pull-request:1  5 files, +45 -0
-Added src/limits/rate_limiter.rs
-  src/limits/rate_limiter.rs:pull-request:1:h1  -0,0 +1,24  +24 -0
+kinds  code +54 -3 (2 files)  ·  tests +228 -0 (2 files)
+head 2ad64ccc35e726549662c531c5c3a9a249523f01
+scope pull-request:142  4 files, +282 -3
+Modified cmd/foghornd/main.go
+  cmd/foghornd/main.go:pull-request:142:h1  -52,6 +52,9  +3 -0  func run(receiver, panel, path string) error {
 ```
 
 `--patch` prints the lines.
@@ -57,55 +57,52 @@ Added src/limits/rate_limiter.rs
 **Comments alongside the code**
 
 ```sh
-murdock comments 1
+murdock comments 142
 ```
 
 ```text
-src/limits/rate_limiter.rs:pull-request:1:h1  line 14
-  +         // Fails open: an unreachable Redis lets the request through and logs a warning.
-  [1002] Jonas Berg 2026-11-18: Should this fail closed for the free plan?
+internal/cleat/reed.go:pull-request:142:h2  line 34
+  + 	ring  [8]uint64 // a bit per reading, set where the circuit was open
+  [142501] Märt Kask 2026-11-18: Two words would hold the 12 seconds. Why eight?
 ```
 
 **Why the build is red**
 
 ```sh
-murdock builds 2 --log --tests
+murdock builds 144 --log --tests
 ```
 
 ```text
 ── 1 failed test
-  ✗ build · cache::expires  (src/cache.rs:14)
-      assertion `left == right` failed
-        left: 2
-       right: 1
+  ✗ test · TestPayload/small_hex_digits  (internal/ais/sentence_test.go:22)
+      got "", want "13u?etPv2;0n:dDPwUM1U1Cb06BD"
 ```
 
 **Which merge checks are still open**
 
 ```sh
-murdock pr 1 checks
+murdock pr 142 checks
 ```
 
 ```text
-#1 into main
+#142 into main
 ✓ Open
-✗ Needs 2 approvals, has 1
+… Needs 2 approvals, has 1
 ✓ Required builds passed
 ✗ Open threads have to be resolved
-merges by: squash
-the host would refuse it now
+Blocked: the host would refuse it now
 ```
 
 ## Comment, approve and merge
 
 ```sh
-murdock pr 1 comment add "Why 60 s?" --at src/limits/rate_limiter.rs:21 --commit fd5ebad2b1bc8abb022ec2164301d5e1db9a6b99
-murdock threads reply 1 1002 "Yes, changed in the next push"
-murdock pr 1 approve
-murdock merge 1 --dry-run
+murdock pr 142 comment add "Why not 9 s?" --at internal/cleat/reed.go:24 --commit 2ad64ccc35e726549662c531c5c3a9a249523f01
+murdock threads reply 142 142501 "Yes, changed in the next push"
+murdock pr 142 approve
+murdock merge 142 --dry-run
 ```
 
-Replace the last argument to `comment add` with the `head` from your own diff. It is refused when somebody has pushed since. Comments and approvals are on Bitbucket as soon as the command returns. The last command previews the merge of #1 and any pull requests below it. Leave out `--dry-run` to merge after confirmation. Without a number, `murdock merge` starts from the checked-out branch. [Merge a stack](/docs/bitbucket/merge-a-stack) has the details. If you have comments held back, `approve` shows them first and sends them along once you add the `--yes=CODE` it printed.
+Replace the last argument to `comment add` with the `head` from your own diff. It is refused when somebody has pushed since. Comments and approvals are on Bitbucket as soon as the command returns. The last command previews the merge of #142 and any pull requests below it. Leave out `--dry-run` to merge after confirmation. Without a number, `murdock merge` starts from the checked-out branch. [Merge a stack](/docs/bitbucket/merge-a-stack) has the details. If you have comments held back, `approve` shows them first and sends them along once you add the `--yes=CODE` it printed.
 
 ## When the CLI asks for confirmation
 

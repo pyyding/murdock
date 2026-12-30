@@ -8,7 +8,7 @@ It has no AI dependencies or features, and no code tours. Your agents review the
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/wide-dark.png">
-  <img src="docs/media/wide.png" alt="A pull request in Murdock with its artifacts open beside it: a page of the new screen runs in the panel, next to pictures and a recording">
+  <img src="docs/media/wide.png" alt="A pull request in Murdock with its artifacts open beside it: a replay of four stormy minutes runs in the panel, with two more pages to try above it">
 </picture>
 
 ## How it's built
@@ -91,8 +91,8 @@ The same from a terminal:
 
 ```sh
 murdock auth add github                 # or gitlab, or bitbucket with --email
-murdock repos search billing
-murdock clone acme/billing-api
+murdock repos search foghorn
+murdock clone baltic-marina-guild/foghorn-sync
 murdock doctor                          # what is set up, and how to fix what is not
 ```
 

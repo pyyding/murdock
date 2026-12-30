@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>What the panel draws</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --wall: #e9e4dc; --ink: #2d2823; --soft: #71675d; --edge: #d2c9bd; --press: #fbf9f5; --accent: #8a4b12;
+    --frame: #c99b66; --frame-dark: #b3834d; --track: #d8d0c4; --pick: #fbf9f5; --busy: #2d2823; --shade: 0 18px 34px -18px #6a50347a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --wall: #1b1714; --ink: #ece4da; --soft: #a99c8e; --edge: #3a322b; --press: #28221d; --accent: #eba55f;
+      --frame: #7d5a35; --frame-dark: #664827; --track: #2f2822; --pick: #51453a; --busy: #ece4da; --shade: 0 18px 40px -14px #000;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--wall); color: var(--ink); font: 15px/1.5 "Adwaita Sans", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  main { max-width: 900px; margin: auto; padding: 24px 26px 28px; }
+  h1 { font-size: 24px; line-height: 1.22; font-weight: 650; letter-spacing: -.02em; text-wrap: balance; }
+  .lead { color: var(--soft); margin-top: 4px; min-height: 1.5em; }
+  .pick { display: inline-flex; margin: 16px 0; padding: 3px; border-radius: 11px; background: var(--track); }
+  .pick label { cursor: pointer; }
+  .pick input { position: absolute; opacity: 0; }
+  .pick span { display: block; padding: 6px 17px; border-radius: 8px; font-weight: 600; color: var(--soft); }
+  .pick input:checked + span { background: var(--pick); color: var(--ink); }
+  .pick input:focus-visible + span, button:focus-visible, canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .frame { position: relative; padding: clamp(11px, 2.6%, 22px); border-radius: 7px; background: linear-gradient(176deg, var(--frame), var(--frame-dark)); box-shadow: var(--shade); }
+  #panel { display: block; width: 100%; aspect-ratio: 800 / 480; border-radius: 2px; cursor: crosshair; touch-action: none; }
+  #glass { position: absolute; width: 176px; height: 176px; margin: -88px; border-radius: 50%; border: 5px solid #f7f3ec; box-shadow: 0 6px 22px #0007; pointer-events: none; image-rendering: pixelated; display: none; }
+  .time { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+  button { font: inherit; font-weight: 600; width: 84px; padding: 7px 0; color: var(--ink); background: var(--press); border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  #strip { flex: 1; min-width: 0; height: 46px; cursor: ew-resize; touch-action: none; border-radius: 4px; }
+  .now { margin-top: 10px; min-height: 3em; }
+  .now b { font-weight: 650; }
+  footer { margin-top: 10px; color: var(--soft); font-size: 13px; }
+  code { font: .93em ui-monospace, "Adwaita Mono", "JetBrains Mono", monospace; }
+  @media (max-width: 560px) { main { padding: 18px 14px 22px; } h1 { font-size: 21px; } .now { min-height: 4.5em; } }
+</style>
+<main>
+  <h1 id="said"></h1>
+  <p class="lead" id="lead"></p>
+  <div class="pick" role="radiogroup" aria-label="Which code">
+    <label><input type="radio" name="code" value="1"><span>main</span></label>
+    <label><input type="radio" name="code" value="120" checked><span>This branch</span></label>
+  </div>
+  <div class="frame"><canvas id="panel" width="800" height="480" role="img" aria-label="The berth board as the e-ink panel shows it"></canvas><canvas id="glass" width="166" height="166"></canvas></div>
+  <div class="time"><button id="play">Play</button><canvas id="strip" role="slider" tabindex="0" aria-label="Time in the storm" aria-valuemin="0" aria-valuemax="239"></canvas></div>
+  <p class="now" id="now" aria-live="off"></p>
+  <footer>800 × 480 pixels, black or white, as the panel has them. Point at it to look closer. The storm is simulated (seed 1027) and the same as in <code>testdata/storm.csv</code>. A full redraw is taken as 1.9 s; I have not timed it on the shed's own panel.</footer>
+</main>
+<script>
+// storm.js begins
+// The storm of the made-up foghorn-sync, 2400 readings of six cleats. storm.py puts it into the pages and writes
+// the test log of the pull request from it, so all of them tell of the same four minutes.
+const TICKS = 2400, HOLD = 120;
+const CLEATS = [
+  { berth: 1, boat: "Luik", taut: 0.92 }, { berth: 2, boat: "Kajakas", taut: 1.0 },
+  { berth: 3, boat: "Tormilind", taut: 0.96, leaves: 1384 }, { berth: 4, boat: "Pilvi", taut: 0.82 },
+  { berth: 5, boat: "Sõstar", taut: 1.0, comes: 886 }, { berth: 6, boat: "Randi", taut: 1.12 },
+];
+const FERRIES = [{ at: 260, high: 0.62 }, { at: 790, high: 0.8 }, { at: 1240, high: 0.55 }, { at: 1890, high: 1.0 }];
+function storm(seed) {
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // How high the swell runs, in metres: the wind's own, and each ferry's wake, which comes fast and goes slowly.
+  const swell = Array.from({ length: TICKS }, (_, t) => {
+    let high = 0.46 + 0.07 * Math.sin(t / 97) + 0.05 * Math.sin(t / 41 + 1);
+    for (const f of FERRIES) {
+      const d = (t - f.at) / 10;
+      if (d > 0) high += f.high * Math.min(1, d / 4) * Math.exp(-Math.max(0, d - 4) / 13);
+    }
+    return high;
+  });
+  const water = swell.map((high, t) => high * (0.5 + 0.5 * Math.sin(t / 5.2 + Math.sin(t / 60))));
+  const open = CLEATS.map((c) => {
+    const row = new Uint8Array(TICKS);
+    let t = Math.floor(random() * 20);
+    while (t < TICKS) {
+      if (swell[t] * c.taut > 0.8) {
+        // In the trough the line hangs slack for two or three seconds, longer the higher the swell.
+        const slack = Math.round((1.5 + random() * 1.2 + (swell[t] - 0.8) * 1.4) * 10);
+        row.fill(1, t, Math.min(TICKS, t + slack));
+        t += slack;
+      }
+      t += 14 + Math.floor(random() * 38);
+    }
+    // The longest one: Pilvi rides up on her fender after the last ferry.
+    if (c.berth === 4) row.fill(1, 2012, 2098);
+    if (c.comes) { row.fill(1, 0, c.comes); [0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0].forEach((v, i) => (row[c.comes + i] = v)); }
+    if (c.leaves) { row.fill(0, c.leaves - 30, c.leaves); row.fill(1, c.leaves); row.fill(0, c.leaves + 9, c.leaves + 14); }
+    return row;
+  });
+  return { swell, water, open };
+}
+// Every change of a berth when an open circuit has to last `hold` readings. With 1 the switch is believed at once.
+function changes(row, hold) {
+  const out = [];
+  let taken = false, slack = 0;
+  row.forEach((open, t) => {
+    slack = open ? slack + 1 : 0;
+    if (!open && !taken) out.push({ t, taken: (taken = true) });
+    else if (taken && slack >= hold) out.push({ t, taken: (taken = false) });
+  });
+  return out;
+}
+// storm.js ends
+const $ = (id) => document.getElementById(id), S = storm(1027), DRAW = 19;
+const REST = [["Vesihiis", 1], ["Marikell", 1], ["Kadri II", 1], ["Nurme", 0], ["Hõbekala", 1], ["Tuuletar", 1]];
+const panel = $("panel"), strip = $("strip"), glass = $("glass");
+let hold = 120, now = 1920, playing = 0;
+
+// What is written, and when the panel gets to it: a redraw blocks foghornd, so the next one waits for it.
+const runs = Object.fromEntries([1, 120].map((h) => {
+  const all = CLEATS.flatMap((c, i) => changes(S.open[i], h).filter((e) => e.t > 0).map((e) => ({ ...e, i }))).sort((a, b) => a.t - b.t);
+  let free = 0;
+  for (const e of all) { e.from = Math.max(e.t, free); e.to = free = e.from + DRAW; }
+  return [h, all];
+}));
+const start = CLEATS.map((c) => !c.comes);
+const minutes = (t) => `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, "0")}`;
+
+// The page of the board, drawn once for each state and cut to black or white, as the panel has no grey.
+const pages = new Map();
+function page(taken) {
+  const key = taken.map(Number).join("");
+  if (pages.has(key)) return pages.get(key);
+  const c = document.createElement("canvas"); c.width = 800; c.height = 480;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const type = (size, weight = 700) => (g.font = `${weight} ${size}px "Adwaita Sans", Inter, "Helvetica Neue", Arial, sans-serif`);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 800, 480); g.fillStyle = "#000"; g.textBaseline = "alphabetic";
+  type(30); g.fillText("Kivinuki harbor", 28, 50);
+  const free = taken.filter((x) => !x).length + REST.filter((r) => !r[1]).length;
+  type(22, 500); g.textAlign = "right"; g.fillText(`${free} ${free === 1 ? "berth" : "berths"} free`, 772, 49); g.textAlign = "left";
+  g.fillRect(28, 66, 744, 3);
+  for (let k = 0; k < 12; k++) {
+    const x = k < 6 ? 28 : 412, y = 82 + (k % 6) * 65, [boat, there] = k < 6 ? [CLEATS[k].boat, taken[k]] : REST[k - 6];
+    if (there) { g.fillRect(x, y, 56, 52); g.fillStyle = "#fff"; }
+    else { g.fillRect(x, y, 56, 52); g.fillStyle = "#fff"; g.fillRect(x + 2, y + 2, 52, 48); g.fillStyle = "#000"; }
+    type(31); g.textAlign = "center"; g.fillText(k + 1, x + 28, y + 37); g.textAlign = "left"; g.fillStyle = "#000";
+    if (there) { type(33); g.fillText(boat, x + 74, y + 38); }
+    else { type(27, 400); g.fillText("vacant", x + 74, y + 36); }
+    if (k % 6 < 5) g.fillRect(x + 74, y + 58, 286, 1);
+  }
+  const d = g.getImageData(0, 0, 800, 480), out = new Uint8Array(800 * 480);
+  for (let p = 0; p < out.length; p++) out[p] = d.data[p * 4] < 140 ? 1 : 0;
+  pages.set(key, out);
+  return out;
+}
+
+function states(t) {
+  const taken = [...start]; let before = [...start], busy = null, waiting = 0, done = 0;
+  for (const e of runs[hold]) {
+    if (e.t <= t && e.from > t) waiting++;
+    if (e.from > t) continue;
+    before = [...taken]; taken[e.i] = e.taken;
+    if (e.to > t) busy = e; else done++;
+  }
+  return { taken, before, busy, waiting, done };
+}
+function drawPanel(s) {
+  const g = panel.getContext("2d"), image = g.createImageData(800, 480);
+  const was = page(s.before), is = page(s.taken), part = s.busy ? (now - s.busy.from) / DRAW : 1;
+  // A full redraw turns the picture over, goes black, then white, then draws. Less than all of the old picture goes.
+  const show = part < .25 ? (p) => 1 - was[p] : part < .5 ? () => 1 : part < .72 ? () => 0 : (p) => is[p];
+  for (let p = 0; p < 384000; p++) {
+    let light = show(p) ? 44 : 226;
+    if (!show(p) && was[p] && !is[p]) light -= 8;
+    image.data[p * 4] = light; image.data[p * 4 + 1] = light + 2; image.data[p * 4 + 2] = light - 4; image.data[p * 4 + 3] = 255;
+  }
+  g.putImageData(image, 0, 0);
+}
+function drawStrip() {
+  const dots = devicePixelRatio || 1, w = strip.clientWidth, css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  strip.width = w * dots; strip.height = 46 * dots;
+  const g = strip.getContext("2d"); g.scale(dots, dots);
+  const x = (t) => 2 + t * (w - 4) / TICKS;
+  g.fillStyle = css("--track"); g.fillRect(2, 10, w - 4, 16);
+  g.fillStyle = css("--busy");
+  for (const e of runs[hold]) g.fillRect(x(e.from), 10, Math.max(1.5, x(Math.min(TICKS, e.to)) - x(e.from) - .6), 16);
+  g.fillStyle = css("--soft"); g.font = '12px "Adwaita Sans", Inter, system-ui, sans-serif'; g.textBaseline = "middle";
+  for (let m = 0; m <= 4; m++) { g.textAlign = m === 0 ? "left" : m === 4 ? "right" : "center"; g.fillText(`${m}:00`, m === 4 ? w : x(m * 600), 39); }
+  g.fillStyle = css("--accent"); g.beginPath(); g.roundRect(x(now) - 2, 3, 4, 30, 2); g.fill();
+}
+function draw() {
+  const all = runs[hold], s = states(now), in4 = all.filter((e) => e.from < TICKS);
+  const dark = in4.reduce((n, e) => n + Math.min(TICKS, e.to) - e.from, 0), late = Math.max(...all.map((e) => e.from - e.t));
+  $("said").textContent = `The panel is redrawn ${all.length === 1 ? "once" : all.length === 2 ? "twice" : all.length + " times"} in the four minutes of the storm`;
+  $("lead").textContent = hold === 1
+    ? `It flashes for ${minutes(dark)} of them, and falls up to ${(late / 10).toFixed(0)} s behind the harbor.`
+    : `It flashes for ${(dark / 10).toFixed(1)} s in all: when Sõstar comes in and when Tormilind is gone.`;
+  const what = (e) => `Berth ${e.i + 1}, ${CLEATS[e.i].boat}: ${e.taken ? "taken" : "vacant"}`;
+  $("now").innerHTML = `<b>${minutes(now)}</b> &nbsp;` + (s.busy ? `${what(s.busy)}, written at ${minutes(s.busy.t)}. The panel is flashing.` : "The panel stands still.")
+    + (s.waiting ? ` ${s.waiting} more ${s.waiting === 1 ? "change waits" : "changes wait"} for it.` : "");
+  strip.setAttribute("aria-valuenow", Math.floor(now / 10)); strip.setAttribute("aria-valuetext", minutes(now));
+  drawPanel(s); drawStrip();
+}
+const go = (t) => { now = Math.max(0, Math.min(TICKS - 1, Math.round(t))); draw(); };
+const stop = () => { cancelAnimationFrame(playing); playing = 0; $("play").textContent = "Play"; };
+$("play").onclick = () => {
+  if (playing) return stop();
+  if (now >= TICKS - 1) now = 0;
+  $("play").textContent = "Pause";
+  let was = performance.now(), at = now;
+  const step = (t) => { at += (t - was) * .02; was = t; if (Math.round(at) !== now) go(at); if (now < TICKS - 1) playing = requestAnimationFrame(step); else stop(); };
+  playing = requestAnimationFrame(step);
+};
+document.querySelectorAll("[name=code]").forEach((r) => (r.onchange = () => { hold = +r.value; draw(); }));
+const follow = (e) => go((e.offsetX - 2) / (strip.clientWidth - 4) * TICKS);
+strip.onpointerdown = (e) => { stop(); strip.setPointerCapture(e.pointerId); follow(e); };
+strip.onpointermove = (e) => { if (strip.hasPointerCapture(e.pointerId)) follow(e); };
+strip.onkeydown = (e) => {
+  const by = { ArrowLeft: -5, ArrowRight: 5, PageDown: 100, PageUp: -100 }[e.key];
+  if (by) { stop(); go(now + by); e.preventDefault(); }
+};
+panel.onpointermove = panel.onpointerdown = (e) => {
+  const k = 800 / panel.clientWidth, g = glass.getContext("2d");
+  glass.style.display = "block";
+  glass.style.left = panel.offsetLeft + e.offsetX + "px"; glass.style.top = panel.offsetTop + e.offsetY + "px";
+  g.imageSmoothingEnabled = false; g.fillStyle = "#777"; g.fillRect(0, 0, 166, 166);
+  g.drawImage(panel, e.offsetX * k - 21, e.offsetY * k - 21, 42, 42, 0, 0, 166, 166);
+};
+panel.onpointerleave = panel.onpointercancel = () => (glass.style.display = "none");
+addEventListener("resize", drawStrip);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawStrip);
+draw();
+</script>
+</html>

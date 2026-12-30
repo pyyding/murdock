@@ -13,7 +13,7 @@ covers:
 
 Open a pull request to read the description and the diff. You can send line comments as you go or save them for one review, then decide whether to approve.
 
-![A pull request: its artifacts, description and threads, with its reviewers, stack, builds and tasks on the right](./media/window.webp)
+![A pull request with a harbor chart open beside its description: a ferry goes by, and two boards show which berths main and this branch call vacant](./media/window.webp)
 
 **On Bitbucket:** [Review a large pull request on Bitbucket Cloud](/docs/bitbucket/large-pull-requests).
 
@@ -23,7 +23,7 @@ Everything the pull request shows is in one place: its pictures, recordings, HTM
 
 A recording plays where it is. Space plays or pauses it.
 
-![A recording that fills the window, paused, with the other artifacts of the pull request below it](./media/recording.webp)
+![A recording of two boards fills the window, paused, with the pull request’s two pictures and the recording below it](./media/recording.webp)
 
 ## Change the title or the description
 
@@ -74,7 +74,7 @@ Paste a screenshot into a comment and it goes up when you send the comment. GitL
 
 A Mermaid diagram in a description or a comment is drawn where it stands.
 
-![A description with a flowchart: a request with a token left goes to the usage API, and one without gets a 429](./media/diagram.webp)
+![A description with a flowchart: a berth is vacant only once its circuit has been open for 12 seconds](./media/diagram.webp)
 
 Bitbucket shows such a diagram as code, so there Murdock attaches it to the pull request as a picture, if your [artifact adapter](/docs/artifact-adapters) can attach files, and leaves one line of text in its place.
 
@@ -89,7 +89,7 @@ The builds are listed beside the description. Open one for its steps, its log an
 The same from a terminal:
 
 ```sh
-murdock builds 2 --log --tests
+murdock builds 144 --log --tests
 ```
 
 ## What a merge still needs

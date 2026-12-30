@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Berth board, to try</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --ground: #fbfaf6; --ink: #22303a; --soft: #64727b; --edge: #dcdccf; --press: #ffffff;
+    --deep: #e9f3f8; --shoal: #c3e0ee; --land: #f3e3b3; --shore: #5d5a49; --pier: #b9a986; --hull: #ffffff; --line: #22303a;
+    --note: #b0208a; --crest: #5f9fbd; --bezel: #d3cfc2; --panel: #e6e8e1; --pixel: #26282a; --wrong: #d9480f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #14181c; --ink: #dfe6ea; --soft: #93a1aa; --edge: #2b333a; --press: #1f262c;
+      --deep: #17242e; --shoal: #1c3646; --land: #3a3423; --shore: #a09874; --pier: #6d6248; --hull: #cfd8dc; --line: #dfe6ea;
+      --note: #f07ccf; --crest: #5c9fc0; --bezel: #2a2e31; --panel: #b9bcb5; --pixel: #1d1f20; --wrong: #ff8a50;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--ground); color: var(--ink); font: 15px/1.5 "Adwaita Sans", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  main { max-width: 1180px; margin: auto; padding: 22px 24px 26px; }
+  header { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; margin-bottom: 14px; }
+  header div { flex: 1 1 330px; }
+  h1 { font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; }
+  header p { color: var(--soft); }
+  button { font: inherit; font-weight: 600; color: var(--ink); background: var(--press); border: 1px solid var(--edge); border-radius: 9px; padding: 8px 15px; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  .go { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--note); outline-offset: 2px; }
+  svg { display: block; width: 100%; border: 1px solid var(--shore); border-radius: 4px; background: var(--deep); user-select: none; }
+  .boat { cursor: pointer; }
+  .boat:focus { outline: none; }
+  .boat:focus-visible .hull { stroke: var(--note); stroke-width: 3; }
+  svg text { font: 13px "Adwaita Sans", Inter, system-ui, sans-serif; fill: var(--ink); }
+  svg .sea { font: italic 17px Georgia, "Liberation Serif", serif; fill: var(--crest); letter-spacing: .06em; }
+  svg .chart { fill: var(--note); }
+  .boards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  h2 { font-size: 15px; font-weight: 650; }
+  h2 span { font-weight: 400; color: var(--soft); }
+  .shed { margin-top: 7px; padding: 11px; border-radius: 11px; background: var(--bezel); }
+  .eink { background: var(--panel); color: var(--pixel); padding: 9px 12px 10px; border-radius: 3px; columns: 2; column-gap: 22px; font: 600 14px/1.62 ui-monospace, "Adwaita Mono", "JetBrains Mono", monospace; }
+  .eink div { display: flex; gap: 8px; break-inside: avoid; white-space: nowrap; overflow: hidden; }
+  .eink b { width: 2ch; text-align: right; }
+  .eink .free { font-weight: 400; }
+  .eink .wrong { background: var(--pixel); color: var(--panel); }
+  .said { margin-top: 8px; color: var(--soft); min-height: 3em; }
+  .said b { color: var(--ink); }
+  footer { margin-top: 10px; font-size: 13px; color: var(--soft); }
+  @media (max-width: 660px) {
+    main { padding: 16px 13px 20px; }
+    .eink { font-size: 13px; padding: 8px; column-gap: 12px; }
+    .shed { padding: 8px; }
+    .boards { grid-template-columns: 1fr; gap: 14px; }
+    .said { min-height: 0; }
+    h1 { font-size: 21px; }
+    svg text { font-size: 17px; }
+    svg .sea { font-size: 24px; }
+  }
+</style>
+<main>
+  <header>
+    <div><h1>Send a ferry past the harbor</h1><p>Press a boat to cast it off or bring it back.</p></div>
+    <button class="go" id="ferry">Send the ferry</button>
+    <button id="fast" aria-pressed="false">4× speed</button>
+  </header>
+  <svg id="map" viewBox="0 36 960 358" role="group" aria-label="The harbor from above"></svg>
+  <div class="boards">
+    <section><h2>main <span>believes the switch at once</span></h2><div class="shed"><div class="eink" id="old"></div></div><p class="said" id="oldsaid"></p></section>
+    <section><h2>This branch <span>waits for 12 s of open circuit</span></h2><div class="shed"><div class="eink" id="new"></div></div><p class="said" id="newsaid"></p></section>
+  </div>
+  <footer>The harbor, its boats and the sea are made up. The filter is the one of <code>reed.go</code>, written in JavaScript, at ten readings a second.</footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), HOLD = 120;
+const NAMES = ["Luik", "Kajakas", "Tormilind", "Pilvi", "", "Randi", "Vesihiis", "Marikell", "Kadri II", "", "Hõbekala", "Tuuletar"];
+// Berths 1 to 6 lie along the north pier and 7 to 12 along the south one, 1 and 7 nearest the harbor mouth.
+const berths = NAMES.map((boat, i) => ({
+  boat: boat || ["Sõstar", "Nurme"][i > 6 ? 1 : 0], there: !!boat, gone: boat ? 0 : 1,
+  x: 648 - (i % 6) * 84, y: i < 6 ? 150 : 292, up: i < 6 ? -1 : 1, phase: (i * 2.4) % 6.28, tight: [1, .93, 1.08, .88, 1, 1.12][i % 6],
+  ring: new Uint8Array(512), next: 0, old: !!boat, now: !!boat, slack: 0,
+}));
+// As in reed.go: a closed circuit takes the berth at once, 120 open readings in a row free it.
+function tick(b, open) {
+  b.ring[b.next] = open; b.next = (b.next + 1) % 512;
+  if (!open) return true;
+  if (!b.now) return false;
+  for (let n = 1; n <= HOLD; n++) if (!b.ring[(b.next - n + 512) % 512]) return true;
+  return false;
+}
+let time = 0, wakes = [], ferry = null, fast = false, drawn = [0, 0], lies = 0;
+
+const svg = (tag, at, parent) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) e.setAttribute(k, at[k]); parent?.append(e); return e; };
+const map = $("map");
+map.innerHTML = `
+  <path d="M0 0H1000V46C930 70 900 52 850 40 780 26 742 54 700 62 560 84 420 66 300 74 190 80 108 104 92 216 80 330 170 360 300 366 440 372 580 352 700 372 760 382 800 402 850 398 910 392 950 372 1000 384V430H0Z" fill="var(--shoal)"/>
+  <path d="M0 0H1000V22C930 44 890 30 850 20 780 6 742 32 700 40 560 60 420 46 300 52 170 58 78 90 62 216 50 350 160 384 300 388 440 394 580 376 700 394 760 404 800 420 850 418 910 414 950 396 1000 406V430H0Z" fill="var(--land)" stroke="var(--shore)" stroke-width="1.6"/>
+  <path d="M744 34L770 128" stroke="var(--shore)" stroke-width="13" stroke-linecap="round"/><path d="M744 398L770 306" stroke="var(--shore)" stroke-width="13" stroke-linecap="round"/>
+  <path d="M770 128m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0M770 306m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0" fill="var(--note)"/>
+  <clipPath id="wet"><path d="M1000 22C930 44 890 30 850 20 780 6 742 32 700 40 560 60 420 46 300 52 170 58 78 90 62 216 50 350 160 384 300 388 440 394 580 376 700 394 760 404 800 420 850 418 910 414 950 396 1000 406Z"/></clipPath><g class="wakes" clip-path="url(#wet)"></g>
+  <path d="M60 184H696M60 258H696" stroke="var(--pier)" stroke-width="13" stroke-linecap="round"/>
+  <path d="M58 178V264" stroke="var(--pier)" stroke-width="18"/>
+  <rect x="14" y="204" width="34" height="34" fill="var(--land)" stroke="var(--shore)" stroke-width="1.6"/><path d="M14 204L31 221 48 204M31 221V238" fill="none" stroke="var(--shore)" stroke-width="1.2"/>
+  <text x="10" y="198">Shed</text>
+  <text class="sea" x="300" y="228">Kivinuki harbor</text>
+  <path d="M890 0V430" stroke="var(--note)" stroke-width="1.4" stroke-dasharray="14 7 2 7" opacity=".75"/>
+  <text class="chart" transform="translate(908 262) rotate(90)">Ferry lane</text>`;
+const water = map.querySelector(".wakes");
+const ship = svg("g", { visibility: "hidden" }, map);
+ship.innerHTML = `<path d="M-15 -52Q0 -76 15 -52V50Q0 58 -15 50Z" fill="var(--hull)" stroke="var(--line)" stroke-width="1.8"/><path d="M-9 -34H9V32H-9Z" fill="none" stroke="var(--line)" stroke-width="1.4"/>`;
+berths.forEach((b, i) => {
+  const cleat = i < 6 ? 177 : 265;
+  b.g = svg("g", { class: "boat", tabindex: 0, role: "button" }, map);
+  svg("rect", { x: b.x - 40, y: b.up < 0 ? 82 : 268, width: 80, height: 92, fill: "transparent" }, b.g);
+  b.line = svg("path", { fill: "none", stroke: "var(--line)", "stroke-width": 1.7 }, b.g);
+  b.hull = svg("g", {}, b.g);
+  svg("path", { class: "hull", d: "M-31 -12H16Q30 -8 34 0Q30 8 16 12H-31Q-34 0 -31 -12Z", fill: "var(--hull)", stroke: "var(--line)", "stroke-width": 1.6 }, b.hull);
+  svg("path", { d: "M-18 -6H6V6H-18Z", fill: "none", stroke: "var(--line)", "stroke-width": 1.2 }, b.hull);
+  svg("text", { x: b.x + 30, y: b.up < 0 ? 200 : 249, "text-anchor": "middle" }, map).textContent = i + 1;
+  b.wait = svg("circle", { cx: b.x, cy: cleat, r: 10, fill: "none", stroke: "var(--wrong)", "stroke-width": 3.4, transform: `rotate(-90 ${b.x} ${cleat})` }, map);
+  b.dot = svg("circle", { cx: b.x, cy: cleat, r: 4.4, stroke: "var(--line)", "stroke-width": 1.6 }, map);
+  b.name = svg("text", { x: b.x, y: b.up < 0 ? b.y - 40 : b.y + 52, "text-anchor": "middle" }, b.g);
+  b.name.textContent = b.boat;
+  b.g.onclick = () => { b.there = !b.there; paint(); };
+  b.g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); b.g.onclick(); } };
+});
+
+// The height of the water at a boat, in metres: the wind's swell and what each ferry's wake adds once it is there.
+function high(b) {
+  let h = .42;
+  for (const w of wakes) {
+    const d = time - w - (890 - b.x) / 95;
+    if (d > 0) h += .82 * Math.min(1, d / 2.5) * Math.exp(-Math.max(0, d - 2.5) / 11);
+  }
+  return h;
+}
+function reading() {
+  time += .1;
+  wakes = wakes.filter((w) => time - w < 70);
+  if (ferry !== null && time - ferry > 14) ferry = null;
+  let change = [false, false];
+  berths.forEach((b) => {
+    b.h = high(b);
+    b.gone = Math.max(0, Math.min(1, b.gone + (b.there ? -.05 : .05)));
+    // A boat that is out pulls on nothing. One that lies here hangs slack in a deep enough trough.
+    const trough = Math.sin(time * .98 + b.phase) < -.28;
+    b.open = b.gone > .08 || (b.h * b.tight > .8 && trough);
+    b.slack = b.open ? b.slack + 1 : 0;
+    const now = tick(b, b.open), old = !b.open;
+    if (old !== b.old) { change[0] = true; b.old = old; drawn[0]++; if (!old && b.there) lies++; }
+    if (now !== b.now) { change[1] = true; b.now = now; drawn[1]++; }
+  });
+  return change;
+}
+
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+function paint() {
+  water.replaceChildren();
+  for (const w of wakes) for (let k = 0; k < 4; k++) {
+    const r = (time - w) * 95 - k * 26;
+    if (r > 6 && r < 860) svg("circle", { cx: 890, cy: 215, r, fill: "none", stroke: "var(--crest)", "stroke-width": 2.6 - k * .5, opacity: Math.max(0, .95 - r / 1300 - k * .16) }, water);
+  }
+  ship.setAttribute("visibility", ferry === null ? "hidden" : "visible");
+  if (ferry !== null) ship.setAttribute("transform", `translate(890 ${520 - (time - ferry) * 45})`);
+  berths.forEach((b, i) => {
+    const bob = still.matches ? 0 : b.h * Math.sin(time * .98 + b.phase), out = b.gone * b.gone;
+    const off = (b.open && b.there ? 4 : 11) + bob * 4, x = b.x + out * (900 - b.x) * .16, y = b.y + b.up * (off - 10 + out * 18);
+    b.hull.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(bob * 3).toFixed(1)})`);
+    b.hull.setAttribute("opacity", b.gone >= 1 ? 0 : 1 - out * .8);
+    b.name.setAttribute("opacity", b.gone >= 1 ? .45 : 1);
+    const cleat = i < 6 ? 177 : 265, side = y - b.up * 12, sag = b.open ? 13 : 0;
+    b.line.setAttribute("d", `M${b.x} ${cleat}Q${(b.x - 12 - sag).toFixed(1)} ${(cleat + side) / 2} ${(x - 22).toFixed(1)} ${side.toFixed(1)}M${b.x} ${cleat}Q${(b.x + 12 + sag).toFixed(1)} ${(cleat + side) / 2} ${(x + 22).toFixed(1)} ${side.toFixed(1)}`);
+    b.line.setAttribute("visibility", b.gone > .05 ? "hidden" : "visible");
+    b.dot.setAttribute("fill", b.open ? "var(--ground)" : "var(--line)");
+    const full = 2 * Math.PI * 10, part = b.now ? Math.min(1, b.slack / HOLD) : 0;
+    b.wait.setAttribute("stroke-dasharray", `${part * full} ${full}`);
+    b.wait.setAttribute("visibility", part ? "visible" : "hidden");
+    b.g.setAttribute("aria-label", `Berth ${i + 1}: ${b.there ? `cast off ${b.boat}` : `bring ${b.boat} in`}`);
+  });
+}
+function board(at, key) {
+  $(at).innerHTML = berths.map((b, i) => {
+    const wrong = b[key] !== b.there && !(b.there && b.gone > 0);
+    return `<div class="${b[key] ? "" : "free "}${wrong ? "wrong" : ""}"><b>${i + 1}</b><span>${b[key] ? b.boat : "vacant"}</span></div>`;
+  }).join("");
+}
+function say() {
+  const times = (n) => (n === 1 ? "once" : `${n} times`);
+  const wrong = berths.filter((b) => !b.old && b.there && !b.gone).length;
+  $("oldsaid").innerHTML = `Drawn <b>${times(drawn[0])}</b>. ` + (wrong ? `${wrong} ${wrong === 1 ? "boat is" : "boats are"} missing from it now.` : lies ? `A moored boat dropped off ${times(lies)}.` : "");
+  const next = berths.filter((b) => b.now && b.slack > 34 && !b.there).sort((a, b) => b.slack - a.slack)[0];
+  $("newsaid").innerHTML = `Drawn <b>${drawn[1] ? times(drawn[1]) : "not once"}</b>. ` + (next ? `${next.boat} has cast off, and shows as gone in ${((HOLD - next.slack) / 10).toFixed(0)} s.` : drawn[1] ? "" : "No boat has left or come in.");
+}
+function all(change = [true, true]) { if (change[0]) board("old", "old"); if (change[1]) board("new", "now"); say(); paint(); }
+
+function send() { ferry = time; wakes.push(time + 5); }
+$("ferry").onclick = send;
+$("fast").onclick = () => { fast = !fast; $("fast").setAttribute("aria-pressed", fast); $("fast").textContent = fast ? "1× speed" : "4× speed"; };
+
+// It opens with a ferry gone by a few seconds ago.
+for (let k = 0; k < 520; k++) reading();
+drawn = [0, 0]; lies = 0; send();
+for (let k = 0; k < 104; k++) reading();
+all();
+let was = performance.now(), owed = 0;
+const frame = (t) => {
+  owed += Math.min(400, t - was) * (fast ? 4 : 1); was = t;
+  let change = [false, false], some = false;
+  while (owed >= 100) { const c = reading(); change = [change[0] || c[0], change[1] || c[1]]; owed -= 100; some = true; }
+  if (some) all(change);
+  requestAnimationFrame(frame);
+};
+requestAnimationFrame(frame);
+</script>
+</html>

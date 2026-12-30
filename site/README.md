@@ -45,7 +45,7 @@ downloads: true            # the Download buttons above the text
 - The title is the `h1`, so the text starts with a sentence and its headings with `##`.
 - Links to other pages are `/docs/…`. The first `murdock NAME` on a page links the command by itself.
 - A picture is in `media/`: `![what it shows](./media/list.webp)`. `just docs-shots [NAME…]` makes every
-  one again from a made-up team (`scripts/docs-world.sh`), never anyone's real data. A new picture is a
+  one again from a made-up team (`scripts/docs-world/foghorn.sh`), never anyone's real data. A new picture is a
   window size, a crop and the steps to it in `scripts/docs-shots.sh`, not a screenshot by hand. Each is at
   twice the pixels and shows at its size in points, as wide as the text at most; a press shows it whole. With a `list-dark.webp` of the same size beside it,
   the page shows the one of the theme in force; it still names only `list.webp`. The README's two are PNGs in `docs/media/`, made with `wide`. A recording goes in `public/docs-media/`:

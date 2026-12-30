@@ -180,7 +180,7 @@ The checked-out branch when none is named. The link is of the repository and not
 
 ```sh
 murdock link 12 14 --web --markdown   # two pull requests, as lines for a chat
-murdock link rate-limit-api   # a local pull request, by its branch
+murdock link count-slack-lines   # a local pull request, by its branch
 ```
 
 ### murdock open
@@ -972,10 +972,10 @@ A clone in a folder that `repos add` was given is listed too, added or not. With
 NAME is WORKSPACE/REPO, or REPO alone where only one has it. An unclear one lists what it could be.
 
 ```sh
-murdock repos search billing   # find it on your hosts
+murdock repos search foghorn   # find it on your hosts
 murdock repos add ~/code/api   # a clone that is there
 murdock repos add ~/code   # all clones in a folder, and what is cloned there later
-murdock repos add billing-api billing-web ledger   # several at once
+murdock repos add foghorn-sync seed-drawer loft-pitch   # several at once
 ```
 
 | | | Safety |
@@ -1001,8 +1001,8 @@ NAME is WORKSPACE/REPO, its clone address, or REPO alone where only one has it. 
 Without DIR it goes beside the other clones of its owner, or into the one folder that `repos add` was given. One that is cloned already is not cloned again.
 
 ```sh
-murdock clone acme/billing-api   # beside what is cloned of acme
-murdock clone billing-api ~/code/billing   # into a folder of your own
+murdock clone baltic-marina-guild/foghorn-sync   # beside what is cloned of baltic-marina-guild
+murdock clone foghorn-sync ~/boats   # into a folder of your own
 ```
 
 ### murdock theme

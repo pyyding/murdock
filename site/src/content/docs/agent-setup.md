@@ -55,7 +55,7 @@ murdock rules
 ```
 
 ```text
-Murdock rules for billing-api (yours)
+Murdock rules for seed-drawer (yours)
 
 Local pull requests
 - Work on a task branch, never on main. On main, run `murdock create NAME` before you edit.

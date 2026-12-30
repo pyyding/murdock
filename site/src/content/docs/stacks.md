@@ -110,10 +110,11 @@ murdock branches
 ```
 
 ```text
-* pay-412-retry-after #2 → pay-412-usage-rate-limits  needs restack  → Restack
-  pay-412-usage-rate-limits #1 → main  approved  → Merge
-  chart-tooltip-dates #3 → main  review requested  → Review
-  node-22-runners → main  local · 1 commit  → Push & create PR
+  ais-checksum #144 → main  draft
+  debounce-cleat-disconnects #142 → main  approved  → Merge
+* count-slack-lines #143 → debounce-cleat-disconnects  needs restack  → Restack
+  lamp-after-dark → main  local · 1 commit  → Push & create PR
+  redraw-one-row #139 → main  review requested  → Review
 ```
 
 | State | Means | Action |
@@ -299,7 +300,7 @@ Here’s what happens when you push the rewritten branches.
 - `main`, and a branch others build on, need a separate yes.
 
 ```text
-origin/pay-412-retry-after  30579d7 → 5c34a14, force-pushed with a lease over 1 commit (the same changes, rebased)
+origin/count-slack-lines  99f30dc → 6d556c1, force-pushed with a lease over 1 commit (the same changes, rebased)
 ```
 
 Murdock leaves a teammate's branch alone. The greyed-out button tells you why.

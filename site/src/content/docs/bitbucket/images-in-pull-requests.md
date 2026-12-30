@@ -28,7 +28,7 @@ Checked 14 December 2026. The API accepts Markdown, so you can embed a picture h
 You need Murdock [installed](/docs/start) and [Bitbucket connected](/docs/connect/bitbucket).
 
 ```sh
-murdock pr 1 attach after.png "The limit in the admin panel"
+murdock pr 139 attach after.png "One row is drawn again"
 ```
 
 This uploads the file and adds it to the description. Before the pull request exists, `murdock artifact add after.png --describe` keeps the picture with the branch, and `murdock push` sends it up with the rest. The same goes for an open pull request with commits you haven't pushed yet.
@@ -60,8 +60,8 @@ murdock artifact storage put after.png --connection work
 `work`: Your own place: `~/.config/murdock/artifacts/work`.
 name     s3
 ops      put get
-serves   https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
-https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/Vq3nXh0Jm2cT8sLwYb1KdA/after.png
+serves   https://foghorn-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
+https://foghorn-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/Vq3nXh0Jm2cT8sLwYb1KdA/after.png
 ```
 
 ## Limits

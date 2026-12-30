@@ -84,7 +84,7 @@ import base64, json, mimetypes, re, secrets, subprocess, sys
 from urllib.parse import quote, unquote
 
 AWS = ["aws", "--profile", "default", "--region", "eu-west-1"]
-BUCKET = "acme-pr-artifacts"
+BUCKET = "foghorn-pr-artifacts"
 FOLDER = "pull-requests"
 ADDRESS = f"https://{BUCKET}.s3.eu-west-1.amazonaws.com"  # "" signs each address instead
 SIGNED_DAYS = 7

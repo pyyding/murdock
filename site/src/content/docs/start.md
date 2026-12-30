@@ -71,8 +71,8 @@ Under your list is a prompt for Claude Code, Codex or another coding agent. **Se
 
 ```sh
 murdock auth add github
-murdock repos search billing
-murdock clone acme/billing-api
+murdock repos search foghorn
+murdock clone baltic-marina-guild/foghorn-sync
 ```
 
 The first command says where to create the token and asks for it. Use `gitlab`, or `bitbucket` with `--email`, for the other hosts. `murdock repos` then lists what you added and what is missing.
@@ -91,9 +91,9 @@ murdock doctor
 
 ```text
 ✓ config      1 connection
-✓ branch      retry-metric, trunk is main
+✓ branch      debounce-cleat-disconnects, trunk is main
 ✓ origin      answers; main is up to date
-✓ host        bitbucket reads acme/billing-api: 4 open pull requests
+✓ host        bitbucket reads baltic-marina-guild/foghorn-sync: 4 open pull requests
 ✓ stack       4 branches tracked
 ```
 

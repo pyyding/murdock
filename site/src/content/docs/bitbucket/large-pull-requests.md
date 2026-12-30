@@ -11,7 +11,7 @@ covers:
 
 Bitbucket Cloud loads files one at a time once a pull request passes 8,000 changed lines or 200 files. Murdock computes the whole diff with git on your computer, so you can filter the files by kind.
 
-![A pull request of 229 files with its lines split by kind: code, tests, docs, config and generated](../media/kinds.webp)
+![A pull request of 207 files with its lines split by kind: code, tests, docs, config and generated](../media/kinds.webp)
 
 ## Bitbucket Cloud diff limits
 
@@ -36,7 +36,7 @@ With Murdock [installed](/docs/start) and [Bitbucket connected](/docs/connect/bi
 
 **Code**, beside the description, shows how many lines changed in code, tests, evals, docs, config and generated files. Click a kind to see only those files.
 
-In the picture above, one generated file accounts for half of the 5,567 lines.
+In the picture above, one generated file accounts for more than half of the 5,304 lines.
 
 Murdock knows the usual layouts. If yours differs, say so in `.murdock/kinds.toml` and commit it:
 
@@ -62,15 +62,15 @@ generated = ["src/api/client.ts"]
 ## From a terminal
 
 ```sh
-murdock diff 1
+murdock diff 142
 ```
 
 ```text
-kinds  code +37 -0 (4 files)  ·  tests +8 -0 (1 file)
-head fd5ebad2b1bc8abb022ec2164301d5e1db9a6b99
-scope pull-request:1  5 files, +45 -0
-Modified src/limits/plans.rs
-  src/limits/plans.rs:pull-request:1:h1  -5,3 +5,14  +11 -0  pub enum Plan {
+kinds  code +54 -3 (2 files)  ·  tests +228 -0 (2 files)
+head 2ad64ccc35e726549662c531c5c3a9a249523f01
+scope pull-request:142  4 files, +282 -3
+Modified cmd/foghornd/main.go
+  cmd/foghornd/main.go:pull-request:142:h1  -52,6 +52,9  +3 -0  func run(receiver, panel, path string) error {
 ```
 
 `--kind code` leaves out the rest, and `--patch` prints the lines.

@@ -2,7 +2,7 @@
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${MURDOCK_DOCS_OUT:-$REPO/site/src/content/docs/media}"
-WORLD="$REPO/target/docs-world"
+WORLD="$REPO/target/docs-harbor"
 RAW="$REPO/target/docs-shots"
 # The README's pictures: PNG, and outside site/, which would publish them a second time.
 README_OUT="${MURDOCK_DOCS_OUT:-$REPO/docs/media}"
@@ -16,11 +16,12 @@ else
 fi
 mkdir -p "$OUT" "$RAW" "$README_OUT"
 REAL_HOME="$HOME"
-API="$WORLD/code/billing-api" WEB="$WORLD/code/web-console"
+DOCK="$WORLD/code/foghorn-sync" SEEDS="$WORLD/code/seed-drawer"
 export GIT_CEILING_DIRECTORIES="$REPO/target"
 # Each look has a world made anew, as taking the pictures changes it: both then show the same.
 new_world() {
-  "$REPO/scripts/docs-world.sh" "$WORLD" ${SUFFIX#-} >/dev/null
+  export MURDOCK_FAKE_SEED="$WORLD/host.json"
+  "$REPO/scripts/docs-world/foghorn.sh" "$WORLD" >/dev/null
   made="$("$REPO/scripts/sandbox.sh" "$WORLD")"
   eval "$made"
 }
@@ -56,24 +57,42 @@ shot_file() {
   echo "$OUT/$name.webp $(magick identify -format '%wx%h' "$OUT/$name.webp") $(($(wc -c <"$OUT/$name.webp") / 1024)) KB"
 }
 
+# An artifact open beside the pull request. The page is drawn by WPE WebKit: installed, or in the folder
+# PAGE_INLINE_TEST_USR names.
+page_beside() {
+  up "$1" "$2"
+  open_ "murdock://diff$DOCK#artifact=$3"
+  headless point "Load remote content" >/dev/null || { echo "the page does not run here: murdock artifact setup" >&2; exit 1; }
+  # The tiles draw their pages one after another, and one that moves takes three seconds.
+  sleep 9
+}
 desktop() {
-  if want window || want diagram || want list || want stack; then
+  if want diagram || want list || want stack; then
     up 1280 800
-    open_ "$API"
-    want window && shot window
-    want diagram && shot diagram 32 356 848 276
-    want stack && shot stack 888 152 352 112
+    open_ "$DOCK"
+    want diagram && shot diagram 40 460 816 290
+    want stack && shot stack 888 160 352 108
     if want list; then press "Back to the list"; away; shot list 236 48 812 400; fi
   fi
 
-  # The page is drawn by WPE WebKit: installed, or in the folder PAGE_INLINE_TEST_USR names.
-  if want wide; then
-    up 1720 1000
-    open_ "$API"
-    press "Artifacts 4"
-    press "Show the page"
-    headless point "Load remote content" >/dev/null || { echo "the page does not run here: murdock artifact setup" >&2; exit 1; }
+  if want setup; then
+    up 1280 1000
+    open_ "$DOCK"
+    press "Set up"
+    away
+    shot setup 176 177 928 646
+  fi
+
+  if want kinds; then
+    git -C "$SEEDS" checkout -q drawing-components
+    up 1280 800
+    open_ "$SEEDS"
     sleep 3
+    shot kinds 888 130 352 212
+  fi
+  # An artifact once open leaves the panel open, so these come after the pages without it.
+  if want wide; then
+    page_beside 1720 1000 "Storm replay"
     away
     shot wide
     readme="$README_OUT/wide$SUFFIX.png"
@@ -81,35 +100,29 @@ desktop() {
     magick "$RAW/wide$SUFFIX.png" -dither None -kmeans 256x5 -strip -define png:compression-level=9 "PNG8:$readme"
     echo "$readme $(magick identify -format '%wx%h' "$readme") $(($(wc -c <"$readme") / 1024)) KB"
   fi
+  if want window; then
+    page_beside 1600 940 "Berth board to try"
+    # "Send the ferry", and the picture once its wake is among the boats.
+    headless x mousemove "$(px 1355)" "$(px 317)" click 1; sleep 9.2
+    away
+    shot window
+  fi
+
+  # The pull request with pictures and a recording in its text.
+  want recording || want pictures && git -C "$DOCK" checkout -q redraw-one-row
   if want recording; then
     up 1280 800
-    open_ "murdock://diff$API#artifact=1"
+    open_ "murdock://diff$DOCK#artifact=1"
     press "Fill the window"
     headless x mousemove "$(px 640)" "$(px 300)" click 1; sleep 5
     headless x key space; sleep 1
     shot recording
   fi
-
-  if want setup; then
-    up 1280 1000
-    open_ "$API"
-    press "Set up"
-    away
-    shot setup 176 177 928 646
-  fi
-
-  if want kinds; then
-    git -C "$WEB" checkout -q icon-components
-    up 1280 800
-    open_ "$WEB"
-    sleep 3
-    shot kinds 888 130 352 212
-  fi
   if want pictures; then
     up 1280 800
-    open_ "murdock://diff$API#artifact=3"
+    open_ "murdock://diff$DOCK#artifact=3"
     away
-    shot pictures 0 0 1280 584
+    shot pictures 0 0 1280 612
   fi
 
   if want connect; then
@@ -122,17 +135,17 @@ desktop() {
   # Last: the repositories it chooses stay chosen, and a pull request of another then shows no stack.
   if want switcher; then
     up 1280 800
-    open_ "$API"
+    open_ "$DOCK"
     press "Back to the list"
-    press Local/ledger
-    press ledger
+    press Local/loft-pitch
+    press loft-pitch
     headless x key Up ctrl+Return; sleep 0.5
     away
-    shot switcher 0 0 544 288
+    shot switcher 0 0 544 296
   fi
 }
 
-DESKTOP="window wide recording diagram list stack setup kinds pictures connect switcher"
+DESKTOP="wide window recording diagram list stack setup kinds pictures connect switcher"
 for name in $DESKTOP; do
   want "$name" || continue
   for look in paper github-dark; do

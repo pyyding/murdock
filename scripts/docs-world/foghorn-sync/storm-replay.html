@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Storm replay</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f3f7f5; --grid: #dbe7e2; --ink: #16323b; --soft: #55707a; --trace: #1f6f8b; --water: #c9e0e6;
+    --raw: #16323b; --false: #d9480f; --false-ink: #b23a08; --false-wash: #fbdccb; --bar: #ffffff; --edge: #cfdeda;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0f1a1f; --grid: #1c2c33; --ink: #dceaed; --soft: #8fa8b0; --trace: #6cc3dd; --water: #1b3d49;
+      --raw: #c3d6da; --false: #ff8a50; --false-ink: #ffa679; --false-wash: #4a2517; --bar: #17262d; --edge: #263a42;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 15px/1.5 "Adwaita Sans", Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  main { max-width: 1120px; margin: auto; padding: 24px 26px 28px; }
+  h1 { font-size: 25px; line-height: 1.22; letter-spacing: -.02em; font-weight: 650; text-wrap: balance; }
+  h1 b { color: var(--false-ink); font-weight: 650; }
+  .lead { margin-top: 5px; color: var(--soft); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: 16px 0 10px; }
+  button, select { font: inherit; color: var(--ink); background: var(--bar); border: 1px solid var(--edge); border-radius: 9px; }
+  .play { width: 92px; padding: 7px 0; font-weight: 600; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  label { display: flex; align-items: center; gap: 10px; flex: 1 1 320px; }
+  label output { min-width: 58px; font-weight: 650; }
+  input[type=range] { flex: 1; min-width: 90px; accent-color: var(--trace); }
+  :focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; }
+  canvas { display: block; width: 100%; touch-action: pan-y; }
+  #chart { cursor: ew-resize; }
+  .key { margin-top: 8px; color: var(--soft); font-size: 14px; }
+  .key i { display: inline-block; width: 15px; height: 9px; margin-right: 8px; background: linear-gradient(to top left, var(--false) 48%, transparent 52%); opacity: .8; }
+  .ring { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--edge); }
+  .ring h2 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .ring p { color: var(--soft); margin: 2px 0 12px; max-width: 74ch; }
+  footer { margin-top: 18px; color: var(--soft); font-size: 13px; }
+  code { font: .93em ui-monospace, "Adwaita Mono", "JetBrains Mono", monospace; }
+  @media (max-width: 560px) { main { padding: 18px 14px 22px; } h1 { font-size: 21px; } }
+</style>
+<main>
+  <h1 id="said"></h1>
+  <p class="lead" id="cost"></p>
+  <div class="tools">
+    <button class="play" id="play">Play</button>
+    <label>Hold <input id="hold" type="range" min="0" max="150" value="120" aria-label="Seconds a circuit must stay open"><output id="held"></output></label>
+  </div>
+  <canvas id="chart" role="slider" tabindex="0" aria-label="Time in the storm" aria-valuemin="0" aria-valuemax="239"></canvas>
+  <p class="key"><i></i>A line hangs slack and its circuit opens. The slope counts how long. Where it reaches the dashed line, the board calls the berth vacant.</p>
+  <section class="ring">
+    <h2 id="who"></h2>
+    <p id="what"></p>
+    <canvas id="ring" role="img" aria-label="The last 512 readings of this cleat as they lie in memory"></canvas>
+  </section>
+  <footer>The readings are simulated from a seed (1027), not recorded. They are the same ones as in <code>testdata/storm.csv</code>, which <code>TestStorm</code> replays.</footer>
+</main>
+<script>
+// storm.js begins
+// The storm of the made-up foghorn-sync, 2400 readings of six cleats. storm.py puts it into the pages and writes
+// the test log of the pull request from it, so all of them tell of the same four minutes.
+const TICKS = 2400, HOLD = 120;
+const CLEATS = [
+  { berth: 1, boat: "Luik", taut: 0.92 }, { berth: 2, boat: "Kajakas", taut: 1.0 },
+  { berth: 3, boat: "Tormilind", taut: 0.96, leaves: 1384 }, { berth: 4, boat: "Pilvi", taut: 0.82 },
+  { berth: 5, boat: "Sõstar", taut: 1.0, comes: 886 }, { berth: 6, boat: "Randi", taut: 1.12 },
+];
+const FERRIES = [{ at: 260, high: 0.62 }, { at: 790, high: 0.8 }, { at: 1240, high: 0.55 }, { at: 1890, high: 1.0 }];
+function storm(seed) {
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // How high the swell runs, in metres: the wind's own, and each ferry's wake, which comes fast and goes slowly.
+  const swell = Array.from({ length: TICKS }, (_, t) => {
+    let high = 0.46 + 0.07 * Math.sin(t / 97) + 0.05 * Math.sin(t / 41 + 1);
+    for (const f of FERRIES) {
+      const d = (t - f.at) / 10;
+      if (d > 0) high += f.high * Math.min(1, d / 4) * Math.exp(-Math.max(0, d - 4) / 13);
+    }
+    return high;
+  });
+  const water = swell.map((high, t) => high * (0.5 + 0.5 * Math.sin(t / 5.2 + Math.sin(t / 60))));
+  const open = CLEATS.map((c) => {
+    const row = new Uint8Array(TICKS);
+    let t = Math.floor(random() * 20);
+    while (t < TICKS) {
+      if (swell[t] * c.taut > 0.8) {
+        // In the trough the line hangs slack for two or three seconds, longer the higher the swell.
+        const slack = Math.round((1.5 + random() * 1.2 + (swell[t] - 0.8) * 1.4) * 10);
+        row.fill(1, t, Math.min(TICKS, t + slack));
+        t += slack;
+      }
+      t += 14 + Math.floor(random() * 38);
+    }
+    // The longest one: Pilvi rides up on her fender after the last ferry.
+    if (c.berth === 4) row.fill(1, 2012, 2098);
+    if (c.comes) { row.fill(1, 0, c.comes); [0, 1, 1, 0, 1, 0, 0, 1, 0, 0, 0].forEach((v, i) => (row[c.comes + i] = v)); }
+    if (c.leaves) { row.fill(0, c.leaves - 30, c.leaves); row.fill(1, c.leaves); row.fill(0, c.leaves + 9, c.leaves + 14); }
+    return row;
+  });
+  return { swell, water, open };
+}
+// Every change of a berth when an open circuit has to last `hold` readings. With 1 the switch is believed at once.
+function changes(row, hold) {
+  const out = [];
+  let taken = false, slack = 0;
+  row.forEach((open, t) => {
+    slack = open ? slack + 1 : 0;
+    if (!open && !taken) out.push({ t, taken: (taken = true) });
+    else if (taken && slack >= hold) out.push({ t, taken: (taken = false) });
+  });
+  return out;
+}
+// storm.js ends
+const S = storm(1027), $ = (id) => document.getElementById(id);
+const chart = $("chart"), ringCanvas = $("ring");
+const slack = S.open.map((row) => { let n = 0; return Array.from(row, (o) => (n = o ? n + 1 : 0)); });
+let now = 2093, hold = HOLD, chosen = 3, playing = 0, rows = [], left = 0, scale = 1;
+
+const clock = (t) => `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, "0")}`;
+const colour = (name) => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();
+const real = (i, t) => (CLEATS[i].leaves && t >= CLEATS[i].leaves) || (CLEATS[i].comes && t < CLEATS[i].comes);
+// The berth is free though the boat still lies there.
+const wrong = (h) => CLEATS.reduce((n, _, i) => n + changes(S.open[i], h).filter((c) => !c.taken && !real(i, c.t)).length, 0);
+const longest = Math.max(...CLEATS.map((_, i) => Math.max(...slack[i].filter((_, t) => !real(i, t)))));
+
+function sized(canvas, height) {
+  const width = canvas.clientWidth, dots = devicePixelRatio || 1;
+  canvas.style.height = height + "px";
+  canvas.width = Math.round(width * dots); canvas.height = Math.round(height * dots);
+  const g = canvas.getContext("2d");
+  g.scale(dots, dots);
+  g.font = '13px "Adwaita Sans", Inter, system-ui, sans-serif';
+  g.textBaseline = "middle";
+  return [g, width];
+}
+const x = (t) => left + t * scale;
+
+function drawChart() {
+  const small = chart.clientWidth < 560, sea = small ? 74 : 88, row = small ? 52 : 60, top = sea + 14;
+  const height = top + row * CLEATS.length + 26;
+  const [g, width] = sized(chart, height);
+  const c = Object.fromEntries(["grid", "ink", "soft", "trace", "water", "raw", "false", "false-ink", "false-wash", "paper"].map((n) => [n, colour(n)]));
+  left = small ? 84 : 118;
+  scale = (width - left - 4) / TICKS;
+  g.strokeStyle = c.grid; g.lineWidth = 1;
+  for (let t = 0; t <= TICKS; t += small ? 300 : 100) {
+    const at = Math.round(x(t)) + .5;
+    g.beginPath(); g.moveTo(at, 0); g.lineTo(at, height - 24); g.stroke();
+  }
+  g.fillStyle = c.soft; g.textAlign = "center";
+  for (let t = 0; t <= TICKS; t += 600) g.fillText(clock(t), Math.min(width - 14, x(t)), height - 11);
+
+  // The sea.
+  const y = (m) => sea - 6 - m * (sea - 26) / 1.55;
+  g.beginPath(); g.moveTo(x(0), sea - 6);
+  S.swell.forEach((m, t) => g.lineTo(x(t), y(m)));
+  g.lineTo(x(TICKS), sea - 6); g.fillStyle = c.water; g.fill();
+  g.beginPath(); S.swell.forEach((m, t) => g[t ? "lineTo" : "moveTo"](x(t), y(m)));
+  g.strokeStyle = c.trace; g.lineWidth = 1.8; g.stroke();
+  g.setLineDash([3, 4]); g.strokeStyle = c.soft; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(left, y(.8)); g.lineTo(x(TICKS), y(.8)); g.stroke(); g.setLineDash([]);
+  g.textAlign = "left"; g.fillStyle = c.ink; g.fillText("Swell", 0, y(1.2)); g.fillStyle = c.soft; g.fillText("0.8 m", 0, y(.8));
+  FERRIES.forEach((f) => { g.fillText(small ? "ferry" : "ferry passes", x(f.at) - 2, 8); });
+
+  // A cleat: how long its circuit has been open climbs to the hold, and over it the board says "vacant".
+  rows = CLEATS.map((_, i) => top + i * row);
+  const most = 150, climb = row - 20;
+  CLEATS.forEach((cleat, i) => {
+    const foot = rows[i] + row - 12, up = (n) => foot - Math.min(n, most) * climb / most;
+    g.fillStyle = i === chosen ? c.ink : c.soft;
+    g.font = `${i === chosen ? 650 : 400} ${small ? 13 : 14}px "Adwaita Sans", Inter, system-ui, sans-serif`;
+    g.fillText(`${cleat.berth}  ${cleat.boat}`, 0, foot - 9);
+    let from = 0, over = real(i, 0);
+    const limit = Math.max(1, hold);
+    const spans = [];
+    slack[i].forEach((n, t) => {
+      const is = n >= limit || (real(i, 0) && n === t + 1);
+      if (is !== over) { if (over) spans.push([from, t]); from = t; over = is; }
+    });
+    if (over) spans.push([from, TICKS]);
+    spans.forEach(([a, b]) => {
+      const gone = real(i, a);
+      g.fillStyle = gone ? c.grid : c["false-wash"];
+      g.fillRect(x(a), foot - climb - 2, Math.max(1.5, x(b) - x(a)), climb + 2);
+      if (gone && x(b) - x(a) > 70) { g.fillStyle = c.soft; g.font = '13px "Adwaita Sans", Inter, system-ui, sans-serif'; g.fillText("vacant", x(a) + 8, foot - climb / 2 - 1); }
+    });
+    g.lineWidth = 1.4;
+    let t = 0;
+    while (t < TICKS) {
+      if (!slack[i][t]) { t++; continue; }
+      let end = t; while (end < TICKS && slack[i][end]) end++;
+      const away = real(i, end - 1), stays = away && end === TICKS, tall = stays ? limit : end - t;
+      if (!(cleat.comes && t === 0)) {
+        g.strokeStyle = g.fillStyle = away ? c.soft : c.false;
+        g.beginPath(); g.moveTo(x(t), foot); g.lineTo(x(t + Math.min(tall, most)), up(tall));
+        if (tall > most) g.lineTo(x(t + tall), up(most));
+        g.lineTo(x(t + tall), foot); g.closePath(); g.globalAlpha = .22; g.fill(); g.globalAlpha = 1;
+        g.beginPath(); g.moveTo(x(t), foot); g.lineTo(x(t + Math.min(tall, most)), up(tall)); g.stroke();
+      }
+      t = end;
+    }
+    g.setLineDash([2, 4]); g.strokeStyle = c.soft; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(left, Math.round(up(hold)) + .5); g.lineTo(x(TICKS), Math.round(up(hold)) + .5); g.stroke(); g.setLineDash([]);
+    if (i === 0) { g.fillStyle = c.soft; g.font = '13px "Adwaita Sans", Inter, system-ui, sans-serif'; g.fillText("hold", left + 4, up(hold) + (hold > 100 ? 10 : -9)); }
+    // The switch itself: ink while the line pulls.
+    g.fillStyle = c.raw;
+    let start = -1;
+    for (let k = 0; k <= TICKS; k++) {
+      const closed = k < TICKS && !S.open[i][k];
+      if (closed && start < 0) start = k;
+      if (!closed && start >= 0) { g.fillRect(x(start), foot + 2, Math.max(.6, x(k) - x(start)), 4); start = -1; }
+    }
+  });
+
+  g.strokeStyle = c.ink; g.lineWidth = 1.4;
+  g.beginPath(); g.moveTo(x(now), 16); g.lineTo(x(now), height - 24); g.stroke();
+  g.font = '650 13px "Adwaita Sans", Inter, system-ui, sans-serif'; g.textAlign = "center";
+  const w = 44, at = Math.max(left + w / 2, Math.min(width - w / 2, x(now)));
+  g.fillStyle = c.ink; g.beginPath(); g.roundRect(at - w / 2, height - 22, w, 21, 6); g.fill();
+  g.fillStyle = c.paper; g.fillText(clock(now), at, height - 11);
+}
+
+function drawRing() {
+  const wide = ringCanvas.clientWidth >= 640, hex = wide ? 176 : 0;
+  const cell = (ringCanvas.clientWidth - hex - 26) / 64, tall = Math.max(11, Math.min(17, cell * 1.25));
+  const [g] = sized(ringCanvas, tall * 8 + 6);
+  const next = (now + 1) % 512, faint = colour("grid"), ink = colour("raw"), warm = colour("trace"), soft = colour("soft");
+  const n = Math.max(1, hold), mono = '13px ui-monospace, "Adwaita Mono", "JetBrains Mono", monospace';
+  for (let word = 0; word < 8; word++) {
+    let value = 0n;
+    for (let bit = 0; bit < 64; bit++) {
+      const slot = word * 64 + bit, back = (next - 1 - slot + 512) % 512, t = now - back;
+      const open = t >= 0 && S.open[chosen][t] === 1;
+      if (open) value |= 1n << BigInt(bit);
+      const px = 26 + bit * cell, py = 3 + word * tall;
+      if (back < n) { g.fillStyle = colour("water"); g.fillRect(px - .2, py - 1, cell + .4, tall); }
+      g.fillStyle = open ? warm : back < n ? ink : faint;
+      if (open) g.fillRect(px + cell * .12, py + 1, cell * .76, tall - 4);
+      else g.fillRect(px + cell * .3, py + tall / 2 - 2, cell * .4, 2);
+      if (back === 0) { g.strokeStyle = ink; g.lineWidth = 1.6; g.strokeRect(px, py - .5, cell, tall - 1); }
+    }
+    g.font = mono; g.fillStyle = soft; g.textAlign = "left";
+    g.fillText(String(word), 4, 3 + word * tall + tall / 2 - 1);
+    if (wide) { g.textAlign = "right"; g.fillText(value.toString(16).padStart(16, "0"), ringCanvas.clientWidth, 3 + word * tall + tall / 2 - 1); }
+  }
+}
+
+function draw() {
+  const bad = wrong(Math.max(1, hold)), sec = (hold / 10).toFixed(1).replace(".0", "");
+  $("said").innerHTML = bad
+    ? `Held for ${sec} s, the board still loses a moored boat <b>${bad === 1 ? "once" : bad + " times"}</b>`
+    : `Held for ${sec} s, no moored boat drops off the board`;
+  const gone = changes(S.open[2], Math.max(1, hold)).find((e) => !e.taken && real(2, e.t));
+  const late = (gone.t - CLEATS[2].leaves) / 10;
+  $("cost").textContent = `On main it happens ${wrong(1)} times in these four minutes. The price: Tormilind casts off and the board says so ${late < .1 ? "at once" : late.toFixed(1) + " s later"}.`;
+  $("held").textContent = `${sec} s`;
+  const n = slack[chosen][now], c = CLEATS[chosen], away = real(chosen, now);
+  $("who").textContent = `Cleat ${c.berth}, ${c.boat}, at ${clock(now)}`;
+  $("what").textContent = (n === 0 ? "The line pulls: the berth is taken."
+    : away ? `Open for ${(n / 10).toFixed(1)} s, and ${c.boat} is not there.`
+    : n >= Math.max(1, hold) ? `Slack for ${(n / 10).toFixed(1)} s, so the berth shows as vacant with ${c.boat} still in it.`
+    : `Slack for ${(n / 10).toFixed(1)} s. ${((hold - n) / 10).toFixed(1)} s more and the berth would show as vacant.`)
+    + " Below is its ring, eight words of 64 readings. Full marks are open readings, and the shaded ones are what the filter looks at.";
+  chart.setAttribute("aria-valuenow", Math.floor(now / 10)); chart.setAttribute("aria-valuetext", clock(now));
+  drawChart(); drawRing();
+}
+
+const go = (t) => { now = Math.max(0, Math.min(TICKS - 1, Math.round(t))); draw(); };
+function stop() { cancelAnimationFrame(playing); playing = 0; $("play").textContent = "Play"; }
+$("play").onclick = () => {
+  if (playing) return stop();
+  if (now >= TICKS - 1) now = 0;
+  $("play").textContent = "Pause";
+  let was = performance.now(), at = now;
+  // Eight times as fast as the storm was.
+  const step = (t) => { at += (t - was) * .08; was = t; go(at); if (now < TICKS - 1) playing = requestAnimationFrame(step); else stop(); };
+  playing = requestAnimationFrame(step);
+};
+$("hold").oninput = (e) => { hold = +e.target.value; draw(); };
+const follow = (e) => go((e.offsetX - left) / scale);
+chart.onpointerdown = (e) => {
+  stop();
+  const i = rows.findLastIndex((y) => e.offsetY >= y);
+  if (i >= 0) chosen = i;
+  chart.setPointerCapture(e.pointerId);
+  if (e.offsetX < left) draw(); else follow(e);
+};
+chart.onpointermove = (e) => { if (chart.hasPointerCapture(e.pointerId) && e.offsetX >= left) follow(e); };
+chart.onkeydown = (e) => {
+  const by = { ArrowLeft: -10, ArrowRight: 10 }[e.key], row = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+  if (by) { stop(); go(now + by); } else if (row) { chosen = (chosen + row + 6) % 6; draw(); } else return;
+  e.preventDefault();
+};
+addEventListener("resize", draw);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+draw();
+</script>
+</html>

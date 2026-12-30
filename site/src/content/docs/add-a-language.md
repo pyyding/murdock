@@ -19,14 +19,16 @@ murdock packs status
 ```
 
 ```text
-acme/android-app  Kotlin by name
-acme/billing-api  Go by name · AsciiDoc by word
-acme/web-console  TypeScript exact
+baltic-marina-guild/foghorn-sync  Go by name
+Local/hut-firewood                Python by name · AsciiDoc by word
+Local/loft-pitch                  Rust by name
+Local/seed-drawer                 TSX and TypeScript by name
 
-here       typescript   214 files in acme/web-console
-here       go           96 files in acme/billing-api
-here       kotlin       38 files in acme/android-app
-no parser  AsciiDoc     12 files in acme/billing-api
+here       go           8 files in baltic-marina-guild/foghorn-sync
+here       markdown     3 files in baltic-marina-guild/foghorn-sync, Local/loft-pitch, Local/seed-drawer
+here       python       1 file in Local/hut-firewood
+here       rust         1 file in Local/loft-pitch
+no parser  AsciiDoc     1 file in Local/hut-firewood
 ```
 
 The first lines say what a click on a name gives you in each repository. The same line is in Settings › Repositories.
@@ -82,15 +84,15 @@ To take it all out: **Remove** in Settings › Languages, or `murdock packs remo
 Look for `tree-sitter-` and the name of your language on GitHub. Then:
 
 ```sh
-murdock packs add https://github.com/acme/tree-sitter-orbit
+murdock packs add https://github.com/baltic-marina-guild/tree-sitter-tide
 ```
 
 Murdock shows what it found and changes nothing:
 
 ```text
-pack     orbit 0.4.1
-claims   .orb
-from     https://github.com/acme/tree-sitter-orbit at v0.4.1 (e3c9cf368f68)
+pack     tide 0.4.1
+claims   .tide
+from     https://github.com/baltic-marina-guild/tree-sitter-tide at v0.4.1 (e3c9cf368f68)
 reads    colours and declarations
 source   UNKNOWN: not in Murdock's catalog; read the repository before you trust it
 ```
@@ -101,7 +103,7 @@ The repository needs a release with a `.wasm` file, and a file `highlights.scm`.
 
 | It says | Do |
 |---|---|
-| it does not say which files it reads | Name the endings: `--ext orb,orbit` |
+| it does not say which files it reads | Name the endings: `--ext tide,tides` |
 | the release has several parsers | Name one: `--wasm NAME` |
 | there is no release or no `.wasm` | Make one from a folder, below |
 | there is no highlight query | Make one from a folder, below |
@@ -116,10 +118,10 @@ For a parser without a release, or one of your own. You need the [`tree-sitter` 
 
 ```toml
 format = 1
-name = "ledger"
+name = "pilotbook"
 version = "1.0.0"
-grammar = "ledger"
-extensions = ["ledger", "journal"]
+grammar = "pilotbook"
+extensions = ["pilot", "pilotbook"]
 parser_sha256 = "…"
 ```
 
@@ -128,7 +130,7 @@ parser_sha256 = "…"
 Then add the folder:
 
 ```sh
-murdock packs install ./ledger
+murdock packs install ./pilotbook
 ```
 
 It shows the pack and asks for the same yes. To follow names in the code too, add the parser's [`tags.scm`](https://tree-sitter.github.io/tree-sitter/4-code-navigation.html) to the folder and `indexed = true` to `pack.toml`.

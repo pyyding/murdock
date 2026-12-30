@@ -492,7 +492,7 @@ mod tests {
             let [a, b] = ["After one.png", "After one.png"].map(|n| here.put(n, "image/png").unwrap());
             assert_ne!(a, b);
             assert!(
-                a.starts_with("https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/"),
+                a.starts_with("https://foghorn-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/"),
                 "{a}"
             );
             assert!(a.ends_with("/After%20one.png"), "{a}");

@@ -52,7 +52,7 @@ Most commands that read take `--json`. `murdock help --json` lists every command
 `murdock diff` gives each hunk an id, and `murdock comments` uses the same ones:
 
 ```text
-src/limits/rate_limiter.rs:pull-request:1:h1  -0,0 +1,24  +24 -0
+internal/cleat/reed.go:pull-request:142:h2  -16,17 +18,63  +49 -3  func (s State) String() string {
 ```
 
 An agent uses these ids to say which part of a change it means.

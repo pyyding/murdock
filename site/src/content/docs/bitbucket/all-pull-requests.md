@@ -12,7 +12,7 @@ covers:
 
 Murdock puts open pull requests from all the repositories you pick in one list, across Bitbucket workspaces and hosts. Click **To review** to see where someone has asked for your review.
 
-![Pull requests of three repositories in one list, each with its state](../media/list.webp)
+![Pull requests of four repositories in one list, each with its state](../media/list.webp)
 
 ## Bitbucket lists one workspace at a time
 
@@ -24,7 +24,7 @@ Pick repositories when you [connect](/docs/connect/bitbucket) or later in Settin
 
 The menu at the top narrows the list to one account or one repository. To see several at once, tick their boxes there, or hold Ctrl (⌘ on a Mac) and click their names over the list.
 
-![The menu with two of three repositories ticked, each with its count](../media/switcher.webp)
+![The menu with two of four repositories ticked, each with its count](../media/switcher.webp)
 
 ## Read the list
 
@@ -65,11 +65,11 @@ murdock prs
 ```
 
 ```text
-acme/billing-api — 4 open
-#1     PAY-412 Per-workspace rate limits on the usage endpoints     pay-412-usage-rate-limits → main  [Astrid]
-  #2     PAY-412 Honour Retry-After in the SDK client                 pay-412-retry-after → pay-412-usage-rate-limits  [Astrid]
-#3     Chart tooltips show dates in the workspace's timezone        chart-tooltip-dates → main  [Carla Mendes]
-#4     PAY-398 Empty state when a workspace has no invoices yet     pay-398-empty-invoices → main  [Astrid]
+baltic-marina-guild/foghorn-sync — 4 open
+#142   Debounce phantom cleat disconnects during heavy harbor swell debounce-cleat-disconnects → main  [Noora Halonen]
+  #143   Count the slack lines the filter held back                   count-slack-lines → debounce-cleat-disconnects  [Noora Halonen]
+#144   Drop AIS sentences with a wrong checksum                     ais-checksum → main  [Noora Halonen]
+#139   Redraw only the berth that changed                           redraw-one-row → main  [Tomasz Zieliński]
 ```
 
 It takes the same filters, and `--json` for a script.

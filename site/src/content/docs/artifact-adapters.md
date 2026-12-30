@@ -94,13 +94,13 @@ Each request and reply is a single line of JSON. A command reads the request fro
 Every request has `v` and `op`:
 
 ```json
-{"v":1,"op":"put","scope":{"forge":"bitbucket","workspace":"acme","repo":"billing-api","pr":1},"name":"after.png","type":"image/png","data":"iVBORw0…"}
+{"v":1,"op":"put","scope":{"forge":"bitbucket","workspace":"baltic-marina-guild","repo":"foghorn-sync","pr":139},"name":"after.png","type":"image/png","data":"iVBORw0…"}
 ```
 
 Every reply has `ok`:
 
 ```json
-{"ok":true,"href":"https://acme-pr-artifacts.s3.amazonaws.com/1797199955-after.png"}
+{"ok":true,"href":"https://foghorn-pr-artifacts.s3.amazonaws.com/1797199955-after.png"}
 ```
 
 | `op` | The request has | The reply has |
@@ -140,7 +140,7 @@ import base64, json, mimetypes, re, secrets, subprocess, sys
 from urllib.parse import quote, unquote
 
 AWS = ["aws", "--profile", "default", "--region", "eu-west-1"]
-BUCKET = "acme-pr-artifacts"
+BUCKET = "foghorn-pr-artifacts"
 FOLDER = "pull-requests"
 ADDRESS = f"https://{BUCKET}.s3.eu-west-1.amazonaws.com"  # "" signs each address instead
 SIGNED_DAYS = 7
@@ -222,5 +222,5 @@ Without `--connection`, they use the repository you are in. The last two list wh
 `work`: Your own place: `~/bin/upload-to-s3`.
 name     s3
 ops      put get
-serves   https://acme-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
+serves   https://foghorn-pr-artifacts.s3.eu-west-1.amazonaws.com/pull-requests/*/*
 ```

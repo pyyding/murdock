@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import { pixelsOf, pointsOf } from './pictures.mjs';
 
 const media = new URL('../src/content/docs/media/', import.meta.url);
+// The two with a page open beside the pull request need the room.
+const WIDER = { wide: 1720, window: 1600 };
 const pictures = readdirSync(media).filter((f) => f.endsWith('.webp'));
 
 test('every docs picture is taken at twice the pixels, at one of the set sizes', () => {
@@ -11,7 +13,7 @@ test('every docs picture is taken at twice the pixels, at one of the set sizes',
   for (const name of pictures) {
     const { width, height } = pointsOf(readFileSync(new URL(name, media)), name);
     if (name.startsWith('phone-')) assert.deepEqual([width, height], [402, 874], name);
-    else assert.ok(width <= (/^wide(-dark)?\.webp$/.test(name) ? 1720 : 1280), `${name} is ${width} points wide`);
+    else assert.ok(width <= (WIDER[name.replace(/(-dark)?\.webp$/, '')] ?? 1280), `${name} is ${width} points wide`);
   }
 });
 
