@@ -125,7 +125,11 @@ impl World {
                     if self.work.join(file).exists() {
                         continue;
                     }
-                    sh(&self.work, &["cherry-pick", "--empty=drop", c]);
+                    if !git_ok(&self.work, &["cherry-pick", c]) {
+                        // It stops at one that adds nothing, and `--empty=drop` came with 2.45. A clash fails here.
+                        sh(&self.work, &["diff", "--quiet", "HEAD"]);
+                        sh(&self.work, &["cherry-pick", "--skip"]);
+                    }
                 }
                 sh(&self.work, &["checkout", "-q", "main"]);
             }

@@ -145,15 +145,21 @@ pub fn repo() -> (tempfile::TempDir, std::path::PathBuf, Recording) {
         // GIT_DEFAULT_REF_FORMAT=reftable runs all of them so, with every repository a test makes itself.
         let here = if env!("CARGO_CRATE_NAME") == "ref_tables" { "reftable" } else { "files" };
         let refs = std::env::var("GIT_DEFAULT_REF_FORMAT").unwrap_or(here.into());
-        let refs = format!("--ref-format={refs}");
         // A third of the test programs have IDs of 64 digits, and GIT_DEFAULT_HASH=sha256 gives them to all. Git's own
         // default stays, as it does for a person who has one such repository among others.
         let long = env!("CARGO_CRATE_NAME").bytes().map(u32::from).sum::<u32>().is_multiple_of(3);
         let ids = std::env::var("GIT_DEFAULT_HASH").unwrap_or(if long { "sha256" } else { "sha1" }.into());
         let ids = format!("--object-format={ids}");
         std::fs::create_dir(&work).unwrap();
-        sh(tmp, &["init", "-q", "--bare", "-b", "main", &refs, &ids, origin.to_str().unwrap()]);
-        sh(&work, &["init", "-q", "-b", "main", &refs, &ids]);
+        // By the environment: a git before 2.45 has files alone, and refuses the option even for those.
+        let kept = [("GIT_DEFAULT_REF_FORMAT", refs.as_str())];
+        sh_with(tmp, &["init", "-q", "--bare", "-b", "main", &ids, origin.to_str().unwrap()], &kept);
+        sh_with(&work, &["init", "-q", "-b", "main", &ids], &kept);
+        assert_eq!(
+            refs == "reftable",
+            work.join(".git/reftable").is_dir(),
+            "this git keeps no refs in tables"
+        );
         // Murdock's own rebases commit with the repository's identity, not the machine's.
         sh(&work, &["config", "user.email", "test@example.com"]);
         sh(&work, &["config", "user.name", "Test"]);

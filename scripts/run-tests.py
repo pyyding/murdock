@@ -56,6 +56,8 @@ ENDS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 # a test starts would look through all of them, and a program that did need one would not start, which fails the run.
 LIBRARIES = "DYLD_FALLBACK_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
 PAGE = "docs/oracle.md"
+# The one program that may be left out, where git cannot make the repositories it is about.
+TABLES = "ref_tables"
 IGNORED = re.compile(r"^test (\S+)(?: - should panic)? \.\.\. ignored(?:, (.*))?$", re.M)
 RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed; (\d+) ignored", re.M)
 
@@ -131,6 +133,14 @@ class Changed:
         found = [(t, mine[law]) for t in (tests_of(job) if mine else []) if (law := t.rpartition("::")[2]) in mine]
         self.left -= {(file, t.rpartition("::")[2]) for t, file in found}
         return [one_test(job, t, again=True) for t, _ in found for _ in range(self.more)]
+
+
+def tables_here():
+    """Whether this git can keep refs in tables. Those before 2.45 cannot, and many a Mac has 2.39."""
+    with tempfile.TemporaryDirectory() as folder:
+        made = subprocess.run(["git", "init", "-q", "--ref-format=reftable", folder], capture_output=True)
+    # How git says that it does not know an option. Anything else is for the tests to meet.
+    return made.returncode != 129
 
 
 def around(job, ours=()):
@@ -265,8 +275,15 @@ def started_as(job):
 
 
 def run_all(jobs, at_once, took, built=None, laws=None):
-    changed = Changed(laws or {}, took)
-    parts = lambda job: [*one_by_one(job, took), *changed.again(job)]
+    changed, left_out = Changed(laws or {}, took), set()
+
+    def parts(job):
+        if name(job).split()[0] == TABLES and not tables_here():
+            print(f"LEFT OUT  {TABLES}: this git keeps no refs in tables, which takes 2.45", flush=True)
+            left_out.add(job["command"][0])
+            return []
+        return [*one_by_one(job, took), *changed.again(job)]
+
     if changed.left:
         print(f"laws of the files this change touches, each {changed.more} more times: {', '.join(sorted(n for _, n in changed.left))}")
     running, line, done, early = Running(), Line(took), [], []
@@ -350,7 +367,7 @@ def run_all(jobs, at_once, took, built=None, laws=None):
             failed.append((law, f"it holds by chance: {oks.count(True)} of its {len(oks)} runs here passed\n"))
     # The runs over again are the same tests.
     tests = sum(passed for job, _, passed, _ in done if "again" not in job)
-    if not tests and not failed:
+    if not tests and not failed and not left_out:
         failed.append(("nothing", "no test has that name\n"))
     # A program is as long as its tests together, however they ran.
     split = [job for job, _, _, _ in done if "test" in job and "again" not in job]
@@ -358,7 +375,7 @@ def run_all(jobs, at_once, took, built=None, laws=None):
         took[program] = round(sum(took.get(name(j), 0) for j in split if name({**j, "test": []}) == program), 1)
     for who, said in failed:
         print(f"\n---- {who} ----\n{said}")
-    print(f"{tests} tests passed in {len(jobs)} programs, {time.monotonic() - start:.0f}s", end="")
+    print(f"{tests} tests passed in {len(jobs) - len(left_out)} programs, {time.monotonic() - start:.0f}s", end="")
     print(f"; FAILED: {', '.join(who for who, _ in failed)}" if failed else "", flush=True)
     return not failed
 

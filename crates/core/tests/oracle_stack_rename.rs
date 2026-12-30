@@ -608,7 +608,13 @@ fn host_law(c: &HostCase, fired: &mut Fired) -> Result<(), String> {
         }
         let writes = fake.writes().len();
         let had_from = on_origin(&from);
-        let refs = |of: &str| sh(&work, &["for-each-ref", "--exclude=refs/murdock/undo", of]);
+        let refs = |of: &str| {
+            let all = sh(&work, &["for-each-ref", of]);
+            all.lines()
+                .filter(|l| !l.contains("\trefs/murdock/undo/"))
+                .map(|l| format!("{l}\n"))
+                .collect::<String>()
+        };
         let (ours, origins) = (|| refs("refs/heads") + &refs("refs/murdock"), || refs("refs/remotes"));
         let (ours_before, origins_before) = (ours(), origins());
         let shown = [p.does(), p.plain()].concat().join("\n");

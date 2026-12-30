@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 
@@ -99,6 +100,17 @@ class Tests(Folder):
         ready = self.program("ready", f"touch started; echo '{PASSED}'")
         ok, said = self.beside_a_build([app, ready], [app, ready], built="built")
         self.assertTrue(ok, said)
+
+    def test_tests_of_refs_in_tables_are_left_out_aloud_where_git_has_none(self):
+        for knows, says in ((129, "LEFT OUT  ref_tables"), (128, "2 tests passed in 1 programs"), (0, "2 tests passed in 1 programs")):
+            job = self.program("ref_tables", f"echo '{PASSED}'")
+            old = self.at / f"old-{knows}"
+            old.mkdir()
+            Path(self.program("git", f"exit {knows}")["command"][0]).rename(old / "git")
+            with self.subTest(knows=knows), unittest.mock.patch.dict(os.environ, PATH=f"{old}:{os.environ['PATH']}"):
+                ok, said = self.run_all(job)
+                self.assertTrue(ok, said)
+                self.assertIn(says, said)
 
     def test_no_result_counts_after_a_build_that_failed(self):
         ready = self.program("ready", f"touch started; echo '{PASSED}'")

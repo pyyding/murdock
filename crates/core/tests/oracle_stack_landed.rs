@@ -88,8 +88,13 @@ fn shared(work: &Path, on: &str, b: &str) -> Option<String> {
 
 /// What `theirs` did since `since`, done to `ours`. None where the two clash.
 fn merged(work: &Path, since: &str, ours: &str, theirs: &str) -> Option<String> {
-    let since = format!("--merge-base={since}");
-    let args = ["merge-tree", "--write-tree", &since, ours, theirs];
+    // A first commit stands on none.
+    if !there(work, since) {
+        return None;
+    }
+    // Each one's files right over `since`: a git before 2.40 takes no base by name.
+    let over = |of: &str| sh(work, &["commit-tree", &format!("{of}^{{tree}}"), "-p", since, "-m", "over"]);
+    let args = ["merge-tree", "--write-tree", &over(ours), &over(theirs)];
     git_ok(work, &args).then(|| sh(work, &args))
 }
 
@@ -268,17 +273,19 @@ proptest! {
             }
         }
         let shallow = t.path().join("shallow");
-        let (from, depth) = (format!("file://{}", work.display()), format!("--depth={depth}"));
-        sh(&work, &["clone", "-q", "--no-single-branch", &depth, &from, shallow.to_str().unwrap()]);
+        let from = format!("file://{}", work.display());
+        let deep = |more: usize| format!("--depth={}", depth + more);
+        sh(&work, &["clone", "-q", "--no-single-branch", &deep(0), &from, shallow.to_str().unwrap()]);
         for (b, _) in STACK.iter().chain([&("main", "")]).filter(|(b, _)| there(&work, b)) {
             sh(&shallow, &["update-ref", &format!("refs/heads/{b}"), &format!("refs/remotes/origin/{b}")]);
         }
         let git = unkept(&shallow);
-        for _ in 0..3 {
+        for n in 1..=3 {
             for (what, said, so) in said_and_so(&shallow, &git, &bases(&work, &cut)) {
                 prop_assert!(so || !said, "in a shallow clone: {}", what);
             }
-            sh(&shallow, &["fetch", "-q", "--deepen=3"]);
+            // Not `--deepen`, by which git 2.39 may cut a history shorter than it was.
+            sh(&shallow, &["fetch", "-q", &deep(3 * n)]);
         }
     }
 }

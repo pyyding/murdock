@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 9a553daf2519190ff36a2629e65f5eacd7b3981d20401f4b8e270dc2af9c8c16 # shrinks to steps = [(5, Back(3)), (5, Amend)], depth = 1
 cc 0a928841777b204977132967774ddb0bb442d3e832e62fd11305df97d3e1013a # shrinks to steps = [(5, Back(3)), (5, Amend)], depth = 1
+cc 4be173012434ec8d404fa98c3f128d76b9e4dd877cb9c170139fc3826e9127ca # shrinks to steps = [(0, Back(2)), (0, Back(2))], depth = 3

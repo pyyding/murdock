@@ -70,7 +70,7 @@ impl Git {
         }
         for name in deeper {
             let Some(tag) = tags.get_mut(name).filter(|tag| tag.commit.is_empty()) else { continue };
-            match self.commit_id(&tag.from).and_then(|id| self.commit_of(&id)) {
+            match self.commit_of(&tag.from) {
                 Ok(commit) => (tag.commit, tag.subject) = (commit.sha, commit.message.subject),
                 Err(_) => drop(tags.remove(name)),
             }

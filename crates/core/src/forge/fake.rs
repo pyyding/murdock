@@ -677,7 +677,10 @@ fn land(s: &mut State, id: u64, req: &MergeRequest) -> Result<PullRequest> {
             let out = |args: &[&str]| made(args, &mut std::iter::empty());
             let mut on = out(&["rev-parse", &format!("refs/heads/{}", pr.lands_on())])?;
             for c in out(&["rev-list", "--reverse", &format!("{on}..{head}")])?.lines() {
-                let tree = out(&["merge-tree", "--write-tree", &format!("--merge-base={c}^"), &on, c])?;
+                // The files of `on` right over what `c` stands on: a git before 2.40 takes no base by name.
+                let beside =
+                    out(&["commit-tree", &format!("{on}^{{tree}}"), "-p", &format!("{c}^"), "-m", "beside"])?;
+                let tree = out(&["merge-tree", "--write-tree", &beside, c])?;
                 let words = out(&["log", "-1", "--format=%B", c])?;
                 // Who wrote it and when goes along, as on every host.
                 let author = out(&["log", "-1", "--format=%an%n%ae%n%at +0000", c])?;
