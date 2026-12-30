@@ -442,7 +442,7 @@ fn what_is_asked_beside_a_pull_request_changes_no_word() {
     for (args, call, first) in
         [(["pr", "1"], "get_pr", "the pull request"), (["builds", "1"], "builds", "the builds")]
     {
-        let why = format!("error: Bitbucket 503 (request failed) on fake://{call}: 503 {first}\n");
+        let why = format!("error: Bitbucket 503 (request failed) on fake://{call}: {first}\n");
         let said = (Some(1), String::new(), why);
         assert_eq!(failing(&args, both), said, "{args:?}");
     }

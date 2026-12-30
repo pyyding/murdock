@@ -933,7 +933,10 @@ fn asking_again_for_one_pull_request_names_the_commit_that_was_asked_for() {
     assert!(matches!(press(Some(head.clone()), false), Merge::Unknown { .. }));
     forge.refuse_next("merge", 1, "409 not now");
     let refused = press(None, true);
-    assert!(matches!(&refused, Merge::Unknown { why, .. } if why.contains("409 not now")), "{refused:?}");
+    assert!(
+        matches!(&refused, Merge::Unknown { why, .. } if why.contains("409") && why.contains("not now")),
+        "{refused:?}"
+    );
     assert!(matches!(press(Some(head.clone()), false), Merge::Unknown { .. }));
     assert_eq!(forge.calls("merge"), 2, "a plain press still waits");
     assert!(matches!(press(None, true), Merge::Landed(_)));

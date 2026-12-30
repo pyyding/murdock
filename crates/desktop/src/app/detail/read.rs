@@ -1477,7 +1477,7 @@ pub(in crate::app) mod follows_writes {
         for clicks in [false, true] {
             comment.update(cx, |f, cx| f.set_text("so far", cx));
             main.update(cx, |m, cx| {
-                m.running.merge = None;
+                m.running.merge.shut();
                 crate::frames::notify(cx);
             });
             cx.run_until_parked();
@@ -1561,7 +1561,7 @@ pub(in crate::app) mod follows_writes {
         for marked in [true, false] {
             main.update(cx, |m, cx| {
                 m.window.enter.marked = marked;
-                m.running.merge = None;
+                m.running.merge.shut();
                 crate::frames::notify(cx);
             });
             cx.run_until_parked();
@@ -1646,7 +1646,7 @@ pub(in crate::app) mod follows_writes {
                 assert!(main.read_with(cx, |m, _| failed(m)) > told, "{what} says so, changed: {changed}");
                 fake.forget_failures();
                 main.update(cx, |m, cx| {
-                    m.running.merge = None;
+                    m.running.merge.shut();
                     m.cards.close_card(cx)
                 });
             }

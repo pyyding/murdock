@@ -42,6 +42,7 @@ pub struct Dialog {
     room: Box<dyn FnOnce(Div) -> Div>,
     shuts: Option<Shuts>,
     still: bool,
+    stands: bool,
     waits: bool,
 }
 
@@ -72,6 +73,7 @@ impl Dialog {
             room: Box::new(|room| room),
             shuts: None,
             still: false,
+            stands: false,
             waits: false,
         }
     }
@@ -91,6 +93,12 @@ impl Dialog {
     /// It is there and gone at once: one that is opened many times a minute, or is a page.
     pub fn still(mut self) -> Self {
         self.still = true;
+        self
+    }
+
+    /// It is in its place from its first frame, so that a press on it lands where it was seen. It goes as any other.
+    pub fn stands(mut self) -> Self {
+        self.stands = true;
         self
     }
 
@@ -128,6 +136,12 @@ impl<T> Default for Held<T> {
     }
 }
 
+impl<T> From<Option<T>> for Held<T> {
+    fn from(it: Option<T>) -> Self {
+        Self { it, was: None }
+    }
+}
+
 impl<T> std::ops::Deref for Held<T> {
     type Target = Option<T>;
 
@@ -143,6 +157,11 @@ impl<T> Held<T> {
 
     pub fn as_mut(&mut self) -> Option<&mut T> {
         self.it.as_mut()
+    }
+
+    /// It goes elsewhere, and nothing of it is left to see here.
+    pub fn take(&mut self) -> Option<T> {
+        self.it.take()
     }
 
     /// It is closed, and here is what it was about.
@@ -709,8 +728,8 @@ impl<L> Card<L> {
     }
 
     fn comes(&mut self, dialog: Dialog, now: Instant, moves: bool) -> AnyElement {
-        let level = self.turns(true, now, moves && !dialog.still);
-        let Dialog { layer, dim, ground, card, room, shuts, still, waits } = dialog;
+        let level = self.turns(true, now, moves && !dialog.still && !dialog.stands);
+        let Dialog { layer, dim, ground, card, room, shuts, still, waits, .. } = dialog;
         let at = Rc::default();
         self.waits = waits;
         self.last = Some(Last { layer, dim, ground, still, at: Rc::clone(&at) });

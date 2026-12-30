@@ -51,7 +51,7 @@ enum Kind {
 pub(super) struct Told {
     kind: Kind,
     tone: Tone,
-    said: Said,
+    pub(super) said: Said,
     pub(super) full: String,
     prompt: Option<String>,
     pub(super) action: Option<ToastAct>,
@@ -445,7 +445,9 @@ impl Main {
             return;
         }
         let mut said = notice::split(text);
-        if let Some(line) = line {
+        // A host says no for more than the token, and says itself what for.
+        let own = line == notice::kind_line(ErrorKind::Scope) && notice::host_said(text).is_some();
+        if let Some(line) = line.filter(|_| !own) {
             said.detail = Some(line.to_string());
         }
         if let Some(by_hand) = by_hand {

@@ -187,7 +187,7 @@ pub(super) struct Running {
     pub(super) limited_until: Option<u64>,
     /// The worktrees that go once the sync after a merge has ended: the repository, pull request and branch of each.
     pub(super) remove_after_sync: Vec<(usize, u64, String, std::path::PathBuf)>,
-    pub(super) merge: Option<MergePreview>,
+    pub(super) merge: murdock_kit::dialog::Held<MergePreview>,
     pub(super) merge_strategy: MergeStrategy,
     pub(super) pending_merge: Option<(usize, u64)>,
     /// The page whose merge ran nothing, as something moved first: its card comes back once the list is read.
@@ -205,6 +205,8 @@ pub(super) struct Running {
 
 pub(super) struct Cards {
     pub(super) flow_card: Option<super::flowcard::FlowCard>,
+    /// The one in front goes behind as it is pressed, and is seen to go as it was.
+    pub(super) flow_drawn: crate::popup::Kept<super::flowcard::FlowCard>,
     pub(super) cards_behind: Vec<super::flowcard::FlowCard>,
     /// The windows of merges that stopped, until each is tried again.
     pub(super) stopped: Vec<super::flowcard::FlowCard>,

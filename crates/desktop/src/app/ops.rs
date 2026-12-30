@@ -454,7 +454,7 @@ fn follows(t: &Theme, first: Vec<String>, after: &After) -> Div {
 }
 
 /// Lines that are not read yet, each in the room it will have. In the first moment they are only that room.
-fn unread(id: &'static str, widths: &[f32], t: &Theme) -> impl IntoElement + use<> {
+pub(super) fn unread(id: &'static str, widths: &[f32], t: &Theme) -> impl IntoElement + use<> {
     let line = |w: &f32| {
         let ink = crate::ui::skeleton_block_at(t, "merge").w(px(*w)).h(px(9.)).max_w_full(); // glyph: as high as its letters.
         div().h(px(LINE)).flex().items_center().child(ink)
@@ -717,7 +717,7 @@ fn leave_card(says: &'static str, sent: bool, cx: &mut Context<Main>) -> Button 
 }
 
 fn merge_window(t: &Theme, card: Div, cx: &mut Context<Main>) -> Modal {
-    modal(t, card, crate::layer::DIALOG).still().waits().shuts(cx.listener(
+    modal(t, card, crate::layer::DIALOG).stands().waits().shuts(cx.listener(
         |this, _: &gpui::MouseDownEvent, _, cx| {
             if !this.ops.any() {
                 this.running.close_merge_preview(cx);
@@ -1388,7 +1388,7 @@ impl Main {
     }
 
     pub(super) fn open_whole_stack(&mut self, cx: &mut Context<Self>) {
-        self.running.merge = None;
+        self.running.merge.shut();
         self.open_merge(true, cx);
     }
 
@@ -1522,7 +1522,7 @@ impl Main {
             tasks: reading_targets,
             tree: worktree.is_some(),
         };
-        self.running.merge = Some(MergePreview {
+        self.running.merge.open(MergePreview {
             head: pr.source_commit.clone(),
             here: stood,
             into: pr.lands_on().to_string(),
@@ -1656,13 +1656,13 @@ impl Main {
 
     /// The host's answer the merge card is drawn from, and whether it stands.
     pub(in crate::app) fn card_rules(&self) -> Option<(Judged<'_>, bool)> {
-        let m = self.running.merge.as_ref().filter(|m| m.asks_rules())?;
+        let m = self.running.merge.drawn().filter(|m| m.asks_rules())?;
         self.rules_of(m.repo, self.card_pr()?)
     }
 
     /// What the merge card of one pull request was told of the builds of its newest commit.
     fn card_newest(&self) -> Option<Newest> {
-        let m = self.running.merge.as_ref().filter(|m| m.stack.is_none() && !m.again)?;
+        let m = self.running.merge.drawn().filter(|m| m.stack.is_none() && !m.again)?;
         self.rules_held(m.repo, m.id)?.answer.as_ref()?.newest_of(self.card_pr()?)
     }
 
@@ -1672,7 +1672,7 @@ impl Main {
     }
 
     fn card_pr(&self) -> Option<&murdock_core::forge::PullRequest> {
-        let m = self.running.merge.as_ref()?;
+        let m = self.running.merge.drawn()?;
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
         c.pr.as_ref().filter(|pr| pr.id == m.id)
     }
@@ -1680,7 +1680,7 @@ impl Main {
     /// Why the merge card's button waits: the host is being asked. One that does not answer holds
     /// nothing up, as then nothing is known and the merge is sent.
     pub(in crate::app) fn card_checks(&self) -> Option<&'static str> {
-        let m = self.running.merge.as_ref().filter(|m| m.asks_rules())?;
+        let m = self.running.merge.drawn().filter(|m| m.asks_rules())?;
         (!self.rules_stand(m.repo, self.card_pr()?)).then_some("The host is asked whether it can merge")
     }
 
@@ -1961,20 +1961,22 @@ impl Main {
         }
         let told = self.card_newest().map(Told::of).unwrap_or_default();
         let over_rules_told = rules.is_some_and(|r| r.over().is_some());
-        let Some(m) = self.running.merge.take_if(|m| m.moved(&now).is_none()) else { return };
+        let Some(m) = self.running.merge.as_ref().filter(|m| m.moved(&now).is_none()) else { return };
         let strategy =
             if lone_commit(landing, &offered) { MergeStrategy::Squash } else { self.running.merge_strategy };
         let req = MergeRequest { told, ..m.request(strategy, cx) };
         let moving = m.tasks.as_ref().and_then(|t| t.moving()).and_then(|t| t.landed(&[m.id]));
-        self.remember_merge_picks(m.repo, m.stack.is_some(), m.picked_tasks(), cx);
-        self.running.remove_after_sync.retain(|(repo, id, ..)| (*repo, *id) != (m.repo, m.id));
-        if let (true, Some(path)) = (m.remove_worktree, &m.worktree) {
-            self.running.remove_after_sync.push((m.repo, m.id, m.branch.clone(), path.clone()));
-        }
+        let (id, picks) = (m.id, (m.stack.is_some(), m.picked_tasks()));
+        let goes = m.worktree.as_ref().filter(|_| m.remove_worktree);
+        let goes = goes.map(|path| (repo, id, m.branch.clone(), path.clone()));
         let agreed = m.after.as_ref().map(|f| f.squash.tree_stays.agreed.clone());
-        let shown = m.shown();
-        let asked = MergeAsked { into: m.into, req, shown, over_rules_told, again: m.again, agreed };
-        self.merge_pr(m.repo, m.id, asked, moving, cx);
+        let (into, shown) = (m.into.clone(), m.shown());
+        let asked = MergeAsked { into, req, shown, over_rules_told, again: m.again, agreed };
+        self.running.merge.shut();
+        self.remember_merge_picks(repo, picks.0, picks.1, cx);
+        self.running.remove_after_sync.retain(|(r, pr, ..)| (*r, *pr) != (repo, id));
+        self.running.remove_after_sync.extend(goes);
+        self.merge_pr(repo, id, asked, moving, cx);
     }
 
     fn set_auto_merge(&mut self, press: AutoMerge, strategy: MergeStrategy, cx: &mut Context<Self>) {
@@ -2076,7 +2078,7 @@ impl Main {
         let what = format!("fold {branch} into {parent}");
         let planned = plan.steps();
         let shown = plan.clone();
-        self.running.merge = None;
+        self.running.merge.shut();
         let queued = self.running.queued;
         let title = format!("Fold {branch} into {parent}");
         let card = self.cards.show_running(repo, title, planned, self.ops.would_wait(&spec), cx);
@@ -2091,7 +2093,7 @@ impl Main {
             |report| report.outcome(),
             move |this, result, cx| match result {
                 Ok(report) => {
-                    this.running.merge = None;
+                    this.running.merge.shut();
                     if let Some(r) = this.repos.get_mut(repo) {
                         r.read.outdated_by_write();
                         this.rebuild_list();
@@ -2161,7 +2163,7 @@ impl Main {
             repo,
             branch: Some(top.branch.clone()),
         };
-        self.running.merge = None;
+        self.running.merge.shut();
         if self.ops.would_wait(&spec) {
             let start = move |this: &mut Self, cx: &mut Context<Self>| {
                 this.run_stack_merge(repo, (plan, agreed), on, moving, cx)
@@ -2222,7 +2224,8 @@ impl Main {
         let (title, step) = (format!("Merge #{id} into {}", merge.into), title::merge_pr(id, &merge.into));
         self.tries_again(repo, &[id]);
         let card = self.cards.show_running(repo, title, vec![step], self.ops.would_wait(&spec), cx);
-        self.cards.is_merge(card.or_else(|| self.cards.live_id(repo)), id, vec![id]);
+        let its = card.or_else(|| self.cards.live_id(repo));
+        self.cards.is_merge(its, id, vec![id]);
         self.run_op(
             spec,
             move || {
@@ -2279,7 +2282,10 @@ impl Main {
                         on: id,
                     });
                     match after {
-                        Some(_) => this.mark_merged(repo, &[id]),
+                        Some(_) => {
+                            its.into_iter().for_each(|card| this.cards.merged_so_far(card, vec![id]));
+                            this.mark_merged(repo, &[id])
+                        }
                         None => this.answer(format!("told the host to merge #{}", pr.id)),
                     }
                     let landing =
@@ -2450,7 +2456,7 @@ impl Main {
     }
 
     pub(super) fn merge_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
-        let m = self.running.merge.as_ref()?;
+        let m = self.running.merge.drawn()?;
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
         let pr = c.pr.as_ref().filter(|pr| pr.id == m.id)?;
         let push = self.push_view(m.repo, c);
@@ -2881,7 +2887,7 @@ impl Main {
         let (lands, total) = plan.map(|p| (p.steps.len(), p.chain_len())).unwrap_or((0, 0));
         let prs = |n: usize| format!("{n} pull request{}", plural(n));
 
-        let m = self.running.merge.as_ref()?;
+        let m = self.running.merge.drawn()?;
         let foot = self.foot_of(repo, &m.branch);
         let full = self.home.stack_chain_at(repo, &m.branch).len();
         let trunk = plan.map_or(foot.as_str(), |p| p.trunk.as_str());
@@ -3124,9 +3130,14 @@ impl Main {
             (None, None) => failed.clone().unwrap_or_else(|| "Reading what would fold…".to_string()),
         };
         let stuck = failed.is_some() && first.is_none();
-        let mut card = dialog("fold", DialogWidth::Medium)
-            .title(head)
-            .about(div().when(stuck, |d| d.text_color(t.error)).child(select::read(sentence)));
+        let sentence = div()
+            .typeset(t, Role::SmallMuted)
+            .when(stuck, |d| d.text_color(t.error))
+            .child(select::read(sentence));
+        let mut card = dialog("fold", DialogWidth::Medium).high(m.high).title(head).child(sentence);
+        if planning {
+            card = card.child(unread("fold-unread", &[320., 260., 200.], t));
+        }
         if let Some(OpenTwice { run, .. }) = first {
             card = card.child(
                 div()
@@ -3228,7 +3239,7 @@ impl super::state::Running {
     }
 
     fn nothing_merged_line(&self, t: &Theme) -> Option<Div> {
-        let card = self.merge.as_ref()?;
+        let card = self.merge.drawn()?;
         let of = |(repo, pr, _): &&(usize, u64, String)| (*repo, *pr) == (card.repo, card.id);
         let (.., says) = self.nothing_merged.as_ref().filter(of)?;
         let line = div().type_size(Size::Small).text_color(Tone::Warning.color(t));
@@ -3236,7 +3247,7 @@ impl super::state::Running {
     }
 
     pub(super) fn close_merge_preview(&mut self, cx: &mut Context<Main>) {
-        self.merge = None;
+        self.merge.shut();
         self.nothing_merged = None;
         crate::frames::notify(cx);
     }
@@ -3566,7 +3577,9 @@ pub(super) mod asked_merge_wiring {
                 crate::frames::notify(cx);
             });
             cx.run_until_parked();
-            assert!(cx.debug_bounds("button confirm-fold").is_some(), "the card is up");
+            let mut still =
+                crate::app::keyboard::tests::Still::of(&["button confirm-fold", "button cancel-merge"]);
+            still.holds(cx, "as it opens");
             down(cx, SENDS, false);
             up(cx, "enter");
             cx.run_until_parked();
@@ -3579,6 +3592,7 @@ pub(super) mod asked_merge_wiring {
                 m.window_turned(true, cx);
             });
             cx.run_until_parked();
+            still.holds(cx, "with a command to run first");
             main.read_with(cx, |m, _| {
                 let plan = m.running.merge.as_ref().unwrap().fold.as_ref().unwrap().plan.as_ref().unwrap();
                 assert!(plan.as_ref().err().is_none_or(|e| !e.is::<OpenTwice>()), "it says the same still");
@@ -3589,6 +3603,7 @@ pub(super) mod asked_merge_wiring {
                 crate::frames::notify(cx);
             });
             cx.run_until_parked();
+            still.holds(cx, "with its plan");
             main.update_in(cx, |m, window, cx| {
                 let title = m.running.merge.as_ref().unwrap().subject.read(cx).focus_handle.clone();
                 window.focus(&title, cx);
@@ -3627,7 +3642,7 @@ pub(super) mod asked_merge_wiring {
                 m.home.top = vec![0];
                 m.reread_list();
                 assert_eq!(m.foot_of(0, "over"), into);
-                m.running.merge = None;
+                m.running.merge.shut();
                 m.open_merge_preview(cx);
                 crate::frames::notify(cx);
             });
@@ -3707,7 +3722,7 @@ pub(super) mod asked_merge_wiring {
                 let mut page = crate::change::tests::pr_change(Vec::new());
                 page.pr = Some(forge.get_pr(id).unwrap());
                 m.deliver(&DetailKey::Pr { repo: 0, id }, Ok(page), cx);
-                m.running.merge = None;
+                m.running.merge.shut();
                 m.open_merge_preview(cx);
                 let mut held = RulesHeld::default();
                 held.settle(Answer::ask(&*fake, id).1, None, &*fake);
@@ -3754,7 +3769,7 @@ pub(super) mod asked_merge_wiring {
                     m.repos.session(0).unwrap().newest_builds(&pr, forge.builds(id)).unwrap();
                 page.pr = Some(pr);
                 m.deliver(&DetailKey::Pr { repo: 0, id }, Ok(page), cx);
-                m.running.merge = None;
+                m.running.merge.shut();
                 m.reading.rules = Vec::new();
                 m.open_merge_preview(cx);
             });
@@ -3887,7 +3902,7 @@ pub(super) mod asked_merge_wiring {
             assert_eq!(m.reading.detail_key, Some(DetailKey::Pr { repo: 0, id }));
             assert_eq!(m.running.ask_again, Some((0, id)));
             assert_eq!(m.cards.asked.len(), 1, "still followed until it is sent");
-            m.running.merge = None;
+            m.running.merge.shut();
             press(m, id, true, cx);
             assert!(m.cards.asked.is_empty(), "the second request follows it now");
         });

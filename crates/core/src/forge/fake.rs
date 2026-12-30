@@ -1057,6 +1057,8 @@ pub(crate) fn refused(call: &str, refusal: Refusal, tracker: bool) -> anyhow::Er
     }
     let status = message.split_whitespace().next().and_then(|s| s.parse::<u16>().ok()).filter(|s| *s >= 400);
     let Some(status) = status else { return anyhow!("{message}") };
+    // The code is the answer's own, and is not in what a host says.
+    let message = message.split_once(' ').map_or(message.as_str(), |(_, says)| says);
     let body = serde_json::json!({ "error": { "message": message }, "errorMessages": [message] }).to_string();
     let url = format!("fake://{call}");
     match tracker {

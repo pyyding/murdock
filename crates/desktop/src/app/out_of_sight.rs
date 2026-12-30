@@ -60,7 +60,8 @@ impl Pressed<'_> {
         self.does(|m, window, cx| {
             m.settings = None;
             m.window.keys_open = false;
-            (m.composer, m.running.merge) = (None, None);
+            m.composer = None;
+            m.running.merge.shut();
             m.sheet.shut();
             m.close_palette(cx);
             m.close_history(cx);

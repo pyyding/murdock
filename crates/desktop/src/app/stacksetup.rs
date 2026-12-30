@@ -396,9 +396,9 @@ impl Main {
             .when(s.refreshing || s.warning.is_some() || !s.stack.is_empty(), |d| d.child(preview(t, s)));
         let primary = if blocked {
             button("stack-setup-again", "Check again")
+                .room_for(["Turn on stack merges"])
                 .small()
                 .primary()
-                .icon(Icon::Refresh)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let Some((repo, target)) =
                         this.running.stack_setup.as_ref().map(|s| (s.repo, s.target.clone()))
@@ -410,13 +410,16 @@ impl Main {
                 .into_any_element()
         } else {
             button("stack-setup-on", "Turn on stack merges")
+                .room_for(["Turn on stack merges"])
                 .small()
                 .primary()
                 .disabled_because(s.editor.as_ref().map(|_| "Add the base or cancel the edit first"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_stack_setup(true, cx)))
                 .into_any_element()
         };
+        let high = if s.host == murdock_core::forge::ProviderKind::GitHub { HIGH_NATIVE } else { HIGH };
         let card = dialog("stack-setup", DialogWidth::Wide)
+            .high(high)
             .title(format!("Set up stack merges · {name}"))
             .about(self.setup_about(s, t))
             .child(div().flex().gap_5().child(left).child(right))
@@ -432,6 +435,7 @@ impl Main {
             .draw(t);
         Some(
             modal(t, card, crate::layer::OVER_DIALOG)
+                .stands()
                 .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.close_stack_setup(cx))),
         )
     }
@@ -777,6 +781,9 @@ impl Main {
     }
 }
 
+// grid: all of it with a rule that asks for something. Where the host merges stacks itself there is less.
+const HIGH: f32 = 680.;
+const HIGH_NATIVE: f32 = 480.;
 // grid: the checklist's column.
 const LEFT_W: f32 = 420.;
 // grid: a row of the log, tall enough for its dot and a line of meta text.
@@ -1161,6 +1168,38 @@ mod tests {
         }))
         .unwrap();
         BranchInfo { base, stacked: onto != "main", ..of_pull_request(&pr, "main") }
+    }
+
+    /// What the host and git say after the sheet opened moves none of its buttons, also where one says something else.
+    #[gpui::test]
+    fn what_is_read_moves_no_button(cx: &mut TestAppContext) {
+        let (main, cx, ..) = crate::app::ops::asked_merge_wiring::window(cx);
+        main.update(cx, |m, cx| {
+            m.settings = None;
+            m.open_stack_setup(0, None, cx);
+        });
+        let mut later = crate::app::keyboard::tests::Still::of(&["button stack-setup-later"]);
+        let mut shown = |cx: &mut VisualTestContext, change: fn(&mut StackSetup), says: &str| {
+            main.update(cx, |m, cx| {
+                change(m.running.stack_setup.as_mut().unwrap());
+                crate::frames::notify(cx);
+            });
+            (0..12).for_each(|_| crate::app::keyboard::tests::later(cx, 30));
+            later.holds(cx, says);
+        };
+        shown(cx, |s| (s.history, s.refreshing) = (None, true), "as it opens");
+        shown(
+            cx,
+            |s| (s.history, s.refreshing) = (Some(Err("no answer. ".repeat(40))), false),
+            "with no history",
+        );
+        shown(cx, |s| s.warning = Some("They go to another base. ".repeat(40)), "with a warning");
+        let refused: fn(&mut StackSetup) = |s| {
+            (s.caps.strategies_read, s.caps.merge_strategies) = (true, Vec::new());
+            s.commits = Commits::One;
+        };
+        shown(cx, refused, "with a rule that refuses");
+        assert!(cx.debug_bounds("button stack-setup-again").is_some(), "it says another thing");
     }
 
     /// A team where `test` has its own pull request to main, and two changes sit on it.

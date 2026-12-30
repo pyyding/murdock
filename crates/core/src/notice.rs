@@ -56,6 +56,9 @@ pub fn plain(text: &str) -> std::borrow::Cow<'_, str> {
     if let Some((said, _)) = text.split_once(GIT_SAID) {
         return said.into();
     }
+    if let Some((doing, says)) = host_said(text) {
+        return format!("{doing}{says}").into();
+    }
     let ran = |at: usize| {
         let named = at == 0 || text[..at].ends_with([' ', '(', '\n']);
         let sub = text[at + 4..].chars().next().is_some_and(|c| c.is_ascii_lowercase() || c == '-');
@@ -72,6 +75,40 @@ pub fn plain(text: &str) -> std::borrow::Cow<'_, str> {
     // What it was doing for itself is nothing to a person.
     let doing = text[..at].trim_end_matches("asking origin where its branches are: ");
     format!("{doing}{}", in_words(said)).into()
+}
+
+/// What was being done, and what the host said no with in its own words: without its code and the address that was asked.
+/// The merge of one is not named again, as all that says this names it.
+pub fn host_said(text: &str) -> Option<(&str, &str)> {
+    let text = text.split_once(GIT_SAID).map_or(text, |(said, _)| said);
+    let (at, says) = ["Bitbucket ", "github ", "gitlab ", "Jira "].iter().find_map(|host| {
+        let at = text
+            .match_indices(host)
+            .map(|(at, _)| at)
+            .find(|at| text[..*at].is_empty() || text[..*at].ends_with([' ', '\n']))?;
+        let rest = &text[at + host.len()..];
+        let code =
+            rest.get(..3).filter(|code| code.starts_with('4') && code.bytes().all(|b| b.is_ascii_digit()))?;
+        let rest = &rest[code.len()..];
+        let says = match rest.strip_prefix(": ") {
+            Some(says) => says,
+            None => {
+                rest.strip_prefix(" (")?
+                    .split_once(") on ")?
+                    .1
+                    .split_once(": ")
+                    .filter(|(url, _)| !url.contains(' '))?
+                    .1
+            }
+        };
+        // A body that holds no sentence, or only the name of the code, says less than the code.
+        let bare = says.trim_start_matches(code).trim().trim_end_matches('.');
+        let bare = ["", "Forbidden", "Unauthorized", "Not Found", "Bad Request", "Conflict"].contains(&bare);
+        (!bare && !says.starts_with(['{', '<'])).then_some((at, says))
+    })?;
+    let doing = &text[..at];
+    let merges = doing.rfind("merging #").filter(|at| doing[*at..].contains(" → "));
+    Some((&doing[..merges.unwrap_or(at)], says))
 }
 
 /// The same as a sentence of its own.
@@ -126,6 +163,15 @@ pub fn origin_away(text: &str) -> bool {
 }
 
 pub fn split(text: &str) -> Said {
+    // What was done is the title, however much that is, and under it the host has the first word.
+    if let Some((doing, says)) = host_said(text.trim())
+        && let doing = doing.trim_end_matches([':', ' '])
+        && !doing.is_empty()
+        && doing.len() <= TITLE_MAX
+        && !doing.contains('\n')
+    {
+        return Said { title: capitalised(doing), detail: Some(capitalised(says)) };
+    }
     let text = plain(text.trim());
     let text = text.trim();
     let first = text.lines().next().unwrap_or_default();
@@ -233,6 +279,54 @@ pub fn capitalised(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Whichever host, whatever it was asked for and whatever was being done: its own sentence stands, and neither the
+    /// code nor the address does.
+    #[test]
+    fn a_host_that_says_no_is_heard_in_its_own_words() {
+        let says = "The branch main needs two approvals. Only one person has approved it: Ann.";
+        let bitbucket = |status, url: &str| {
+            let body = serde_json::json!({ "error": { "message": says } }).to_string();
+            murdock_bitbucket::HttpError { status, url: url.into(), body }.to_string()
+        };
+        let github = crate::forge::github::HttpError { status: 422, message: says.into() }.to_string();
+        let gitlab = crate::forge::gitlab::HttpError { status: 405, message: says.into() }.to_string();
+        let url = "https://api.example.org/2.0/pullrequests/12/merge?x=1:2";
+        for no in [bitbucket(400, url), bitbucket(403, "fake://merge"), bitbucket(404, url), github, gitlab] {
+            for (doing, left) in [
+                ("", ""),
+                ("push failed: ", "push failed: "),
+                ("opening the pull request from a onto b: ", "opening the pull request from a onto b: "),
+                ("merging #12 (a → b): ", ""),
+                ("#12 did not merge: merging #12 (a → b) by rebase: ", "#12 did not merge: "),
+            ] {
+                let text = format!("{doing}{no}");
+                assert_eq!(plain(&text), format!("{left}{says}"), "{text}");
+                let said = split(&text);
+                match left.is_empty() {
+                    true => assert_eq!(said.title, "The branch main needs two approvals"),
+                    false => assert_eq!(said.detail.as_deref(), Some(says), "{text}"),
+                }
+            }
+        }
+        // What was made plain already keeps the raw answer at its end, which is no second one.
+        let twice = format!("moving it, which was not done: {says}{GIT_SAID}{}", bitbucket(403, url));
+        assert_eq!(
+            (host_said(&twice), plain(&twice)),
+            (None, format!("moving it, which was not done: {says}").into())
+        );
+        let trouble = [
+            bitbucket(502, url),
+            "github 403: <html>".to_string(),
+            "github 404: ".to_string(),
+            "github 404: Not Found".to_string(),
+            "gitlab 403: 403 Forbidden".to_string(),
+            "a github 40 thing".to_string(),
+        ];
+        for text in trouble {
+            assert_eq!(plain(&text), text);
+        }
+    }
 
     #[test]
     fn what_git_said_is_told_in_a_few_words() {

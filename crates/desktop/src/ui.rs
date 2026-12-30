@@ -1459,7 +1459,10 @@ impl Dialog {
                 Some(why) => {
                     div().flex_1().min_w_0().flex().flex_col().gap_1().child(why).children(self.lead)
                 }
-                None => div().flex_1().min_w_0().flex().items_center().gap_2().children(self.lead),
+                None => {
+                    let lead = div().flex_1().min_w_0().flex().items_center().gap_2();
+                    lead.when(held, |lead| lead.h(foot)).children(self.lead)
+                }
             };
             out.push(
                 read.reads(

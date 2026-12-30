@@ -1121,7 +1121,7 @@ pub(super) mod tests {
                     cx.run_until_parked();
                     middle(cx, &mut still, format!("its card is up, {} of 4 at {w}", at + 1));
                     main.update(cx, |m, cx| {
-                        m.running.merge = None;
+                        m.running.merge.shut();
                         m.repos[0].read.reading = Reading::OutdatedByWrite;
                         m.rebuild_list();
                         crate::frames::notify(cx);

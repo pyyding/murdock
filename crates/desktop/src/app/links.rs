@@ -740,6 +740,7 @@ impl Main {
         };
         let close = |label: &'static str| {
             button("opening-cancel", label)
+                .room_for(["Cancel", "Close"])
                 .small()
                 .outlined()
                 .shortcut("back")
@@ -759,7 +760,7 @@ impl Main {
                     )
                     .about(step)
                     .child(path(&o.subject))
-                    .action(close("Cancel"))
+                    .lead(close("Cancel"))
             }
             Some(miss) => {
                 let (mends, primary) = (miss.mends.clone(), miss.mends != Mends::Settings);
@@ -792,21 +793,27 @@ impl Main {
                 let (first, last) = if primary { (again, mend) } else { (mend, again) };
                 dialog("opening", DialogWidth::Narrow)
                     .title(miss.headline.clone())
-                    .about(miss.why.clone())
+                    .child(div().typeset(t, Role::SmallMuted).child(select::read(miss.why.clone())))
                     .child(path(&o.subject))
+                    // Where Cancel was, so that a press on that cannot land on another.
+                    .lead(close("Close"))
                     .action(button("link-copy", "Copy the link").small().outlined().on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| this.copy_text("the link", copy.clone(), cx),
                     )))
                     .action(first)
-                    .action(close("Close"))
                     .action(last)
             }
         }
+        .high(OPENING)
         .draw(t);
         modal(t, card, crate::layer::OVER_DIALOG)
+            .stands()
             .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.links.close_opening(cx)))
     }
 }
+
+/// grid: room for why a link did not open, in three lines, and the address in two.
+const OPENING: f32 = 260.;
 
 impl super::state::Links {
     /// Another link takes the place of what an earlier one still waits for.
@@ -856,6 +863,31 @@ impl super::state::Links {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A press on Cancel as the link fails lands on Close, however long the reason is.
+    #[gpui::test]
+    fn a_link_that_fails_leaves_its_cancel_where_it_was(cx: &mut gpui::TestAppContext) {
+        let (main, cx, ..) = crate::app::ops::asked_merge_wiring::window(cx);
+        let url = "https://bitbucket.org/acme/webapp/pull-requests/7";
+        let mut still = crate::app::keyboard::tests::Still::of(&["button opening-cancel"]);
+        let shown = |cx: &mut gpui::VisualTestContext, why: Option<String>| {
+            main.update(cx, |m, cx| {
+                m.settings = None;
+                match why {
+                    None => m.links.opening.open(Opening::new(url, url.to_string())),
+                    Some(why) => m.links.link_failed(url, "It is not here", url, why, cx),
+                }
+                crate::frames::notify(cx);
+            });
+            (0..12).for_each(|_| crate::app::keyboard::tests::later(cx, 30));
+        };
+        shown(cx, None);
+        still.holds(cx, "while it opens");
+        for lines in [1, 30] {
+            shown(cx, Some("Nothing here knows of it. ".repeat(lines)));
+            still.holds(cx, format!("{lines} sentences"));
+        }
+    }
 
     /// A link that waits for its page, or opens none, spends nothing on the page that is in front.
     #[gpui::test]

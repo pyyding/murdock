@@ -2277,7 +2277,7 @@ fn a_draft_the_host_does_not_keep_stops_the_push_and_says_so() {
     let refused = format!("{}=create_pr=422 no drafts on this plan", env_var!("FAKE_FAIL"));
     let ready = format!("{}=1", env_var!("FAKE_NO_DRAFTS"));
     for (how, says, opened) in [
-        (&refused, "422 no drafts on this plan. d went up to origin and stays there", 0),
+        (&refused, "no drafts on this plan. d went up to origin and stays there", 0),
         (&ready, "a draft was asked for, and the host opened #6 ready for review. d went up to origin", 1),
     ] {
         let mut w = World::new();
@@ -2287,6 +2287,7 @@ fn a_draft_the_host_does_not_keep_stops_the_push_and_says_so() {
         w.set_up(DRAFTS);
         let ran = w.typed("env", &[how, env!("CARGO_BIN_EXE_murdock"), "push", "--draft"], Stdio::null());
         assert!(ran.code == 1 && ran.err.contains(says), "{ran:?}");
+        assert!(opened == 1 || ran.err.contains("422"), "the code is said too: {ran:?}");
         let new = |w: &World| w.on_host().iter().filter(|(b, ..)| b == "d").count();
         let kept = w.tmp.path().join("keep.json").exists();
         assert_eq!(if kept { new(&w) } else { 0 }, opened, "{ran:?}");

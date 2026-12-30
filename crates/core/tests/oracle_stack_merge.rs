@@ -1127,7 +1127,7 @@ fn asked_again_merges_once_as_asked(
             let stop = ran.stopped.as_ref().filter(|_| ran.asked().is_some());
             prop_assert!(stop.is_some(), "the first request is forgotten: {:?}", &ran);
             let reason = &stop.unwrap().reason;
-            let says = reason.contains("409 not now") || reason.contains("estack");
+            let says = reason.contains("409") && reason.contains("not now") || reason.contains("estack");
             prop_assert!(!refused || says, "{}", reason);
             let (calls, writes) = (forge.calls(call), forge.writes());
             let plain = run(&git, forge.as_ref(), &again).unwrap();

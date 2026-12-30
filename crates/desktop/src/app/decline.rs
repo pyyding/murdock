@@ -16,7 +16,7 @@ use gpui::{
     Styled as _, div, relative,
 };
 use murdock_core::flow::Report;
-use murdock_core::forge::{PrState, PullRequest};
+use murdock_core::forge::{PrState, ProviderKind, PullRequest};
 use murdock_core::stack::BranchInfo;
 use murdock_core::stack::decline::{self, Behind, First, Picks, Plan};
 use murdock_core::stack::deed::Changed;
@@ -35,6 +35,10 @@ pub(super) struct DeclineAsk {
     ticked: Option<bool>,
     /// The rest of what the person picked.
     picked: Picks,
+    /// How high the card is, by the rows: what is read later scrolls in it, and no button moves for it.
+    high: f32,
+    /// All that its button may say by the rows, which it goes on having room for.
+    acts: Vec<String>,
 }
 
 /// The two ticks of the question. Which the first is, goes by what is declined.
@@ -45,6 +49,29 @@ enum Tick {
 }
 
 impl DeclineAsk {
+    fn after(&self, host: ProviderKind, picks: Picks) -> String {
+        let whose = self.theirs.as_ref().map(|who| format!("{who} opened it. ")).unwrap_or_default();
+        format!("{whose}{}", self.plan.after(host, picks))
+    }
+
+    /// Room for the longest question by the rows, and for a paragraph that is only known once it is read.
+    fn high(&self, host: ProviderKind) -> f32 {
+        // grid: a line of the body, and how many letters it has at least.
+        const LINE: f32 = 21.;
+        const LETTERS: usize = 54;
+        // The title and the buttons, and what is between them and the body.
+        const ENDS: f32 = 176.;
+        let lines = |says: &str| says.chars().count().div_ceil(LETTERS) as f32 * LINE;
+        let of = |picks: &Picks| {
+            let gap = if picks.whole { 4. } else { 12. };
+            let says: f32 = self.says(*picks).iter().map(|s| lines(s) + gap).sum();
+            let ticks: f32 = self.ticks(*picks).iter().map(|(_, says, ..)| lines(says) + 12.).sum();
+            lines(&self.after(host, *picks)) + says + ticks
+        };
+        let choice = if self.plan.reach().is_some() { 40. } else { 0. };
+        ENDS + choice + 3. * LINE + self.others().iter().map(of).fold(0., f32::max)
+    }
+
     /// Without a plan that was read, only the one is declined.
     fn picks(&self) -> Picks {
         if matches!(self.read, Some(Err(_))) {
@@ -105,6 +132,10 @@ impl DeclineAsk {
         also.into_iter().chain(deletes).collect()
     }
 
+    fn acts(&self) -> Vec<String> {
+        self.others().iter().filter_map(|picks| self.act(*picks)).collect()
+    }
+
     fn act(&self, picks: Picks) -> Option<String> {
         Some(match self.plan.behind(picks).map(|b| b.first) {
             None if picks.whole => "Decline the stack".into(),
@@ -139,7 +170,7 @@ impl Main {
         let Some(pr) = self.pr_shown(repo, id) else { return };
         let Some(session) = self.repos.session(repo) else { return };
         let rows = self.home.branches(repo).unwrap_or_default();
-        let ask = DeclineAsk {
+        let mut ask = DeclineAsk {
             repo,
             id,
             title: pr.title.clone(),
@@ -148,7 +179,11 @@ impl Main {
             read: None,
             ticked: None,
             picked: Picks::default(),
+            high: 0.,
+            acts: Vec::new(),
         };
+        ask.acts = ask.acts();
+        ask.high = ask.high(session.forge.kind());
         self.running.decline.open(ask);
         crate::frames::notify(cx);
         let bases = self.bases_of(&session.repo);
@@ -337,10 +372,9 @@ impl Main {
     pub(super) fn decline_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
         let ask = self.running.decline.drawn()?;
         let host = self.repos.get(ask.repo)?.session.forge.kind();
-        let whose = ask.theirs.as_ref().map(|who| format!("{who} opened it. ")).unwrap_or_default();
         let (picks, reading) = (ask.picks(), ask.read.is_none());
         let others = ask.others();
-        let after = |picks| format!("{whose}{}", ask.plan.after(host, picks));
+        let after = |picks| ask.after(host, picks);
         let unread = others.iter().map(|picks| div().child(after(*picks)));
         let choice = ask.plan.reach().filter(|_| !matches!(ask.read, Some(Err(_)))).map(|labels| {
             let ways = [("decline-one", false), ("decline-stack", true)].into_iter().zip(labels);
@@ -387,7 +421,7 @@ impl Main {
             column().children(ask.ticks(*picks).into_iter().map(|(_, says, ..)| tick_at_rest(t, says)))
         });
         let act = ask.act(picks);
-        let room: Vec<String> = others.iter().filter_map(|picks| ask.act(*picks)).collect();
+        let room = [&ask.acts[..], &ask.acts()].concat();
         let act = act.map(|label| {
             let act = |id| button(id, label).small().primary().room_for(room);
             match ask.behind() {
@@ -404,6 +438,7 @@ impl Main {
             false => format!("Decline #{}?", ask.id),
         };
         let card = dialog("decline", DialogWidth::Narrow)
+            .high(ask.high)
             .title(title)
             .about(ask.title.clone())
             .child(steady(div().child(crate::select::read(after(picks))), unread).items_start())
@@ -422,6 +457,7 @@ impl Main {
             .draw(t);
         Some(
             modal(t, card, crate::layer::INTERRUPT)
+                .stands()
                 .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.close_decline(cx))),
         )
     }
@@ -657,6 +693,40 @@ mod tests {
                 assert_eq!(goes(&fake, one).0, PrState::Declined);
                 let front = main.read_with(cx, |m, _| m.reading.detail_key.clone());
                 assert_eq!(front, Some(DetailKey::Pr { repo: 0, id: two }));
+            }
+        });
+    }
+
+    /// What is read after the card opened moves none of its buttons, however it ends.
+    #[test]
+    fn what_is_read_moves_no_button() {
+        as_the_window(|cx| {
+            for (theirs, of) in [(false, 0), (true, 0), (false, 1)] {
+                let (main, cx, _fake, ids, _dir) = stack_up(cx, theirs);
+                main.update(cx, |m, cx| m.ask_decline(0, ids[of], cx));
+                cx.run_until_parked();
+                let mut still =
+                    crate::app::keyboard::tests::Still::of(&["button decline-go", "button decline-cancel"]);
+                let shown =
+                    |cx: &mut gpui::VisualTestContext, plan: murdock_core::stack::decline::Plan, read| {
+                        main.update(cx, |m, cx| {
+                            let ask = m.running.decline.as_mut().unwrap();
+                            (ask.plan, ask.read) = (plan, read);
+                            crate::frames::notify(cx);
+                        });
+                        cx.run_until_parked();
+                    };
+                let (rows, plan) = main.read_with(cx, |m, _| {
+                    let rows = m.home.branches(0).unwrap();
+                    let rows = super::at_hand(m.pr_shown(0, ids[of]).unwrap(), &rows, true);
+                    (rows, m.running.decline.as_ref().unwrap().plan.clone())
+                });
+                shown(cx, rows.clone(), None);
+                still.holds(cx, "by the rows");
+                shown(cx, plan, Some(Ok(())));
+                still.holds(cx, "as it was read");
+                shown(cx, rows, Some(Err("the host said nothing for a long while. ".repeat(20))));
+                still.holds(cx, "where it could not be read");
             }
         });
     }

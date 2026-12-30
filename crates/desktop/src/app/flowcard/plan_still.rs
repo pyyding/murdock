@@ -1,0 +1,117 @@
+//! The law of the window that shows a plan: from its first frame to the press its buttons stand where they stood, whatever
+//! it is a plan of and whatever is read.
+
+use super::*;
+use crate::app::{keyboard::tests::Still, ops::asked_merge_wiring as wiring};
+use gpui::{TestAppContext, VisualTestContext, size};
+
+const FOOT: [&str; 2] = ["button flow-run", "button flow-cancel"];
+const WINDOWS: [(f32, f32); 3] = [(1440., 900.), (792., 792.), (700., 420.)];
+
+fn works() -> Vec<Work> {
+    let on = |of: fn(String) -> StackOp| Work::Stack(of("feat".into()));
+    let sync = |how| Work::Stack(StackOp::SyncPr { branch: "feat".into(), onto: "main".into(), how });
+    let clean = |n: usize| StackOp::CleanUp {
+        trunk: "main".into(),
+        branches: (0..n).map(|i| format!("old-{i}")).collect(),
+    };
+    vec![
+        Work::Push { branch: ("feat".into(), Some("main".into())), draft: true },
+        Work::Push { branch: ("feat".into(), None), draft: false },
+        Work::ForcePush { branch: "feat".into() },
+        Work::PushStack { top: "feat".into() },
+        Work::Cleanup,
+        on(StackOp::Update),
+        on(StackOp::Pull),
+        on(StackOp::PushOver),
+        on(StackOp::PushTrunk),
+        on(StackOp::Delete),
+        sync(SyncHow::Rebase),
+        sync(SyncHow::Merge),
+        Work::Stack(StackOp::PutOn { branch: "feat".into(), onto: "main".into() }),
+        Work::Stack(StackOp::Rename { from: "feat".into(), to: "a-longer-name".into(), approved: None }),
+        Work::Stack(clean(1)),
+        Work::Stack(clean(40)),
+    ]
+}
+
+/// Each way that reading a plan can end.
+fn plans() -> Vec<Result<Plan, String>> {
+    let long = "origin has commits that are not here, and one of them changes the same lines. ".repeat(12);
+    let of = |steps: usize, notes: usize| Plan {
+        steps: (0..steps).map(|i| format!("Push branch-{i} to origin")).collect(),
+        notes: (0..notes).map(|_| long.clone()).collect(),
+        moves: true,
+        forces: true,
+        ..Plan::default()
+    };
+    vec![
+        Ok(of(0, 0)),
+        Ok(of(1, 0)),
+        Ok(of(2, 3)),
+        Ok(of(60, 0)),
+        Ok(Plan { blocked: Some(long.clone()), ..Plan::default() }),
+        Err("no".into()),
+        Err(format!("{long}\n{long}")),
+    ]
+}
+
+fn set(main: &gpui::Entity<Main>, cx: &mut VisualTestContext, change: impl FnOnce(&mut FlowCard)) {
+    main.update(cx, |m, cx| {
+        change(m.cards.flow_card.as_mut().expect("it is up"));
+        crate::frames::notify(cx);
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn no_plan_that_is_read_moves_the_buttons(cx: &mut TestAppContext) {
+    let (main, cx, _, _, dir) = wiring::window(cx);
+    wiring::pushed(&dir);
+    main.update(cx, |m, _| m.settings = None);
+    for (work, (w, h)) in works().iter().flat_map(|work| WINDOWS.map(|window| (work, window))) {
+        cx.simulate_resize(size(px(w), px(h)));
+        main.update(cx, |m, cx| m.propose(0, work.clone(), cx));
+        cx.run_until_parked();
+        let read = main.read_with(cx, |m, _| {
+            let card = m.cards.flow_card.as_ref().unwrap();
+            (card.plan.clone(), card.work.clone())
+        });
+        set(&main, cx, |c| (c.plan, c.work) = (None, Some(work.clone())));
+        let mut still = Still::of(&FOOT);
+        let of = format!("{} at {w}", work.title());
+        let run = still.holds(cx, format!("{of}: as it opens"))[0];
+        assert!(run.right() < px(w) && run.bottom() < px(h), "in the window: {of}");
+        set(&main, cx, |c| (c.plan, c.work) = read);
+        still.holds(cx, format!("{of}: as it was read"));
+        for (ix, plan) in plans().into_iter().enumerate() {
+            for again in [false, true] {
+                set(&main, cx, |c| (c.plan, c.again) = (Some(plan.clone()), again));
+                still.holds(cx, format!("{of}: plan {ix}, again: {again}"));
+            }
+            // The other way is chosen, or a branch moved: what stood stands until it is read.
+            set(&main, cx, |c| c.was = c.plan.take());
+            still.holds(cx, format!("{of}: plan {ix} is read once more"));
+        }
+        main.update(cx, |m, cx| m.cards.close_card(cx));
+    }
+}
+
+/// A plain push shows all it does without scrolling.
+#[gpui::test]
+fn a_plain_plan_shows_whole(cx: &mut TestAppContext) {
+    let (main, cx, _, _, dir) = wiring::window(cx);
+    wiring::pushed(&dir);
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    main.update(cx, |m, cx| {
+        m.settings = None;
+        m.propose(0, works().remove(0), cx);
+    });
+    cx.run_until_parked();
+    let steps =
+        ["Push feat to origin", "Open the pull request from feat onto main"].map(str::to_string).to_vec();
+    let notes = vec!["Ann is asked to review feat".to_string()];
+    set(&main, cx, |c| c.plan = Some(Ok(Plan { steps, notes, ..Plan::default() })));
+    let last = cx.debug_bounds("step 1").expect("its last step").bottom();
+    assert!(last < cx.debug_bounds(FOOT[0]).unwrap().top() - px(16.), "over the buttons' line");
+}

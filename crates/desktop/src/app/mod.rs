@@ -830,7 +830,7 @@ impl Main {
                 budget_warned: false,
                 limited_until: None,
                 remove_after_sync: Vec::new(),
-                merge: None,
+                merge: Default::default(),
                 merge_strategy: MergeStrategy::Squash,
                 pending_merge: None,
                 merge_anew: None,
@@ -842,6 +842,7 @@ impl Main {
             },
             cards: state::Cards {
                 flow_card: None,
+                flow_drawn: Default::default(),
                 cards_behind: Vec::new(),
                 stopped: Vec::new(),
                 card_seq: 0,
@@ -1343,6 +1344,10 @@ impl Main {
         self.sheet.sweep(leaves(Layer::Review));
         self.running.rewrite.sweep(leaves(Layer::Rewrite));
         self.running.decline.sweep(leaves(Layer::Decline));
+        self.running.merge.sweep(leaves(Layer::Merge));
+        if self.cards.flow_card.is_none() && !leaves(Layer::FlowCard) {
+            self.cards.flow_drawn = Default::default();
+        }
         self.running.stack_setup.sweep(leaves(Layer::StackSetup));
     }
 

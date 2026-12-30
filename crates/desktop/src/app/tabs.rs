@@ -359,7 +359,7 @@ impl Main {
                 self.reading.detail_key = Some(key);
                 self.reading.detail_view = DiffView::new();
                 self.composer = None;
-                self.running.merge = None;
+                self.running.merge.shut();
                 self.reading.set_pane(Pane::Overview);
             }
         }
@@ -835,7 +835,7 @@ impl Main {
                 self.reading.detail = None;
                 self.reading.detail_key = None;
                 self.composer = None;
-                self.running.merge = None;
+                self.running.merge.shut();
             }
             Some(ix) => {
                 let tab = &mut self.tabs[ix];
@@ -843,7 +843,7 @@ impl Main {
                 self.reading.detail = Some(std::mem::replace(&mut tab.read, Read::new()));
                 self.reading.detail_view = std::mem::replace(&mut tab.view, DiffView::new());
                 self.composer = tab.composer.take();
-                self.running.merge = tab.merge.take();
+                self.running.merge = tab.merge.take().into();
                 let pane = tab.pane;
                 self.reading.set_pane(pane);
                 self.reading.lay_tree();
@@ -1193,7 +1193,7 @@ impl Main {
         let ready = matches!(read.state, Load::Ready(_));
         self.reading.detail = Some(read);
         self.reading.detail_view = view;
-        self.running.merge = merge;
+        self.running.merge = merge.into();
         self.reading.set_pane(pane);
         self.collapse_code();
         self.reading.lay_tree();

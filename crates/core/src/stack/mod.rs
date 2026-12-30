@@ -2757,7 +2757,10 @@ fn submit_chain(
                 continue;
             }
             // It was up before it was refused, and is not taken back.
-            Err(e) if opens_it => (format!("{e:#}. {}", went_up(&went)), Next::Again),
+            Err(e) if opens_it => {
+                let why = format!("{e:#}");
+                (format!("{}. {}", why.trim_end_matches('.'), went_up(&went)), Next::Again)
+            }
             Err(e) => (format!("{e:#}"), Next::Again),
         };
         // Those above it went up with it, and the next run finds nothing new on them.

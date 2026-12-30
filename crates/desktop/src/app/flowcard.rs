@@ -1,4 +1,6 @@
-mod merge;
+#[cfg(test)]
+mod plan_still;
+mod runs;
 
 use super::activity::untimed;
 use super::{AgentPrompt, Main, OrGone, Resume, ops::StackOp, plural};
@@ -159,7 +161,11 @@ pub(super) struct FlowCard {
     /// The pull request whose Decline waits for this, and is asked again once it is done.
     pub(super) then_decline: Option<u64>,
     /// It is a merge, which is drawn its own way.
-    merge: Option<merge::Merge>,
+    merge: Option<runs::Merge>,
+    log: runs::Log,
+    /// How high its plan is and all that its button may say, by what is known as it opens.
+    high: f32,
+    may_say: Vec<SharedString>,
 }
 
 impl FlowCard {
@@ -181,6 +187,9 @@ impl FlowCard {
             commands: false,
             then_decline: None,
             merge: None,
+            log: runs::Log::new(),
+            high: 0.,
+            may_say: Vec::new(),
         }
     }
 
@@ -284,6 +293,8 @@ impl Main {
         let id = self.cards.card_seq;
         self.cards.flow_card = Some(FlowCard {
             whole: matches!(work, Work::Stack(StackOp::SyncPr { .. })),
+            high: self.plan_high(repo, &work),
+            may_say: self.may_say(repo, &work),
             work: Some(work.clone()),
             ..FlowCard::new(id, repo, work.title())
         });
@@ -313,6 +324,38 @@ impl Main {
         })
         .detach();
         crate::frames::notify(cx);
+    }
+
+    /// How high the plan of `work` is, in points: what it may be about is known before it is read, and more scrolls.
+    fn plan_high(&self, repo: usize, work: &Work) -> f32 {
+        // The title, its sentence, a line of what it says besides, and the buttons.
+        const ENDS: f32 = 202.;
+        let steps = match work {
+            Work::Stack(StackOp::CleanUp { branches, .. }) => branches.len(),
+            Work::PushStack { top } => 1 + self.home.stack_chain_at(repo, top).len(),
+            Work::Stack(StackOp::Update(branch)) => 1 + self.home.whole_stack(repo, branch).len(),
+            // It says besides what becomes of the branch it goes onto, and of origin's.
+            Work::Stack(StackOp::SyncPr { .. }) => 3,
+            _ => 2,
+        };
+        ENDS + STEP * steps.clamp(2, 10) as f32
+    }
+
+    fn may_say(&self, repo: usize, work: &Work) -> Vec<SharedString> {
+        match work {
+            Work::Stack(StackOp::SyncPr { .. }) => {
+                let longest =
+                    Plan { steps: vec![String::new()], moves: true, forces: true, ..Plan::default() };
+                [SyncHow::Rebase, SyncHow::Merge].map(|how| newer::verb(how, Some(&longest)).into()).into()
+            }
+            Work::Stack(StackOp::Rename { from, .. }) => {
+                let rows = self.home.branches(repo).unwrap_or_default();
+                let pr = rows.iter().find(|i| i.branch == *from).and_then(|i| i.pr.as_ref());
+                let replaces = pr.map(|pr| format!("Replace #{}", pr.id).into());
+                std::iter::once(work.verb(None)).chain(replaces).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// The choice on the card. What stood goes on standing until the other plan is read, so all of it turns at once.
@@ -485,7 +528,7 @@ impl Main {
                 cx.background_executor().timer(lingers).await;
                 this.update(cx, |this, cx| {
                     // Somebody who reads what ran closes it themselves.
-                    let reads = |c: &FlowCard| c.merge.is_some() && c.commands;
+                    let reads = |c: &FlowCard| c.commands;
                     if this.cards.flow_card.as_ref().is_some_and(|c| c.id == id && !reads(c)) {
                         this.cards.flow_card = None;
                         crate::frames::notify(cx);
@@ -574,8 +617,11 @@ fn by_hand(t: &Theme, how: &ByHand, cx: &mut Context<Main>) -> Div {
         .child(part(says("3. Go on:".into())).child(to_run(t, "flow-go-on", &how.go_on)))
 }
 
-/// `said` is over the steps already, and a step that failed does not say it again.
-fn step_row(t: &Theme, ix: usize, s: &Step, (commands, whole): (bool, bool), said: &str) -> Div {
+/// grid: a step of a plan or a log, with what is under it.
+const STEP: f32 = 28.;
+
+/// All there is of a step: one that failed says why as git and the host did, the code and the address with it.
+fn step_row(t: &Theme, ix: usize, s: &Step) -> Div {
     let mark: AnyElement = match s.state {
         State::Running => {
             div().w(px(icon::SIZE)).flex().justify_center().child(spinner_small(t.accent)).into_any_element()
@@ -597,6 +643,7 @@ fn step_row(t: &Theme, ix: usize, s: &Step, (commands, whole): (bool, bool), sai
     }
     let line = div()
         .id(("flow-step", ix))
+        .debug_selector(move || format!("step {ix}"))
         .flex()
         .items_center()
         .gap_2()
@@ -614,34 +661,27 @@ fn step_row(t: &Theme, ix: usize, s: &Step, (commands, whole): (bool, bool), sai
         .child(meta(t, facts.join(" · ")));
     let mut row = div().flex().flex_col().child(line);
     let indent = px(icon::SIZE + 8.);
-    let note = s.note.as_deref().map(notice::plain);
-    if let Some(note) = note.filter(|n| s.state != State::Failed || !said.contains(n.trim_end_matches('.'))) {
+    let failed = s.state == State::Failed;
+    if let Some(note) = &s.note {
+        let note = if failed { note.into() } else { notice::plain(note) };
         row = row.child(
             div()
                 .pl(indent)
                 .type_size(Size::Meta)
                 .whitespace_normal()
-                .text_color(if s.state == State::Failed { t.error } else { t.text_muted })
+                .text_color(if failed { t.error } else { t.text_muted })
                 .child(select::read(note.into_owned())),
         );
     }
-    // One that failed and says why keeps its git behind the button at the card's foot.
-    let shown = commands || (s.state == State::Failed && s.note.is_none());
-    if shown && (!s.commands.is_empty() || s.requests > 0) {
-        let mut list = div().pl(indent).flex().flex_col().font_family(mono()).type_size(Size::Meta);
-        for c in &s.commands {
-            list = list.child(
-                div()
-                    .when(whole, |line| line.whitespace_normal())
-                    .when(!whole, |line| line.overflow_hidden().text_ellipsis().whitespace_nowrap())
-                    .text_color(if c.ok { t.text_muted } else { t.error })
-                    .child(select::read(c.line.clone())),
-            );
-        }
-        if s.requests > 0 {
-            list = list.child(div().text_color(t.text_muted).child(select::label(asked_host(s.requests))));
-        }
-        row = row.child(list);
+    if !s.commands.is_empty() || s.requests > 0 {
+        let line = |c: &murdock_core::progress::Command| {
+            let ink = if c.ok { t.text_muted } else { t.error };
+            div().whitespace_normal().text_color(ink).child(select::read(c.line.clone()))
+        };
+        let asked = (s.requests > 0)
+            .then(|| div().text_color(t.text_muted).child(select::label(asked_host(s.requests))));
+        let list = div().pl(indent).flex().flex_col().font_family(mono()).type_size(Size::Meta);
+        row = row.child(list.children(s.commands.iter().map(line)).children(asked));
     }
     row
 }
@@ -707,6 +747,120 @@ fn ways_on(card: &FlowCard, e: &Ended, cx: &mut Context<Main>) -> Vec<AnyElement
         );
     }
     acts
+}
+
+/// What it would do, before the press. Its size and its buttons are there from the first frame, and what is read scrolls
+/// between them.
+fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
+    let shown = card.plan.as_ref().or(card.was.as_ref());
+    let plan = shown.and_then(|p| p.as_ref().ok());
+    let (sentence, bad) = match shown {
+        None => ("Reading what this would do…".to_string(), false),
+        Some(Err(e)) => (format!("Could not read what this would do: {e}"), true),
+        Some(Ok(Plan { blocked: Some(why), .. })) => {
+            (format!("Would stop before writing anything: {why}"), true)
+        }
+        Some(Ok(p)) if p.steps.is_empty() => ("Nothing to do.".to_string(), false),
+        Some(Ok(_)) if card.again => {
+            let says = "A branch moved since you read this, so nothing was done. This is what it does now.";
+            (says.to_string(), false)
+        }
+        Some(Ok(_)) => ("Nothing is written until you run it.".to_string(), false),
+    };
+    let lines = notice::plain(&sentence)
+        .lines()
+        .map(|l| div().child(select::read(l.to_string())))
+        .collect::<Vec<_>>();
+    let line = div()
+        .debug_selector(|| "flow-says".into())
+        .typeset(t, Role::Small)
+        .text_color(if bad { t.error } else { t.text_muted })
+        .whitespace_normal()
+        .children(lines);
+    let line = match shown {
+        None => held_back("flow-planning", line).into_any_element(),
+        Some(_) => line.into_any_element(),
+    };
+    let draft = matches!(card.work, Some(Work::Push { draft: true, .. }));
+    let notes = plan.map(|p| p.says(draft)).unwrap_or_default();
+    let notes = (!notes.is_empty()).then(|| {
+        div().flex().flex_col().gap_1().children(notes.into_iter().map(|n| {
+            let warns = flow_plan::asks_first(&n);
+            muted(t, n).when(warns, |line| line.text_color(t.warning))
+        }))
+    });
+    let steps = plan.map(|p| p.steps.iter().map(Step::waiting).collect::<Vec<_>>()).unwrap_or_default();
+    let steps = steps.iter().enumerate().map(|(ix, s)| step_row(t, ix, s));
+
+    let (title, verb) = card.said();
+    let head = div()
+        .id("flow-title")
+        .type_size(Size::Title)
+        .font_weight(FontWeight::MEDIUM)
+        .min_w_0()
+        .when(!card.whole, |head| head.overflow_hidden().whitespace_nowrap().text_ellipsis())
+        .when(card.whole, |head| head.whitespace_normal())
+        .tip(title.clone())
+        .child(select::read(title));
+    let drafts = match &card.work {
+        Some(Work::Push { branch: (_, Some(_)), draft }) => {
+            let press = |this: &mut Main, _: &ClickEvent, _: &mut gpui::Window, cx: &mut Context<Main>| {
+                let work = this.cards.flow_card.as_mut().and_then(|c| c.work.as_mut());
+                if let Some(Work::Push { draft, .. }) = work {
+                    *draft = !*draft;
+                }
+                crate::frames::notify(cx);
+            };
+            Some(labeled_checkbox(t, "flow-draft", *draft, "As draft").on_click(cx.listener(press)))
+        }
+        _ => None,
+    };
+    let ways = match &card.work {
+        Some(Work::Stack(StackOp::SyncPr { how, .. })) => {
+            let ways = [
+                (SyncHow::Rebase, "flow-rebase", "Rebase"),
+                (SyncHow::Merge, "flow-merge-in", "Merge into this branch"),
+            ];
+            let ways = ways.map(|(way, id, label)| {
+                let press = cx.listener(move |this, _: &ClickEvent, _, cx| this.other_way(way, cx));
+                button(id, label).small().selected(way == *how).on_click(press)
+            });
+            Some(crate::ui::segments(t, ways.into()))
+        }
+        _ => None,
+    };
+    let ready = matches!(&card.plan, Some(Ok(p)) if p.blocked.is_none() && !p.steps.is_empty());
+    let run = card.work.is_some().then(|| {
+        button("flow-run", verb)
+            .room_for(card.may_say.clone())
+            .primary()
+            .small()
+            .kbd("enter")
+            .pressed(card.plan.is_none())
+            .disabled(!ready)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_card(cx)))
+    });
+    let body = dialog("flow", DialogWidth::Medium)
+        .high(card.high)
+        .title(head)
+        .child(line)
+        .children(shown.is_none().then(|| super::ops::unread("flow-unread", &[260., 320., 200.], t)))
+        .children(notes)
+        .child(div().flex().flex_col().gap_1().children(steps))
+        .leads(drafts)
+        .leads(ways)
+        .action(
+            button("flow-cancel", "Cancel")
+                .small()
+                .outlined()
+                .shortcut("back")
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cards.close_card(cx))),
+        )
+        .actions(run)
+        .draw(t);
+    modal(t, body, crate::layer::OVER_DIALOG)
+        .stands()
+        .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx)))
 }
 
 /// The plan to show, and the work as planned where running it takes what was read: a rename runs
@@ -884,203 +1038,11 @@ impl super::state::Cards {
 
     /// `high`: the window's height.
     pub(super) fn flow_modal(&self, t: &Theme, high: f32, cx: &mut Context<Main>) -> Option<Modal> {
-        let card = self.flow_card.as_ref()?;
-        if let Some(merge) = &card.merge {
-            return Some(self.merge_run_modal(card, merge, high, t, cx));
-        }
-        let shown = card.plan.as_ref().or(card.was.as_ref());
-        let steps: Vec<Step> = match (&card.progress, shown) {
-            (Some(p), _) => p.snapshot().1,
-            (None, Some(Ok(plan))) => plan.steps.iter().map(Step::waiting).collect(),
-            (None, _) => Vec::new(),
-        };
-        let blocked = shown.and_then(|p| p.as_ref().ok()).and_then(|p| p.blocked.clone());
-        let running = card.live();
-        let planning = card.ended.is_none() && shown.is_none() && !running;
-        let waits = card.ended.as_ref().and_then(|e| e.waits.clone());
-        let says = waits.as_ref().and_then(|_| Some(self.asked_on(card.repo, card.id)?.says()));
-        let (sentence, bad) = match (&card.ended, shown, running) {
-            (Some(e), _, _) => (says.unwrap_or_else(|| e.text.to_string()), !e.ok),
-            (None, _, true) => ("Running…".to_string(), false),
-            (None, None, _) => ("Reading what this would do…".to_string(), false),
-            (None, Some(Err(e)), _) => (format!("Could not read what this would do: {e}"), true),
-            (None, Some(Ok(_)), _) if blocked.is_some() => {
-                (format!("Would stop before writing anything: {}", blocked.clone().unwrap_or_default()), true)
-            }
-            (None, Some(Ok(p)), _) if p.steps.is_empty() => ("Nothing to do.".to_string(), false),
-            (None, Some(Ok(_)), _) if card.again => {
-                let says =
-                    "A branch moved since you read this, so nothing was done. This is what it does now.";
-                (says.to_string(), false)
-            }
-            (None, Some(Ok(_)), _) => ("Nothing is written until you run it.".to_string(), false),
-        };
-        let sentence = notice::plain(&sentence).into_owned();
-        let (title, verb) = card.said();
-        let head = div()
-            .id("flow-title")
-            .type_size(Size::Title)
-            .font_weight(FontWeight::MEDIUM)
-            .min_w_0()
-            .when(!card.whole, |head| head.overflow_hidden().whitespace_nowrap().text_ellipsis())
-            .when(card.whole, |head| head.whitespace_normal())
-            .tip(title.clone())
-            .child(select::read(title));
-        let mut body = dialog("flow", DialogWidth::Medium).title(head).about({
-            let left = card.ended.as_ref().map(|e| &e.left[..]).unwrap_or_default();
-            let ink = |line: &str| match (&waits, bad) {
-                (Some(_), _) => t.warning,
-                (None, true) if !left.iter().any(|l| l == line) => t.error,
-                (None, _) => t.text_muted,
-            };
-            let line = div().type_size(Size::Small).whitespace_normal().flex().flex_col().gap_1();
-            let line = line.children(
-                sentence.lines().map(|l| div().text_color(ink(l)).child(select::read(l.to_string()))),
-            );
-            match planning {
-                true => held_back("flow-planning", line).into_any_element(),
-                false => line.into_any_element(),
-            }
-        });
-        let draft = matches!(card.work, Some(Work::Push { draft: true, .. }));
-        if let Some(Ok(plan)) = shown
-            && let says = plan.says(draft)
-            && !says.is_empty()
-            && card.progress.is_none()
-        {
-            let says = says.into_iter().map(|n| match flow_plan::asks_first(&n) {
-                true => muted(t, n).text_color(t.warning),
-                false => muted(t, n),
-            });
-            body = body.child(div().flex().flex_col().gap_1().children(says));
-        }
-        if waits.is_some() {
-            body = body.child(muted(
-                t,
-                format!("{NAME} looks again by itself, and cleans up here once it has merged."),
-            ));
-        }
-        if let Some(AgentPrompt::FixBrief(_, how)) = card.ended.as_ref().and_then(|e| e.prompt.as_ref()) {
-            body = body.child(by_hand(t, how, cx));
-        }
-        if !steps.is_empty() {
-            let mut list = div().flex().flex_col().gap_1();
-            for (ix, s) in steps.iter().enumerate() {
-                list = list.child(step_row(t, ix, s, (card.commands, false), &sentence));
-            }
-            body = body.child(list);
-        }
-
-        let mut lead: Vec<AnyElement> = Vec::new();
-        let mut acts: Vec<AnyElement> = Vec::new();
-        if card.progress.is_some() {
-            let on = card.commands;
-            lead.push(
-                (button("flow-commands", if on { "Hide git commands" } else { "Show git commands" })
-                    .small()
-                    .tooltip("Every git command each step ran")
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        if let Some(c) = this.cards.flow_card.as_mut() {
-                            c.commands = !on;
-                        }
-                        crate::frames::notify(cx);
-                    })))
-                .into_any_element(),
-            );
-        }
-        match (&card.ended, running, &card.plan) {
-            (Some(e), _, _) => {
-                acts.extend(ways_on(card, e, cx));
-                acts.push(
-                    (button("flow-close", "Close")
-                        .small()
-                        .answers()
-                        .style(if e.ok { ButtonStyle::Primary } else { ButtonStyle::Outlined })
-                        .shortcut("back")
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cards.close_card(cx))))
-                    .into_any_element(),
-                );
-            }
-            (None, true, _) => {
-                acts.push(
-                    (button("flow-hide", "Hide")
-                        .small()
-                        .outlined()
-                        .shortcut("back")
-                        .tooltip("Put the card away; the write runs on and says how it ended")
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cards.close_card(cx))))
-                    .into_any_element(),
-                );
-            }
-            (None, false, plan) => {
-                let ready = matches!(plan, Some(Ok(p)) if p.blocked.is_none() && !p.steps.is_empty());
-                if let Some(Work::Push { branch: (_, Some(_)), draft }) = &card.work {
-                    lead.push(
-                        (labeled_checkbox(t, "flow-draft", *draft, "As draft").on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| {
-                                if let Some(Work::Push { draft, .. }) =
-                                    this.cards.flow_card.as_mut().and_then(|c| c.work.as_mut())
-                                {
-                                    *draft = !*draft;
-                                }
-                                crate::frames::notify(cx);
-                            },
-                        )))
-                        .into_any_element(),
-                    );
-                }
-                if let Some(Work::Stack(StackOp::SyncPr { how, .. })) = &card.work {
-                    let ways = [
-                        (SyncHow::Rebase, "flow-rebase", "Rebase"),
-                        (SyncHow::Merge, "flow-merge-in", "Merge into this branch"),
-                    ];
-                    let ways = ways.map(|(way, id, label)| {
-                        button(id, label)
-                            .small()
-                            .selected(way == *how)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.other_way(way, cx)))
-                    });
-                    lead.push(crate::ui::segments(t, ways.into()).into_any_element());
-                }
-                acts.push(
-                    (button("flow-cancel", "Cancel")
-                        .small()
-                        .outlined()
-                        .shortcut("back")
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cards.close_card(cx))))
-                    .into_any_element(),
-                );
-                if let Some(work) = &card.work {
-                    let longest =
-                        Plan { steps: vec![String::new()], moves: true, forces: true, ..Plan::default() };
-                    let room = match work {
-                        Work::Stack(StackOp::SyncPr { .. }) => {
-                            vec![SyncHow::Rebase, SyncHow::Merge]
-                        }
-                        _ => Vec::new(),
-                    };
-                    acts.push(
-                        (button("flow-run", verb)
-                            .room_for(room.into_iter().map(|how| newer::verb(how, Some(&longest))))
-                            .primary()
-                            .small()
-                            .kbd("enter")
-                            .pressed(plan.is_none())
-                            .disabled(!ready)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.run_card(cx))))
-                        .into_any_element(),
-                    );
-                }
-            }
-        }
-        for l in lead {
-            body = body.lead(l);
-        }
-        let body = body.actions(acts).draw(t);
-        Some(
-            modal(t, body, crate::layer::OVER_DIALOG)
-                .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx))),
-        )
+        let card = &*self.flow_drawn.shows(self.flow_card.is_some(), || self.flow_card.clone())?;
+        Some(match card.progress.is_some() || card.ended.is_some() {
+            true => self.run_modal(card, high, t, cx),
+            false => plan_modal(card, t, cx),
+        })
     }
 
     /// The merge a card waited for is known: it reads as landed, or as refused with the host's no.

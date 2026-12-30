@@ -465,8 +465,9 @@ Cleaning up is asked for with the list of what goes. A branch or worktree with w
 A control is off only when it is certain that it cannot work, and says why. What has not been tried stays
 on. A missing feature of a host is absent, not off (`permissions.md`).
 
-The window of a merge has its size and its buttons in their place from its first frame: what is read later fills room
-that was kept for it, and more than that scrolls.
+A window that is read after it opens, as those of a merge, a plan and a decline, has its size and its buttons in their
+place from its first frame: what comes later fills room that was kept for it, and more than that scrolls.
+While work runs its window says one line, and all that git and the host did is behind **Show git commands**.
 
 In a merge card the reason stands beside the button (`Dialog::why`), in the words of the page's line under the
 title. A conflict is one of them, and the card then offers Restack. Merge on one up a stack where stack merges are

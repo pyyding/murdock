@@ -111,7 +111,7 @@ fn nothing_that_is_read_moves_the_buttons(cx: &mut TestAppContext) {
             cx.simulate_resize(window);
             tests::shows(&main, cx, &tests::stack(world.n), 0);
             main.update(cx, |m, cx| {
-                m.running.merge = None;
+                m.running.merge.shut();
                 m.reading.rules.clear();
                 m.open_merge(world.n > 1, cx);
                 // Nothing is read yet.

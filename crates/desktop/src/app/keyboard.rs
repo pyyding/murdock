@@ -307,14 +307,14 @@ pub(super) mod tests {
         cx.run_until_parked();
     }
 
-    /// The law, for each dialog that comes in with a motion: closed, it is seen to go with what it said, while the
+    /// The law, for each dialog but the palette: closed, it is seen to go with what it said, while the
     /// keyboard is back already, and after its time nothing of it is left.
     #[test]
     fn each_dialog_goes_with_what_it_said() {
         as_the_window(|cx| {
             let (main, cx, comment, _dir) = up(cx);
-            // The palette has no motion. Of the merge dialog only the ground goes.
-            let goes = |layer: Layer| layer.is_dialog() && ![Layer::Palette, Layer::Merge].contains(&layer);
+            // The palette has no motion.
+            let goes = |layer: Layer| layer.is_dialog() && layer != Layer::Palette;
             for opens in OPENS.into_iter().filter(|(layer, _)| goes(*layer)) {
                 let layer = opens.0;
                 open(&main, cx, opens);
@@ -333,7 +333,8 @@ pub(super) mod tests {
                     let left = m.about.drawn().is_some()
                         || m.sheet.drawn().is_some()
                         || m.running.rewrite.drawn().is_some()
-                        || m.running.decline.drawn().is_some();
+                        || m.running.decline.drawn().is_some()
+                        || m.running.merge.drawn().is_some();
                     assert!(!left, "nothing is kept of {layer:?}");
                 });
             }

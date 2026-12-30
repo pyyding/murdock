@@ -1,5 +1,5 @@
-//! The window of a merge that runs, and of how it ended: one line of what happens now, in one place, and under it, where
-//! somebody asks, all that git and the host did. A window that stopped is kept and can be opened again.
+//! The window of what runs, and of how it ended: one line of what happens now, in one place, and under it, where
+//! somebody asks, all that git and the host did. Of a merge it counts, and one that stopped can be opened again.
 
 use super::*;
 use crate::{
@@ -26,6 +26,11 @@ pub(super) struct Merge {
     merged: Vec<u64>,
     told: Option<Told>,
     resume: Option<Resume>,
+}
+
+/// What the window of anything that runs keeps between two looks.
+#[derive(Clone)]
+pub(super) struct Log {
     /// What happens now, as it was drawn last.
     line: String,
     log: ScrollHandle,
@@ -35,11 +40,15 @@ pub(super) struct Merge {
     at: gpui::Pixels,
 }
 
+impl Log {
+    pub(super) fn new() -> Self {
+        Self { line: String::new(), log: ScrollHandle::new(), ends: true, at: px(0.) }
+    }
+}
+
 impl Merge {
     fn new(pr: u64, prs: Vec<u64>) -> Self {
-        let (merged, line) = (Vec::new(), String::new());
-        let log = ScrollHandle::new();
-        Self { pr, prs, merged, told: None, resume: None, line, log, ends: true, at: px(0.) }
+        Self { pr, prs, merged: Vec::new(), told: None, resume: None }
     }
 
     fn is_of(&self, prs: &[u64]) -> bool {
@@ -70,22 +79,17 @@ impl FlowCard {
 
     /// Whether its line changed. A log that was read to its end goes on at its end.
     pub(super) fn follow(&mut self) -> bool {
-        let steps = match &self.merge {
-            Some(_) => self.steps(),
-            None => return false,
-        };
-        let commands = self.commands;
-        let Some(merge) = self.merge.as_mut() else { return false };
-        let (at, end) = (merge.log.offset().y, -merge.log.max_offset().y);
+        let line = now(&self.steps());
+        let its = &mut self.log;
+        let (at, end) = (its.log.offset().y, -its.log.max_offset().y);
         // It may have grown since: only a way up is a person's.
-        merge.ends = at <= end + px(4.) || (merge.ends && at <= merge.at);
-        merge.at = at;
-        if commands && merge.ends {
-            merge.log.scroll_to_bottom();
+        its.ends = at <= end + px(4.) || (its.ends && at <= its.at);
+        its.at = at;
+        if self.commands && its.ends {
+            its.log.scroll_to_bottom();
         }
-        let line = now(&steps);
-        let changed = line != merge.line;
-        merge.line = line;
+        let changed = line != its.line;
+        its.line = line;
         changed
     }
 }
@@ -97,6 +101,8 @@ impl Cards {
 
     /// The card is of the merge of `prs`, started on `pr`.
     pub(in crate::app) fn is_merge(&mut self, card: Option<u64>, pr: u64, prs: Vec<u64>) {
+        // Whoever was asked about another one said nothing of this.
+        self.leaving = false;
         let card = self.all_cards().find(|c| Some(c.id) == card);
         card.into_iter().for_each(|c| c.merge = Some(Merge::new(pr, prs.clone())));
     }
@@ -110,6 +116,16 @@ impl Cards {
     pub(in crate::app) fn merge_up(&self, repo: usize, pr: u64) -> bool {
         let of = |c: &FlowCard| c.repo == repo && c.merge.as_ref().is_some_and(|m| m.pr == pr);
         self.flow_card.as_ref().is_some_and(of)
+    }
+
+    /// The merge of one pull request that the host has not answered yet, and whether it got as far as the host.
+    pub(in crate::app) fn merges_one(&self) -> Option<(u64, bool)> {
+        let waits = |c: &FlowCard| {
+            let merge = c.merge.as_ref().filter(|m| m.told.is_none() && m.merged.is_empty())?;
+            let asked = |s: &Step| s.title != CHECKING && s.state != State::Waiting;
+            (c.runs() && merge.prs.len() == 1).then(|| (merge.pr, c.steps().iter().any(asked)))
+        };
+        self.flow_card.iter().chain(&self.cards_behind).find_map(waits)
     }
 
     pub(in crate::app) fn has_stopped(&self, repo: usize, pr: u64) -> bool {
@@ -144,20 +160,15 @@ impl Cards {
         dropped
     }
 
-    pub(super) fn merge_run_modal(
-        &self,
-        card: &FlowCard,
-        merge: &Merge,
-        high: f32,
-        t: &Theme,
-        cx: &mut Context<Main>,
-    ) -> Modal {
-        let steps = card.steps();
+    pub(super) fn run_modal(&self, card: &FlowCard, high: f32, t: &Theme, cx: &mut Context<Main>) -> Modal {
+        let (steps, merge) = (card.steps(), card.merge.as_ref());
         let live = card.ended.is_none();
-        let merged = self.merged_in(card.id).filter(|_| live).unwrap_or_else(|| merge.merged.clone());
-        let (n, of) = (merged.len(), merge.prs.len());
-        let count = format!("{n} of {of} merged");
-        let told = merge.told.as_ref().filter(|_| !live);
+        let counts = merge.map(|merge| {
+            let merged = self.merged_in(card.id).filter(|_| live);
+            (merged.map_or(merge.merged.len(), |merged| merged.len()), merge.prs.len())
+        });
+        let count = counts.map(|(n, of)| format!("{n} of {of} merged"));
+        let told = merge.and_then(|m| m.told.as_ref()).filter(|_| !live);
         let title = told.map_or(&card.title, |told| &told.title).clone();
         let line = now(&steps);
 
@@ -180,28 +191,35 @@ impl Cards {
                     .tip(title.clone())
                     .child(select::read(title.clone())),
             )
-            .child(div().flex_none().typeset(t, Role::SmallMuted).child(select::label(count.clone())));
-        let meter = (0..of).map(|ix| {
-            let ink = if ix < n { t.success } else { t.border };
-            div().flex_1().h_full().rounded_full().bg(ink)
+            .children(
+                count
+                    .clone()
+                    .map(|count| div().flex_none().typeset(t, Role::SmallMuted).child(select::label(count))),
+            );
+        let meter = counts.map(|(n, of)| {
+            let part = |ix| {
+                let ink = if ix < n { t.success } else { t.border };
+                div().flex_1().h_full().rounded_full().bg(ink)
+            };
+            div()
+                .debug_selector(move || format!("merged {n} of {of}"))
+                .flex()
+                .flex_none()
+                .gap_1()
+                .h(px(3.)) // glyph: a line that fills.
+                .children((0..of).map(part))
         });
-        let meter = div()
-            .debug_selector(move || format!("merged {n} of {of}"))
-            .flex()
-            .flex_none()
-            .gap_1()
-            .h(px(3.)) // glyph: a line that fills.
-            .children(meter);
 
         let (says, status) = match &card.ended {
             None => {
                 let mark = div().w(px(icon::SIZE)).flex_none().child(spinner_small(t.accent));
                 let says = div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis();
                 let row = div().flex().items_center().gap_2().h_full().min_w_0().child(mark);
-                (format!("{line}, {count}"), row.child(says.child(select::read(line))))
+                let says_it = count.iter().fold(line.clone(), |line, count| format!("{line}, {count}"));
+                (says_it, row.child(says.child(select::read(line))))
             }
             Some(ended) => {
-                let (says, lines) = self.merge_ended(card, ended, told, &title, t);
+                let (says, lines) = self.how_it_ended(card, ended, told, &title, t);
                 (format!("{title}. {says}"), lines)
             }
         };
@@ -225,9 +243,9 @@ impl Cards {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 if let Some(c) = this.cards.flow_card.as_mut() {
                     c.commands = !on;
-                    for m in c.merge.iter_mut().filter(|_| !on) {
-                        (m.ends, m.at) = (true, px(0.));
-                        m.log.scroll_to_bottom();
+                    if !on {
+                        (c.log.ends, c.log.at) = (true, px(0.));
+                        c.log.log.scroll_to_bottom();
                     }
                 }
                 crate::frames::notify(cx);
@@ -245,7 +263,7 @@ impl Cards {
             false => ends.answers(),
         };
         let ways = card.ended.as_ref().map(|e| {
-            let resume = e.resume.clone().or_else(|| merge.resume.clone());
+            let resume = e.resume.clone().or_else(|| merge?.resume.clone());
             ways_on(card, &Ended { resume, ..e.clone() }, cx)
         });
         let foot = div()
@@ -268,15 +286,17 @@ impl Cards {
             .flex_col()
             .gap_3()
             .h(px(SHELL - 2. * PAD))
-            .children([head.into_any_element(), meter.into_any_element(), status.into_any_element()])
+            .child(head)
+            .children(meter)
+            .child(status)
             .child(foot)
             .child(div().absolute().child(Says("merge-says", says.into())));
 
         let log = opened.then(|| {
             let rows = steps.iter().enumerate().filter(|_| on);
-            let rows = rows.map(|(ix, s)| step_row(t, ix, s, (true, true), ""));
+            let rows = rows.map(|(ix, s)| step_row(t, ix, s));
             crate::scroll::y(div().id("merge-log").debug_selector(|| "merge-log".into()))
-                .track(&merge.log)
+                .track(&card.log.log)
                 .flex_1()
                 .min_h_0()
                 .mt_4()
@@ -297,13 +317,13 @@ impl Cards {
         // In the middle, or as much higher as what may open under it needs.
         let top = (high - SHELL).min(room(1.85) - 2. * WHOLE).max(room(0.15)) / 2.;
         modal(t, body, crate::layer::OVER_DIALOG)
-            .still()
+            .stands()
             .room(move |room| room.items_start().pt(px(top)))
             .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx)))
     }
 
     /// How it ended: what a person has to know first, whole, and then what was done.
-    fn merge_ended(
+    fn how_it_ended(
         &self,
         card: &FlowCard,
         ended: &Ended,
@@ -325,7 +345,15 @@ impl Cards {
             },
             None => (ended.text.to_string(), String::new()),
         };
-        let first = notice::plain(&first).into_owned();
+        // The host's own sentence, and under it what was being done.
+        let (first, rest) = match notice::host_said(&first) {
+            Some((doing, says)) => {
+                let doing = notice::capitalised(doing.trim_end_matches([':', ' ']));
+                let rest = [doing, rest].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(". ");
+                (notice::capitalised(says), rest)
+            }
+            None => (notice::plain(&first).into_owned(), rest),
+        };
         // One that landed can have a sync after it that did not come through.
         let ok = ended.ok && told.is_none_or(|t| t.wrong.is_none());
         let (mark, ink) = match (waits, ok) {
@@ -334,8 +362,13 @@ impl Cards {
             (_, false) => (icon::draw(Icon::Failed, t.error), t.error),
         };
         let lines = div().flex_1().min_w_0().flex().flex_col().gap_1().whitespace_normal();
+        // What went as it should is no part of what did not.
+        let calm = |line: &str| ended.left.iter().any(|left| left == line);
         let words = |says: String, ink| {
-            let lines = says.lines().map(|l| div().child(select::read(l.to_string()))).collect::<Vec<_>>();
+            let line = |l: &str| {
+                div().when(calm(l), |d| d.text_color(t.text_muted)).child(select::read(l.to_string()))
+            };
+            let lines = says.lines().map(line).collect::<Vec<_>>();
             div().text_color(ink).children(lines)
         };
         let row = div().flex().items_start().gap_2();
@@ -455,14 +488,17 @@ mod tests {
     #[gpui::test]
     fn only_the_log_changes_its_size(cx: &mut TestAppContext) {
         let (main, cx, ..) = wiring::window(cx);
-        for of in [1, 3, 12] {
+        // None of them is a merge.
+        for of in [0, 1, 3, 12] {
             for (w, h) in [(1440., 900.), (792., 792.), (700., 420.)] {
                 cx.simulate_resize(size(px(w), px(h)));
                 main.update(cx, |m, cx| {
                     m.settings = None;
                     let prs: Vec<u64> = (1..=of).collect();
                     let (id, _) = m.cards.run_behind(0, "Merge the stack into main".into(), Vec::new());
-                    m.cards.is_merge(Some(id), 1, prs);
+                    if of > 0 {
+                        m.cards.is_merge(Some(id), 1, prs);
+                    }
                     m.show_steps(cx);
                 });
                 cx.run_until_parked();
@@ -487,7 +523,7 @@ mod tests {
                 for end in [ended(true, None), ended(false, None), ended(false, Some(None))] {
                     up(&main, cx, |c| {
                         c.ended = end;
-                        c.merge.as_mut().unwrap().told = Some(told.clone());
+                        c.merge.iter_mut().for_each(|m| m.told = Some(told.clone()));
                     });
                     top.holds(cx, "as it ends");
                     assert_eq!(cx.debug_bounds(TOP[3]).unwrap().origin, left);
@@ -515,7 +551,7 @@ mod tests {
                 c.follow();
             });
             main.read_with(cx, |m, _| {
-                let log = &m.cards.flow_card.as_ref().unwrap().merge.as_ref().unwrap().log;
+                let log = &m.cards.flow_card.as_ref().unwrap().log.log;
                 (log.offset().y, -log.max_offset().y)
             })
         };
@@ -524,11 +560,83 @@ mod tests {
             let (at, end) = look(cx);
             assert_eq!(at, end, "{steps} steps");
         }
-        up(&main, cx, |c| c.merge.as_ref().unwrap().log.set_offset(gpui::point(px(0.), px(-200.))));
+        up(&main, cx, |c| c.log.log.set_offset(gpui::point(px(0.), px(-200.))));
         for steps in [100, 120] {
             up(&main, cx, |c| c.progress = Some(ran(steps)));
             assert_eq!(look(cx).0, px(-200.), "{steps} steps");
         }
+    }
+
+    /// Whatever ran, the host's own sentence comes first, and what was being done is under it. The code and the address
+    /// are with the git commands and in what the copy takes.
+    #[gpui::test]
+    fn a_refusal_is_said_in_the_hosts_words(cx: &mut TestAppContext) {
+        let (main, cx, ..) = wiring::window(cx);
+        let why = "The branch main needs two approvals. Only one person has approved this pull request";
+        let no = format!("Bitbucket 403 (refused) on fake://merge: {why}");
+        for merge in [false, true] {
+            let says = main.update_in(cx, |m, window, _| {
+                let (id, _) = m.cards.run_behind(0, "Push feat".into(), Vec::new());
+                if merge {
+                    m.cards.is_merge(Some(id), 1, vec![1]);
+                    let e = anyhow::anyhow!("merging #1 (feat → main): {no}");
+                    m.did_not_merge(0, 1, &e);
+                }
+                let card = m.cards.live_card(0).unwrap();
+                let text = format!("opening the pull request from feat onto main: {no}").into();
+                card.ended = ended(false, None).map(|e| Ended { text, ..e });
+                let card = card.clone();
+                let told = card.merge.as_ref().and_then(|m| m.told.as_ref());
+                let t = *Theme::of(window);
+                let says = m.cards.how_it_ended(&card, card.ended.as_ref().unwrap(), told, &card.title, &t).0;
+                m.cards.drop_live(0);
+                m.cards.cards_behind.clear();
+                says
+            });
+            assert_eq!(says, why, "a merge: {merge}");
+        }
+        let toast =
+            main.read_with(cx, |m, _| m.notices.toasts.read(|t| Some((t.said.clone(), t.full.clone()))));
+        let (said, full) = &toast[0];
+        assert_eq!((said.title.as_str(), said.detail.as_deref()), ("#1 did not merge", Some(why)));
+        assert!(full.contains("fake://merge"), "the copy has all of it");
+    }
+
+    /// A quit while one pull request merges is asked about, until the host has answered.
+    #[gpui::test]
+    fn a_merge_of_one_asks_before_the_app_quits(cx: &mut TestAppContext) {
+        let (main, cx, _, id, _dir) = wiring::window(cx);
+        main.update(cx, |m, cx| {
+            m.settings = None;
+            assert!(m.may_leave(cx), "nothing runs");
+            wiring::merge(m, id, cx);
+            assert!(!m.may_leave(cx) && m.cards.leave_up());
+        });
+        main.update_in(cx, |m, window, cx| {
+            m.close_layer(crate::app::Layer::Leave, window, cx);
+            assert!(!m.cards.leave_up(), "it goes on merging");
+            assert!(!m.may_leave(cx), "and asks again");
+        });
+        cx.run_until_parked();
+        main.update(cx, |m, cx| {
+            assert!(!m.cards.leave_up(), "the question goes with the merge");
+            assert!(m.may_leave(cx));
+            // The sync after it is ours, and the host has nothing to go on with.
+            let (id, _) = m.cards.run_behind(0, "Merge #1 into main".into(), Vec::new());
+            m.cards.is_merge(Some(id), 1, vec![1]);
+            assert!(!m.may_leave(cx));
+            assert_eq!(m.cards.merges_one(), Some((1, false)), "nothing was sent");
+            let progress = m.cards.flow_card.iter().chain(&m.cards.cards_behind).find(|c| c.id == id);
+            let progress = progress.unwrap().progress.clone().unwrap();
+            let on = progress.attach();
+            progress::step(CHECKING).done();
+            assert_eq!(m.cards.merges_one(), Some((1, false)), "a check asks for nothing");
+            let _merge = progress::step("Merge #1 into main");
+            drop(on);
+            assert_eq!(m.cards.merges_one(), Some((1, true)));
+            m.cards.merged_so_far(id, vec![1]);
+            assert!(m.may_leave(cx));
+        });
     }
 
     #[test]

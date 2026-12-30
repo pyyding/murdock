@@ -242,7 +242,12 @@ impl super::state::Cards {
     }
 
     pub(super) fn leave_up(&self) -> bool {
-        self.leaving && self.runs.iter().any(StackRun::going)
+        self.leaving && self.leaves_a_merge()
+    }
+
+    /// A merge runs that somebody who quits should know of.
+    fn leaves_a_merge(&self) -> bool {
+        self.runs.iter().any(StackRun::going) || self.merges_one().is_some()
     }
 
     pub(super) fn merging(&self) -> Vec<Merging> {
@@ -267,7 +272,8 @@ impl super::state::Cards {
 
 /// What asks before the window closes over a merge that goes on.
 pub(super) struct LeaveSays {
-    count: String,
+    title: String,
+    /// The host has all it needs, and goes on without us.
     one_request: bool,
 }
 
@@ -358,7 +364,7 @@ impl Main {
         let agreed = std::mem::take(&mut run.agreed);
         let card = run.id;
         self.cards.merged_so_far(card, merged.clone());
-        self.running.merge = None;
+        self.running.merge.shut();
         self.running.nothing_merged = None;
         self.cards.leaving = false;
         self.mark_merged(repo, &merged);
@@ -570,7 +576,7 @@ impl Main {
     }
 
     pub(super) fn may_leave(&mut self, cx: &mut Context<Self>) -> bool {
-        self.cards.leaving = self.cards.runs.iter().any(StackRun::going);
+        self.cards.leaving = self.cards.leaves_a_merge();
         crate::frames::notify(cx);
         !self.cards.leaving
     }
@@ -588,9 +594,15 @@ impl Main {
         if !self.draws_layer(super::Layer::Leave, cx) {
             return None;
         }
-        let now = || {
-            let run = self.cards.runs.iter().find(|r| r.going())?;
-            Some(LeaveSays { count: run.count(), one_request: run.plan.one_request })
+        let now = || match self.cards.runs.iter().find(|r| r.going()) {
+            Some(run) => Some(LeaveSays {
+                title: format!("A stack is merging: {}", run.count()),
+                one_request: run.plan.one_request,
+            }),
+            None => self.cards.merges_one().map(|(pr, asked)| LeaveSays {
+                title: format!("A pull request is merging: #{pr}"),
+                one_request: asked,
+            }),
         };
         let says = self.cards.leave_drawn.shows(self.cards.leave_up(), now)?;
         let stay = |this: &mut Self, cx: &mut Context<Self>| {
@@ -602,7 +614,7 @@ impl Main {
             false => "Quitting ends it here. What has not merged stays open.",
         };
         let body = dialog("leave", DialogWidth::Narrow)
-            .title(format!("A stack is merging: {}", says.count))
+            .title(says.title.clone())
             .about(div().typeset(t, Role::Small).whitespace_normal().child(select::read(about)))
             .actions([
                 button("leave-quit", "Quit")
