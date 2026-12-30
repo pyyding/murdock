@@ -59,12 +59,6 @@ impl Settings {
                 ))
                 .draw(t),
         );
-        form = form.child(
-            field("Directory", &self.root)
-                .action(browse(&self.root, "connection-root-browse", cx))
-                .hint("Clones under it are found by their origin")
-                .draw(t),
-        );
         pane = pane.child(form);
 
         let mut actions = div().flex().items_center().gap_2();

@@ -1,5 +1,6 @@
 use anyhow::{Result, bail, ensure};
 
+use super::connect::{SCAN_DEPTH, clone_of};
 use super::{discover, entry_at, local_picks, one_for_each_clone};
 use crate::config::{self, Config, Connection, NoConnection, PickedRepo, RepoRef, Unusable};
 use crate::forge::probe::{Identity, ProbeError, probe};
@@ -48,10 +49,10 @@ pub fn repositories(cfg: &Config) -> Vec<Listed> {
 fn listed(cfg: &Config, found: &[Checkout], place: Place, picked: &PickedRepo) -> Listed {
     let checkouts: Vec<Checkout> = scan::checkouts_of(found, &picked.repo).into_iter().cloned().collect();
     let path = picked.cloned_at();
-    let path = path.or_else(|| checkouts.first().map(|c| c.path.clone()));
+    let path = path.or_else(|| clone_of(cfg.binding(&picked.repo, None).ok().as_ref(), found, &picked.repo));
     let connection = match (&place, &picked.connection) {
         (Place::Found, Some(id)) => Ok(Some(id.clone())),
-        _ => reader(cfg, &picked.repo),
+        _ => read_by(cfg, &picked.repo, picked.path.as_deref()),
     };
     let mut needs: Vec<Need> = connection.as_ref().err().cloned().into_iter().collect();
     if path.is_none() {
@@ -83,7 +84,7 @@ impl OnThisComputer {
     }
 }
 
-/// The repositories cloned on this computer, whether picked or not: those in the accounts' folders, the picked ones,
+/// The repositories cloned on this computer, whether picked or not: those in the places, the picked ones,
 /// and what a look through the home finds (`scan::Limits`). It reads folders and asks nobody: a few milliseconds, at
 /// most about two seconds. Call it off the window's thread.
 pub fn on_this_computer(cfg: &Config) -> OnThisComputer {
@@ -122,10 +123,14 @@ fn each_once(mut all: Vec<Checkout>) -> OnThisComputer {
 }
 
 pub fn reader(cfg: &Config, repo: &RepoRef) -> Result<Option<String>, Need> {
+    read_by(cfg, repo, None)
+}
+
+fn read_by(cfg: &Config, repo: &RepoRef, clone: Option<&std::path::Path>) -> Result<Option<String>, Need> {
     if repo.is_local() {
         return Ok(None);
     }
-    match cfg.connection_of(repo) {
+    match cfg.connection_at(repo, clone) {
         Ok(conn) => Ok(Some(conn.id())),
         Err(NoConnection::Missing) => {
             Err(Need::Account(repo.provider.or_else(|| cfg.picked(repo).and_then(|p| p.repo.provider))))
@@ -137,11 +142,10 @@ pub fn reader(cfg: &Config, repo: &RepoRef) -> Result<Option<String>, Need> {
     }
 }
 
-pub fn cloned_at(cfg: &Config, repo: &RepoRef) -> Option<std::path::PathBuf> {
+/// The clone of `repo`, which `reads` reads: the one on the list, else one in the home.
+pub fn cloned_at(cfg: &Config, repo: &RepoRef, reads: &Connection) -> Option<std::path::PathBuf> {
     let picked = cfg.picked(repo).and_then(PickedRepo::cloned_at);
-    picked.or_else(|| {
-        scan::checkouts_of(&discover(cfg), repo).into_iter().find(|c| !c.worktree).map(|c| c.path.clone())
-    })
+    picked.or_else(|| clone_of(Some(reads), &on_this_computer(cfg).checkouts(), repo))
 }
 
 pub fn add_checkout(path: &std::path::Path, connection: Option<&str>) -> Result<RepoRef> {
@@ -170,15 +174,75 @@ pub fn add_checkout(path: &std::path::Path, connection: Option<&str>) -> Result<
     let connection = connection
         .map(str::to_string)
         .or_else(|| had.and_then(|p| p.connection.clone()))
-        .or_else(|| by_folder(&cfg, &repo, &root));
+        .or_else(|| cfg.binding(&repo, Some(&root)).ok().map(|c| c.id()));
     let entry = had.cloned().unwrap_or_else(|| PickedRepo::of(repo));
     let added = entry.repo.clone();
     Config::pick_repo(&PickedRepo { path: Some(path), connection, hidden: false, ..entry })?;
     Ok(added)
 }
 
-fn by_folder(cfg: &Config, repo: &RepoRef, root: &std::path::Path) -> Option<String> {
-    cfg.binding_at(repo, root).ok().map(|c| c.id())
+/// Makes `folder`, which is no clone and holds some, a place: they join the list, and so does what is cloned there
+/// later.
+pub fn add_place(folder: &std::path::Path) -> Result<Added> {
+    let folder = whole_path(folder)?;
+    ensure!(is_place(&folder), "there is no clone in {}", config::home_short(&folder));
+    Config::write_place(&folder, true)?;
+    let cfg = Config::load()?;
+    let found = discover(&cfg);
+    let picks = local_picks(&cfg, &found);
+    Config::pick_repos(&picks)?;
+    let listed = |r: &RepoRef| cfg.repos.iter().chain(&picks).any(|p| p.repo.same(r));
+    let of_none = found.iter().filter(|c| c.path.starts_with(&folder) && !listed(&c.repo));
+    let left: std::collections::BTreeSet<String> = of_none.map(|c| c.repo.full_name()).collect();
+    let repos = picks.into_iter().map(|p| p.repo).collect();
+    Ok(Added { place: Some(folder), repos, left: left.into_iter().collect() })
+}
+
+/// What a folder brought to the list.
+pub struct Added {
+    /// The folder, where it is one of clones.
+    pub place: Option<std::path::PathBuf>,
+    pub repos: Vec<RepoRef>,
+    /// The clones in it that stay off the list, as no account here is theirs.
+    pub left: Vec<String>,
+}
+
+impl Added {
+    pub fn left_out(&self) -> Option<String> {
+        let (n, names) = (self.left.len(), crate::text::some(&self.left, 4));
+        let are = crate::text::one_or(n, "is", "are");
+        (n > 0).then(|| {
+            format!(
+                "{names} {are} not added: no account here is set up for {}",
+                crate::text::one_or(n, "it", "them")
+            )
+        })
+    }
+}
+
+/// `folder` as a place is written, with no `.` or `..` in it. A link on the way stays one.
+pub fn whole_path(folder: &std::path::Path) -> Result<std::path::PathBuf> {
+    let folder = std::path::absolute(config::expand_home(folder))?;
+    match folder.components().any(|c| c == std::path::Component::ParentDir) {
+        true => Ok(folder.canonicalize()?),
+        false => Ok(folder),
+    }
+}
+
+/// Whether `folder` is no clone and holds some.
+pub fn is_place(folder: &std::path::Path) -> bool {
+    let found = scan::scan(folder, SCAN_DEPTH);
+    !found.is_empty() && found.iter().all(|c| c.path != folder)
+}
+
+/// Adds the clone at `path`, or, where it is a folder of clones, makes it a place.
+pub fn add_folder(path: &std::path::Path) -> Result<Added> {
+    match is_place(&config::expand_home(path)) {
+        true => add_place(path),
+        false => {
+            add_checkout(path, None).map(|repo| Added { place: None, repos: vec![repo], left: Vec::new() })
+        }
+    }
 }
 
 #[derive(Debug)]

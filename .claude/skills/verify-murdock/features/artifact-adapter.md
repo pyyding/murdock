@@ -20,7 +20,7 @@ Settings, under Artifacts, and their agent sets up, changes or takes away the pr
 ## Driving it with vm
 
 Preconditions: baseline, a connection (`printf 'made-up\n' > W/tok`, then `$V cli add -- auth add bitbucket --name work
---email a@example.invalid --dir '~/code' --workspace acme --token-file W/tok`, W the world), and the window
+--email a@example.invalid --workspace acme --token-file W/tok`, W the world), and the window
 up. `MURDOCK_FAKE_DOWNLOADS` on `$V up` and `$V cli` has the fake host refuse: `free` (every workspace is on the Free
 plan), `free:acme,beta`, or `scope` (the token lacks `write:repository`).
 

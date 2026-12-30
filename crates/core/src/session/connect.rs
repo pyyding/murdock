@@ -52,8 +52,10 @@ pub fn open_repositories(wanted: Vec<(String, RepoRef)>) -> Result<Vec<Result<Se
     if wanted.iter().any(|(_, repo)| unknown(repo)) {
         found = super::repositories::on_this_computer(&cfg).checkouts();
     }
-    let opened: Vec<Result<(PickedRepo, Session)>> =
-        wanted.into_iter().map(|(connection, repo)| open_unsaved(&cfg, connection, repo, &found)).collect();
+    let opened: Vec<Result<(PickedRepo, Session)>> = wanted
+        .into_iter()
+        .map(|(connection, repo)| open_unsaved(&cfg, Some(connection), repo, &found))
+        .collect();
     let picked: Vec<PickedRepo> = opened.iter().flatten().map(|(picked, _)| picked.clone()).collect();
     Config::pick_repos(&picked)?;
     Ok(opened.into_iter().map(|one| one.map(|(_, session)| session)).collect())
@@ -61,9 +63,10 @@ pub fn open_repositories(wanted: Vec<(String, RepoRef)>) -> Result<Vec<Result<Se
 
 /// Opens a repository of a host, with its clone where `found` has one, and what `Config::pick_repos` is to save
 /// of it once it is wanted.
+/// With no `connection`, nothing says which account reads it, and it opens with its local branches alone.
 pub fn open_unsaved(
     cfg: &Config,
-    connection: String,
+    connection: Option<String>,
     repo: RepoRef,
     found: &[Checkout],
 ) -> Result<(PickedRepo, Session)> {
@@ -71,9 +74,10 @@ pub fn open_unsaved(
     let had = cfg.picked(&repo).cloned();
     let checkouts: Vec<Checkout> = scan::checkouts_of(found, &repo).into_iter().cloned().collect();
     let cloned = had.as_ref().and_then(PickedRepo::cloned_at);
-    let path = cloned.or_else(|| checkouts.first().map(|c| c.path.clone()));
+    let reads = cfg.configured().into_iter().find(|c| Some(c.id()) == connection);
+    let path = cloned.or_else(|| clone_of(reads.as_ref(), found, &repo));
     let picked = PickedRepo {
-        connection: Some(connection),
+        connection: connection.or_else(|| had.as_ref()?.connection.clone()),
         path: path.clone().or_else(|| had.as_ref()?.path.clone()),
         hidden: false,
         ..had.clone().unwrap_or_else(|| PickedRepo::of(repo.clone()))
@@ -94,12 +98,50 @@ pub fn open_from_folder(
     let Some(clone) = scan::checkouts_of(&found, &repo).first().map(|c| c.path.clone()) else {
         bail!("{} holds no clone of {}", crate::config::home_short(folder), repo.full_name());
     };
-    let connection = cfg.binding_at(&repo, &clone).map_err(|e| anyhow::anyhow!(e.says(&repo)))?.id();
+    let reads = cfg.binding(&repo, Some(&clone)).map_err(|e| anyhow::anyhow!(e.says(&repo)))?;
+    if scan::origin_at(&clone, &repo).is_some_and(|from| reads.serves(&from) == Some(false)) {
+        bail!("the clone in {} is of another host than {}", crate::config::home_short(&clone), reads.id());
+    }
     let mut cfg = cfg.clone();
     if let Some(picked) = cfg.repos.iter_mut().find(|p| p.repo.same(&repo)) {
         picked.path = Some(clone);
     }
-    open_unsaved(&cfg, connection, repo, &found)
+    open_unsaved(&cfg, Some(reads.id()), repo, &found)
+}
+
+/// The clone of `repo` among `found`, the first that is no worktree: one from the host of `reads`, the account that
+/// reads it, never one that another host has under the same name.
+pub(super) fn clone_of(
+    reads: Option<&Connection>,
+    found: &[Checkout],
+    repo: &RepoRef,
+) -> Option<std::path::PathBuf> {
+    let is_its = |c: &&&Checkout| {
+        let from = scan::origin_at(&c.path, repo);
+        from.zip(reads).is_none_or(|(from, reads)| reads.serves(&from) == Some(true))
+    };
+    let all = scan::checkouts_of(found, repo);
+    all.iter().filter(is_its).min_by_key(|c| (c.worktree, &c.path)).map(|c| c.path.clone())
+}
+
+/// The listed repositories with no clone, or none where it was, that have one in the home by now, with its path. Whoever reads one without
+/// a clone has it looked for once a minute.
+fn joined(cfg: &Config) -> Vec<PickedRepo> {
+    const EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+    static LOOKED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let without: Vec<&PickedRepo> =
+        cfg.shown().filter(|p| !p.repo.is_local() && p.cloned_at().is_none()).collect();
+    let mut looked = LOOKED.lock().unwrap_or_else(|e| e.into_inner());
+    if without.is_empty() || looked.is_some_and(|at| at.elapsed() < EVERY) {
+        return Vec::new();
+    }
+    let found = super::repositories::on_this_computer(cfg).checkouts();
+    *looked = Some(std::time::Instant::now());
+    let with = |p: &PickedRepo| {
+        let path = clone_of(cfg.binding(&p.repo, None).ok().as_ref(), &found, &p.repo)?;
+        Some(PickedRepo { path: Some(path), ..p.clone() })
+    };
+    without.into_iter().filter_map(with).collect()
 }
 
 fn clones(repos: &[PickedRepo]) -> Vec<(RepoRef, &PickedRepo)> {
@@ -143,7 +185,7 @@ pub fn connect_all() -> Result<Opened> {
         && entry_at(&cfg.repos, &here).is_none()
     {
         let root = git.root().to_path_buf();
-        let connection = cfg.binding_at(&here, &root).ok().map(|c| c.id());
+        let connection = cfg.binding(&here, Some(&root)).ok().map(|c| c.id());
         let adopt = match cfg.picked(&here) {
             None if cfg.repos.is_empty() || here.is_local() => {
                 Some(PickedRepo { connection, path: Some(root), ..PickedRepo::of(here) })
@@ -197,7 +239,7 @@ pub fn connect_all() -> Result<Opened> {
         let path = picked
             .cloned_at()
             .filter(|p| checkouts.is_empty() || checkouts.iter().any(|c| &c.path == p))
-            .or_else(|| checkouts.first().map(|c| c.path.clone()));
+            .or_else(|| clone_of(cfg.binding(&picked.repo, None).ok().as_ref(), &found, &picked.repo));
         let Some(path) = path else {
             match open(cfg.clone(), picked.repo.clone(), None, checkouts) {
                 Ok(s) => opened.sessions.push(s),
@@ -206,7 +248,7 @@ pub fn connect_all() -> Result<Opened> {
             continue;
         };
         let connection =
-            picked.connection.clone().or_else(|| cfg.binding_at(&picked.repo, &path).ok().map(|c| c.id()));
+            picked.connection.clone().or_else(|| cfg.binding(&picked.repo, Some(&path)).ok().map(|c| c.id()));
         if picked.path.as_deref() != Some(path.as_path()) || picked.connection != connection {
             let entry = PickedRepo { path: Some(path.clone()), connection, ..picked.clone() };
             if let Err(e) = Config::pick_repo(&entry) {
@@ -224,7 +266,7 @@ pub fn connect_all() -> Result<Opened> {
 /// The entry the repository with no host at `cfg.repos[ix]` becomes once its clone has an origin,
 /// `repo`, with the clone at `root`. One already added under its host keeps its own entry and the
 /// connection chosen for it; else whose it is is worked out again for its host, the connection
-/// the root gave it being one of a repository with no host. One no connection serves stays as it is.
+/// it had being one of a repository with no host. One no connection serves stays as it is.
 pub fn promotion(cfg: &Config, ix: usize, repo: &RepoRef, root: &std::path::Path) -> Option<PickedRepo> {
     let picked = cfg.repos.get(ix)?;
     let had = cfg.repos.iter().enumerate().find(|(j, p)| *j != ix && !p.repo.is_local() && p.repo.same(repo));
@@ -242,33 +284,42 @@ pub fn promotion(cfg: &Config, ix: usize, repo: &RepoRef, root: &std::path::Path
 }
 
 pub(crate) fn local_picks(cfg: &Config, found: &[Checkout]) -> Vec<PickedRepo> {
-    let connections = cfg.configured();
+    let places = cfg.places();
+    // An account that names its workspaces brings in those alone.
+    let takes = |c: &Connection, repo: &RepoRef| {
+        repo.provider == Some(c.provider)
+            && (c.workspaces.is_empty()
+                || c.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&repo.workspace)))
+    };
     let mut picks: Vec<PickedRepo> = Vec::new();
-    for c in found {
-        let matching: Vec<Connection> = connections
-            .iter()
-            .filter(|conn| {
-                conn.holds(&c.path)
-                    && (c.repo.is_local()
-                        || (c.repo.provider == Some(conn.provider)
-                            && (conn.workspaces.is_empty() || conn.workspaces.contains(&c.repo.workspace))))
-            })
-            .cloned()
-            .collect();
-        if !c.repo.is_local() && matching.is_empty() {
+    for c in found.iter().filter(|c| places.iter().any(|at| c.path.starts_with(at))) {
+        let bound = cfg.binding(&c.repo, Some(&c.path));
+        let could = match &bound {
+            Ok(one) => std::slice::from_ref(one),
+            Err(NoConnection::Ambiguous(could)) => could,
+            Err(_) => &[],
+        };
+        if !c.repo.is_local() && !could.iter().any(|one| takes(one, &c.repo)) {
             continue;
         }
         if cfg.repos.iter().chain(&picks).any(|p| p.repo.same(&c.repo) || p.path.as_ref() == Some(&c.path)) {
             continue;
         }
-        let connection = cfg.binding_at(&c.repo, &c.path).ok().map(|c| c.id());
+        let connection = bound.ok().map(|c| c.id());
         picks.push(PickedRepo { connection, path: Some(c.path.clone()), ..PickedRepo::of(c.repo.clone()) });
     }
     picks
 }
 
+/// Opens what has a clone and is not among `known`: a new one in a place, and a repository read without a clone until
+/// one was found in the home.
 pub fn discover_local(known: &[RepoRef]) -> Result<Vec<Session>> {
     let mut cfg = Config::load()?;
+    let joined = joined(&cfg);
+    if !joined.is_empty() {
+        Config::pick_repos(&joined)?;
+        cfg = Config::load()?;
+    }
     let found = discover(&cfg);
     for picked in local_picks(&cfg, &found) {
         Config::pick_repo(&picked)?;
@@ -284,16 +335,11 @@ pub fn discover_local(known: &[RepoRef]) -> Result<Vec<Session>> {
     Ok(out)
 }
 
+/// The clones and worktrees in the places, and those of the picked repositories.
 pub fn discover(cfg: &Config) -> Vec<Checkout> {
-    let mut roots: Vec<std::path::PathBuf> = Vec::new();
     let mut out = Vec::new();
-    for conn in cfg.configured() {
-        let Some(root) = conn.root() else { continue };
-        if roots.contains(&root) {
-            continue;
-        }
-        let found = timed(format!("scan {}", root.display()), || scan::scan(&root, SCAN_DEPTH));
-        roots.push(root);
+    for place in cfg.places() {
+        let found = timed(format!("scan {}", place.display()), || scan::scan(&place, SCAN_DEPTH));
         for checkout in found {
             if !out.iter().any(|o: &Checkout| o.path == checkout.path) {
                 out.push(checkout);
@@ -317,7 +363,8 @@ pub fn discover(cfg: &Config) -> Vec<Checkout> {
     out
 }
 
-const SCAN_DEPTH: usize = 2;
+/// How far down a place a clone is found.
+pub(super) const SCAN_DEPTH: usize = 2;
 
 impl Session {
     #[doc(hidden)]
@@ -363,7 +410,7 @@ fn place(cfg: &Config, repo: &RepoRef, git: Option<&Git>) -> Place {
 }
 
 pub(super) fn open(
-    cfg: Config,
+    mut cfg: Config,
     repo: RepoRef,
     git: Option<Git>,
     checkouts: Vec<Checkout>,
@@ -375,6 +422,7 @@ pub(super) fn open(
     if repo.is_local() && git.is_none() {
         bail!("local repository directory is missing");
     }
+    cfg.read_origins(|r| r.same(&repo));
     // A repository whose connection is missing or not chosen opens with nothing asked of a host,
     // so the list can say which, and what puts it right.
     let forge = match git.is_some() {

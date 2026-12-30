@@ -7,13 +7,13 @@
 //! Source: here (`docs/oracle.md`, 2026-12-16): a repository of a connection whose token could not
 //! be read was fetched with another account's token, and the writers beside the read could save
 //! such a stand-in for good.
-//! Domain: up to three connections on Bitbucket or GitHub, named or not, signed in or not, with one
-//! of three nested roots or none; a token from the environment for one host or none; three
+//! Domain: up to three connections on Bitbucket or GitHub, named or not, signed in or not, naming the
+//! repositories' workspace or not; a token from the environment for one host or none; three
 //! repositories, each with no entry or one that names one of them, a host, a connection not there
-//! or none, with or without a clone under some root; a repository with no host, naming a connection
+//! or none, with or without a clone; a repository with no host, naming a connection
 //! or not, or none; then up to four writes: track a clone of one, clone one through the made-up
 //! host, promote the one with no host to one of the three, add a connection (named, blank or under a
-//! name in use), save one with another root, or drop one. Held apart: renaming a connection, which
+//! name in use), save one that names the workspace or no longer does, or drop one. Held apart: renaming a connection, which
 //! carries its repositories by choice; reading the origin of a clone (`connect_promote`).
 //! Reference: the binding before each write, read with `Config::binding`; the law is that it is
 //! the same connection after. The one an environment token stands as is no binding: a connection
@@ -98,8 +98,8 @@ fn host_name(host: ProviderKind) -> &'static str {
     }
 }
 
-fn root(i: usize) -> PathBuf {
-    home().join(["r", "r/x", "r/x/y"][i])
+fn workspaces(names: bool) -> Vec<String> {
+    names.then(|| "acme".to_string()).into_iter().collect()
 }
 
 fn repo(k: usize) -> RepoRef {
@@ -110,7 +110,7 @@ fn repo(k: usize) -> RepoRef {
 struct Conn {
     host: ProviderKind,
     named: bool,
-    root: bool,
+    names: bool,
     signed_in: bool,
 }
 
@@ -119,8 +119,8 @@ enum Write {
     Track { repo: usize, clone: usize },
     Promote { repo: usize },
     Clone { repo: usize },
-    Add { host: ProviderKind, name: Option<usize>, root: Option<usize> },
-    Edit { conn: usize, root: Option<usize> },
+    Add { host: ProviderKind, name: Option<usize>, names: bool },
+    Edit { conn: usize, names: bool },
     Drop { conn: usize },
 }
 
@@ -144,16 +144,16 @@ fn write() -> impl Strategy<Value = Write> {
         (0..3usize, 0..CLONES.len()).prop_map(|(repo, clone)| Write::Track { repo, clone }),
         (0..3usize).prop_map(|repo| Write::Clone { repo }),
         (0..3usize).prop_map(|repo| Write::Promote { repo }),
-        (host(), prop::option::of(0..NAMES.len()), prop::option::of(0..3usize))
-            .prop_map(|(host, name, root)| Write::Add { host, name, root }),
-        (0..3usize, prop::option::of(0..3usize)).prop_map(|(conn, root)| Write::Edit { conn, root }),
+        (host(), prop::option::of(0..NAMES.len()), any::<bool>())
+            .prop_map(|(host, name, names)| Write::Add { host, name, names }),
+        (0..3usize, any::<bool>()).prop_map(|(conn, names)| Write::Edit { conn, names }),
         (0..3usize).prop_map(|conn| Write::Drop { conn }),
     ]
 }
 
 fn case() -> impl Strategy<Value = Case> {
     let conn = (host(), prop::bool::weighted(0.7), any::<bool>(), prop::bool::weighted(0.6))
-        .prop_map(|(host, named, root, signed_in)| Conn { host, named, root, signed_in });
+        .prop_map(|(host, named, names, signed_in)| Conn { host, named, names, signed_in });
     let entry = prop::option::weighted(
         0.7,
         (prop::option::of(0..NAMED.len()), prop::option::weighted(0.7, 0..CLONES.len())),
@@ -185,7 +185,7 @@ fn clone_at(k: usize, c: usize) -> PathBuf {
     home().join(CLONES[c]).join(REPOS[k].0)
 }
 
-/// Where the repository with no host is cloned, under root `c`.
+/// Where the repository with no host is cloned.
 fn local_at(c: usize) -> PathBuf {
     home().join(CLONES[c]).join("plain")
 }
@@ -206,8 +206,8 @@ fn arrange(c: &Case) {
             text += &format!("name = \"{}\"\n", NAMES[i]);
         }
         text += &format!("provider = \"{}\"\nemail = \"e\"\n", conn.host);
-        if conn.root {
-            text += &format!("root = \"{}\"\n", root(i).display());
+        if conn.names {
+            text += "workspaces = [\"acme\"]\n";
         }
     }
     for (k, entry) in c.entries.iter().enumerate() {
@@ -318,21 +318,22 @@ fn run(w: &Write) {
                 _ => Ok(()),
             }
         }
-        Write::Add { host, name, root: at } => Config::add_connection(&Connection {
+        Write::Add { host, name, names } => Config::add_connection(&Connection {
             name: name.map(|n| NAMES[n].to_string()),
             provider: *host,
             auth: ProviderAuth { token: Some("new".into()), email: Some("e".into()), host: None },
-            root: at.map(root),
-            workspaces: Vec::new(),
+            workspaces: workspaces(*names),
             tracker: None,
             artifacts: None,
             downloads: None,
         })
         .map(drop),
-        Write::Edit { conn, root: at } => match cfg.configured().get(*conn) {
-            Some(c) => {
-                Config::update_connection(&c.id(), &Connection { root: at.map(root), ..c.clone() }).map(drop)
-            }
+        Write::Edit { conn, names } => match cfg.configured().get(*conn) {
+            Some(c) => Config::update_connection(
+                &c.id(),
+                &Connection { workspaces: workspaces(*names), ..c.clone() },
+            )
+            .map(drop),
             None => Ok(()),
         },
         Write::Drop { conn } => match cfg.configured().get(*conn) {

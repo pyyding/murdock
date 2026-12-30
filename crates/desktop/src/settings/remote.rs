@@ -100,8 +100,8 @@ impl RemoteSearch {
             };
             list = list.row(row(t, "remote-none", false).child(note(t, says)));
         }
-        for (connection, r) in rows {
-            let key = format!("remote-{connection}-{}", r.repo.full_name());
+        for (accounts, r) in rows {
+            let key = format!("remote-{}-{}", accounts[0], r.repo.full_name());
             let picture: Option<Arc<std::path::Path>> =
                 r.avatar.as_deref().and_then(murdock_core::forge::avatar::cached).map(Arc::from);
             let wanted = wanted.filter(|(w, _)| w.same(&r.repo)).map(|(_, id)| *id);
@@ -110,21 +110,26 @@ impl RemoteSearch {
             } else if added(&r.repo) {
                 div().flex().items_center().gap_1().child(tick(t)).child(meta(t, "Added"))
             } else {
-                let (connection, summary) = (connection.clone(), r.clone());
                 let opens = wanted.is_some();
                 let says = match wanted {
                     Some(id) => format!("Add and open #{id}"),
                     None => "Add".into(),
                 };
-                div().child(
-                    button(SharedString::from(format!("{key}-add")), says)
+                // Where several accounts read it, which one is to is for a person to say.
+                div().flex().gap_2().children(accounts.iter().map(|account| {
+                    let (connection, summary) = (account.clone(), r.clone());
+                    let (id, says) = match accounts.len() {
+                        1 => (format!("{key}-add"), says.clone()),
+                        _ => (format!("{key}-add-{account}"), format!("{says} through {account}")),
+                    };
+                    button(SharedString::from(id), says)
                         .small()
                         .outlined()
                         .disabled_because(self.adding.is_some().then_some("Another one is being added"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.add_found(connection.clone(), summary.clone(), opens, cx)
-                        })),
-                )
+                        }))
+                }))
             };
             list = list.row(
                 row(t, SharedString::from(key), false)

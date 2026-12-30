@@ -6,8 +6,8 @@ use anyhow::Result;
 
 impl Session {
     /// The connection this repository is filed under: the one it is bound to, signed in or not,
-    /// else its host's name. A repository with no host is under the connection whose root holds
-    /// it, or none.
+    /// else its host's name. A repository with no host is under none, unless its entry
+    /// names one.
     pub fn account(&self) -> Option<String> {
         let bound = self.config.binding(&self.repo, None).ok().map(|c| c.id());
         if self.repo.is_local() {

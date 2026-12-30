@@ -2842,6 +2842,11 @@ pub fn remote_address(url: &str) -> Option<String> {
     (!host.is_empty() && !path.is_empty() && is_port && !is_drive).then(|| format!("{host}/{path}"))
 }
 
+/// The host a remote names, in small letters. `None` for a folder on this disk.
+pub fn remote_host(url: &str) -> Option<String> {
+    remote_address(url)?.split('/').next().map(str::to_ascii_lowercase)
+}
+
 pub use layout::{look_at_work, worked_at};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

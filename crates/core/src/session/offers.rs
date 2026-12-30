@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use super::repositories::{Cloned, Need, reader};
-use crate::config::{Config, RepoRef};
+use super::repositories::Cloned;
+use crate::config::{Config, Connection, NoConnection, RepoRef};
 use crate::forge::directory::{RepoSummary, holds};
 use crate::forge::lately::Lately;
 
@@ -17,9 +17,14 @@ pub enum Source {
 /// One repository that can be picked, with all that the sources said of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
-    pub connection: String,
+    /// The accounts that could be meant. One, or a person has to say which.
+    pub connections: Vec<String>,
+    /// Whether the host said through each of them that it reads it. A clone alone does not say that.
+    told: bool,
     pub summary: RepoSummary,
     pub lately: Option<Lately>,
+    /// Whether nothing says that it is one of `connections` at all.
+    unsure: bool,
     /// Its clone on this computer.
     pub cloned: Option<PathBuf>,
 }
@@ -29,12 +34,28 @@ impl Offer {
         &self.summary.repo
     }
 
-    fn of(connection: String, summary: RepoSummary) -> Self {
-        Offer { connection, summary, lately: None, cloned: None }
+    pub fn of(connections: Vec<String>, summary: RepoSummary) -> Self {
+        Offer { connections, told: true, summary, lately: None, unsure: false, cloned: None }
+    }
+
+    /// The account that reads it, where that is known.
+    pub fn connection(&self) -> Option<&str> {
+        match &self.connections[..] {
+            [one] if !self.unsure => Some(one),
+            _ => None,
+        }
     }
 
     /// Takes what `other` knows and this one does not.
     fn learn(&mut self, other: Offer) {
+        if other.told && !self.told {
+            (self.connections, self.told, self.unsure) = (other.connections, true, false);
+        } else if other.told == self.told {
+            self.connections.extend(other.connections);
+            self.connections.sort();
+            self.connections.dedup();
+            self.unsure |= other.unsure;
+        }
         let (mine, theirs) = (&mut self.summary, other.summary);
         mine.ssh_url = mine.ssh_url.take().or(theirs.ssh_url);
         mine.https_url = mine.https_url.take().or(theirs.https_url);
@@ -48,7 +69,7 @@ impl Offer {
 pub fn worked_in(lately: Vec<(String, Lately)>) -> Vec<Offer> {
     let of = |(connection, l): (String, Lately)| Offer {
         lately: Some(l.clone()),
-        ..Offer::of(connection, RepoSummary::of(l.repo))
+        ..Offer::of(vec![connection], RepoSummary::of(l.repo))
     };
     lately.into_iter().map(of).collect()
 }
@@ -56,18 +77,19 @@ pub fn worked_in(lately: Vec<(String, Lately)>) -> Vec<Offer> {
 /// The clones an account here can read.
 pub fn cloned(cfg: &Config, here: &[Cloned]) -> Vec<Offer> {
     let of = |c: &Cloned| {
-        let connection = match reader(cfg, &c.repo) {
-            Ok(id) => id?,
-            Err(Need::WhichAccount(could)) => could.into_iter().next()?,
-            Err(_) => return None,
+        let (connections, unsure) = match cfg.binding(&c.repo, Some(&c.path)) {
+            Ok(one) if one.auth.has_token() => (vec![one.id()], false),
+            Err(NoConnection::Ambiguous(could)) => (could.iter().map(Connection::id).collect(), true),
+            _ => return None,
         };
-        Some(Offer { cloned: Some(c.path.clone()), ..Offer::of(connection, RepoSummary::of(c.repo.clone())) })
+        let summary = RepoSummary::of(c.repo.clone());
+        Some(Offer { connections, told: false, summary, lately: None, unsure, cloned: Some(c.path.clone()) })
     };
     here.iter().filter(|c| c.repo.provider.is_some()).filter_map(of).collect()
 }
 
-pub fn listed(found: Vec<(String, RepoSummary)>) -> Vec<Offer> {
-    found.into_iter().map(|(connection, summary)| Offer::of(connection, summary)).collect()
+pub fn listed(found: Vec<(Vec<String>, RepoSummary)>) -> Vec<Offer> {
+    found.into_iter().map(|(connections, summary)| Offer::of(connections, summary)).collect()
 }
 
 /// The groups as they stand on the page.
@@ -104,12 +126,12 @@ impl Offers {
     }
 
     /// The ones a search finds: those already here in their order, then what the hosts found beyond them.
-    pub fn named(&self, query: &str, found: &[(String, RepoSummary)]) -> Vec<Offer> {
+    pub fn named(&self, query: &str, found: &[(Vec<String>, RepoSummary)]) -> Vec<Offer> {
         let mut out: Vec<Offer> = self.all().filter(|o| holds(&o.summary, query)).cloned().collect();
-        for (connection, summary) in found {
+        for (connections, summary) in found {
             if !out.iter().any(|o| o.repo().same(&summary.repo)) {
                 let known = self.get(&summary.repo).cloned();
-                out.push(known.unwrap_or_else(|| Offer::of(connection.clone(), summary.clone())));
+                out.push(known.unwrap_or_else(|| Offer::of(connections.clone(), summary.clone())));
             }
         }
         out
@@ -119,6 +141,29 @@ impl Offers {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clone_of_a_host_nobody_knows_is_offered_through_no_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("api");
+        std::fs::create_dir_all(path.join(".git")).unwrap();
+        std::fs::write(path.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let from = |url: &str| {
+            std::fs::write(path.join(".git/config"), format!("[remote \"origin\"]\n\turl = {url}\n"))
+                .unwrap();
+            let cfg = Config::parse("[[connections]]\nprovider = \"github\"\ntoken = \"t\"\n").unwrap();
+            let repo = RepoRef {
+                provider: Some(crate::forge::ProviderKind::GitHub),
+                workspace: "acme".into(),
+                repo: "api".into(),
+            };
+            let here = Cloned { repo, path: path.clone(), checkouts: Vec::new() };
+            cloned(&cfg, &[here]).pop().map(|o| o.connection().map(str::to_string))
+        };
+        assert_eq!(from("git@github.com:acme/api.git"), Some(Some("github".into())));
+        assert_eq!(from("git@github.work:acme/api.git"), Some(None));
+        assert_eq!(from("https://github.work/acme/api.git"), None);
+    }
     use crate::forge::ProviderKind;
     use proptest::prelude::*;
 
@@ -133,7 +178,7 @@ mod tests {
                     workspace: "acme".into(),
                     repo: name.into(),
                 };
-                let mut offer = Offer::of("home".into(), RepoSummary::of(repo));
+                let mut offer = Offer::of(vec!["home".into()], RepoSummary::of(repo));
                 offer.cloned = cloned.then(|| format!("/code/{name}").into());
                 offer.summary.changed = changed.then(|| "2026-12-24".into());
                 offer
@@ -183,7 +228,7 @@ mod tests {
             let mut on_page = Offers::default();
             said.into_iter().for_each(|(source, offers)| on_page.add(source, offers));
             let found: Vec<_> = found.into_iter().filter(|o| holds(&o.summary, &query))
-                .map(|o| (o.connection, o.summary)).collect();
+                .map(|o| (o.connections, o.summary)).collect();
             let (first, then) = (on_page.named(&query, &[]), on_page.named(&query, &found));
             prop_assert!(then.starts_with(&first));
             prop_assert!(then.iter().all(|o| holds(&o.summary, &query)));

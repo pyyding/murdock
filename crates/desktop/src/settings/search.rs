@@ -64,7 +64,6 @@ impl Settings {
             out.push(c(Some(field_id("Name")), "Name", "connection name"));
             out.push(c(Some(field_id("Account email")), "Account email", "email login"));
             out.push(c(Some(field_id("Token")), "Token", "token password app password scopes auth"));
-            out.push(c(Some(field_id("Directory")), "Directory", "root clones folder path"));
             out.push(c(id("tracker-none".into()), "Tasks", "tracker jira issues tasks"));
             if let Some(tr) = &conn.tracker {
                 let kind = tr.provider.to_string();
@@ -103,9 +102,9 @@ impl Settings {
         }
         out.push(entry(
             Section::Repositories,
-            Some(field_id("Add a local repository")),
-            "Add a local repository",
-            "open local repository folder path directory",
+            Some(field_id("Add a folder")),
+            "Add a folder",
+            "open local repository clone clones folder path directory place root",
         ));
         out.push(entry(
             Section::Repositories,

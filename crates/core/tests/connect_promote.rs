@@ -1,5 +1,5 @@
 //! A repository with no host whose clone gains an origin is promoted, and whose it is then is worked
-//! out for its host: the connection whose root held it, on another host, is not kept.
+//! out for its host: the connection it named, on another host, is not kept.
 
 use murdock_core::config::{Config, PickedRepo, RepoRef};
 use murdock_core::forge::ProviderKind;
@@ -24,15 +24,10 @@ fn a_promoted_repository_is_bound_for_its_new_host() {
     git(&clone, &["init", "-q"]);
     let path = murdock_core::config::default_path().unwrap();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let roots = |r: &str| home.join(r).display().to_string();
     std::fs::write(
         &path,
-        format!(
-            "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\nroot = \"{}\"\n\
-             [[connections]]\nname = \"gh\"\nprovider = \"github\"\nroot = \"{}\"\n",
-            roots("src"),
-            roots("elsewhere")
-        ),
+        "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\n\
+         [[connections]]\nname = \"gh\"\nprovider = \"github\"\n",
     )
     .unwrap();
     for id in ["bb", "gh"] {

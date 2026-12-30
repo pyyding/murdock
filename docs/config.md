@@ -10,19 +10,19 @@ the example below, so it parses as shown.
 - A save that would not read back is refused. Two saves at once both land.
 - The file is readable by its owner only, also through a symlink.
 - A key it does not know is ignored.
-- Top-level keys (`merge`, `clone_dir`) go above the first table. Below one, TOML reads them as
+- Top-level keys (`merge`, `places`) go above the first table. Below one, TOML reads them as
   that table's.
 
 ## An example
 
 ```toml
 merge = "squash"
+places = ["~/code"]
 
 [[connections]]
 name = "work"
 provider = "bitbucket"
 email = "you@example.com"
-root = "~/acme"
 workspaces = ["acme-labs"]
 tracker = { provider = "jira", site = "acme.atlassian.net" }
 artifacts = { run = "~/bin/upload-to-s3" }
@@ -31,7 +31,6 @@ artifacts = { run = "~/bin/upload-to-s3" }
 name = "personal"
 provider = "github"
 host = "github.example.com"
-root = "~/src"
 
 [ui]
 theme = "paper"
@@ -63,14 +62,15 @@ merge_picks = { strategy = "fast-forward", remove_worktree = true }
 - `merge`: the strategy the merge button starts on: `squash`, `merge-commit`, `fast-forward` or `rebase`.
   Case, hyphens, underscores and spaces do not matter, and `merge` and `ff` are read too. Another word is an
   error. Absent, or one the host does not offer: the first the host offers.
-- `clone_dir`: the `root` of a connection that a token in the environment stands for (below).
+- `places`: folders on this computer whose clones join the list by themselves, now and later, found up to two
+  folders deep. `~` is your home folder. Settings › Repositories and `murdock repos add FOLDER` write it, and it
+  never goes to another computer. Whose a clone is, its remote says (`connection`, below), not the folder.
 - `sends_setup`: `false` stops your other computers from asking this one for its accounts and settings
   (`multi-machine.md`). Absent: they can ask over Tailscale, and nothing goes before you say yes here.
 
 ## `[[connections]]`
 
-An account on a host, and the folder its repositories are under. Two accounts on one host are two entries,
-each with its own root. Settings writes them.
+An account on a host. Two accounts on one host are two entries. Settings writes them.
 
 - `name`: what `[[repos]] connection` names. Unique among connections. Absent: the provider. A second
   account added unnamed on a host already there is named `<provider>-2` (then `-3`…); a name in use is
@@ -78,9 +78,8 @@ each with its own root. Settings writes them.
 - `provider`: `bitbucket`, `github` or `gitlab`.
 - `email`: Bitbucket's API token signs in with the Atlassian account's email.
 - `host`: a self-hosted instance. Absent: the public host.
-- `root`: where this account's clones and worktrees live. `~` is your home folder. A repository is found up
-  to two folders deep under it, under any folder name.
-- `workspaces`: workspaces to list repositories from, beside those the checkouts under `root` show. Bitbucket
+- `workspaces`: workspaces to list repositories from, beside those its clones show, and the only ones whose
+  clones join from `places`. Bitbucket
   cannot list them for a token without `read:workspace` (`hosts.md`).
 - `tracker`: the task tracker this account's pull requests name keys from, and where the change's tasks
   stand. `{ provider = "jira", site, email }`. Absent `email`: the connection's own. Bitbucket and Jira are
@@ -99,7 +98,7 @@ token the store does not give is signed out: Settings lists it as that, nothing 
 and its repositories show their local branches and say so until it is signed in again.
 
 `MURDOCK_BITBUCKET_TOKEN`, `MURDOCK_GITHUB_TOKEN` or `MURDOCK_GITLAB_TOKEN` in the environment stands, for that
-run, as a connection of its host named after it and rooted at `clone_dir`, only while the file sets up no
+run, as a connection of its host named after it, only while the file sets up no
 connection of that host. It never signs in one the file has, nothing of it is saved, no repository entry is
 given its name, and Settings shows it as from the environment.
 
@@ -117,12 +116,13 @@ The app started inside a repository while nothing is picked picks that one.
     are one repository and two folders with one name are two.
 - `connection`: the `[[connections]]` entry that reads it, and no other ever does. One that is gone, signed out
   or on another host is said over the list, with its fix, and the repository shows its local branches.
-  Absent: the only connection set up for its provider, signed in or not, else the one whose `root` holds its
-  clone, the longest root first. Otherwise none reads it until one is chosen (Settings › Repositories).
+  Absent: the connection on the host its clone's remote names, signed in or not. Of several there, the only one
+  whose `workspaces` has its workspace. Otherwise none reads it until one is chosen (Settings › Repositories).
   Adding, editing or removing a connection first writes into each entry that names none the connection it
   is read through then, so none moves to another account.
-- `path`: its clone; `~` is your home. Absent until one is found or made.
-- `hidden = true`: not opened. The entry is kept so a walk of the roots does not add it again, and its
+- `path`: its clone; `~` is your home. Absent until one is found or made. For one without, the home folder is looked
+  through, but not the system's own folders for documents, pictures and the like, nor a cloud's.
+- `hidden = true`: not opened. The entry is kept so a look through `places` does not add it again, and its
   settings stay. Hiding one with no clone left takes its entry out. Picking it again shows it.
 - `sync`: how a pull request last took the new commits of its trunk, picked on the card, which is what the next does
   (`stacking-model.md` 10). `rebase` replays its commits on the trunk's tip, and the push replaces them under a

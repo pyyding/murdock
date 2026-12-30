@@ -17,7 +17,7 @@ use murdock_core::{
     },
     git::Git,
     notice,
-    session::repositories::{Connected, add_checkout, connect_account},
+    session::repositories::{Connected, add_folder, connect_account},
 };
 use murdock_kit::list::Step;
 use std::sync::Arc;
@@ -176,25 +176,45 @@ impl Main {
     pub(crate) fn open_local_repo(&mut self, cx: &mut Context<Self>) {
         let Some(s) = &self.settings else { return };
         let path = std::path::PathBuf::from(s.local_path.read(cx).text(cx).trim());
-        let result = add_checkout(&path, None);
-        match result {
-            Ok(added) => {
-                self.with_settings(|s| {
-                    s.local_path.update(cx, |f, cx| f.set_text("", cx));
-                    s.picker.wrong = None;
-                    s.added = None;
-                });
-                self.after_picking(Some(added), cx);
-                self.load_checkouts(cx);
-            }
-            Err(e) => {
-                if let Some(s) = &mut self.settings {
-                    let field = Some(s.local_path.clone());
-                    s.picker.wrong = Some(Wrong { says: format!("{e:#}"), field });
+        self.save(
+            move || add_folder(&path),
+            cx,
+            |this, added, cx| {
+                match added {
+                    Ok(added) => {
+                        this.with_settings(|s| {
+                            s.local_path.update(cx, |f, cx| f.set_text("", cx));
+                            s.picker.wrong = None;
+                            s.added = None;
+                        });
+                        if let Some(says) = added.left_out() {
+                            this.notice(notice::Tone::Warning, says);
+                        }
+                        let one = added.repos.into_iter().next().filter(|_| added.place.is_none());
+                        this.after_picking(one, cx);
+                        this.load_checkouts(cx);
+                    }
+                    Err(e) => this.with_settings(|s| {
+                        let field = Some(s.local_path.clone());
+                        s.picker.wrong = Some(Wrong { says: format!("{e:#}"), field });
+                    }),
                 }
                 crate::frames::notify(cx);
-            }
-        }
+            },
+        );
+    }
+
+    pub(crate) fn forget_place(&mut self, place: std::path::PathBuf, cx: &mut Context<Self>) {
+        self.save(
+            move || Config::write_place(&place, false),
+            cx,
+            |this, left, cx| {
+                if let Err(e) = left {
+                    this.fail(format!("{e:#}"));
+                }
+                this.load_checkouts(cx);
+            },
+        );
     }
 
     pub(crate) fn open_added(&mut self, repo: &RepoRef, window: &mut Window, cx: &mut Context<Self>) {
@@ -399,21 +419,29 @@ impl Main {
         .detach();
     }
 
-    /// The account's folder, or one asked for where it has none, which is not saved for the account.
+    /// Where the clones of its owner are, or a folder asked for.
     fn folder_for_a_clone(
         &mut self,
-        conn: &Connection,
+        repo: &RepoRef,
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, std::path::PathBuf, &mut Context<Self>) + 'static,
     ) {
-        match conn.root() {
-            Some(root) => then(self, root, cx),
-            None => self.ask_folder("Clone here", "", cx, |this, answer, cx| {
-                if let Some(folder) = answer {
-                    then(this, folder, cx)
-                }
-            }),
-        }
+        let of = repo.clone();
+        cx.spawn(async move |this, cx| {
+            let folder =
+                cx.background_executor().off(move || Config::load().ok().and_then(|cfg| cfg.folder_for(&of)));
+            let folder = folder.await;
+            this.update(cx, |this, cx| match folder {
+                Some(folder) => then(this, folder, cx),
+                None => this.ask_folder("Clone here", "", cx, |this, answer, cx| {
+                    if let Some(folder) = answer {
+                        then(this, folder, cx)
+                    }
+                }),
+            })
+            .or_gone();
+        })
+        .detach();
     }
 
     pub(crate) fn clone_added(&mut self, picked: &PickedRepo, cx: &mut Context<Self>) {
@@ -428,7 +456,7 @@ impl Main {
             crate::frames::notify(cx);
             return;
         };
-        self.folder_for_a_clone(&conn.clone(), cx, |this, folder, cx| {
+        self.folder_for_a_clone(&repo.clone(), cx, |this, folder, cx| {
             this.clone_added_into(folder, conn, repo, cx)
         });
     }
@@ -444,7 +472,11 @@ impl Main {
         tracing::info!(target: "murdock::ui", "clone {} from settings", repo.full_name());
         settings.picker.busy = Some(repo.clone());
         settings.picker.wrong = None;
-        self.note(format!("cloning {}…", repo.full_name()));
+        self.note(format!(
+            "cloning {} into {}…",
+            repo.full_name(),
+            murdock_core::config::home_short(&folder)
+        ));
         crate::frames::notify(cx);
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -485,7 +517,7 @@ impl Main {
             Ok(conn) => conn,
             Err(e) => return self.fail(e.says(&repo)),
         };
-        self.folder_for_a_clone(&conn.clone(), cx, |this, folder, cx| {
+        self.folder_for_a_clone(&repo.clone(), cx, |this, folder, cx| {
             this.clone_listed_into(folder, conn, repo, cx)
         });
     }
@@ -511,7 +543,11 @@ impl Main {
         tracing::info!(target: "murdock::ui", "clone {}", repo.full_name());
         self.catalog.cloning = Some(repo.clone());
         self.card_waits_for(&repo, super::no_clone::CLONING);
-        self.note(format!("cloning {}…", repo.full_name()));
+        self.note(format!(
+            "cloning {} into {}…",
+            repo.full_name(),
+            murdock_core::config::home_short(&folder)
+        ));
         crate::frames::notify(cx);
         cx.spawn(async move |this, cx| {
             let of = repo.clone();

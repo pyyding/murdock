@@ -2,7 +2,6 @@ use crate::cli::Args;
 use crate::session::connect;
 use anyhow::Context as _;
 use anyhow::{Result, bail};
-use murdock_core::brand::CLI;
 use murdock_core::stack::Store;
 use murdock_core::usage::Runs;
 use std::path::Path;
@@ -212,7 +211,6 @@ pub(super) fn auth_cmd(args: &Args) -> Result<()> {
             out.push(serde_json::json!({
                 "connection": id,
                 "provider": kind,
-                "directory": conn.root(),
                 "token_page": info.token_url,
                 "scopes": known.scopes,
                 "roles": known.roles,
@@ -234,10 +232,6 @@ pub(super) fn auth_cmd(args: &Args) -> Result<()> {
             continue;
         }
         println!("{id} · {kind}");
-        match conn.root() {
-            Some(root) => println!("  directory  {}", root.display()),
-            None => println!("  directory  none, so `{CLI} clone NAME DIR` says where to"),
-        }
         match &known.scopes {
             Some(s) => println!("  scopes   {} (as the host said)", s.join(", ")),
             None if matches!(

@@ -39,7 +39,7 @@ macro_rules! fields {
 fields!(CONFIG, Config,
     comes: [connections repos merge ui review workflow t3 keys],
     runs: [checks],
-    stays: [env_tokens clone_dir runs_tools_in runs_no_tools_in runs_own_tools tells_names sends_setup]);
+    stays: [env_tokens places origins runs_tools_in runs_no_tools_in runs_own_tools tells_names sends_setup]);
 fields!(UI, Ui,
     comes: [auto_packs fetch_libraries auto_update updates crash_reports favourites order theme editor
             suggestions],
@@ -48,7 +48,7 @@ fields!(UI, Ui,
 fields!(CONNECTION, Connection,
     comes: [name provider workspaces tracker downloads],
     runs: [artifacts],
-    stays: [auth root]);
+    stays: [auth]);
 fields!(AUTH, ProviderAuth, comes: [email host], runs: [], stays: [token]);
 fields!(TRACKER, TrackerConfig, comes: [provider site email], runs: [], stays: [token]);
 fields!(PICKED, PickedRepo,

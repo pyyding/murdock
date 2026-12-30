@@ -27,7 +27,7 @@ impl Unpicked {
     }
 
     pub fn picked(&self, cfg: &Config, hidden: bool) -> PickedRepo {
-        let connection = cfg.binding_at(&self.repo, &self.path).ok().map(|c| c.id());
+        let connection = cfg.binding(&self.repo, Some(&self.path)).ok().map(|c| c.id());
         PickedRepo { connection, path: Some(self.path.clone()), hidden, ..PickedRepo::of(self.repo.clone()) }
     }
 }
@@ -41,8 +41,7 @@ pub fn read_by_app(cfg: &Config, checkout: &scan::Checkout) -> bool {
     cfg.repos.iter().any(|p| match p.cloned_at() {
         Some(at) => here.is_some() && scan::itself(&at) == here,
         None => p.repo.same(&checkout.repo),
-    }) || (cfg.configured().iter().any(|c| c.holds(&checkout.path))
-        && !crate::session::local_picks(cfg, std::slice::from_ref(checkout)).is_empty())
+    }) || !crate::session::local_picks(cfg, std::slice::from_ref(checkout)).is_empty()
 }
 
 pub fn note(git: &Git, branch: &str) -> Result<Option<Unpicked>> {

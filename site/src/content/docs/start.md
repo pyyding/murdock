@@ -33,7 +33,7 @@ The first time you open Murdock, it asks where your code lives.
 
 ![The host picker with the email and token fields for Bitbucket Cloud](./media/connect.webp)
 
-To try it without an account, press **Open a local repository** to go to Settings › Repositories. Enter the path of a clone, press **Add repository**, then **Open** beside its name.
+To try it without an account, press **Open a local repository** to go to Settings › Repositories. Enter the path of a clone, press **Add**, then **Open** beside its name.
 
 If you close setup, the empty list offers **Connect an account** and **Open a local repository**.
 
@@ -70,7 +70,7 @@ Under your list is a prompt for Claude Code, Codex or another coding agent. **Se
 ## Or set up from a terminal
 
 ```sh
-murdock auth add github --dir ~/code
+murdock auth add github
 murdock repos search billing
 murdock clone acme/billing-api
 ```

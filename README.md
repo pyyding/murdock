@@ -90,7 +90,7 @@ you want, and their pull requests are there. **Open a local repository** tries i
 The same from a terminal:
 
 ```sh
-murdock auth add github --dir ~/code    # or gitlab, or bitbucket with --email
+murdock auth add github                 # or gitlab, or bitbucket with --email
 murdock repos search billing
 murdock clone acme/billing-api
 murdock doctor                          # what is set up, and how to fix what is not

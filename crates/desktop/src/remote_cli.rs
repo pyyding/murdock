@@ -74,9 +74,13 @@ impl Sessions {
                     s.rescan(&found);
                 }
             }
-            let known: Vec<_> = k.sessions.iter().map(|s| s.repo.clone()).collect();
+            let cloned = k.sessions.iter().filter(|s| s.git.is_some());
+            let known: Vec<_> = cloned.map(|s| s.repo.clone()).collect();
             match crate::session::discover_local(&known) {
-                Ok(new) => k.sessions.extend(new.into_iter().map(Arc::new)),
+                Ok(new) => {
+                    k.sessions.retain(|s| !new.iter().any(|n| n.repo.same(&s.repo)));
+                    k.sessions.extend(new.into_iter().map(Arc::new))
+                }
                 Err(e) => tracing::debug!(target: "murdock::remote", "look for new checkouts: {e:#}"),
             }
             k.config = config_stamp();

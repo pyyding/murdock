@@ -20,7 +20,7 @@ const TRACKER: &str = "made-up-tracker-token";
 
 /// Every field a config can have.
 const DESK: &str = r##"
-clone_dir = "~/src"
+places = ["~/src"]
 merge = "squash"
 sends_setup = true
 # a note with a made-up-token-never-to-be-seen in it
@@ -30,7 +30,6 @@ runs_tools_in = [{ clone = "/desk/x" }]
 name = "acme"
 provider = "bitbucket"
 email = "astrid@example.com"
-root = "~/acme"
 workspaces = ["acme"]
 tracker = { provider = "jira", site = "acme.atlassian.net", email = "astrid@example.com", token = "made-up-tracker-token" }
 artifacts = { run = "put-it-up" }
@@ -172,7 +171,6 @@ fn what_goes_over_is_what_the_table_says_and_nothing_of_this_computer() {
     assert_eq!(now.connections.len(), 2);
     for (a, b) in was.connections.iter().zip(&now.connections) {
         let mut a = a.clone();
-        a.root = None;
         a.auth.token = None;
         if let Some(t) = &mut a.tracker {
             t.token = None;
@@ -201,7 +199,7 @@ fn what_goes_over_is_what_the_table_says_and_nothing_of_this_computer() {
     assert_eq!(now.ui.suggestions, was.ui.suggestions);
     assert_eq!(now.ui.favourites, was.ui.favourites[..1]);
     assert_eq!(now.ui.order.named(), &was.ui.order.named()[..1]);
-    assert!(now.clone_dir.is_none() && now.sends_setup.is_none() && now.runs_tools_in.is_empty());
+    assert!(now.places.is_empty() && now.sends_setup.is_none() && now.runs_tools_in.is_empty());
     let window = (now.ui.file_list_width, now.ui.editor_width, now.ui.artifacts_open, now.ui.artifacts_width);
     assert_eq!((window, now.ui.pages_on_graphics_card), ((None, None, None, None), None));
 
@@ -224,7 +222,7 @@ fn what_came_is_held_to_the_same_table() {
     let shown = plan("", &setup, &mac, &opens).unwrap();
     save(&path, &setup, &shown, &mac, Some(&dir.path().join("a/b/themes")), &opens).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    for here in ["/desk", "clone_dir", "runs_tools_in", "file_list_width", "unknown", "made-up"] {
+    for here in ["/desk", "places", "runs_tools_in", "file_list_width", "unknown", "made-up"] {
         assert!(!text.contains(here), "{here}: {text}");
     }
     assert!(!dir.path().join("outside.json").exists() && !dir.path().join("a/b/themes").exists());

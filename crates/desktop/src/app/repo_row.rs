@@ -572,7 +572,6 @@ mod tests {
             name: Some(name.into()),
             provider: ProviderKind::Bitbucket,
             auth: ProviderAuth { token: Some("made-up".into()), email: None, host: None },
-            root: None,
             workspaces: Vec::new(),
             artifacts: None,
             downloads: None,

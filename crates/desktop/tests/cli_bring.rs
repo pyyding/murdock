@@ -74,7 +74,7 @@ fn world(net: u8, mac: &str, mac_secrets: &'static str) -> World {
     };
     let desk = make(
         "desk",
-        "[[connections]]\nname = \"acme\"\nprovider = \"bitbucket\"\nemail = \"astrid@example.com\"\nroot = \"~/acme\"\n\
+        "[[connections]]\nname = \"acme\"\nprovider = \"bitbucket\"\nemail = \"astrid@example.com\"\n\
          [[repos]]\nprovider = \"bitbucket\"\nworkspace = \"acme\"\nrepo = \"widgets\"\npath = \"~/acme/widgets\"\n\
          [[repos]]\nprovider = \"bitbucket\"\nworkspace = \"acme\"\nrepo = \"gadgets\"\n[ui]\ntheme = \"paper\"\n",
         &status(node("desk", &desk_at), node("mac", &mac_at)),

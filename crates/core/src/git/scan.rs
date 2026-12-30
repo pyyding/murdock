@@ -16,9 +16,39 @@ pub struct Checkout {
 
 const HEAVY: [&str; 5] = ["node_modules", "target", "build", "dist", "vendor"];
 
-// macOS stops a bundled app that reads one of these at a consent prompt it has no window to show yet.
-const MACOS_OWN: [&str; 8] =
+/// The folders of a home that hold what is no code: looked into only where a person names them. macOS also asks
+/// the person about each, and an app that has no window yet waits there for ever.
+const PERSONAL: [&str; 8] =
     ["Library", "Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public"];
+/// Folders kept in a cloud, each also with an account's name behind it (`OneDrive - Acme`): reading one can fetch it.
+const CLOUDS: [&str; 13] = [
+    "Dropbox",
+    "OneDrive",
+    "Google Drive",
+    "GoogleDrive",
+    "iCloud",
+    "Creative Cloud Files",
+    "Box",
+    "MEGA",
+    "Nextcloud",
+    "ownCloud",
+    "pCloud",
+    "Proton Drive",
+    "SynologyDrive",
+];
+
+/// Whether `path` is one of those, right in the home.
+fn is_personal(path: &Path, home: Option<&Path>) -> bool {
+    let (Some(name), true) = (path.file_name(), home.is_some() && path.parent() == home) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    let of_a_cloud = |cloud: &str| {
+        name.strip_prefix(cloud)
+            .is_some_and(|more| !more.starts_with(|c: char| c.is_alphanumeric() || c == '-'))
+    };
+    PERSONAL.contains(&&*name) || CLOUDS.iter().any(|c| of_a_cloud(c))
+}
 
 pub fn scan(root: &Path, depth: usize) -> Vec<Checkout> {
     let mut out = Vec::new();
@@ -42,8 +72,8 @@ pub fn scan(root: &Path, depth: usize) -> Vec<Checkout> {
 pub struct Limits {
     pub depth: usize,
     pub until: std::time::Instant,
-    /// Folders of these names are not entered, at any depth.
-    pub closed: &'static [&'static str],
+    /// The home whose personal folders are not entered.
+    pub home: Option<PathBuf>,
     /// Nor are these, which another computer serves (`mounts`).
     pub served: Vec<PathBuf>,
 }
@@ -53,14 +83,14 @@ impl Limits {
         Self {
             depth: 4,
             until: std::time::Instant::now() + std::time::Duration::from_secs(2),
-            closed: if cfg!(target_os = "macos") { &MACOS_OWN } else { &[] },
+            home: crate::brand::home(),
             served: super::mounts::served(),
         }
     }
 }
 
 /// The checkouts in a home. Nearest folders first, so that what a short
-/// time leaves out is the deepest. No link is followed, and no hidden, built or closed folder is entered.
+/// time leaves out is the deepest. No link is followed, and no hidden, built or personal folder is entered.
 pub fn look_through(home: &Path, limits: &Limits) -> Vec<Checkout> {
     let (mut out, mut common_dirs) = (Vec::new(), BTreeMap::new());
     let mut todo = std::collections::VecDeque::from([(home.to_path_buf(), limits.depth)]);
@@ -72,8 +102,10 @@ pub fn look_through(home: &Path, limits: &Limits) -> Vec<Checkout> {
         for entry in entries.flatten() {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            let shut = name.starts_with('.') || HEAVY.contains(&&*name) || limits.closed.contains(&&*name);
             let path = entry.path();
+            let shut = name.starts_with('.')
+                || HEAVY.contains(&&*name)
+                || is_personal(&path, limits.home.as_deref());
             if shut || limits.served.contains(&path) || !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
@@ -99,8 +131,7 @@ fn walk_children(
     out: &mut Vec<Checkout>,
     common_dirs: &mut BTreeMap<PathBuf, RepoRef>,
 ) {
-    let home = cfg!(target_os = "macos").then(crate::brand::home).flatten();
-    let is_closed = |path: &Path, name: &str| MACOS_OWN.contains(&name) && path.parent() == home.as_deref();
+    let home = crate::brand::home();
     let mut todo = vec![(root.to_path_buf(), depth)];
     while let Some((dir, depth)) = todo.pop() {
         if depth == 0 {
@@ -111,7 +142,8 @@ fn walk_children(
             let name = entry.file_name();
             let name = name.to_string_lossy();
             let path = entry.path();
-            if name.starts_with('.') || HEAVY.contains(&name.as_ref()) || is_closed(&path, &name) {
+            if name.starts_with('.') || HEAVY.contains(&name.as_ref()) || is_personal(&path, home.as_deref())
+            {
                 continue;
             }
             if !path.is_dir() {
@@ -175,6 +207,12 @@ pub fn clone_of(path: &Path) -> Option<(PathBuf, Option<String>)> {
 
 fn origin_of(common_dir: &Path) -> Option<RepoRef> {
     parse_remote(&origin_address(common_dir)?)
+}
+
+/// Where the clone at `path` came from, where that is `repo`'s own address: another says nothing about `repo`.
+pub fn origin_at(path: &Path, repo: &RepoRef) -> Option<String> {
+    let (git_dir, _) = git_dir_of(path)?;
+    origin_address(&common_dir_of(&git_dir)).filter(|url| parse_remote(url).is_some_and(|r| r.same(repo)))
 }
 
 fn origin_address(common_dir: &Path) -> Option<String> {
@@ -353,7 +391,8 @@ mod tests {
             write(&home.join(at).join(".git/HEAD"), "ref: refs/heads/main\n");
         }
         std::os::unix::fs::symlink(home.join("Documents"), home.join("papers")).unwrap();
-        let limits = Limits { closed: &MACOS_OWN, served: vec![home.join("nas")], ..Limits::of_a_home() };
+        let limits =
+            Limits { home: Some(home.to_path_buf()), served: vec![home.join("nas")], ..Limits::of_a_home() };
         let names = |limits: &Limits| {
             let mut names: Vec<String> =
                 look_through(home, limits).iter().map(|c| c.repo.repo.clone()).collect();

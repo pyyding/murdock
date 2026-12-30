@@ -146,7 +146,7 @@ impl Section {
 
     pub(crate) fn about(self) -> SharedString {
         let says: &'static str = match self {
-            Section::Connection => "A code host account: its token and where its repositories live",
+            Section::Connection => "A code host account: its token and what it may do",
             Section::Repositories => "Repositories you can open, local or on a host",
             Section::Usage => "What got done, in this checkout's repositories",
             Section::Requests => "What Murdock asked each host, by hour, against what each allows",
@@ -211,7 +211,6 @@ pub struct Settings {
     pub name: Entity<TextField>,
     pub email: Entity<TextField>,
     pub token: Entity<TextField>,
-    pub root: Entity<TextField>,
     pub workspaces: Entity<TextField>,
     pub editor_command: Entity<TextField>,
     pub tracker: Option<TrackerKind>,
@@ -238,7 +237,7 @@ pub struct Settings {
     pub scroll_pending: bool,
     pane_scroll: gpui::ScrollHandle,
     pub anchor: gpui::ScrollAnchor,
-    _events: [gpui::Subscription; 13],
+    _events: [gpui::Subscription; 12],
 }
 
 fn on_input(
@@ -305,13 +304,12 @@ impl Settings {
         let field = |placeholder: &'static str, cx: &mut Context<Main>| {
             cx.new(|cx| TextField::new(placeholder, cx).single_line())
         };
-        let local_path = field("~/src/my-repository", cx);
+        let local_path = field("~/src/my-repository or ~/src", cx);
         let origin_url = field("git@host:owner/repository.git or https://…", cx);
         let asks_input = field("a name", cx);
         let name = field("work, personal, …", cx);
         let email = field("account email", cx);
         let token = cx.new(|cx| TextField::new("paste the token", cx).single_line().password());
-        let root = field("directory its repositories live in, e.g. ~/src", cx);
         let workspaces = field("workspace slug, e.g. acme", cx);
         let editor_command = field("command with {path} and {line}, e.g. hx {path}:{line}:{column}", cx);
         editor_command.update(cx, |input, cx| input.set_text(&crate::editor::custom(), cx));
@@ -325,7 +323,6 @@ impl Settings {
             &name,
             &email,
             &token,
-            &root,
             &workspaces,
             &editor_command,
             &local_path,
@@ -370,7 +367,6 @@ impl Settings {
             name,
             email,
             token,
-            root,
             workspaces,
             editor_command,
             tracker: None,
@@ -436,7 +432,6 @@ impl Settings {
                 self.editing = Some(c.id());
                 set(&self.name, c.name.as_deref().unwrap_or_default(), cx);
                 set(&self.email, c.auth.email.as_deref().unwrap_or_default(), cx);
-                set(&self.root, &c.root.as_deref().map(|p| p.display().to_string()).unwrap_or_default(), cx);
                 set(&self.workspaces, "", cx);
                 self.host = c.auth.host.clone();
                 self.saved_token = c.auth.token.clone();
@@ -450,7 +445,7 @@ impl Settings {
             }
             None => {
                 self.editing = None;
-                for field in [&self.name, &self.email, &self.root, &self.workspaces] {
+                for field in [&self.name, &self.email, &self.workspaces] {
                     set(field, "", cx);
                 }
                 self.host = None;
@@ -487,7 +482,6 @@ impl Settings {
                     .flatten(),
                 host: self.host.clone(),
             },
-            root: self.field_text(&self.root, cx).map(std::path::PathBuf::from),
             workspaces: was.map(|c| c.workspaces.clone()).unwrap_or_default(),
             artifacts: was.and_then(|c| c.artifacts.clone()),
             downloads: was.and_then(|c| c.downloads),

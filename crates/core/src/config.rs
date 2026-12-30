@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::forge::{MergeStrategy, ProviderKind};
+use crate::git::scan::origin_at;
 use crate::order::Order;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -17,7 +18,13 @@ pub struct Config {
     pub env_tokens: BTreeMap<ProviderKind, String>,
     #[serde(default)]
     pub repos: Vec<PickedRepo>,
-    pub clone_dir: Option<PathBuf>,
+    /// Folders of this computer: a clone in one joins the list by itself. They belong to no account, and go to no
+    /// other computer.
+    #[serde(default)]
+    pub places: Vec<PathBuf>,
+    /// `read_origins`, by the path as an entry has it.
+    #[serde(skip)]
+    pub origins: BTreeMap<PathBuf, Option<String>>,
     pub merge: Option<String>,
     #[serde(default)]
     pub checks: BTreeMap<String, crate::check::Checker>,
@@ -177,7 +184,6 @@ pub struct Connection {
     pub provider: ProviderKind,
     #[serde(flatten)]
     pub auth: ProviderAuth,
-    pub root: Option<PathBuf>,
     #[serde(default)]
     pub workspaces: Vec<String>,
     pub tracker: Option<TrackerConfig>,
@@ -208,12 +214,27 @@ impl Connection {
         self.name.clone().unwrap_or_else(|| self.provider.to_string())
     }
 
-    pub fn root(&self) -> Option<PathBuf> {
-        self.root.as_deref().map(expand_home)
+    /// Whether a clone from `address` is of this account's host. `None` where that cannot be known: over SSH a name
+    /// may be another one for it, which this computer alone knows. One with no dot is no host there, so the
+    /// repository's provider is all there is to go by.
+    pub fn serves(&self, address: &str) -> Option<bool> {
+        let host = crate::git::remote_host(address)?;
+        let ssh = !address.trim_start().to_ascii_lowercase().starts_with("http");
+        // `ssh.github.com`, and `github.com-work`, a name in this computer's SSH settings.
+        let is = |web: &str| {
+            host == web
+                || host.strip_suffix(web).is_some_and(|sub| sub.ends_with('.'))
+                || (ssh && host.strip_prefix(web).is_some_and(|more| more.starts_with('-')))
+        };
+        if self.web_host().is_some_and(|web| is(&web.to_ascii_lowercase())) || (ssh && !host.contains('.')) {
+            return Some(true);
+        }
+        let public = ProviderKind::ALL.into_iter().filter_map(ProviderKind::web).any(is);
+        (!ssh || public).then_some(false)
     }
 
-    pub fn holds(&self, path: &std::path::Path) -> bool {
-        self.root().is_some_and(|r| path.starts_with(r))
+    fn names_workspace(&self, workspace: &str) -> bool {
+        self.workspaces.iter().any(|w| w.eq_ignore_ascii_case(workspace))
     }
 
     /// The Atlassian account email known for this connection: its own where its host is an
@@ -280,6 +301,10 @@ impl NoConnection {
         let name = repo.full_name();
         match self {
             NoConnection::Missing => format!("no connection reads {name}: add one in Settings"),
+            NoConnection::Ambiguous(could) if let [one] = &could[..] => format!(
+                "it is not known whether {} reads {name}: choose it in Settings › Repositories if it does",
+                one.id()
+            ),
             NoConnection::Ambiguous(could) => format!(
                 "several connections could read {name} ({}): choose one in Settings › Repositories",
                 could.iter().map(Connection::id).collect::<Vec<_>>().join(", ")
@@ -498,13 +523,6 @@ impl PickedRepo {
     }
 }
 
-fn longest_root_holding<'a>(connections: &'a [Connection], path: &std::path::Path) -> Option<&'a Connection> {
-    connections
-        .iter()
-        .filter(|c| c.holds(path))
-        .max_by_key(|c| c.root().map(|r| r.as_os_str().len()).unwrap_or(0))
-}
-
 pub fn expand_home(path: &std::path::Path) -> PathBuf {
     expand_to(path, crate::brand::home())
 }
@@ -592,7 +610,8 @@ impl Config {
             None => {
                 let text =
                     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-                let config = Self::parse(&text).with_context(|| format!("parsing {}", path.display()))?;
+                let mut config = Self::parse(&text).with_context(|| format!("parsing {}", path.display()))?;
+                config.read_origins(|_| true);
                 *last_parsed().lock().unwrap_or_else(|e| e.into_inner()) =
                     Some(Parsed { path, stamp, config: config.clone() });
                 config
@@ -660,7 +679,6 @@ impl Config {
                 name: None,
                 provider: *kind,
                 auth: ProviderAuth { token: Some(token.clone()), ..ProviderAuth::default() },
-                root: self.clone_dir.clone(),
                 workspaces: Vec::new(),
                 tracker: None,
                 artifacts: None,
@@ -693,17 +711,25 @@ impl Config {
     /// The connection `repo` is read through: its `binding`, when that one is signed in. One that is
     /// gone, signed out or on another host is `Unusable`, never replaced by another account's.
     pub fn connection_of(&self, repo: &RepoRef) -> Result<Connection, NoConnection> {
+        self.connection_at(repo, None)
+    }
+
+    /// The same for a clone at `path` that no entry names yet.
+    pub fn connection_at(
+        &self,
+        repo: &RepoRef,
+        path: Option<&std::path::Path>,
+    ) -> Result<Connection, NoConnection> {
         if repo.is_local() {
             return Err(NoConnection::Missing);
         }
-        self.binding(repo, None).and_then(|c| usable(&c))
+        self.binding(repo, path).and_then(|c| usable(&c))
     }
 
     /// The connection `repo` belongs to, signed in or not: the one its `[[repos]]` entry names, else
-    /// the only one set up for its host, else the one whose root holds its clone (`path`, or the
-    /// entry's) most closely. Every place that asks whose a repository or a clone is asks here, so
-    /// what one of them saves is what the others read. A repository with no host has no "only one":
-    /// it is the root's alone.
+    /// the only one on the host that its clone (`path`, or the entry's) came from, else the only one there
+    /// that names its workspace. Every place that asks whose a repository or a clone is asks here, so
+    /// what one of them saves is what the others read. A repository with no host is nobody's.
     pub fn binding(
         &self,
         repo: &RepoRef,
@@ -722,43 +748,77 @@ impl Config {
                 Some(c) => Ok(c),
             };
         }
-        let candidates: Vec<Connection> =
+        if local {
+            return Err(NoConnection::Missing);
+        }
+        let mut could: Vec<Connection> =
             all.into_iter().filter(|c| kind.is_none_or(|k| c.provider == k)).collect();
-        if !local && let [only] = &candidates[..] {
-            return Ok(only.clone());
-        }
-        let path = path.or_else(|| picked.and_then(|p| p.path.as_deref())).map(expand_home);
-        let path = path.as_deref();
-        let lists = |c: &&Connection| {
-            local
-                || c.workspaces.is_empty()
-                || c.workspaces.iter().any(|w| w.eq_ignore_ascii_case(&repo.workspace))
+        let origin = match (path, picked.and_then(|p| p.path.as_ref())) {
+            (Some(path), _) => origin_at(&expand_home(path), repo),
+            (None, Some(path)) => match self.origins.get(path) {
+                Some(known) => known.clone(),
+                None => origin_at(&expand_home(path), repo),
+            },
+            (None, None) => None,
         };
-        let listing: Vec<Connection> = candidates.iter().filter(lists).cloned().collect();
-        if let Some(path) = path
-            && let Some(found) =
-                longest_root_holding(&listing, path).or_else(|| longest_root_holding(&candidates, path))
-        {
-            return Ok(found.clone());
+        if let Some(address) = origin {
+            let said = could.iter().map(|c| c.serves(&address)).max().flatten();
+            could.retain(|c| c.serves(&address) == said);
+            match said {
+                Some(true) => {}
+                Some(false) => return Err(NoConnection::Missing),
+                None if could.is_empty() => {}
+                None => return Err(NoConnection::Ambiguous(could)),
+            }
         }
-        Err(if candidates.is_empty() || local {
-            NoConnection::Missing
-        } else {
-            NoConnection::Ambiguous(candidates)
-        })
-    }
-
-    /// What a writer saves for `repo` with its clone at `path`: the binding it has, or, only where
-    /// it has none, the one `path` gives it. A clone moved under another root moves nothing.
-    pub fn binding_at(&self, repo: &RepoRef, path: &std::path::Path) -> Result<Connection, NoConnection> {
-        match self.binding(repo, None) {
-            Err(NoConnection::Missing | NoConnection::Ambiguous(_)) => self.binding(repo, Some(path)),
-            bound => bound,
+        let mut naming = could.iter().filter(|c| c.names_workspace(&repo.workspace));
+        match (&could[..], naming.next(), naming.next()) {
+            ([], ..) => Err(NoConnection::Missing),
+            ([one], ..) | (_, Some(one), None) => Ok(one.clone()),
+            _ => Err(NoConnection::Ambiguous(could)),
         }
     }
 
-    pub fn clone_dir(&self) -> Option<PathBuf> {
-        self.clone_dir.as_deref().map(expand_home)
+    /// Reads where the clones came from whose account `binding` works out, so that the window reads no file for it.
+    pub(crate) fn read_origins(&mut self, of: impl Fn(&RepoRef) -> bool) {
+        let read = |p: &&PickedRepo| {
+            p.connection.is_none()
+                && !p.repo.is_local()
+                && of(&p.repo)
+                && p.path.as_ref().is_some_and(|path| !self.origins.contains_key(path))
+        };
+        let new: Vec<_> = (self.repos.iter().filter(read))
+            .filter_map(|p| Some((p.path.clone()?, origin_at(&expand_home(p.path.as_ref()?), &p.repo))))
+            .collect();
+        self.origins.extend(new);
+    }
+
+    pub fn places(&self) -> Vec<PathBuf> {
+        self.places.iter().map(|p| expand_home(p)).collect()
+    }
+
+    /// Where a new clone of `repo` goes: beside the clones of its owner, where most of them are, else in the one
+    /// place there is. `None` where that says no one folder.
+    pub fn folder_for(&self, repo: &RepoRef) -> Option<PathBuf> {
+        let mut folders: BTreeMap<PathBuf, usize> = BTreeMap::new();
+        let its = |p: &&PickedRepo| {
+            p.repo.provider == repo.provider && p.repo.workspace.eq_ignore_ascii_case(&repo.workspace)
+        };
+        for at in self.repos.iter().filter(its).filter_map(PickedRepo::cloned_at) {
+            *folders.entry(at.parent()?.to_path_buf()).or_default() += 1;
+        }
+        let most = folders.values().copied().max();
+        let mut there = folders.into_iter().filter(|(_, n)| Some(*n) == most).map(|(at, _)| at);
+        let mut places = self.places().into_iter();
+        match most {
+            Some(_) => there.next().filter(|_| there.next().is_none()),
+            None => places.next().filter(|_| places.next().is_none()),
+        }
+    }
+
+    /// Adds `folder` to the places, or takes it out.
+    pub fn write_place(folder: &std::path::Path, on: bool) -> Result<PathBuf> {
+        at_home(|path| write_place_to(path, folder, on))
     }
 
     /// Add `conn` beside the connections there. The id is settled under the config's lock: an
@@ -1138,6 +1198,17 @@ fn write_artifacts_to(path: &std::path::Path, id: &str, run: Option<&str>) -> Re
     })
 }
 
+pub fn write_place_to(path: &std::path::Path, folder: &std::path::Path, on: bool) -> Result<()> {
+    edit_config(path, |doc| {
+        let mut places = Config::parse(&doc.to_string())?.places;
+        places.retain(|p| expand_home(p) != folder);
+        places.extend(on.then(|| home_short(folder).into()));
+        let places: toml_edit::Array = places.iter().map(|p| p.display().to_string()).collect();
+        field(doc.as_table_mut(), "places", (!places.is_empty()).then(|| places.into()));
+        Ok(())
+    })
+}
+
 fn write_t3_to(path: &std::path::Path, on: bool) -> Result<()> {
     edit_config(path, |doc| {
         field(top_table(doc, "t3")?, "enabled", default_on(on));
@@ -1315,7 +1386,6 @@ fn put_connection(doc: &mut toml_edit::DocumentMut, conn: &Connection) -> Result
         ("email", conn.auth.email.as_deref()),
         ("token", None),
         ("host", conn.auth.host.as_deref()),
-        ("root", conn.root.as_deref().map(|p| p.to_str().unwrap_or_default())),
     ];
     for (key, value) in fields {
         match value.filter(|v| !v.is_empty()) {
@@ -1421,7 +1491,7 @@ pub fn add_connection_to(path: &std::path::Path, conn: &Connection, keep: KeepSe
 
 /// Every repository that names no connection is given the one it is bound to now (`binding`), so
 /// a connection added, edited or dropped next takes no repository from another: one bound by
-/// being its host's only account, or by the root its clone is under, stays where it was.
+/// being its host's only account stays where it was.
 pub(crate) fn pin_repos(doc: &mut toml_edit::DocumentMut) -> Result<()> {
     let before = Config::parse(&doc.to_string())?;
     let Some(repos) = doc.get_mut("repos").and_then(|r| r.as_array_of_tables_mut()) else { return Ok(()) };
@@ -1763,11 +1833,11 @@ mod tests {
         assert_eq!(repo.repo.full_name(), "acme/webapp");
         assert_eq!(repo.path, None);
         let cfg = Config::parse(
-            "clone_dir = \"~/src\"\n[[repos]]\nworkspace = \"a\"\nrepo = \"b\"\npath = \"/x/b\"\n",
+            "places = [\"~/src\"]\n[[repos]]\nworkspace = \"a\"\nrepo = \"b\"\npath = \"/x/b\"\n",
         )
         .unwrap();
         assert_eq!(cfg.repos[0].path.as_deref(), Some(std::path::Path::new("/x/b")));
-        let written = cfg.clone_dir.as_deref().unwrap();
+        let written = &cfg.places[0];
         assert_eq!(expand_to(written, Some("/home/a".into())), PathBuf::from("/home/a/src"));
     }
 
@@ -1993,7 +2063,6 @@ mod tests {
             name: name.map(Into::into),
             provider,
             auth: ProviderAuth { token: None, email: email.map(Into::into), host: None },
-            root: None,
             workspaces: Vec::new(),
             artifacts: None,
             downloads: None,
@@ -2194,7 +2263,6 @@ mod tests {
             name: Some("work".into()),
             provider: ProviderKind::Bitbucket,
             auth: ProviderAuth { token: Some("bb".into()), email: Some("k@example.com".into()), host: None },
-            root: None,
             workspaces: Vec::new(),
             artifacts: None,
             downloads: None,
@@ -2235,29 +2303,27 @@ mod tests {
     fn writing_a_connection_keeps_the_rest_of_the_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested").join("config.toml");
-        let conn = |name: Option<&str>, token: &str, root: Option<&str>| Connection {
+        let conn = |name: Option<&str>, token: &str| Connection {
             name: name.map(str::to_string),
             provider: ProviderKind::Bitbucket,
             auth: ProviderAuth { token: Some(token.into()), email: Some("k@example.com".into()), host: None },
-            root: root.map(PathBuf::from),
             workspaces: Vec::new(),
             tracker: None,
             artifacts: None,
             downloads: None,
         };
         let keep = |_: &str, _: &str| Ok(());
-        add_connection_to(&path, &conn(None, "t1", Some("~/src")), &keep).unwrap();
+        add_connection_to(&path, &conn(None, "t1"), &keep).unwrap();
         let cfg = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(cfg.configured().len(), 1);
-        assert_eq!(cfg.configured()[0].root, Some(PathBuf::from("~/src")));
 
         std::fs::write(
             &path,
             "# mine\nmerge = \"squash\"\n\n[[connections]]\nprovider = \"bitbucket\"\nemail = \"old@example.com\"\ntoken = \"t0\"\n\n[ui]\ntheme = \"paper\"\n",
         )
         .unwrap();
-        update_connection_to(&path, "bitbucket", &conn(None, "t2", Some("~/acme")), &keep).unwrap();
-        add_connection_to(&path, &conn(Some("personal"), "t3", Some("~/")), &keep).unwrap();
+        update_connection_to(&path, "bitbucket", &conn(None, "t2"), &keep).unwrap();
+        add_connection_to(&path, &conn(Some("personal"), "t3"), &keep).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# mine\nmerge = \"squash\""), "{text}");
         assert_eq!(text.matches("[[connections]]").count(), 2, "the entry is saved over: {text}");
@@ -2265,9 +2331,64 @@ mod tests {
         let ids: Vec<String> = cfg.configured().iter().map(Connection::id).collect();
         assert_eq!(ids, vec!["bitbucket".to_string(), "personal".to_string()]);
         let bb = cfg.configured().remove(0);
-        assert_eq!((bb.auth.token.as_deref(), bb.root), (None, Some(PathBuf::from("~/acme"))));
+        assert_eq!((bb.auth.token.as_deref(), bb.auth.email.as_deref()), (None, Some("k@example.com")));
         assert_eq!(cfg.ui.theme.as_deref(), Some("paper"));
         assert_eq!(cfg.merge.as_deref(), Some("squash"));
+    }
+
+    /// Whoever has a file with the folder an account had until 2026-12-30: it reads, nothing goes by that folder, and
+    /// a save leaves the line where it is.
+    #[test]
+    fn a_folder_that_an_account_had_is_passed_over_and_stays_in_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "clone_dir = \"~/src\"\n[[connections]]\nprovider = \"github\"\nroot = \"~/src\" # mine\n\
+             workspaces = [\"ada\"]\n",
+        )
+        .unwrap();
+        let had = read(&path);
+        assert!(had.places.is_empty() && had.configured().len() == 1);
+        update_connection_to(&path, "github", &had.connections[0], &|_, _| Ok(())).unwrap();
+        write_place_to(&path, &expand_home("~/src".as_ref()), true).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("root = \"~/src\" # mine"), "{text}");
+        assert!(text.contains("clone_dir") && text.contains("places = [\"~/src\"]"), "{text}");
+        write_place_to(&path, &expand_home("~/src".as_ref()), false).unwrap();
+        assert!(read(&path).places.is_empty() && !std::fs::read_to_string(&path).unwrap().contains("places"));
+    }
+
+    #[test]
+    fn a_new_clone_goes_beside_those_of_its_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |p: &str| {
+            std::fs::create_dir_all(dir.path().join(p).join(".git")).unwrap();
+            dir.path().join(p).display().to_string()
+        };
+        let (a, b, c) = (at("acme/a"), at("acme/b"), at("else/c"));
+        let entry = |ws: &str, repo: &str, at: &str| {
+            format!(
+                "[[repos]]\nprovider = \"github\"\nworkspace = \"{ws}\"\nrepo = \"{repo}\"\npath = \"{at}\"\n"
+            )
+        };
+        let goes = |places: &str, ws: &str| {
+            let text = [
+                entry("acme", "a", &a),
+                entry("Acme", "b", &b),
+                entry("acme", "c", &c),
+                entry("two", "b", &b),
+            ];
+            let two = entry("two", "c", &c);
+            let cfg = Config::parse(&format!("places = [{places}]\n{}{two}", text.concat())).unwrap();
+            let repo =
+                RepoRef { provider: Some(ProviderKind::GitHub), workspace: ws.into(), repo: "new".into() };
+            cfg.folder_for(&repo)
+        };
+        assert_eq!(goes("", "acme"), Some(dir.path().join("acme")), "where most of them are");
+        assert_eq!(goes("'/x'", "two"), None, "as many here as there");
+        assert_eq!(goes("'/x'", "none"), Some("/x".into()));
+        assert_eq!((goes("'/x', '/y'", "none"), goes("", "none")), (None, None));
     }
 
     #[test]

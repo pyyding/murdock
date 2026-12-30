@@ -51,6 +51,13 @@ fn list(json: bool) -> Result<()> {
     }
     let wide = all.iter().map(|l| whole(&l.repo, names(&all)).chars().count()).max().unwrap_or(0);
     let mut hidden = false;
+    for place in cfg.places() {
+        let place = config::home_short(&place);
+        println!(
+            "clones in {place} join by themselves (`{CLI} repos hide {}` ends that)\n",
+            shell_arg(&place)
+        );
+    }
     for l in &all {
         if l.place == Place::Hidden && !hidden {
             hidden = true;
@@ -94,6 +101,9 @@ fn says(need: &Need) -> String {
     match need {
         Need::Account(Some(kind)) => format!("no {} account", kind.label()),
         Need::Account(None) => "no account reads its host".into(),
+        Need::WhichAccount(could) if let [one] = &could[..] => {
+            format!("its clone's address does not say whether {one} reads it")
+        }
         Need::WhichAccount(could) => format!("{} could each read it", could.join(" and ")),
         Need::Connection(id, Unusable::Gone) => format!("its connection “{id}” is not set up any more"),
         Need::Connection(id, Unusable::SignedOut) => format!("its connection “{id}” is signed out"),
@@ -195,7 +205,8 @@ fn search(words: &str, json: bool) -> Result<()> {
     if json {
         let row = |o: &&Offer| {
             let (mut out, at) = (repo_json(o.repo()), here(o.repo()));
-            out.insert("connection".into(), json!(o.connection));
+            out.insert("connection".into(), json!(o.connection()));
+            out.insert("connections".into(), json!(o.connections));
             out.insert("lately".into(), json!(o.lately.as_ref().map(crate::app::worked)));
             out.insert("state".into(), json!(at.map(|l| l.place)));
             out.insert("path".into(), json!(at.and_then(|l| l.path.as_ref())));
@@ -205,6 +216,7 @@ fn search(words: &str, json: bool) -> Result<()> {
     } else {
         let names = || offers.iter().map(|o| o.repo());
         let wide = names().map(|r| whole(r, names()).chars().count()).max().unwrap_or(0);
+        let through = |o: &Offer| o.connections.join(" or ");
         let said = |o: &Offer| o.lately.as_ref().map(crate::app::worked).unwrap_or_default();
         let say = offers.iter().map(|o| said(o).chars().count() + 2).filter(|n| *n > 2).max().unwrap_or(0);
         for o in &offers {
@@ -214,7 +226,7 @@ fn search(words: &str, json: bool) -> Result<()> {
                 None => String::new(),
             };
             let row =
-                format!("{:<wide$}  {:<12}  {:<say$}{at}", whole(o.repo(), names()), o.connection, said(o));
+                format!("{:<wide$}  {:<12}  {:<say$}{at}", whole(o.repo(), names()), through(o), said(o));
             println!("{}", row.trim_end());
         }
         match offers.first() {
@@ -253,6 +265,12 @@ fn on_a_host(cfg: &Config, said: &str, asked: &Asked, id: Option<&str>) -> Resul
     };
     match directory::meant(cfg, asked, id) {
         Meant::One(id, r) => Ok((id, r)),
+        Meant::Which(ids, r) => bail!(Misuse(format!(
+            "{} each read {}\nnothing was changed. Say which is to: --connection {}",
+            ids.join(" and "),
+            r.repo.full_name(),
+            shell_name(&ids[0])
+        ))),
         Meant::Several { of, cut: false } => bail!(Misuse(format!(
             "`{said}` is more than one repository:{}\nnothing was changed. Write one of them whole",
             among(&of)
@@ -303,6 +321,8 @@ fn one_here<'a>(all: &'a [Listed], said: &str) -> Result<Option<&'a Listed>> {
 /// What a word given to `add` turns out to be.
 enum Wanted {
     Checkout(PathBuf),
+    /// A folder of clones.
+    Place(PathBuf),
     There(Listed),
     /// Off the list, or found and not added yet.
     Back(Listed),
@@ -338,6 +358,21 @@ fn add(all: &[&str], id: Option<&str>) -> Result<()> {
                 let got = here::add_checkout(&path, id).and_then(|repo| tell_added(&repo).map(|()| repo));
                 (path.display().to_string(), got)
             }
+            Wanted::Place(path) => {
+                match here::add_place(&path) {
+                    Ok(got) => {
+                        println!("clones in {} join the list by themselves", config::home_short(&path));
+                        got.left_out().iter().for_each(|says| println!("  {says}"));
+                        added.extend(got.repos);
+                    }
+                    Err(e) if all.len() == 1 => return Err(e),
+                    Err(e) => {
+                        failed += 1;
+                        eprintln!("{} was not added: {e:#}", path.display());
+                    }
+                }
+                continue;
+            }
             Wanted::Back(l) => (l.repo.full_name(), back(&l).map(|()| l.repo)),
             Wanted::OnHost(_, repo) => {
                 let got = opened.next().context("it was not opened")?;
@@ -362,6 +397,13 @@ fn meant_by(cfg: &Config, known: &[Listed], said: &str, id: Option<&str>) -> Res
     let path = config::expand_home(Path::new(said));
     let clone = || scan::checkout_at(&path).is_some_and(|c| c.path == path);
     if said.starts_with(['.', '/', '~']) || (path.is_dir() && clone()) {
+        if here::is_place(&path) {
+            ensure!(
+                id.is_none(),
+                Misuse("a folder of clones takes no --connection: each clone says its own host".into())
+            );
+            return Ok(Wanted::Place(here::whole_path(&path)?));
+        }
         murdock_core::git::Git::open(&path)?;
         return Ok(Wanted::Checkout(path));
     }
@@ -391,7 +433,15 @@ fn listed_as<'a>(all: &'a [Listed], said: &str) -> Result<&'a Listed> {
 }
 
 fn take_off(said: &str) -> Result<()> {
-    let all = here::repositories(&Config::load()?);
+    let cfg = Config::load()?;
+    let place = here::whole_path(Path::new(said)).ok().filter(|f| cfg.places().contains(f));
+    let named = !said.starts_with(['.', '/', '~']) && one_here(&here::repositories(&cfg), said)?.is_some();
+    if let Some(folder) = place.filter(|_| !named) {
+        Config::write_place(&folder, false)?;
+        println!("what is cloned in {said} from now on is not added; the repositories on the list stay");
+        return Ok(());
+    }
+    let all = here::repositories(&cfg);
     let l = listed_as(&all, said)?;
     let name = whole(&l.repo, names(&all));
     match (l.place, &l.path) {
@@ -443,21 +493,22 @@ pub(super) fn clone_cmd(args: &Args) -> Result<()> {
     let asked = match one_here(&all, said)? {
         Some(l) if l.repo.is_local() => bail!("{} is a repository of this computer", l.repo.full_name()),
         Some(l) => match &l.path {
-            Some(path) => return cloned_already(&l.repo, path, into.as_deref()),
+            Some(path) => return cloned_already(&l.repo, path, into.as_deref(), id),
             None => Asked::parse(&whole(&l.repo, names(&all)))?,
         },
         None => asked,
     };
     let (id, summary) = on_a_host(&cfg, said, &asked, id)?;
-    if let Some(path) = here::cloned_at(&cfg, &summary.repo) {
-        return cloned_already(&summary.repo, &path, into.as_deref());
-    }
     let conn = cfg.connection(&id).context("the connection is gone")?;
-    let dest = match into.or_else(|| conn.root().map(|r| r.join(&summary.repo.repo))) {
+    if let Some(path) = here::cloned_at(&cfg, &summary.repo, &conn) {
+        return cloned_already(&summary.repo, &path, into.as_deref(), Some(&id));
+    }
+    let beside = || cfg.folder_for(&summary.repo).map(|folder| folder.join(&summary.repo.repo));
+    let dest = match into.or_else(beside) {
         Some(dest) => dest,
         None => bail!(Misuse(format!(
-            "say where to: {CLI} clone {said} DIR\nnothing was cloned. `{CLI} auth add {} --dir DIR` gives {id} a folder for all its clones",
-            named(&conn)
+            "say where to: {CLI} clone {said} DIR\nnothing was cloned. The next one of {} goes beside it",
+            summary.repo.workspace
         ))),
     };
     eprintln!("cloning {} into {}…", summary.repo.full_name(), dest.display());
@@ -467,7 +518,7 @@ pub(super) fn clone_cmd(args: &Args) -> Result<()> {
     Ok(())
 }
 
-fn cloned_already(repo: &RepoRef, path: &Path, into: Option<&Path>) -> Result<()> {
+fn cloned_already(repo: &RepoRef, path: &Path, into: Option<&Path>, id: Option<&str>) -> Result<()> {
     let name = repo.full_name();
     if let Some(into) = into
         && into.canonicalize().ok() != path.canonicalize().ok()
@@ -477,7 +528,7 @@ fn cloned_already(repo: &RepoRef, path: &Path, into: Option<&Path>) -> Result<()
             path.display()
         );
     }
-    here::add_checkout(path, None)?;
+    here::add_checkout(path, id)?;
     println!("{name} is cloned already, in {}", path.display());
     super::packs::after_adding(std::slice::from_ref(repo));
     Ok(())
@@ -503,7 +554,7 @@ fn named(conn: &Connection) -> String {
 }
 
 pub(super) fn auth_add(args: &Args) -> Result<()> {
-    let [name, dir, email, file] = ["--name", "--dir", "--email", "--token-file"].map(|f| args.val(f));
+    let [name, email, file] = ["--name", "--email", "--token-file"].map(|f| args.val(f));
     let workspaces: Vec<String> = args.vals("--workspace").map(String::from).collect();
     let kind = ProviderKind::ALL.into_iter().find(|k| args.word(0) == Some(&*k.to_string()));
     let kind = kind.ok_or_else(|| {
@@ -514,11 +565,6 @@ pub(super) fn auth_add(args: &Args) -> Result<()> {
     let (info, cfg) = (registry::info(kind), Config::load()?);
     let mut conn = account(&cfg, kind, name)?;
     let had_token = conn.auth.has_token();
-    if let Some(dir) = dir {
-        let dir = std::path::absolute(config::expand_home(Path::new(dir)))?;
-        ensure!(!dir.is_file(), "{} is a file", dir.display());
-        conn.root = Some(dir);
-    }
     for w in &workspaces {
         if !conn.workspaces.iter().any(|had| had.eq_ignore_ascii_case(w)) {
             conn.workspaces.push(w.clone());
@@ -528,8 +574,7 @@ pub(super) fn auth_add(args: &Args) -> Result<()> {
         conn.auth.email = Some(email.to_string());
     }
     let at_terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
-    let only_settings =
-        had_token && file.is_none() && (dir.is_some() || email.is_some() || !workspaces.is_empty());
+    let only_settings = had_token && file.is_none() && (email.is_some() || !workspaces.is_empty());
     let token = match file {
         _ if only_settings => None,
         Some("-") => Some(std::io::read_to_string(std::io::stdin()).context("reading the token from stdin")?),
@@ -593,12 +638,6 @@ pub(super) fn auth_add(args: &Args) -> Result<()> {
     if let Some(tracker) = &connected.tracker {
         println!("  tasks       {tracker}");
     }
-    match conn.root() {
-        Some(root) => println!("  directory   {}", root.display()),
-        None => {
-            println!("  directory   none: `{CLI} auth add {} --dir DIR` says where clones go", named(&conn))
-        }
-    }
     if !had_token {
         println!("\n`{CLI} repos search NAME` finds a repository, `{CLI} clone NAME` gets it");
     }
@@ -632,7 +671,6 @@ fn account(cfg: &Config, kind: ProviderKind, name: Option<&str>) -> Result<Conne
         name: name.map(str::to_string),
         provider: kind,
         auth: ProviderAuth::default(),
-        root: None,
         workspaces: Vec::new(),
         tracker: None,
         artifacts: None,

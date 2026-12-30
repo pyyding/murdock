@@ -136,8 +136,16 @@ pub fn whole<'a>(repo: &RepoRef, among: impl Iterator<Item = &'a RepoRef>) -> St
 #[derive(Debug)]
 pub enum Meant {
     One(String, RepoSummary),
-    Several { of: Vec<RepoSummary>, cut: bool },
-    None { near: Vec<RepoSummary>, errors: Vec<String> },
+    /// Each of these accounts reads it, and nothing says which one is to.
+    Which(Vec<String>, RepoSummary),
+    Several {
+        of: Vec<RepoSummary>,
+        cut: bool,
+    },
+    None {
+        near: Vec<RepoSummary>,
+        errors: Vec<String>,
+    },
 }
 
 pub fn meant(cfg: &Config, asked: &Asked, connection: Option<&str>) -> Meant {
@@ -151,7 +159,7 @@ pub fn meant(cfg: &Config, asked: &Asked, connection: Option<&str>) -> Meant {
         only.env_tokens.clear();
         only.connections = could(cfg, asked, connection);
         let hit = among(search(&only, &asked.repo), asked);
-        if let Meant::One(_, r) = &hit
+        if let Meant::One(_, r) | Meant::Which(_, r) = &hit
             && only.connections.iter().filter(|c| Some(c.provider) == r.repo.provider).count() > 1
         {
             let whole = Asked {
@@ -160,7 +168,7 @@ pub fn meant(cfg: &Config, asked: &Asked, connection: Option<&str>) -> Meant {
                 repo: r.repo.repo.clone(),
             };
             if let Ok(bound) = bound(cfg, &whole, connection)
-                && let one @ Meant::One(..) =
+                && let one @ (Meant::One(..) | Meant::Which(..)) =
                     in_workspace(cfg, &whole, &r.repo.workspace, connection.or(bound.as_deref()))
             {
                 return one;
@@ -195,34 +203,49 @@ fn could(cfg: &Config, asked: &Asked, connection: Option<&str>) -> Vec<Connectio
     could
 }
 
-/// `asked`, named in `workspace`: the connection that reads it, first.
+/// `asked`, named in `workspace`: the connection it belongs to where that one reads it, else the only one that does.
 fn in_workspace(cfg: &Config, asked: &Asked, workspace: &str, connection: Option<&str>) -> Meant {
-    let mut could = could(cfg, asked, connection);
+    let could = could(cfg, asked, connection);
     let repo = |c: &Connection| RepoRef {
         provider: Some(c.provider),
         workspace: workspace.to_string(),
         repo: asked.repo.clone(),
     };
-    could.sort_by_key(|c| {
-        let reads = cfg.binding(&repo(c), None).is_ok_and(|r| r.id() == c.id());
-        (!reads, !c.workspaces.iter().any(|w| w.eq_ignore_ascii_case(workspace)))
-    });
-    named(&could, |c| find(c, &repo(c)))
+    whose_is_it(cfg, named(&could, |c| find(c, &repo(c))))
+}
+
+fn whose_is_it(cfg: &Config, meant: Meant) -> Meant {
+    match meant {
+        Meant::Which(ids, r) => match cfg.binding(&r.repo, None).map(|c| c.id()) {
+            Ok(id) if ids.contains(&id) => Meant::One(id, r),
+            _ => Meant::Which(ids, r),
+        },
+        meant => meant,
+    }
 }
 
 fn named(could: &[Connection], find: impl Fn(&Connection) -> Result<RepoSummary>) -> Meant {
-    let (mut found, mut errors): (Vec<(String, RepoSummary)>, _) = (Vec::new(), Vec::new());
+    let (mut found, mut errors): (Vec<(Vec<String>, RepoSummary)>, _) = (Vec::new(), Vec::new());
     for conn in could {
         match find(conn) {
-            Ok(r) if found.iter().any(|(_, had)| had.repo.same(&r.repo)) => {}
-            Ok(r) => found.push((conn.id(), r)),
+            Ok(r) => match found.iter_mut().find(|(_, had)| had.repo.same(&r.repo)) {
+                Some((ids, _)) => ids.push(conn.id()),
+                None => found.push((vec![conn.id()], r)),
+            },
             Err(e) => errors.push(format!("{e:#}")),
         }
     }
     match found.len() {
         0 => Meant::None { near: Vec::new(), errors },
-        1 => found.pop().map(|(id, r)| Meant::One(id, r)).expect("one"),
+        1 => found.pop().map(one).expect("one"),
         _ => Meant::Several { of: found.into_iter().map(|(_, r)| r).collect(), cut: false },
+    }
+}
+
+fn one((mut ids, r): (Vec<String>, RepoSummary)) -> Meant {
+    match ids.len() {
+        1 => Meant::One(ids.remove(0), r),
+        _ => Meant::Which(ids, r),
     }
 }
 
@@ -231,7 +254,7 @@ fn among(found: Found, asked: &Asked) -> Meant {
     let (mut exact, near): (Vec<_>, Vec<_>) = found.repos.into_iter().partition(|(_, r)| asked.is(&r.repo));
     match exact.len() {
         0 => Meant::None { near: near.into_iter().map(|(_, r)| r).collect(), errors: found.errors },
-        1 if !cut => exact.pop().map(|(id, r)| Meant::One(id, r)).expect("one"),
+        1 if !cut => exact.pop().map(one).expect("one"),
         _ => Meant::Several { of: exact.into_iter().map(|(_, r)| r).collect(), cut },
     }
 }
@@ -240,7 +263,8 @@ pub const SEARCH_ROWS: usize = 30;
 
 #[derive(Debug, Default, Clone)]
 pub struct Found {
-    pub repos: Vec<(String, RepoSummary)>,
+    /// Each with the accounts that read it: more than one where nothing says which is to.
+    pub repos: Vec<(Vec<String>, RepoSummary)>,
     pub more: bool,
     pub errors: Vec<String>,
     pub silence: Silence,
@@ -324,14 +348,22 @@ pub fn search(cfg: &Config, query: &str) -> Found {
         };
         out.more |= answer.more;
         for r in answer.repos {
-            if !out.repos.iter().any(|(_, had)| had.repo.same(&r.repo)) {
-                out.repos.push((id.clone(), r));
+            match out.repos.iter_mut().find(|(_, had)| had.repo.same(&r.repo)) {
+                Some((ids, _)) => ids.push(id.clone()),
+                None => out.repos.push((vec![id.clone()], r)),
             }
         }
         let refused = answer.refused.into_iter().map(|(ws, e)| (format!("{id} {ws}"), e));
         for (who, e) in refused.chain(whole) {
             tracing::info!(target: "murdock::ui", "{who} repository search: {e:#}");
             out.errors.push(told(&who, &e));
+        }
+    }
+    for (ids, r) in out.repos.iter_mut().filter(|(ids, _)| ids.len() > 1) {
+        if let Ok(id) = cfg.binding(&r.repo, None).map(|c| c.id())
+            && ids.contains(&id)
+        {
+            *ids = vec![id];
         }
     }
     rank(&mut out, query);
@@ -676,7 +708,7 @@ mod tests {
         let mut found = Found {
             repos: of(&["old-billing", "billing-web", "Billing"])
                 .into_iter()
-                .map(|r| ("work".into(), r))
+                .map(|r| (vec!["work".into()], r))
                 .collect(),
             ..Found::default()
         };
@@ -686,7 +718,7 @@ mod tests {
         assert!(!found.more);
         let long: Vec<String> = (0..SEARCH_ROWS + 1).map(|n| format!("r{n}")).collect();
         found.repos =
-            long.iter().map(|n| ("work".into(), sample(ProviderKind::Bitbucket, "acme", n))).collect();
+            long.iter().map(|n| (vec!["work".into()], sample(ProviderKind::Bitbucket, "acme", n))).collect();
         rank(&mut found, "");
         assert_eq!((found.repos.len(), found.more), (SEARCH_ROWS, true));
     }
@@ -695,13 +727,13 @@ mod tests {
         let day = |n: usize| format!("2026-12-{:02}T10:00:00.12+00:00", 1 + n % 28);
         let of = |ws: &str, slug: &str, changed: String| {
             let r = RepoSummary { changed: Some(changed), ..sample(ProviderKind::Bitbucket, ws, slug) };
-            ("work".to_string(), r)
+            (vec!["work".to_string()], r)
         };
         let mut found = Found {
             repos: (0..SEARCH_ROWS).map(|n| of("acme", &format!("r{n}"), day(n / 2))).collect(),
             ..Found::default()
         };
-        found.repos.push(("work".into(), sample(ProviderKind::Bitbucket, "zeta", "unknown")));
+        found.repos.push((vec!["work".into()], sample(ProviderKind::Bitbucket, "zeta", "unknown")));
         // The later one by its words, the earlier by the clock.
         found.repos.push(of("zeta", "early", "2026-12-25T00:30:00+14:00".into()));
         found.repos.push(of("zeta", "newest", "2026-12-25T00:00:00Z".into()));
@@ -743,7 +775,7 @@ mod tests {
     #[test]
     fn a_short_name_is_clear_only_when_the_hosts_said_all_they_have() {
         let found = |names: &[&str], more| Found {
-            repos: of(names).into_iter().map(|r| ("work".into(), r)).collect(),
+            repos: of(names).into_iter().map(|r| (vec!["work".into()], r)).collect(),
             more,
             ..Found::default()
         };
@@ -761,7 +793,7 @@ mod tests {
         assert!(matches!(among(silent, &api), Meant::Several { cut: true, .. }));
     }
     #[test]
-    fn a_whole_name_on_two_hosts_is_not_clear_and_on_two_accounts_is() {
+    fn a_whole_name_is_clear_where_one_account_reads_it() {
         let conns = |second: &str| {
             let text = format!(
                 "[[connections]]\nname = \"a\"\nprovider = \"github\"\ntoken = \"t\"\n\
@@ -770,8 +802,21 @@ mod tests {
             Config::parse(&text).unwrap().connections()
         };
         let all = |c: &Connection| Ok(sample(c.provider, "acme", "api"));
-        assert!(matches!(named(&conns("github"), all), Meant::One(id, _) if id == "a"));
+        assert!(matches!(named(&conns("github"), all), Meant::Which(ids, _) if ids == ["a", "b"]));
         assert!(matches!(named(&conns("gitlab"), all), Meant::Several { of, cut: false } if of.len() == 2));
+        let two = |more: &str| {
+            let first =
+                format!("[[connections]]\nname = \"a\"\nprovider = \"github\"\ntoken = \"t\"\n{more}");
+            let text =
+                format!("{first}[[connections]]\nname = \"b\"\nprovider = \"github\"\ntoken = \"t\"\n");
+            let whose = |c: &Connection| Ok(sample(c.provider, "acme", "api"));
+            whose_is_it(
+                &Config::parse(&text).unwrap(),
+                named(&Config::parse(&text).unwrap().connections(), whose),
+            )
+        };
+        assert!(matches!(two(""), Meant::Which(..)), "nothing says which of them is to read it");
+        assert!(matches!(two("workspaces = [\"acme\"]\n"), Meant::One(id, _) if id == "a"));
         let second = |c: &Connection| if c.id() == "b" { all(c) } else { bail!("no") };
         assert!(matches!(named(&conns("gitlab"), second), Meant::One(id, _) if id == "b"));
         assert!(

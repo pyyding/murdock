@@ -898,10 +898,9 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .flags(&[JSON])
             .subs(&[
                 s(&["add"], Here, "Connect an account, or give one a new token")
-                    .forms(&["github|bitbucket|gitlab [--name NAME] [--dir DIR] [--email ADDRESS] [--workspace NAME]… [--token-file FILE|-]"])
+                    .forms(&["github|bitbucket|gitlab [--name NAME] [--email ADDRESS] [--workspace NAME]… [--token-file FILE|-]"])
                     .flags(&[
                         val(&["--name"], "NAME", "what to call it, for a second account on one host"),
-                        val(&["--dir"], "DIR", "where its clones are, and where `clone` puts new ones"),
                         val(&["--email"], "ADDRESS", "the account's email, which Bitbucket asks for"),
                         val(&["--workspace"], "NAME", "a workspace or group the token cannot list by itself"),
                         val(&["--token-file"], "FILE|-", "read the token from a file, or - for stdin"),
@@ -909,10 +908,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .notes(&[
                         "At a terminal it says which token to make and asks for it, unseen. The host checks it before anything is saved, and it goes to the system's secret store.",
                         "A token is a person's to make and to type: an agent asks for it in a file, never in the conversation.",
-                        "On an account that is here, --dir, --email or --workspace alone changes that and keeps the token.",
+                        "On an account that is here, --email or --workspace alone changes that and keeps the token.",
                     ])
                     .eg(&[
-                        ("auth add github --dir ~/code", "and paste the token when it asks"),
+                        ("auth add github", "and paste the token when it asks"),
                         ("auth add bitbucket --email ada@example.com --token-file token.txt", "for a script"),
                     ]),
                 s(&["forget"], Here, "Ask the host again what its token may do").forms(&["CONNECTION"]),
@@ -930,12 +929,13 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .forms(&["[--json]", "DIR [--json]"])
             .flags(&[JSON])
             .notes(&[
-                "A clone in an account's folder that is not added yet is listed too. With DIR: every clone and worktree under it.",
+                "A clone in a folder that `repos add` was given is listed too, added or not. With DIR: every clone and worktree under it.",
                 "NAME is WORKSPACE/REPO, or REPO alone where only one has it. An unclear one lists what it could be.",
             ])
             .eg(&[
                 ("repos search billing", "find it on your hosts"),
                 ("repos add ~/code/api", "a clone that is there"),
+                ("repos add ~/code", "all clones in a folder, and what is cloned there later"),
                 ("repos add billing-api billing-web ledger", "several at once"),
             ])
             .subs(&[
@@ -944,10 +944,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                     .forms(&["[WORD…] [--json]"])
                     .flags(&[JSON])
                     .notes(&["Without a WORD it lists the ones you worked in lately, then those last changed."]),
-                s(&["add"], Here, "Add clones that are there, or repositories of a host to read without one")
+                s(&["add"], Here, "Add clones that are there, folders of clones, or repositories of a host to read without one")
                     .forms(&["PATH|NAME… [--connection CONNECTION]"])
                     .flags(&[CONNECTION])
-                    .notes(&["One that is unclear stops them all: nothing is added."]),
+                    .notes(&["Of a folder of clones, all join the list, and so does what is cloned there later: `repos hide` with that folder ends it.", "One that is unclear stops them all: nothing is added."]),
                 s(&["hide", "remove"], Here, "Take one off the list; its folder stays").forms(&["NAME|PATH"]),
                 s(&["unhide"], Here, "Put it back").forms(&["NAME|PATH"]),
             ]),
@@ -959,9 +959,9 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .flags(&[CONNECTION])
             .notes(&[
                 "NAME is WORKSPACE/REPO, its clone address, or REPO alone where only one has it. `github:`, `bitbucket:` or `gitlab:` before it says which host.",
-                "Without DIR it goes into the account's folder. One that is cloned already is not cloned again.",
+                "Without DIR it goes beside the other clones of its owner, or into the one folder that `repos add` was given. One that is cloned already is not cloned again.",
             ])
-            .eg(&[("clone acme/billing-api", "into the account's folder"), ("clone billing-api ~/code/billing", "into a folder of your own")]),
+            .eg(&[("clone acme/billing-api", "beside what is cloned of acme"), ("clone billing-api ~/code/billing", "into a folder of your own")]),
     ),
     (
         Group::Setup,

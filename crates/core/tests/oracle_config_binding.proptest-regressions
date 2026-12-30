@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 72c2a37faa48f909401f437048759fbb2f3d8d6a2cf0e23b4cf03325491bbb1d # shrinks to c = Case { conns: [Conn { host: Bitbucket, root: false, signed_in: false }], host: None, entry: None }
 cc 6e8e5b2620de1e0cc2b84dcdea08e4f02dcaca1f7256c751f9994d9aa4a8b244 # shrinks to c = Case { conns: [Conn { host: Bitbucket, root: false, signed_in: false }, Conn { host: Bitbucket, root: true, signed_in: false }], host: None, entry: Some((None, Some(0))), at_home: true }
+cc 656951e38b61cff2a1477e2505e4c27ad453cb1b86199f0e764a5484733ab1c5 # shrinks to c = Case { conns: [Conn { host: GitHub, own: false, lists: None, signed_in: true }], host: None, entry: None, clone: Some(8), at_home: false }

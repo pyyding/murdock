@@ -37,6 +37,7 @@ pub struct Picker {
     pub checkouts: Vec<Checkout>,
     pub reading: Option<gpui::Task<()>>,
     pub busy: Option<RepoRef>,
+    pub places: Vec<std::path::PathBuf>,
     pub wanted: Option<(RepoRef, u64)>,
     pub pictures: Vec<(RepoRef, Arc<std::path::Path>)>,
     pub found: Vec<(RepoRef, Vec<(String, &'static str)>)>,
@@ -54,6 +55,7 @@ impl Picker {
             checkouts: Vec::new(),
             reading: None,
             busy: None,
+            places: cfg.places(),
             wanted: None,
             found: Vec::new(),
             pictures: Vec::new(),
@@ -68,6 +70,7 @@ impl Picker {
     pub fn read_picked(&mut self, cfg: &Config) {
         self.picked = picked(cfg);
         self.unread = unread(cfg);
+        self.places = cfg.places();
     }
 
     pub fn added(&self) -> Vec<&PickedRepo> {
@@ -247,6 +250,24 @@ impl Settings {
             pane = pane.child(list.draw(t));
         }
 
+        if !p.places.is_empty() {
+            let mut list = card().heading("Clones in these folders join by themselves");
+            for (ix, place) in p.places.iter().enumerate() {
+                let path = murdock_core::config::home_short(place);
+                let place = place.clone();
+                let leave = button(SharedString::from(format!("place-leave-{ix}")), "Leave out")
+                    .small()
+                    .outlined()
+                    .tooltip(
+                        "What is cloned there from now on is not added. The repositories on the list stay",
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| this.forget_place(place.clone(), cx)));
+                let id = SharedString::from(format!("place-{ix}"));
+                list = list.row(row(t, id, false).child(titled(t, path, "")).child(leave));
+            }
+            pane = pane.child(list.draw(t));
+        }
+
         pane = pane.child(
             div()
                 .flex()
@@ -254,19 +275,17 @@ impl Settings {
                 .gap_2()
                 .pt_4()
                 .child(
-                    field("Add a local repository", &self.local_path)
+                    field("Add a folder", &self.local_path)
                         .action(super::connection::browse(&self.local_path, "local-repo-browse", cx))
                         .wrong(p.wrong_in(Some(&self.local_path)))
-                        .hint("The directory of an existing Git repository; no origin or account required")
+                        .hint("A clone, or a folder of clones: what is cloned there later joins by itself")
                         .draw(t),
                 )
                 .child(button_line(
-                    button("open-local-repo", "Add repository")
+                    button("open-local-repo", "Add")
                         .small()
                         .outlined()
-                        .disabled_because(
-                            blank(&self.local_path, cx).then_some("Type a repository directory first"),
-                        )
+                        .disabled_because(blank(&self.local_path, cx).then_some("Type a folder first"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_local_repo(cx))),
                 ))
                 .children(self.added.clone().map(|repo| {

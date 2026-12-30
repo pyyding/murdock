@@ -933,7 +933,7 @@ murdock auth [CONNECTION] [--json]
 
 | | | Safety |
 |---|---|---|
-| `murdock auth add github\|bitbucket\|gitlab [--name NAME] [--dir DIR] [--email ADDRESS] [--workspace NAME]… [--token-file FILE\|-]` | Connect an account, or give one a new token | local |
+| `murdock auth add github\|bitbucket\|gitlab [--name NAME] [--email ADDRESS] [--workspace NAME]… [--token-file FILE\|-]` | Connect an account, or give one a new token | local |
 | `murdock auth forget CONNECTION` | Ask the host again what its token may do | local |
 
 ### murdock secrets
@@ -959,13 +959,14 @@ murdock repos DIR [--json]
 
 - `--json` — print JSON, for a script or an agent
 
-A clone in an account's folder that is not added yet is listed too. With DIR: every clone and worktree under it.
+A clone in a folder that `repos add` was given is listed too, added or not. With DIR: every clone and worktree under it.
 
 NAME is WORKSPACE/REPO, or REPO alone where only one has it. An unclear one lists what it could be.
 
 ```sh
 murdock repos search billing   # find it on your hosts
 murdock repos add ~/code/api   # a clone that is there
+murdock repos add ~/code   # all clones in a folder, and what is cloned there later
 murdock repos add billing-api billing-web ledger   # several at once
 ```
 
@@ -973,7 +974,7 @@ murdock repos add billing-api billing-web ledger   # several at once
 |---|---|---|
 | `murdock repos list [--json]` | Every repository here | reads |
 | `murdock repos search [WORD…] [--json]` | Find one on your hosts by its name | reads |
-| `murdock repos add PATH\|NAME… [--connection CONNECTION]` | Add clones that are there, or repositories of a host to read without one | local |
+| `murdock repos add PATH\|NAME… [--connection CONNECTION]` | Add clones that are there, folders of clones, or repositories of a host to read without one | local |
 | `murdock repos hide NAME\|PATH` | Take one off the list; its folder stays | local |
 | `murdock repos unhide NAME\|PATH` | Put it back | local |
 
@@ -989,10 +990,10 @@ murdock clone NAME [DIR] [--connection CONNECTION]
 
 NAME is WORKSPACE/REPO, its clone address, or REPO alone where only one has it. `github:`, `bitbucket:` or `gitlab:` before it says which host.
 
-Without DIR it goes into the account's folder. One that is cloned already is not cloned again.
+Without DIR it goes beside the other clones of its owner, or into the one folder that `repos add` was given. One that is cloned already is not cloned again.
 
 ```sh
-murdock clone acme/billing-api   # into the account's folder
+murdock clone acme/billing-api   # beside what is cloned of acme
 murdock clone billing-api ~/code/billing   # into a folder of your own
 ```
 

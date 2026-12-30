@@ -13,12 +13,12 @@ It is the same program as the app, and needs [the same token](/docs/connect/bitb
 ## Set up from the terminal
 
 ```sh
-murdock auth add bitbucket --email ada@example.com --dir ~/code
+murdock auth add bitbucket --email ada@example.com
 murdock repos search billing
 murdock clone acme/billing-api
 ```
 
-The first command prints where to create the token and asks for it without showing what you paste. `--dir` is the folder your clones go in. For a script, put the token in a file and add `--token-file FILE`.
+The first command prints where to create the token and asks for it without showing what you paste. For a script, put the token in a file and add `--token-file FILE`.
 
 `murdock repos` lists your repositories and what each one still needs, with the command for it. `murdock repos add PATH` adds a clone you already have. `murdock repos hide NAME` takes one off the list and leaves its folder alone.
 

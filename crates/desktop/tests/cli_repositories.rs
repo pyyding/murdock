@@ -122,7 +122,7 @@ fn from_nothing_to_a_clone() {
     assert!(home.refused(&["clone", "acme/widgets"], 1).contains("auth add HOST"));
 
     let code = home.at("code");
-    let said = home.connect(&["github", "--dir", code.to_str().unwrap()]);
+    let said = home.connect(&["github"]);
     assert!(said.contains("signed in to GitHub as Ada") && said.contains("secrets.toml"), "{said}");
     assert!(!home.config().contains("t0ken"), "{}", home.config());
 
@@ -134,6 +134,9 @@ fn from_nothing_to_a_clone() {
 
     let err = home.refused(&["clone", "billing"], 1);
     assert!(err.contains("acme/billing-web") && !code.exists(), "{err}");
+    let err = home.refused(&["clone", "billing-api"], 2);
+    assert!(err.contains("say where to") && !code.exists(), "{err}");
+    home.ok(&["clone", "billing-web", "code/billing-web"]);
     let cloned = home.ok(&["clone", "billing-api"]);
     let at = code.join("billing-api");
     assert_eq!(cloned.trim(), format!("acme/billing-api cloned into {}", at.display()));
@@ -146,7 +149,12 @@ fn from_nothing_to_a_clone() {
     assert!(home.refused(&["clone", "billing-api", "elsewhere"], 1).contains("cloned already"));
     home.ok(&["clone", "github:acme/widgets", "mine/w"]);
     assert_eq!(home.one("acme/widgets")["path"], is(&home.at("mine/w")));
-    assert_eq!(home.repos().len(), 2);
+    assert_eq!(home.repos().len(), 3);
+
+    // One cloned by hand, wherever it is in the home, is not cloned again.
+    let own = home.clone_of("git@github.com:acme/gadgets.git", "by/hand/gadgets");
+    assert!(home.ok(&["clone", "acme/gadgets"]).contains("cloned already"));
+    assert_eq!(home.one("acme/gadgets")["path"], is(&own));
 }
 
 #[test]
@@ -167,7 +175,7 @@ fn a_repository_says_what_it_needs_and_what_to_type_for_it() {
     home.ok(&["clone", "widgets", "w"]);
     assert_eq!(home.one("acme/widgets")["needs"], Value::Array(vec![]));
 
-    // A second account on the host: the clone in neither's folder is for a person to say.
+    // A second account on the host: whose the clone is, is for a person to say.
     home.connect(&["gitlab", "--name", "home"]);
     home.clone_of("git@gitlab.com:team/other.git", "other");
     home.ok(&["repos", "add", "./other"]);
@@ -201,7 +209,7 @@ fn several_are_added_at_once_or_none_where_one_is_unclear() {
     assert_eq!(home.repos().len(), 4);
 }
 
-/// Onboarding saves an account with no folder, so nothing says where its clones are.
+/// Nobody says where the clones are, and what a person keeps in Documents or a cloud is not looked through.
 #[test]
 fn a_picked_repository_finds_its_clone_wherever_it_is_at_home() {
     let home = Home::new();
@@ -209,13 +217,21 @@ fn a_picked_repository_finds_its_clone_wherever_it_is_at_home() {
     let api = home.clone_of("git@github.com:acme/billing-api.git", "code/acme/billing-api");
     let widgets = home.clone_of("git@github.com:acme/widgets.git", "work/widgets");
     home.clone_of("git@github.com:acme/billing-web.git", "code/site/node_modules/billing-web");
-    home.clone_of("git@github.com:acme/billing-web.git", ".cache/billing-web");
+    for shut in [".cache/billing-web", "Documents/billing-web", "Dropbox (Acme)/billing-web"] {
+        home.clone_of("git@github.com:acme/billing-web.git", shut);
+    }
     for name in ["acme/billing-api", "acme/widgets", "acme/billing-web"] {
         home.ok(&["repos", "add", name]);
     }
     assert_eq!(home.one("acme/billing-api")["path"], is(&api));
     assert_eq!(home.one("acme/widgets")["path"], is(&widgets));
     assert_eq!(home.one("acme/billing-web")["path"], Value::Null);
+
+    // One that was moved is found again.
+    std::fs::create_dir(home.at("elsewhere")).unwrap();
+    std::fs::rename(&widgets, home.at("elsewhere/widgets")).unwrap();
+    assert!(home.ok(&["clone", "acme/widgets"]).contains("cloned already, in"));
+    assert_eq!(home.one("acme/widgets")["path"], is(&home.at("elsewhere/widgets")));
 
     // The folder a person named stays, whatever else is found.
     let mine = home.clone_of("git@github.com:acme/billing-exports.git", "zz/mine");
@@ -227,28 +243,64 @@ fn a_picked_repository_finds_its_clone_wherever_it_is_at_home() {
 }
 
 #[test]
-fn of_two_accounts_the_folder_or_the_one_that_reads_it_already_says_which() {
+fn of_two_accounts_a_person_says_which_and_a_clone_is_never_given_to_either() {
     let home = Home::new();
     home.connect(&["github"]);
+    home.connect(&["github", "--name", "work"]);
     let code = home.at("code");
-    home.connect(&["github", "--name", "work", "--dir", code.to_str().unwrap()]);
-    home.clone_of("git@github.com:acme/api.git", "code/api");
+    let api = home.clone_of("git@github.com:acme/api.git", "code/api");
+    let said = home.ok(&["repos", "add", "./code"]);
+    assert!(said.contains("~/code join"), "{said}");
     let one = home.one("acme/api");
-    assert_eq!((&one["connection"], &one["needs"]), (&Value::from("work"), &Value::Array(vec![])));
+    assert_eq!((&one["connection"], &one["state"]), (&Value::Null, &Value::from("added")));
+    assert!(one["needs"][0]["says"].as_str().unwrap().contains("github and work"), "{one}");
+    home.ok(&["repos", "add", api.to_str().unwrap(), "--connection", "work"]);
+    assert_eq!(home.one("acme/api")["connection"], "work");
 
+    for refused in [&["repos", "add", "acme/widgets"][..], &["clone", "acme/widgets", "w"]] {
+        let err = home.refused(refused, 2);
+        assert!(err.contains("github and work each read") && err.contains("--connection"), "{err}");
+    }
     home.ok(&["repos", "add", "acme/widgets", "--connection", "work"]);
     home.ok(&["clone", "widgets"]);
     let one = home.one("acme/widgets");
     assert_eq!((&one["connection"], &one["path"]), (&Value::from("work"), &is(&code.join("widgets"))));
+
+    // The account that was said reads the clone that was there, and one of another host is none of its own.
+    home.clone_of("git@github.com:acme/gadgets.git", "by/hand/gadgets");
+    home.clone_of("https://github.other.dev/acme/billing-web.git", "by/hand/billing-web");
+    home.ok(&["clone", "acme/gadgets", "--connection", "work"]);
+    assert_eq!(home.one("acme/gadgets")["connection"], "work");
+    home.ok(&["clone", "acme/billing-web", "--connection", "work"]);
+    assert_eq!(home.one("acme/billing-web")["path"], is(&code.join("billing-web")));
+}
+
+#[test]
+fn a_folder_says_which_clones_stay_out_and_goes_by_its_path() {
+    let home = Home::new();
+    home.connect(&["github"]);
+    home.clone_of("git@github.com:acme/code.git", "code/code");
+    home.clone_of("git@gitlab.com:team/lib.git", "code/lib");
+    let said = home.ok(&["repos", "add", "./code"]);
+    assert!(said.contains("~/code join") && said.contains("team/lib is not added"), "{said}");
+    home.ok(&["repos", "hide", "code"]);
+    assert_eq!(home.one("acme/code")["state"], "hidden");
+    assert!(home.config().contains("places"), "{}", home.config());
 }
 
 #[test]
 fn off_the_list_and_back_touches_no_file() {
     let home = Home::new();
-    let code = home.at("code");
-    home.connect(&["github", "--dir", code.to_str().unwrap()]);
+    home.connect(&["github"]);
+    home.clone_of("git@github.com:acme/first.git", "code/first");
+    let empty = home.at("empty");
+    std::fs::create_dir(&empty).unwrap();
+    assert!(home.refused(&["repos", "add", "./empty"], 1).contains("empty"));
+    home.refused(&["repos", "add", "./code", "--connection", "github"], 2);
+    home.ok(&["repos", "add", "./code"]);
+    assert_eq!(home.one("acme/first")["state"], "added", "all that is in the folder joins");
     let api = home.clone_of("git@github.com:acme/api.git", "code/api");
-    assert_eq!(home.one("acme/api")["state"], "found", "in the account's folder, and added by nobody");
+    assert_eq!(home.one("acme/api")["state"], "found", "in the folder since, and added by nobody");
     home.ok(&["repos", "hide", "api"]);
     assert_eq!(home.one("acme/api")["state"], "hidden");
     assert!(api.join(".git").is_dir());
@@ -269,6 +321,12 @@ fn off_the_list_and_back_touches_no_file() {
     assert_eq!(home.one("team/api")["state"], "hidden");
     assert!(home.refused(&["repos", "hide", "none"], 1).contains("no repository here"));
     assert!(home.refused(&["repos", "lst"], 2).contains("no folder lst"));
+
+    assert!(home.ok(&["repos", "hide", "./code"]).contains("from now on"));
+    home.clone_of("git@github.com:acme/late.git", "code/late");
+    assert!(
+        home.repos().iter().all(|r| r["name"] != "acme/late") && home.one("acme/first")["state"] == "added"
+    );
 }
 
 #[test]
@@ -293,11 +351,11 @@ fn an_account_is_kept_only_when_the_host_takes_its_token() {
     let log = std::fs::read_to_string(home.at(".local/share").join(ID).join(format!("{ID}.log"))).unwrap();
     assert!(log.contains("start") && !log.contains("t0ken"), "a token typed as a word is not kept");
 
-    // A folder alone keeps the token; another token keeps the folder.
-    home.ok(&add(&["github", "--name", "work", "--dir", "code"]));
+    // A workspace alone keeps the token; another token keeps the workspace.
+    home.ok(&add(&["github", "--name", "work", "--workspace", "acme"]));
     home.connect(&["github", "--name", "work"]);
     let auth: Value = serde_json::from_str(&home.ok(&["auth", "--json"])).unwrap();
-    assert_eq!((auth.as_array().unwrap().len(), &auth[0]["directory"]), (1, &is(&home.at("code"))));
+    assert!(auth.as_array().unwrap().len() == 1 && home.config().contains("acme"));
 
     assert!(home.ok(&["auth", "work"]).contains("work"));
     for mistyped in [&["auth", "wrok"][..], &["auth", "wrok", "--json"]] {

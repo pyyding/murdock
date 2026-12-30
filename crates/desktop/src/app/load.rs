@@ -1204,7 +1204,8 @@ impl Main {
                     .background_executor()
                     .off(move || {
                         known.iter().for_each(|s| s.look_at_work());
-                        let known: Vec<_> = known.iter().map(|s| s.repo.clone()).collect();
+                        let cloned = known.iter().filter(|s| s.git.is_some());
+                        let known: Vec<_> = cloned.map(|s| s.repo.clone()).collect();
                         let found = crate::session::discover_local(&known);
                         found.iter().flatten().for_each(Session::look_at_work);
                         found
@@ -1214,7 +1215,14 @@ impl Main {
                     let had = this.repos.len();
                     match result {
                         Ok(sessions) => for session in sessions {
-                            if this.repos.iter().any(|r| r.session.repo.same(&session.repo)) { continue; }
+                            if let Some(had) = this.repos.iter().find(|r| r.session.repo.same(&session.repo)) {
+                                if had.session.git.is_none() {
+                                    tracing::info!(target: "murdock::ui", "found the clone of {}", session.repo.full_name());
+                                    this.has_a_clone(session, cx);
+                                    if let Some(settings) = &mut this.settings { settings.config_changed(); }
+                                }
+                                continue;
+                            }
                             if this.prefs.picked(&session.repo).is_some_and(|p| p.hidden) { continue; }
                             tracing::info!(target: "murdock::ui", "discovered {}", session.repo.full_name());
                             this.repos.push(Repo::of(Arc::new(session)));

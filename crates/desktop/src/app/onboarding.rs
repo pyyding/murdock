@@ -200,7 +200,6 @@ impl Main {
             name: None,
             provider: kind,
             auth: ProviderAuth { token, email, host: None },
-            root: None,
             workspaces: Vec::new(),
             tracker: None,
             artifacts: None,

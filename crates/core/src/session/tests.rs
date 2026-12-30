@@ -1,6 +1,6 @@
 use super::{
     Session,
-    connect::{discover, entry_at, local_picks, one_for_each_clone, open},
+    connect::{clone_of, discover, entry_at, local_picks, one_for_each_clone, open},
     load::{CommitRow, DraftDetail, LocalRead, commit_rows, draft_commits, read_ahead},
     reads::git_alone,
 };
@@ -215,9 +215,9 @@ fn rejected_credentials_are_read_around_and_said() {
 fn github_clones_are_discovered_under_their_own_connection() {
     let root = tempfile::tempdir().unwrap();
     let cfg = Config::parse(&format!(
-        "[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\nroot = {:?}\n\
-         [[connections]]\nname = \"gh\"\nprovider = \"github\"\ntoken = \"t\"\nworkspaces = [\"ada\"]\nroot = {:?}\n",
-        root.path().to_str().unwrap(), root.path().to_str().unwrap())).unwrap();
+        "places = [{:?}]\n[[connections]]\nname = \"bb\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\n\
+         [[connections]]\nname = \"gh\"\nprovider = \"github\"\ntoken = \"t\"\nworkspaces = [\"ada\"]\n",
+        root.path().to_str().unwrap())).unwrap();
     let path = root.path().join("example");
     std::fs::create_dir(&path).unwrap();
     run_local(&path, &["init", "-q", "-b", "main"]);
@@ -229,11 +229,46 @@ fn github_clones_are_discovered_under_their_own_connection() {
     assert_eq!(picks[0].repo.full_name(), "ada/example");
 }
 
+/// Two hosts can have repositories of one name. A listed one never gets the other's clone.
+#[test]
+fn a_repository_is_joined_only_with_a_clone_from_its_accounts_host() {
+    let root = tempfile::tempdir().unwrap();
+    let cfg = Config::parse(
+        "[[connections]]\nname = \"gh\"\nprovider = \"github\"\n\
+         [[connections]]\nname = \"own\"\nprovider = \"github\"\nhost = \"https://github.acme.dev:8443/api\"\n",
+    )
+    .unwrap();
+    let repo = crate::git::parse_remote("git@github.com:acme/api.git").unwrap();
+    let joined = |origin: &str, account: usize| {
+        let at = root.path().join("api");
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir(&at).unwrap();
+        run_local(&at, &["init", "-q", "-b", "main"]);
+        run_local(&at, &["remote", "add", "origin", origin]);
+        let found = crate::git::scan::scan(root.path(), 1);
+        clone_of(Some(&cfg.connections[account]), &found, &repo).is_some()
+    };
+    for (origin, gh, own) in [
+        ("git@github.com:acme/api.git", true, false),
+        ("https://GitHub.com/acme/api", true, false),
+        ("ssh://git@ssh.github.com:443/acme/api.git", true, false),
+        ("git@github.com-work:acme/api.git", true, false),
+        ("git@work:acme/api.git", true, true),
+        ("https://ada@github.acme.dev:8443/acme/api.git", false, true),
+        ("git@github.acme.dev:acme/api.git", false, true),
+        ("git@github.other.dev:acme/api.git", false, false),
+        ("https://github.com-work/acme/api.git", false, false),
+        ("git@github.com:other/api.git", false, false),
+    ] {
+        assert_eq!((joined(origin, 0), joined(origin, 1)), (gh, own), "{origin}");
+    }
+}
+
 #[test]
 fn bitbucket_checkouts_are_available_without_manual_picks() {
     let root = tempfile::tempdir().unwrap();
     let cfg = Config::parse(&format!(
-        "[[connections]]\nprovider = \"bitbucket\"\ntoken = \"test\"\nroot = {:?}\n",
+        "places = [{:?}]\n[[connections]]\nprovider = \"bitbucket\"\ntoken = \"test\"\n",
         root.path().to_str().unwrap(),
     ))
     .unwrap();
@@ -273,14 +308,14 @@ fn empty_local_repository_is_a_valid_session() {
 #[test]
 fn a_new_unpushed_repository_under_a_connection_is_picked_on_the_next_scan() {
     let root = tempfile::tempdir().unwrap();
-    let cfg = Config::parse(&format!("[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\nroot = {:?}\n", root.path().to_str().unwrap())).unwrap();
+    let cfg = Config::parse(&format!("places = [{:?}]\n[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\n", root.path().to_str().unwrap())).unwrap();
     assert!(local_picks(&cfg, &discover(&cfg)).is_empty());
     let path = root.path().join("new-repo");
     std::fs::create_dir(&path).unwrap();
     run_local(&path, &["init", "-q", "-b", "main"]);
     let picks = local_picks(&cfg, &discover(&cfg));
     assert_eq!(picks.len(), 1, "no commit, origin or push is needed");
-    assert_eq!(picks[0].connection.as_deref(), Some("work"));
+    assert_eq!(picks[0].connection, None, "it has no host yet, so it is no account's");
     assert_eq!(picks[0].path.as_deref(), Some(path.as_path()));
     let mut cfg = cfg;
     cfg.repos.extend(picks);
@@ -314,7 +349,7 @@ fn a_clone_is_opened_once_whatever_its_origin_names() {
                 by_itself.workspace
             );
             Config::parse(&format!(
-                "[[connections]]\nprovider = \"bitbucket\"\ntoken = \"t\"\nroot = {:?}\n\
+                "places = [{:?}]\n[[connections]]\nprovider = \"bitbucket\"\ntoken = \"t\"\n\
                  [[repos]]\nprovider = \"bitbucket\"\nworkspace = \"acme\"\nrepo = \"web\"\npath = {clone:?}\n{}",
                 root.path(),
                 if saved { local.as_str() } else { "" }
@@ -348,7 +383,7 @@ fn a_hidden_repository_under_a_connection_is_not_picked_again() {
     let file = root.path().join("config.toml");
     let text = |repos: &str| {
         format!(
-            "[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\nroot = {:?}\n{repos}",
+            "places = [{:?}]\n[[connections]]\nname = \"work\"\nprovider = \"bitbucket\"\nemail = \"e\"\ntoken = \"t\"\n{repos}",
             root.path().to_str().unwrap()
         )
     };

@@ -204,6 +204,9 @@ pub(crate) fn worked(l: &Lately) -> String {
 
 /// Why a repository is offered, or what is known of it.
 fn says(offer: &Offer) -> String {
+    if offer.connection().is_none() {
+        return format!("{} could read it: choose one once it is added", offer.connections.join(" and "));
+    }
     if let Some(l) = &offer.lately {
         return worked(l);
     }
@@ -371,7 +374,8 @@ impl Main {
             return;
         }
         let Some(offer) = p.offer(repo) else { return };
-        let (connection, repo, known) = (offer.connection, offer.summary.repo, p.here.clone());
+        let connection = offer.connection().map(str::to_string);
+        let (repo, known) = (offer.summary.repo, p.here.clone());
         let began = Some(Instant::now());
         let of = repo.clone();
         let task = cx.spawn(async move |this, cx| {
@@ -598,7 +602,7 @@ impl Main {
             of = p.offers.all().cloned().collect();
         }
         of.retain(|o| o.repo().provider == Some(ProviderKind::Bitbucket));
-        let Some(connection) = of.first().map(|o| o.connection.clone()) else {
+        let Some(connection) = of.iter().find_map(|o| o.connection()).map(str::to_string) else {
             // What was said is of repositories nobody picked.
             if picked {
                 (p.files, p.files_of, p.files_task) = (None, None, None);
@@ -606,7 +610,7 @@ impl Main {
             return;
         };
         let repos: Vec<RepoRef> =
-            of.into_iter().filter(|o| o.connection == connection).map(|o| o.summary.repo).collect();
+            of.into_iter().filter(|o| o.connection() == Some(&connection)).map(|o| o.summary.repo).collect();
         let mut workspaces: Vec<String> = repos.iter().map(|r| r.workspace.clone()).collect();
         workspaces.sort();
         workspaces.dedup();
@@ -1084,7 +1088,7 @@ mod tests {
     fn offer(name: &str) -> Offer {
         let repo =
             RepoRef { provider: Some(ProviderKind::Bitbucket), workspace: "acme".into(), repo: name.into() };
-        Offer { connection: "bitbucket".into(), summary: RepoSummary::of(repo), lately: None, cloned: None }
+        Offer::of(vec!["bitbucket".into()], RepoSummary::of(repo))
     }
 
     /// The second step, over a list of three.
