@@ -93,7 +93,7 @@ In the app, **Restack** also pushes. If the branch below has a commit you have n
 
 You do not need to commit first. Uncommitted changes in a checkout move along with its branch, and staged changes stay staged. Some changes would be overwritten: a change to a file the restack also changes, or an untracked or ignored file where the restack adds one. Then that branch and the ones above it stay where they are, and Murdock names the file. Commit the change or set it aside, then restack again.
 
-`murdock push` sends the branch you are on. A branch below it with an open pull request stays as it is. `murdock push --all` sends them all. Each rewritten branch is force-pushed with a lease: Bitbucket takes it only if the branch is still where it was when you pushed. A teammate's push in between stops yours.
+`murdock push` sends the branch you are on. A branch below it with an open pull request stays as it is. `murdock push BRANCH` sends another one without a checkout, and `murdock push --all` sends them all. Each rewritten branch is force-pushed with a lease: Bitbucket takes it only if the branch is still where it was when you pushed. A teammate's push in between stops yours.
 
 ## Sync after the bottom pull request merges
 

@@ -2117,6 +2117,15 @@ fn by_stack<'a>(git: &Git, branches: &[&'a str]) -> Vec<Vec<&'a str>> {
 }
 
 pub fn submit_all(git: &Recording, forge: &dyn Forge, asks: &Asks) -> Result<Report<Submitted>> {
+    submit_all_as(git, forge, false, asks)
+}
+
+pub fn submit_all_as(
+    git: &Recording,
+    forge: &dyn Forge,
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
     adopted_follow(git, forge)?;
     let chain = all_chain(git, forge, &Store::load(git)?)?;
     let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
@@ -2130,7 +2139,7 @@ pub fn submit_all(git: &Recording, forge: &dyn Forge, asks: &Asks) -> Result<Rep
     let one = stacks.len() == 1;
     for stack in stacks {
         let of: Vec<_> = chain.iter().filter(|(b, _)| stack.contains(&b.as_str())).cloned().collect();
-        match submit_chain(git, forge, &mut look, &of, false, Opens::Every, asks) {
+        match submit_chain(git, forge, &mut look, &of, draft, Opens::Every, asks) {
             Ok(went) => {
                 out.done.extend(went.done);
                 errors.extend(went.stopped);
@@ -2440,13 +2449,23 @@ pub fn submit_current_branch(
     draft: bool,
     asks: &Asks,
 ) -> Result<Report<Submitted>> {
-    let branch = git.current_branch()?;
-    let Some(onto) = destination else { return resubmit(git, forge, &branch, draft, asks) };
-    let went = submit_branch(git, forge, &branch, onto, draft, asks)?;
+    submit_onto(git, forge, (&git.current_branch()?, destination), draft, asks)
+}
+
+/// The push of `branch` alone, whatever is checked out: to `destination`, which it sits on from then on.
+pub fn submit_onto(
+    git: &Recording,
+    forge: &dyn Forge,
+    (branch, destination): (&str, Option<&str>),
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let Some(onto) = destination else { return resubmit(git, forge, branch, draft, asks) };
+    let went = submit_branch(git, forge, branch, onto, draft, asks)?;
     let goes = went.iter().filter_map(Submitted::pr).any(|pr| pr.destination_branch == onto);
-    let elsewhere = Store::load(git)?.get(&branch).is_some_and(|t| t.parent != onto);
+    let elsewhere = Store::load(git)?.get(branch).is_some_and(|t| t.parent != onto);
     if elsewhere && (goes || went.stopped.is_none()) {
-        progress::run(plan::title::track(&branch, onto), || track_known(git, Some(forge), &branch, onto))?;
+        progress::run(plan::title::track(branch, onto), || track_known(git, Some(forge), branch, onto))?;
     }
     Ok(went)
 }
@@ -2661,6 +2680,18 @@ pub fn submit_stack(
     submit_chain(git, forge, &mut look_at(git, forge, &names_in(&chain))?, &chain, draft, Opens::Every, asks)
 }
 
+/// `submit_stack` of each of `tops` as one: one that cannot go keeps back all of them.
+pub fn submit_named(
+    git: &Recording,
+    forge: &dyn Forge,
+    tops: &[String],
+    draft: bool,
+    asks: &Asks,
+) -> Result<Report<Submitted>> {
+    let chain = placed::follow_pushes(git, forge, tops)?;
+    submit_chain(git, forge, &mut look_at(git, forge, &names_in(&chain))?, &chain, draft, Opens::Every, asks)
+}
+
 /// What a push of `top` is of: that branch and what is under it, the lowest first, down to where one has an open pull
 /// request. That one stays as it is with all below, as nobody named them.
 pub fn push_chain(forge: &dyn Forge, store: &Store, top: &str) -> Result<Vec<(String, String)>> {
@@ -2674,6 +2705,34 @@ pub fn push_chain(forge: &dyn Forge, store: &Store, top: &str) -> Result<Vec<(St
     let under = &chain[..chain.len() - 1];
     let from = under.iter().rposition(|(b, _)| is_open(b)).map_or(0, |at| at + 1);
     Ok(chain.split_off(from))
+}
+
+/// `push_chain` of each of `tops` as one, parents first. Somebody else's pull request goes up by itself.
+pub fn push_chains(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    tops: &[String],
+) -> Result<Vec<(String, String)>> {
+    let mut all: Vec<(String, String)> = Vec::new();
+    for top in tops {
+        if let Some(pr) = pr_of(git, forge, top)?.filter(|pr| pr.state == PrState::Open && !pr.author_is_me) {
+            bail!("#{} from {top} was opened by {}: push {top} by itself", pr.id, pr.author);
+        }
+        let chain = match store.is_tracked(top) {
+            true => push_chain(forge, store, top)?,
+            false => vec![(top.clone(), untracked_onto(git, forge, top)?)],
+        };
+        all.extend(chain);
+    }
+    all.sort();
+    all.dedup();
+    let mut parents_first = Vec::new();
+    while !all.is_empty() {
+        let is_low = |(_, on): &(String, String)| !all.iter().any(|(b, _)| b == on);
+        parents_first.push(all.remove(all.iter().position(is_low).unwrap_or(0)));
+    }
+    Ok(parents_first)
 }
 
 fn stack_chain(store: &Store, top: &str) -> Result<Vec<(String, String)>> {

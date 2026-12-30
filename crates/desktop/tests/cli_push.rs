@@ -1071,3 +1071,118 @@ fn a_clean_up_says_which_commit_is_nowhere_else() {
     assert!(said.contains("1 commit on it is nowhere else"), "{said}");
     assert!(!said.contains("Delete the branch c"), "{said}");
 }
+
+/// By the numbers of their pull requests, from another branch with uncommitted work, while one of them is checked out in
+/// a second worktree with some of its own: the named ones go, and nobody's files or checkout move.
+#[test]
+fn branches_that_are_not_checked_out_go_by_their_names() {
+    let w = World::stacked(false);
+    let work = w.at("work");
+    for b in ["a", "b", "c"] {
+        w.git(&work, &["checkout", "-q", b]);
+        w.commit("work", &format!("{b} more"), &format!("{b} more"));
+    }
+    w.git(&work, &["checkout", "-q", "main"]);
+    w.git(&work, &["worktree", "add", "-q", w.at("second").to_str().unwrap(), "c"]);
+    for at in ["work", "second"] {
+        std::fs::write(w.at(at).join("main"), "not committed").unwrap();
+        std::fs::write(w.at(at).join("loose"), "nor this").unwrap();
+    }
+    let stands = || {
+        ["work", "second"].map(|at| {
+            let read = |file: &str| std::fs::read_to_string(w.at(at).join(file)).unwrap();
+            let on = w.git(&w.at(at), &["symbolic-ref", "HEAD"]);
+            (on, w.git(&w.at(at), &["status", "--porcelain"]), read("main"), read("loose"))
+        })
+    };
+    let tip = |at: &str, b: &str| w.git(&w.at(at), &["rev-parse", b]);
+    let (was, under) = (stands(), tip("origin.git", "b"));
+    let (code, said) = w.hosted(&["push", "3", "a"]);
+    assert_eq!(code, Some(0), "{said}");
+    for b in ["a", "c"] {
+        assert_eq!(tip("origin.git", b), tip("work", b), "{b}: {said}");
+    }
+    assert_eq!(tip("origin.git", "b"), under, "nobody named it: {said}");
+    assert_eq!(stands(), was);
+}
+
+/// Several have one plan and one code, which is of those names. One that cannot go keeps back all.
+#[test]
+fn several_named_branches_go_together_or_not_at_all() {
+    let w = World::new();
+    let work = w.at("work");
+    w.git(&work, &["checkout", "-q", "-b", "other", "main"]);
+    w.git(&work, &["commit", "-q", "--allow-empty", "-m", "other"]);
+    assert!(w.run(&["track", "main"]).status.success());
+    w.git(&work, &["checkout", "-q", "main"]);
+    let was = w.on_origin();
+    let said = words(&w.run(&["push", "other", "feat-b", "--dry-run"]));
+    assert!(said.contains("feat-a, feat-b") && said.contains("other"), "{said}");
+    for (typed, says) in [
+        (&["push", "other", "nowhere"][..], "no branch here is called nowhere"),
+        (&["push", "other", "main"], "main is its own destination"),
+        (&["push", "other", "feat-b", "--onto", "main"], "--onto"),
+        (&["push", "other", "--all"], "--all"),
+        (&["push", "other", "--over", "feat-a"], "--over"),
+    ] {
+        let out = w.run(typed);
+        assert!(!out.status.success() && words(&out).contains(says), "{typed:?}: {}", words(&out));
+        assert_eq!(w.on_origin(), was, "{typed:?}");
+    }
+    w.git(&work, &["branch", "-q", "12", "main"]);
+    let said = words(&w.run(&["push", "12"]));
+    assert!(said.contains("`#12` is the pull request") && w.on_origin() == was, "{said}");
+    let said = words(&w.run(&["push", "other", "feat-b", "--yes=00000000"]));
+    let code = said.rsplit_once("--yes=").expect("a code").1[..8].to_string();
+    let less = w.run(&["push", "other", &format!("--yes={code}")]);
+    assert_eq!((less.status.code(), w.on_origin()), (Some(3), was), "{}", words(&less));
+    let out = w.run(&["push", "other", "feat-b", &format!("--yes={code}")]);
+    assert!(out.status.success(), "{}", words(&out));
+    let now = w.on_origin();
+    assert!(["other", "feat-a", "feat-b"].iter().all(|b| now.contains(&format!("refs/heads/{b}"))), "{now}");
+}
+
+/// Drafts are what was asked for, however many go.
+#[test]
+fn a_push_of_many_as_drafts_opens_drafts() {
+    for typed in [&["push", "--all", "--draft"][..], &["push", "c", "b", "--draft"]] {
+        let w = World::stacked(false);
+        let seed = serde_json::json!({ "alone": true, "prs": [] });
+        std::fs::write(w.at("host.json"), seed.to_string()).unwrap();
+        w.git(&w.at("work"), &["checkout", "-q", "main"]);
+        let (code, said) = w.agreed(typed);
+        assert_eq!(code, Some(0), "{said}");
+        let kept: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(w.at("keep.json")).unwrap()).unwrap();
+        let drafts: Vec<_> = kept["prs"].as_array().unwrap().iter().map(|p| &p["draft"]).collect();
+        assert!(drafts.len() == 3 && drafts.iter().all(|d| **d == true), "{typed:?}: {said}\n{kept}");
+    }
+}
+
+/// `git push` by itself is taken in by the next read: nothing is left to push, for the branch it was of alone.
+#[test]
+fn what_git_pushed_by_itself_is_read_as_pushed() {
+    let w = World::stacked(false);
+    let work = w.at("work");
+    for b in ["a", "c"] {
+        w.git(&work, &["checkout", "-q", b]);
+        w.commit("work", &format!("{b} more"), &format!("{b} more"));
+    }
+    let state = |b: &str| {
+        let (_, said) = w.hosted(&["branches", "--json"]);
+        let from = said.find('[').expect("a list");
+        let all: serde_json::Value = serde_json::from_str(said[from..].trim()).unwrap();
+        all.as_array().unwrap().iter().find(|r| r["branch"] == b).unwrap()["state"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let before = [state("a"), state("c")];
+    assert!(before.iter().all(|s| s.contains("not pushed")), "{before:?}");
+    w.git(&work, &["checkout", "-q", "main"]);
+    w.git(&work, &["push", "-q", "origin", "a"]);
+    let after = [state("a"), state("c")];
+    assert!(!after[0].contains("not pushed") && after[1] == before[1], "{after:?}");
+    let (code, said) = w.hosted(&["push", "a"]);
+    assert_eq!((code, said.contains("Nothing new to push to #1")), (Some(0), true), "{said}");
+}

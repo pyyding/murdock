@@ -1154,7 +1154,7 @@ fn pushes(
     notes.extend(words.notes);
     notes.extend(kept_note(chain, intents));
     if let Some((top, _)) = chain.last().filter(|_| opens == Opens::Every) {
-        notes.extend(stays_behind(git, store, top));
+        notes.extend(stays_behind(git, store, chain, std::slice::from_ref(top)));
     }
     steps.extend(asks.links.iter().map(links::Link::title));
     let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
@@ -1337,10 +1337,31 @@ fn push_as(
     })
 }
 
-/// `takes_along` of a push that shows no plan.
-pub fn push_takes_along(git: &Git, forge: &dyn Forge, store: &Store, top: &str) -> Result<Vec<String>> {
-    let low = &super::push_chain(forge, store, top)?[..1];
-    takes_along(git, store, low, &super::intents(git, forge, store, low)?)
+/// `takes_along` of a push of `chain` that shows no plan.
+pub fn push_takes_along(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    chain: &[(String, String)],
+) -> Result<Vec<String>> {
+    let lows: Vec<_> = lowest(chain).map(|at| chain[at].clone()).collect();
+    let goes = super::intents(git, forge, store, &lows)?;
+    each_takes_along(git, store, &lows, &goes)
+}
+
+/// Where in `chain` each is that sits on none of the others.
+fn lowest(chain: &[(String, String)]) -> impl Iterator<Item = usize> {
+    (0..chain.len()).filter(|at| !chain.iter().any(|(b, _)| *b == chain[*at].1))
+}
+
+fn each_takes_along(
+    git: &Git,
+    store: &Store,
+    chain: &[(String, String)],
+    intents: &[Intent],
+) -> Result<Vec<String>> {
+    let each = lowest(chain).map(|at| takes_along(git, store, &chain[at..=at], &intents[at..=at]));
+    Ok(each.collect::<Result<Vec<_>>>()?.concat())
 }
 
 /// What the lowest of a push brings of the one it sits on, which has an open pull request and is not pushed with it.
@@ -1363,6 +1384,28 @@ fn takes_along(
     let sent = [Sent { branch: low, to, over: git.remote_tip("origin", low).into_iter().collect() }];
     let first = first_seen(git, &stands(git, store, &sent), &sent, &[])?;
     Ok(first.into_iter().filter(|f| f.keep.is_some()).map(First::note).collect())
+}
+
+/// `push_stack` of each of `tops` as one: one that cannot go keeps back all of them.
+pub fn push_named(git: &Git, forge: &dyn Forge, tops: &[String]) -> Result<Plan> {
+    Plan::or_blocked((|| {
+        let mut store = Store::load(git)?;
+        let followed = placed::hear_for_pushes(git, forge, &mut store, tops)?;
+        let chain = super::push_chains(git, forge, &store, tops)?;
+        let intents = super::intents(git, forge, &store, &chain)?;
+        let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
+        missing_destinations(git, &chain, &intents, &names)?;
+        let look = look_for_push(git, Some(forge), &names)?;
+        look.refuse_unpulled(git, &names)?;
+        let mut notes: Vec<String> = followed.iter().map(Followed::to_string).collect();
+        notes.extend(each_takes_along(git, &store, &chain, &intents)?);
+        notes.extend(stays_behind(git, &store, &chain, tops));
+        let mut begun =
+            Plan { steps: upload_step(&look, &names).into_iter().collect(), notes, ..Plan::default() };
+        let rows = links::rows(git, forge, &store);
+        begun.asks.links = links::planned(git, (&rows, &store), &look, &chain, &intents);
+        pushes(git, forge, (&store, &look), (&chain, &intents), Opens::Last, begun)
+    })())
 }
 
 pub fn push_all(git: &Git, forge: &dyn Forge) -> Result<Plan> {
@@ -1410,9 +1453,13 @@ pub fn push_all(git: &Git, forge: &dyn Forge) -> Result<Plan> {
     })())
 }
 
-/// What sits on the top of a push and does not go with it, because what it sits on moved.
-fn stays_behind(git: &Git, store: &Store, top: &str) -> Vec<String> {
-    let above = store.descendants(top).into_iter().filter(|b| git.branch_exists(b));
+/// What sits on the `tops` of the push of `chain` and does not go with it, because what it sits on moved.
+fn stays_behind(git: &Git, store: &Store, chain: &[(String, String)], tops: &[String]) -> Vec<String> {
+    let mut above: Vec<String> = tops.iter().flat_map(|top| store.descendants(top)).collect();
+    above.sort();
+    above.dedup();
+    let goes = |b: &String| chain.iter().any(|(of, _)| of == b);
+    let above = above.into_iter().filter(|b| !goes(b) && git.branch_exists(b));
     let moved = |b: &String| store.get(b).is_some_and(|t| !git.is_ancestor(&git.newest(&t.parent), b));
     above.filter(moved).map(|b| format!("{b} stays behind: it needs a restack first")).collect()
 }

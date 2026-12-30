@@ -332,6 +332,31 @@ pub(super) fn follow_push(git: &Recording, forge: &dyn Forge, top: &str) -> Resu
     super::push_chain(forge, &store, top)
 }
 
+/// `follow_push` of each of `tops` as one.
+pub(super) fn follow_pushes(
+    git: &Recording,
+    forge: &dyn Forge,
+    tops: &[String],
+) -> Result<Vec<(String, String)>> {
+    let mut store = Store::load(git)?;
+    let followed = hear_for_pushes(git, forge, &mut store, tops)?;
+    save(git, &mut store, &followed)?;
+    super::push_chains(git, forge, &store, tops)
+}
+
+pub fn hear_for_pushes(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &mut Store,
+    tops: &[String],
+) -> Result<Vec<Followed>> {
+    let mut followed = Vec::new();
+    for top in tops {
+        followed.extend(hear_for_push(git, forge, store, top)?);
+    }
+    Ok(followed)
+}
+
 pub(super) fn save(git: &Git, store: &mut Store, followed: &[Followed]) -> Result<()> {
     match followed {
         [] => Ok(()),

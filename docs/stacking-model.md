@@ -508,6 +508,9 @@ The base is never worked out from history.
     - **A push stops going down at the first open pull request under it.** That one and all below are not pushed, not
       opened and not pointed elsewhere, as nobody named them. What is between, with no open one, opens with it, and
       the plan says each. `push --all` names them all. "Push the stack" counts what goes by the same rule.
+    - **`push BRANCH` or `push 12` is the same push from anywhere** (2026-12-30): nothing is checked out and no file
+      moves, in no worktree. Several names have one plan and one yes. One that cannot go keeps back all of them, where
+      `push --all` leaves that stack out: these were asked for. A teammate's pull request goes up by itself only.
     - `push --onto OTHER` names another place: its pull request goes there, and the branch sits there from then on.
     - Where the host does not answer, a push stops. A restack goes by the record.
 

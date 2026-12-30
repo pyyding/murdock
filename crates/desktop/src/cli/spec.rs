@@ -463,11 +463,11 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Publish,
-        s(&["push"], Lease, "Push this branch, and what is under it down to an open pull request, and open those that have none")
-            .forms(&["[--onto BRANCH] [--draft] [--dry-run] [--yes]", "--all [--draft] [--dry-run] [--yes]", "--over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]"])
+        s(&["push"], Lease, "Push a branch, and what is under it down to an open pull request, and open those that have none")
+            .forms(&["[PR|BRANCH] [--onto BRANCH] [--draft] [--dry-run] [--yes]", "PR|BRANCH… [--draft] [--dry-run] [--yes]", "--all [--draft] [--dry-run] [--yes]", "--over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]"])
             .flags(&[
                 on(&["--all"], "every local pull request, parents first"),
-                val(&["--onto"], "BRANCH", "open this branch's pull request onto BRANCH, or point it there"),
+                val(&["--onto"], "BRANCH", "open the pull request onto BRANCH, or point it there"),
                 on(&["--draft"], "open them as drafts"),
                 val(&["--over"], "BRANCH", "replace what someone else pushed to BRANCH with yours"),
                 val(&["--rewrite"], "BRANCH", "with --over: yes to rewriting trunk or a base others build on"),
@@ -475,7 +475,8 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 YES,
             ])
             .notes(&[
-                "Opening a pull request, pointing one elsewhere, adding to somebody else's, and --over print the plan and wait for a yes. New commits on your open pull request do not, nor does a plain --draft where your agent setup says push=draft.",
+                "The checked-out branch when none is named. Naming one checks nothing out and touches no file, also where the branch is checked out in another worktree. Of several, one that cannot go keeps back all of them.",
+                "Opening a pull request, pointing one elsewhere, adding to somebody else's, and --over print the plan and wait for a yes. New commits on your open pull request do not, nor does `push --draft` with no branch named where your agent setup says push=draft.",
                 "A push that puts back what somebody took off on origin prints that, changes nothing and ends with 3. It goes with the --yes=CODE it prints.",
                 "A bare --yes is refused: the yes is to a plan a person saw, by its code.",
                 "Every push is leased on your last one: if a teammate pushed since, it stops. Then `pull` takes theirs in, and `push --over BRANCH` replaces it.",
@@ -484,6 +485,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             .eg(&[
                 ("push --dry-run", "what would go up, and what it would replace"),
                 ("push --draft", "open the pull request as a draft"),
+                ("push fix-login 12", "that branch and the one #12 is from, whatever is checked out"),
             ]),
     ),
     (

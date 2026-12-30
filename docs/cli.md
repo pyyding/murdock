@@ -490,30 +490,33 @@ murdock history [N] [--json]
 
 | Command | | Safety |
 |---|---|---|
-| [`push`](#murdock-push) | Push this branch, and what is under it down to an open pull request, and open those that have none | leased push |
+| [`push`](#murdock-push) | Push a branch, and what is under it down to an open pull request, and open those that have none | leased push |
 | [`sync`](#murdock-sync) | After merges: drop merged branches, retarget and restack what is left, push it | leased push |
 | [`merge`](#murdock-merge) | Merge a stack of pull requests, bottom first | asks first |
 | [`decline`](#murdock-decline) | Decline a pull request | asks first |
 
 ### murdock push
 
-Push this branch, and what is under it down to an open pull request, and open those that have none.
+Push a branch, and what is under it down to an open pull request, and open those that have none.
 
 ```
-murdock push [--onto BRANCH] [--draft] [--dry-run] [--yes]
+murdock push [PR|BRANCH] [--onto BRANCH] [--draft] [--dry-run] [--yes]
+murdock push PR|BRANCH… [--draft] [--dry-run] [--yes]
 murdock push --all [--draft] [--dry-run] [--yes]
 murdock push --over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]
 ```
 
 - `--all` — every local pull request, parents first
-- `--onto BRANCH` — open this branch's pull request onto BRANCH, or point it there
+- `--onto BRANCH` — open the pull request onto BRANCH, or point it there
 - `--draft` — open them as drafts
 - `--over BRANCH` — replace what someone else pushed to BRANCH with yours
 - `--rewrite BRANCH` — with --over: yes to rewriting trunk or a base others build on
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
-Opening a pull request, pointing one elsewhere, adding to somebody else's, and --over print the plan and wait for a yes. New commits on your open pull request do not, nor does a plain --draft where your agent setup says push=draft.
+The checked-out branch when none is named. Naming one checks nothing out and touches no file, also where the branch is checked out in another worktree. Of several, one that cannot go keeps back all of them.
+
+Opening a pull request, pointing one elsewhere, adding to somebody else's, and --over print the plan and wait for a yes. New commits on your open pull request do not, nor does `push --draft` with no branch named where your agent setup says push=draft.
 
 A push that puts back what somebody took off on origin prints that, changes nothing and ends with 3. It goes with the --yes=CODE it prints.
 
@@ -526,6 +529,7 @@ Every push is leased on your last one: if a teammate pushed since, it stops. The
 ```sh
 murdock push --dry-run   # what would go up, and what it would replace
 murdock push --draft   # open the pull request as a draft
+murdock push fix-login 12   # that branch and the one #12 is from, whatever is checked out
 ```
 
 ### murdock sync

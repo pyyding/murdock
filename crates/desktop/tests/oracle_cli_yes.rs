@@ -494,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 40] = [
+const ASKS: [Asks; 42] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -510,6 +510,9 @@ const ASKS: [Asks; 40] = [
     Asks { command: "rename", typed: "rename a a2 --replace-pr", ready: |_| {} },
     Asks { command: "clean-up", typed: "clean-up", ready: |_| {} },
     Asks { command: "push", typed: "push", ready: |w| w.go("d") },
+    // From another branch than any of them.
+    Asks { command: "push", typed: "push d", ready: |_| {} },
+    Asks { command: "push", typed: "push d c", ready: |w| w.go("w") },
     // `e` has gone two ways, and stops a push of everything.
     Asks { command: "push", typed: "push --all", ready: |w| w.ok(&["delete", "e", "--yes"]) },
     // Origin has `b` as it was before it was made again, and no fetch has heard of it.
@@ -1031,14 +1034,20 @@ impl World {
         let before = self.kept();
         let ran = self.run(args);
         let asked = self.kept() == before;
+        self.back_to(aside.path());
+        (ran, asked)
+    }
+
+    /// The world is again what was copied to `aside`.
+    fn back_to(&self, aside: &Path) {
+        let at = self.tmp.path();
         for f in std::fs::read_dir(at).unwrap().flatten() {
             match f.path().is_dir() {
                 true => std::fs::remove_dir_all(f.path()).unwrap(),
                 false => std::fs::remove_file(f.path()).unwrap(),
             }
         }
-        copy(aside.path(), at);
-        (ran, asked)
+        copy(aside, at);
     }
 }
 
@@ -1104,7 +1113,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 41] = [
+const CHANGES: [(&str, &[Between]); 43] = [
     (
         "merge b",
         &[
@@ -1143,6 +1152,8 @@ const CHANGES: [(&str, &[Between]); 41] = [
     ),
     ("clean-up", &[Here("m"), Ended("b", "Declined")]),
     ("push", &[Here("d"), Amended("d"), Worded, Opened]),
+    ("push d", &[Here("d"), Amended("d"), Worded, Opened]),
+    ("push d c", &[Here("c"), Here("d"), Amended("c"), Amended("d"), Worded, Opened]),
     ("push --all", &[Here("c"), Here("d"), Amended("c"), Amended("d"), Worded, OnTop]),
     ("push --all --draft", &[Here("b"), Here("d"), Amended("b"), Rewound("b")]),
     ("push --over e", &[Here("e"), Amended("e"), There("e")]),
@@ -1252,6 +1263,47 @@ fn a_plan_that_is_another_one_is_shown_and_not_carried_out() {
 fn a_plan_reads_the_same_whatever_was_fetched() {
     let ask = ASKS.iter().find(|a| a.typed == "push --draft").unwrap();
     assert_eq!(follows(ask, &[Amended("b"), Rewound("b")], 1), Ok(false));
+}
+
+/// The push of a branch by its name, or its pull request's number, from another one: the same plan and the same end,
+/// and what is checked out stays.
+#[test]
+fn a_named_branch_goes_as_the_checked_out_one() {
+    let numbers = [("a", "1"), ("b", "2"), ("t", "4"), ("w", "#5")];
+    let names = ["a", "b", "c", "d", "e", "m", "w"].map(|b| (b, b));
+    let flags: [&[&str]; 4] = [&[], &["--draft"], &["--onto", "main"], &["--dry-run"]];
+    let all: Vec<_> =
+        names.into_iter().chain(numbers).flat_map(|n| flags.iter().map(move |f| (n, *f))).collect();
+    each(&all, |((branch, typed), flags)| {
+        let mut w = World::new();
+        w.git(&["fetch", "-q", "origin"]);
+        if *branch == "t" {
+            w.git(&["branch", "-q", "t", "origin/t"]);
+        }
+        ["a", "c", "t"].iter().filter(|b| *b == branch).for_each(|b| w.here(b));
+        w.put();
+        let aside = tempfile::tempdir().unwrap();
+        copy(w.tmp.path(), aside.path());
+        let run = |on: &str, named: &[&str]| {
+            w.back_to(aside.path());
+            w.go(on);
+            let args = [&["push"], named, flags].concat();
+            let mut ran = vec![w.run(&args)];
+            if let Some(code) = ran[0].gave() {
+                let yes = format!("--yes={code}");
+                ran.push(w.run(&[&args[..], &[&yes]].concat()));
+            }
+            assert_eq!(w.on(), on);
+            let wrote = std::fs::read_to_string(w.tmp.path().join("asked")).unwrap_or_default();
+            let ends: Vec<_> = ran.iter().map(|r| (r.code, said(&r.out))).collect();
+            (ends, w.there_now(), wrote, ran)
+        };
+        let (here, there) = (run(branch, &[]), run("main", &[typed]));
+        match (&here.0, &here.1, &here.2) == (&there.0, &there.1, &there.2) {
+            true => Ok(()),
+            false => Err(format!("`push {typed}` {flags:?}: {:?}\nand checked out: {:?}", there.3, here.3)),
+        }
+    });
 }
 
 /// A code nobody was given is a yes to nothing.
@@ -2388,33 +2440,50 @@ fn a_host_that_does_not_answer_lets_nothing_up() {
     }
 }
 
-/// `push b` reads as "push b", and pushed where I stand onto it. It is neither now (2026-12-29).
+/// A name is of what goes, and never of where what is checked out goes (2026-12-29, 2026-12-30). A yes to drafts of what
+/// is finished is none to a branch that a command names.
 #[test]
-fn a_branch_named_to_a_push_without_its_flag_pushes_nothing() {
-    let all = [
-        "push b",
-        "push d",
-        "push main",
-        "push 4",
-        "push nowhere",
-        "push --draft b",
-        "push b --draft",
-        "push --all b",
+fn a_branch_named_to_a_push_is_what_it_pushes() {
+    let usage = "It goes:";
+    let none = [
+        ("push main", 1, "main is its own destination"),
+        ("push 4", 1, "no branch here is called that"),
+        ("push nowhere", 1, "no branch here is called nowhere"),
+        ("push --all b", 2, usage),
+        ("push d --over b", 2, usage),
+        ("push b d --onto a", 2, usage),
     ];
-    each(&all, |typed| {
+    each(&none, |(typed, code, says)| {
         let w = World::new();
         w.go("d");
         w.set_up(DRAFTS);
         w.put();
         let before = w.kept();
         for ran in [w.run(&typed.split(' ').collect::<Vec<_>>()), w.at_a_terminal(typed)] {
-            let says = format!("{}{}", ran.out, ran.err);
-            if ran.code != 2 || w.kept() != before || !says.contains("push [--onto BRANCH]") {
+            let all = format!("{}{}", ran.out, ran.err);
+            if ran.code != *code || w.kept() != before || !all.contains(says) {
                 return Err(format!("{typed}: {ran:?}"));
             }
         }
         Ok(())
     });
+    each(&["push d", "push --draft d", "push d --draft", "push b d --draft"], |typed| {
+        let w = World::new();
+        w.go("d");
+        w.set_up(DRAFTS);
+        w.put();
+        w.waits(typed, "- Push d to origin");
+        Ok(())
+    });
+    // What stands where I am stays, though it has a commit to push.
+    let mut w = World::new();
+    w.here("d");
+    w.go("d");
+    w.here("b");
+    w.put();
+    assert_eq!(w.run(&["push", "b"]).code, 0);
+    assert_eq!(w.on_origin(&["rev-parse", "b"]), w.git(&["rev-parse", "b"]));
+    assert!(!w.there_now().iter().any(|(b, _)| b == "d"));
 }
 
 /// A push takes no yes to a plan nobody saw, at a terminal either: agents run in one too (2026-12-29).

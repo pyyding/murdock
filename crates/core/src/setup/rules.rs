@@ -69,6 +69,9 @@ pub fn text(place: &Place, answers: &Answers) -> String {
     );
 
     let show = "Show the person the plan it prints.";
+    let named = format!(
+        "Asked to push a branch that is not checked out: `{cli} push BRANCH`, or its pull request's number."
+    );
     // As the push itself has it: where it would ask, no agent is told that it does not.
     let push = answers.get(PUSH);
     let pushing = match if push == DRAFT && !answers.drafts_unasked() { "ask" } else { push } {
@@ -83,8 +86,9 @@ pub fn text(place: &Place, answers: &Answers) -> String {
             "Exit code 3 waits for a yes. On an error, say what went up and stop. Push no other way.".into(),
             "Asked to keep a change local: make its local pull request and stop there, until they ask for the push."
                 .into(),
+            named,
         ],
-        "open" => vec![format!("When the change is done: `{cli} push`. {show}")],
+        "open" => vec![format!("When the change is done: `{cli} push`. {show}"), named],
         _ => {
             vec!["Push nothing and open no pull request unless the person asks in this conversation.".into()]
         }

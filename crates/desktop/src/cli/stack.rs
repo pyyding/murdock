@@ -15,6 +15,7 @@ use murdock_core::{
     forge::{PrState, ProviderKind, PullRequest, local::LocalForge, objection, stack_order},
     git::{Git, NO_ORIGIN, journal::Recording, twelve},
     link::Which,
+    session::pull_request_number,
     setup::here::Here,
     stack::{
         BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Yes, branch_states,
@@ -23,10 +24,10 @@ use murdock_core::{
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_remote, push_chain, rename, residue, restack_explain, restack_seen,
+        pr_of, pr_text, pull_remote, push_chain, push_chains, rename, residue, restack_explain, restack_seen,
         said::Landed,
-        stack_of, stale_below, submit_all, submit_current_branch, submit_stack, sync_agreed, to_adopt, track,
-        track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
+        stack_of, stale_below, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed, to_adopt,
+        track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
     },
 };
 
@@ -937,6 +938,35 @@ fn drafts_were_agreed(git: &Git, args: &Args) -> bool {
         && Here::read(git).is_ok_and(|here| here.answers().drafts_unasked())
 }
 
+/// The branches here that `named` are: each a branch, or a pull request by its number.
+fn to_push(s: &Session, git: &Git, named: &[&str]) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for word in named {
+        let number = pull_request_number(word.strip_prefix('#').unwrap_or(word));
+        if let Some(id) = number.filter(|_| git.branch_exists(word)) {
+            bail!(
+                "{word} is a branch here and a number: `#{id}` is the pull request, and the branch goes once it is checked out\nnothing was pushed"
+            );
+        }
+        let branch = match number {
+            Some(id) => {
+                let pr = s.forge.get_pr(id)?;
+                let branch = pr.branch_here()?.to_string();
+                if !git.branch_exists(&branch) {
+                    bail!("#{id} is from {branch}, and no branch here is called that\nnothing was pushed");
+                }
+                branch
+            }
+            None if git.branch_exists(word) => word.to_string(),
+            None => bail!("no branch here is called {word}: `{CLI} branches` lists them\nnothing was pushed"),
+        };
+        if !out.contains(&branch) {
+            out.push(branch);
+        }
+    }
+    Ok(out)
+}
+
 fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let (s, git) = moving(rec)?;
     let forge = s.forge.as_ref();
@@ -944,54 +974,61 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let dry = args.on("--dry-run");
     let all = args.on("--all");
     let mut store = Store::load(git)?;
-    let here = git.current_branch();
-    let followed = match &here {
-        Ok(b) if !all => placed::hear_for_push(git, forge, &mut store, b)?,
-        _ => Vec::new(),
+    let tops = match args.words().as_slice() {
+        _ if all => Vec::new(),
+        [] => vec![git.current_branch()?],
+        named => to_push(&s, git, named)?,
     };
-    let placed = here.as_ref().ok().and_then(|b| store.get(b));
+    let followed = placed::hear_for_pushes(git, forge, &mut store, &tops)?;
+    // The one branch it is of, where it is of one.
+    let one = <&[String; 1]>::try_from(tops.as_slice()).ok().map(|[b]| b.as_str());
+    let placed = one.and_then(|b| store.get(b));
     let onto = args.val("--onto");
     // Its own parent typed is the same push.
     let onto = onto.filter(|onto| placed.is_none_or(|t| t.parent != *onto));
     // Commits for somebody else's pull request.
-    let theirs = match &here {
-        Ok(b) if !all && onto.is_none() => {
+    let theirs = match one {
+        Some(b) if onto.is_none() => {
             pr_of(git, forge, b)?.is_some_and(|pr| pr.state == PrState::Open && !pr.author_is_me)
         }
         _ => false,
     };
-    let whole = !all && onto.is_none() && placed.is_some() && !theirs;
-    let candidates: Vec<(String, String)> = if all {
-        // With no host to ask, origin takes each of them again.
-        let own = LocalForge::default();
-        let asked = if forge.is_away() { &own } else { forge };
-        local_prs(git, asked, &store)?.into_iter().filter_map(|l| l.parent.map(|p| (l.branch, p))).collect()
-    } else if whole {
-        push_chain(forge, &store, &git.current_branch()?)?
-    } else {
-        let branch = git.current_branch()?;
-        let destination = match onto {
-            Some(d) => d.to_string(),
-            None => match store.get(&branch) {
-                Some(t) => t.parent.clone(),
-                None => untracked_onto(git, forge, &branch)?,
-            },
-        };
-        vec![(branch, destination)]
+    let whole = onto.is_none() && placed.is_some() && !theirs;
+    let candidates: Vec<(String, String)> = match one {
+        None if all => {
+            // With no host to ask, origin takes each of them again.
+            let own = LocalForge::default();
+            let asked = if forge.is_away() { &own } else { forge };
+            let local = local_prs(git, asked, &store)?;
+            local.into_iter().filter_map(|l| l.parent.map(|p| (l.branch, p))).collect()
+        }
+        None => push_chains(git, forge, &store, &tops)?,
+        Some(branch) if whole => push_chain(forge, &store, branch)?,
+        Some(branch) => {
+            let destination = match onto {
+                Some(d) => d.to_string(),
+                None => match store.get(branch) {
+                    Some(t) => t.parent.clone(),
+                    None => untracked_onto(git, forge, branch)?,
+                },
+            };
+            vec![(branch.to_string(), destination)]
+        }
     };
     let going: Vec<String> = candidates.iter().map(|(b, _)| b.clone()).collect();
-    let (opening, points) = opening(git, forge, candidates);
+    let (opening, points) = opening(git, forge, candidates.clone());
     let shows = shown || dry || safe::must_ask() || all || theirs || points || !opening.is_empty();
     // Whom it asks and what it links is worked out in the plan and nowhere else.
     let links = onto.is_none() && forge.capabilities().merges_stacks;
     let agreed_before = whole && !shown && drafts_were_agreed(git, args);
-    let planned = match (shows || links || agreed_before, all) {
-        (false, _) => Plan::default(),
-        (true, true) => plan::push_all(git, forge)?,
-        (true, false) if whole => plan::push_stack(git, forge, &git.current_branch()?)?,
-        (true, false) => {
+    let planned = match one {
+        _ if !(shows || links || agreed_before) => Plan::default(),
+        None if all => plan::push_all(git, forge)?,
+        None => plan::push_named(git, forge, &tops)?,
+        Some(branch) if whole => plan::push_stack(git, forge, branch)?,
+        Some(branch) => {
             let parent = onto.or_else(|| opening.first().map(|(_, d)| d.as_str()));
-            plan::push(git, forge, &git.current_branch()?, parent)?
+            plan::push(git, forge, branch, parent)?
         }
     };
     let puts_back = !planned.asks.puts_back.is_empty();
@@ -1017,30 +1054,28 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
             }
             said.say("");
         }
-        if all {
-            let tracked: Vec<String> = store.topological();
-            say_plan(&mut said, &planned, git, &tracked)?;
-        } else {
-            let branch = git.current_branch()?;
+        if let Some(branch) = one {
             let parent = opening.first().map(|(_, d)| d.as_str());
-            let under = if store.is_tracked(&branch) { Some(&*branch) } else { parent };
+            let under = if store.is_tracked(branch) { Some(branch) } else { parent };
             let mut up = under.map(|b| store.ancestors(b)).unwrap_or_default();
             if whole {
                 up.retain(|b| going.contains(b));
             }
-            up.extend(parent.filter(|p| !store.is_tracked(&branch) && store.is_tracked(p)).map(Into::into));
-            up.push(branch.clone());
+            up.extend(parent.filter(|p| !store.is_tracked(branch) && store.is_tracked(p)).map(Into::into));
+            up.push(branch.to_string());
             say_plan(&mut said, &planned, git, &up)?;
-            if draft && !opening.is_empty() {
-                said.say(if opening.len() == 1 { "  opened as a draft" } else { "  opened as drafts" });
-            }
+        } else {
+            say_plan(&mut said, &planned, git, &if all { store.topological() } else { going })?;
+        }
+        if draft && !opening.is_empty() {
+            said.say(if opening.len() == 1 { "  opened as a draft" } else { "  opened as drafts" });
         }
         if !opening.is_empty() {
             said.say(format!(
                 "to change the text: `{CLI} pr BRANCH title edit TEXT`, `{CLI} pr BRANCH description edit --file FILE`"
             ));
         }
-        let question = match (opening.len(), all) {
+        let question = match (opening.len(), one.is_none()) {
             (0, false) => "Push it?",
             (0, true) => "Push them?",
             (1, _) => "Push and open it?",
@@ -1067,19 +1102,18 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let asks = &planned.asks;
     if !shows {
         followed.iter().for_each(|f| println!("{f}"));
-        if whole {
-            let along = plan::push_takes_along(git, forge, &store, &git.current_branch()?)?;
+        if whole || one.is_none() {
+            let along = plan::push_takes_along(git, forge, &store, &candidates)?;
             along.iter().for_each(|note| println!("  {note}"));
         }
         asks.links.iter().for_each(|link| println!("- {}", link.title()));
         asks.stays.iter().for_each(|stays| println!("  {stays}"));
     }
-    let submitted = if all {
-        submit_all(git, forge, asks)?
-    } else if whole {
-        submit_stack(git, forge, &git.current_branch()?, draft, asks)?
-    } else {
-        submit_current_branch(git, forge, onto, draft, asks)?
+    let submitted = match one {
+        None if all => submit_all_as(git, forge, draft, asks)?,
+        None => submit_named(git, forge, &tops, draft, asks)?,
+        Some(branch) if whole => submit_stack(git, forge, branch, draft, asks)?,
+        Some(branch) => submit_onto(git, forge, (branch, onto), draft, asks)?,
     };
     if submitted.is_empty() && submitted.stopped.is_none() {
         println!("nothing to push");

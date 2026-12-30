@@ -95,6 +95,7 @@ send new commits to your open pull requests under it. The command decides that, 
 the person's own answers are `local_prs = "on"` and `push = "draft"`: a team's `on`, or a word there is not, is no yes.
 It prints its plan and ends with 3 where it would
 
+- push a branch by its name (`push BRANCH --draft`): the yes was to the finished change that is checked out;
 - open a pull request for a branch under it too;
 - send to another address than the one origin is read from, or to several;
 - tell the host the push options git is set to (`push.pushOption`), which the plan names;
