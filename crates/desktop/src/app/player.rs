@@ -33,9 +33,11 @@ const HOLDS: u64 = 768 << 20;
 /// How long a file has to give its first frame, from each place it is played from.
 const FIRST_WITHIN: Duration = Duration::from_secs(15);
 const AHEAD: usize = 4;
+/// With more of it than this unreadable a recording has failed: what is lost before is played over.
+const MAY_LOSE: f64 = 0.25;
 
 /// What a decoder says, in this order: what it plays, then its frames, then nothing more. `Failed` is of
-/// a file it can read nothing of.
+/// a file it can read nothing of, or not enough.
 enum Sent<P> {
     About { length: Option<u64>, sound: bool },
     Frame(u64, Arc<P>),
@@ -352,12 +354,14 @@ struct Shape {
     w: u32,
     h: u32,
     length: Option<u64>,
+    /// How long the picture alone is, where the file says: its sound may go on for longer.
+    seen: Option<u64>,
     sound: bool,
 }
 
 impl Shape {
     fn ask(file: &Path, leash: &Leash) -> Result<Self> {
-        let entries = "stream=index,codec_type,width,height:stream_disposition=attached_pic:\
+        let entries = "stream=index,codec_type,width,height,duration:stream_disposition=attached_pic:\
                        stream_side_data=rotation:format=duration";
         let mut cmd = reading("ffprobe", &["-of", "json", "-show_entries", entries], file)?;
         let mut out = leash.start(&mut cmd)?;
@@ -382,12 +386,16 @@ impl Shape {
         let turned = v["side_data_list"].as_array().into_iter().flatten();
         let turned = turned.filter_map(|d| d["rotation"].as_f64()).any(|r| r.abs() % 180. == 90.);
         let (w, h) = if turned { (h, w) } else { (w, h) };
-        let length = said["format"]["duration"].as_str().and_then(|d| d.parse::<f64>().ok());
+        let length = |of: &Value| {
+            let named = of["duration"].as_str()?.parse::<f64>().ok()?;
+            (named.is_finite() && named > 0.).then_some((named * 1000.) as u64)
+        };
         Ok(Self {
             stream: v["index"].as_u64().context("a stream without a number")?,
             w,
             h,
-            length: length.filter(|d| d.is_finite() && *d > 0.).map(|d| (d * 1000.) as u64),
+            length: length(&said["format"]),
+            seen: length(v),
             sound: streams().any(|s| kind(&s, "audio")),
         })
     }
@@ -444,31 +452,65 @@ fn decode_into(
     let rate = (FPS / speed) as f64;
     let seek = format!("{:.3}", from as f64 / 1000.);
     // One thread a core takes half a gigabyte, and two decode 1080p at 60 nine times as fast as it plays.
-    // With a quarter of it unreadable it has failed, which is also how a file without enough memory ends.
-    let before = ["-nostdin", "-max_error_rate", "0.25", "-threads", "2", "-ss", &seek];
+    let may_lose = MAY_LOSE.to_string();
+    let before = ["-nostdin", "-max_error_rate", &may_lose, "-threads", "2", "-ss", &seek];
     let mut cmd = reading("ffmpeg", &before, file)?;
     cmd.args(["-map", &format!("0:{}", shape.stream)])
         .args(["-vf", &format!("fps={rate}:start_time=0,scale={w}:{h}")])
         // Ahead of a reader that plays, more threads here only hold more frames: 200 MB of them.
         .args(["-filter_threads", "1", "-threads", "1"])
         .args(["-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]);
+    let (mut says, theirs) = std::io::pipe()?;
+    cmd.stderr(theirs);
     let mut out = leash.start(&mut cmd)?;
+    // It holds the other end of the pipe, which would never close.
+    drop(cmd);
+    let says = murdock_core::work::spawn("player says", move || {
+        let mut first = Vec::new();
+        let _ = says.by_ref().take(4096).read_to_end(&mut first);
+        // A full pipe would stop it.
+        let _ = std::io::copy(&mut says, &mut std::io::sink());
+        String::from_utf8_lossy(&first).into_owned()
+    });
+    let time = |n: u64| from + (n as f64 * 1000. / rate) as u64;
     for n in 0.. {
         let mut bgra = vec![0; w as usize * h as usize * 4];
         if out.read_exact(&mut bgra).is_err() {
             let well = leash.wait(FIRST_WITHIN)?.success();
+            let said = says.join().unwrap_or_default();
+            if let Some(why) = cut_short(shape.seen.or(shape.length), from, time(n), &said) {
+                anyhow::bail!(why);
+            }
             ensure!(well, "ffmpeg gave up on it, with the {} MB it may take here", HOLDS >> 20);
             // From the middle on, nothing left is the end, not a failure.
             ensure!(n > 0 || from > 0, "ffmpeg cannot read it");
             break;
         }
-        let at = from + (n as f64 * 1000. / rate) as u64;
         let picture = image::RgbaImage::from_raw(w, h, bgra).context("a frame of another size")?;
-        if tx.send(Sent::Frame(at, Arc::new(RenderImage::new(vec![Frame::new(picture)])))).is_err() {
+        if tx.send(Sent::Frame(time(n), Arc::new(RenderImage::new(vec![Frame::new(picture)])))).is_err() {
             break;
         }
     }
     Ok(())
+}
+
+/// Why a recording of `length`, played `from` there and with frames up to `end`, has lost its rest. How `ffmpeg`
+/// exits does not say: with the file cut off or the memory full it may end well. Where it said nothing the
+/// frames are all there are.
+fn cut_short(length: Option<u64>, from: u64, end: u64, said: &str) -> Option<String> {
+    let length = length.filter(|l| l.saturating_sub(end) as f64 > *l as f64 * MAY_LOSE)?;
+    let line = said.lines().find(|l| !l.trim().is_empty())?;
+    // Before it stands which part of `ffmpeg` says it: `[h264 @ 0x5586021ae300] `.
+    let line: String = line.rsplit("] ").next()?.chars().filter(|c| !c.is_control()).take(100).collect();
+    let s = |ms: u64| format!("{:.1} s", ms as f64 / 1000.);
+    let read = if end > from { s(end) } else { format!("nothing from {} on", s(from)) };
+    // A Mac keeps no limit.
+    let within = if cfg!(target_os = "linux") {
+        format!(", with the {} MB it may take here", HOLDS >> 20)
+    } else {
+        String::new()
+    };
+    Some(format!("ffmpeg read {read} of its {}{within}. Its first error: {}", s(length), line.trim()))
 }
 
 /// Writes the picture at the first of `times` that has one, in milliseconds: at most `width` wide, or as
@@ -646,6 +688,22 @@ mod tests {
         let step = p.step(now + FIRST_WITHIN + Duration::from_secs(1));
         assert!(step.failed.is_some_and(|why| why.contains("no picture within")) && !step.more);
         drop(tx);
+    }
+
+    /// A small loss is played over, and a file is not blamed for a length that nothing was said about.
+    #[test]
+    fn a_recording_is_cut_short_where_much_is_missing_and_ffmpeg_said_something() {
+        let said = "[vist#0:0/h264 @ 0x55] [dec:h264 @ 0x56] no frame!\n[h264 @ 0x55] more\n";
+        let why = |from, end| cut_short(Some(3000), from, end, said).expect("it is cut short");
+        let (played, sought) = (why(0, 1500), why(1800, 1800));
+        assert!(played.starts_with("ffmpeg read 1.5 s of its 3.0 s"), "{played}");
+        assert!(sought.starts_with("ffmpeg read nothing from 1.8 s on of its 3.0 s"), "{sought}");
+        assert!(played.ends_with(". Its first error: no frame!"), "{played}");
+        for (length, end, said) in
+            [(Some(3000), 1500, ""), (Some(3000), 2250, said), (Some(3000), 9000, said), (None, 1500, said)]
+        {
+            assert_eq!(cut_short(length, 0, end, said), None, "{length:?}, {end}, {said}");
+        }
     }
 
     #[test]
@@ -847,9 +905,56 @@ mod files {
         assert!(play(&list, MAX_SIDE).failed.is_some());
     }
 
+    /// Half a file, for which `ffmpeg` ends well. One with a small loss, and one with damage whose sound goes on
+    /// for longer, are played to their end.
+    #[test]
+    fn a_recording_that_lost_its_rest_says_so_and_one_that_is_whole_does_not() {
+        let picture = |seconds: &str| format!("testsrc=s=320x180:r=10:d={seconds}");
+        let (dir, whole) = made("whole.mkv", &["-f", "lavfi", "-i", &picture("1.5"), "-c:v", "mpeg4"]);
+        let bytes = std::fs::read(&whole).unwrap();
+        let part = |percent: usize| {
+            let file = dir.path().join(format!("{percent}.mkv"));
+            std::fs::write(&file, &bytes[..bytes.len() * percent / 100]).unwrap();
+            play(&file, MAX_SIDE)
+        };
+        let half = part(50);
+        assert!((10..30).contains(&half.frames.len()), "what came is played: {half:?}");
+        assert!(half.failed.as_ref().is_some_and(|why| why.contains("of its 1.5 s")), "{half:?}");
+        let most = part(90);
+        assert!((34..45).contains(&most.frames.len()) && most.failed.is_none(), "{most:?}");
+
+        let sound = ["-f", "lavfi", "-i", &picture("1"), "-f", "lavfi", "-i", "sine=d=4", "-c:v", "mpeg4"];
+        let (_dir, file) = made("sound.mp4", &sound);
+        let mut bytes = std::fs::read(&file).unwrap();
+        let sizes = Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v",
+                "-show_entries",
+                "packet=pos,size",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&file)
+            .output()
+            .unwrap();
+        let sizes = String::from_utf8(sizes.stdout).unwrap();
+        let (size, at) = sizes.lines().nth(5).unwrap().split_once(',').unwrap();
+        let middle = at.parse::<usize>().unwrap() + size.parse::<usize>().unwrap() / 2;
+        bytes[middle..middle + 40].fill(0xff);
+        std::fs::write(&file, bytes).unwrap();
+        let mut check = Command::new("ffmpeg");
+        let checked =
+            check.args(["-v", "error", "-i"]).arg(&file).args(["-f", "null", "-"]).output().unwrap();
+        assert!(!checked.stderr.is_empty(), "ffmpeg reports the damage");
+        let all = play(&file, MAX_SIDE);
+        assert_eq!((all.frames.len(), all.failed), (30, None), "of {:?}", all.length);
+    }
+
     /// 25 kB, flat grey. A decoder keeps 16 frames of it at 6 bytes a pixel: 810 MB without the limit. It is
-    /// as large as one can be made within `A_TEST`. Of its 30 frames about 15 are read before the memory is full:
-    /// of 20, an older `ffmpeg` read 15, a quarter was lost, and that is still played.
+    /// as large as one can be made within `A_TEST`. At most half of its 30 frames are read before the memory is full.
     #[test]
     fn a_file_made_to_fill_the_memory_is_refused_with_a_reason() {
         let keep = "ref=16:bframes=0:rc-lookahead=0:sync-lookahead=0:threads=1:lookahead-threads=1";

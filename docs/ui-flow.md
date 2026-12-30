@@ -484,6 +484,10 @@ the still that is cut without a press. Ordinary 8K takes 650 MB. The kernel keep
 reason. A Mac keeps no such limit: there a recording of more than 6016 × 3384 pixels is not decoded, a file made for
 it can still take about 2.4 GB, and a killed app's `ffmpeg` ends at the next frame it writes.
 
+**A recording that lost its rest says so.** The frames that came are played. Where more than a quarter of the
+picture's named length is missing after them and `ffmpeg` reported an error, it opens in the system's player, and
+the toast says how much was read. How `ffmpeg` exits does not count: it can end well on half a file.
+
 ## A picture that moves
 
 A GIF or an animated WebP plays by itself wherever a picture is drawn (`pictures::img`), at the times and as often as
