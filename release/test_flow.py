@@ -226,6 +226,9 @@ class Release(unittest.TestCase):
         self.flow("gate", "v0.1.0")
         self.flow("gate", "")
         self.assertIn("missing  tag v0.1.1", self.flow("gate", "v0.1.1", code=1))
+        self.github(visibility="PRIVATE")
+        self.assertIn("missing  o/r is public", self.flow("gate", "v0.1.0", code=1))
+        self.assertIn("enough for a rehearsal", self.flow("gate", ""))
 
     def test_a_fix_that_main_has_not_stops_the_next_release(self):
         self.out("0.2.0")

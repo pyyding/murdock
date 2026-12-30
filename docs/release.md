@@ -143,7 +143,8 @@ workflow uses it for tags alone.
 goes. The workflow's first job looks again before anything is built, so a forgotten secret costs a
 minute and not an hour.
 
-Then **rehearse it**: `gh workflow run release.yml --repo OWNER/murdock --ref main`. Every job runs as it will
+Then **rehearse it**: `gh workflow run release.yml --repo OWNER/murdock --ref main`. It runs while the repository is
+private too. Every job runs as it will
 for a tag, with the real certificate and keys, and ends in a draft called `rehearsal` that is for
 nobody; each one replaces the last. `ship` wants one that went through since the last change to the
 workflow or the release scripts, so the first real release is never the first try.

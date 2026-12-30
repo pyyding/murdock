@@ -433,8 +433,8 @@ def the_settings(look, files):
             look.later(f"{name} is not GitHub's: it has to lead to {want}")
 
 
-def the_host(look, here, files, has):
-    """`has` says whether a secret or variable of that name is set."""
+def the_host(look, here, files, has, real=True):
+    """`has` says whether a secret or variable of that name is set. A rehearsal is not `real`: nobody downloads it."""
     where = f"at https://github.com/{here}/settings/secrets/actions (docs/release.md, 7)"
     for name, what in SECRETS.items():
         if name == "RELEASES_TOKEN" and files == here:
@@ -444,7 +444,10 @@ def the_host(look, here, files, has):
         look.need(has(name), f"variable {name}", f"{what}, under Variables {where}")
     about = gh("repo", "view", files, "--json", "visibility,isEmpty")
     about = json.loads(about) if about else {}
-    look.need(about.get("visibility") == "PUBLIC", f"{files} is public", "its files are fetched with no login: make it public, or set the variable RELEASES_REPO to a public repository for them")
+    if real or about.get("visibility") == "PUBLIC":
+        look.need(about.get("visibility") == "PUBLIC", f"{files} is public", "its files are fetched with no login: make it public, or set the variable RELEASES_REPO to a public repository for them")
+    else:
+        look.later(f"{files} is private: enough for a rehearsal, not for a release")
     look.need(not about.get("isEmpty"), f"{files} has a commit", "GitHub publishes no release of an empty repository: add a README")
 
 
@@ -515,7 +518,7 @@ def gate(args):
         look.need(tag == f"v{version}", f"tag {tag}", f"Cargo.toml says {version}")
     the_version(look, version, kept=tag)
     the_settings(look, files)
-    the_host(look, here, files, lambda name: os.environ.get(f"HAS_{name}") == "true")
+    the_host(look, here, files, lambda name: os.environ.get(f"HAS_{name}") == "true", real=bool(tag))
     look.done(": nothing was built")
 
 

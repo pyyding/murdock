@@ -6,11 +6,11 @@
 # The one address every installed copy asks, for good: pick one you can keep. Its signature is
 # read from the same address with `.minisig` after it.
 #   GitHub: https://github.com/OWNER/REPO/releases/latest/download/manifest.json
-manifest_url = ""
+manifest_url = "https://github.com/pyyding/murdock/releases/latest/download/manifest.json"
 
 # Where a version's files are, written into its manifest. `{version}` is the version.
 #   GitHub: https://github.com/OWNER/REPO/releases/download/v{version}
-files_url = ""
+files_url = "https://github.com/pyyding/murdock/releases/download/v{version}"
 
 # The line under the comment in murdock.pub (`cargo run -p murdock-release -- keygen DIR`).
 public_key = "RWT+Icrr9ixOhPRaomPJML7OpuiF20vXoSeIfIw5rkQ6CQc22GRJexab"
