@@ -28,7 +28,8 @@ A merge takes a host about seven seconds. This is the rule for what a write show
    - **Sending a review is never guessed:** what was sent and what was not has to be true.
    - **Merging a stack is never guessed:** each reads as merged when the host has merged it (`stack-merge.md`, "While it runs").
 4. **Where the answer is not certain, nothing is guessed and nothing blocks:** restack, sync, fold, pull, a forced push, trunk, a
-   delete, a first push. A rebase shown as done that then conflicts is worse than a wait.
+   delete, a first push. A rebase shown as done that then conflicts is worse than a wait. What the answer says is then shown at
+   once ("In step"), a forced push's too.
 5. **A refusal puts everything back** as it was before the press: the rows, the closed page, and the words, with why and a way to go on.
 6. **A confirmed guess stays until a read that began after it has landed**, or a read already under way would bring the old row back. Never
    longer than a minute: the reads are the truth. A write cancelled or out of time never answers: the guesses waiting on it come off, and
@@ -37,6 +38,24 @@ A merge takes a host about seven seconds. This is the rule for what a write show
    push's guess is confirmed only once the refs are laid on its pages, and a page read asked before them keeps them when it lands.
    The page's comments are dated the same way, so a page read asked before a comment was sent does not take it off (`keeps_comments_of`).
 7. **Where the reader goes meanwhile is theirs.** A write that ends opens nothing under them.
+
+## In step
+
+**When a write says it is done, all that shows it changes in that same update:** the row, the page in front and every page behind it, the
+stack in its right column, the button and the words. The words wait for no read of the host.
+
+- **A first push** turns the page of the branch into the page of the pull request the host answered with (`Change::opens`): number,
+  target, author, title, state and reviewers. The hunks, the scroll and what somebody is typing stay. What the answer does not say (builds,
+  merge rules, tasks) has its room kept, and reads as not read where that read fails. Until the page's own read lands (`Change::opening`)
+  the merge card and comments on lines wait.
+- **A write that moved git here** (restack, sync, fold, pull, rename) reads the rows, and a local pull request in front, after its work
+  and before its words (`app/in_step.rs`). The words wait at most 120 ms for that; a slower read is left and comes after them. The commits
+  and the diff of an open pull request are the host's to say, so they come with its page's read.
+- **A write refused halfway** shows what it did the same way: a branch that went up is on `origin`, and the plan's window says so at the
+  size it had, with its buttons where they stood.
+
+A new write that changes a row or a page gets its line in the table of `app/detail/in_step.rs`, which holds every read back and compares
+what is drawn at the words with what is drawn once all is read.
 
 **One pull request, one copy** (2026-12-17). A pull request's shared facts — title, state, draft, who answered, comment count — are held
 once, by its repository (`PrStore` in `guess::Facts`, which nothing outside `Main::land` can change). Every copy read lands in it there:

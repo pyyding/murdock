@@ -78,6 +78,7 @@ mod groups;
 mod guess;
 mod handoff;
 mod home;
+mod in_step;
 mod keyboard;
 pub(crate) mod lab;
 mod landing;
@@ -827,6 +828,7 @@ impl Main {
                 op_started: None,
                 op_repo: None,
                 op_context: None,
+                rows_here: false,
                 way_back: None,
                 budget_warned: false,
                 limited_until: None,

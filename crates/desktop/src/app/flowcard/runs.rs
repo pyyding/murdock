@@ -94,6 +94,25 @@ impl FlowCard {
     }
 }
 
+fn commands_button(on: bool, cx: &mut Context<Main>) -> crate::ui::Button {
+    button("flow-commands", if on { "Hide git commands" } else { "Show git commands" })
+        .icon(icon::Icon::fold(!on))
+        .tone(crate::ui::Tone::Accent)
+        .small()
+        .unfolds(on)
+        .tooltip("Every git command each step ran")
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if let Some(c) = this.cards.flow_card.as_mut() {
+                c.commands = !on;
+                if !on {
+                    (c.log.ends, c.log.at) = (true, px(0.));
+                    c.log.log.scroll_to_bottom();
+                }
+            }
+            crate::frames::notify(cx);
+        }))
+}
+
 impl Cards {
     fn all_cards(&mut self) -> impl Iterator<Item = &mut FlowCard> {
         self.flow_card.iter_mut().chain(&mut self.cards_behind).chain(&mut self.stopped)
@@ -234,22 +253,7 @@ impl Cards {
         };
         let opened = card.commands || by_hand_too.is_some();
         let on = card.commands;
-        let toggle = button("flow-commands", if on { "Hide git commands" } else { "Show git commands" })
-            .icon(icon::Icon::fold(!on))
-            .tone(crate::ui::Tone::Accent)
-            .small()
-            .unfolds(on)
-            .tooltip("Every git command each step ran")
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if let Some(c) = this.cards.flow_card.as_mut() {
-                    c.commands = !on;
-                    if !on {
-                        (c.log.ends, c.log.at) = (true, px(0.));
-                        c.log.log.scroll_to_bottom();
-                    }
-                }
-                crate::frames::notify(cx);
-            }));
+        let toggle = commands_button(on, cx);
         let ends = button("flow-close", if live { "Hide" } else { "Close" })
             .room_for(["Hide", "Close"])
             .shortcut("back")
@@ -319,6 +323,98 @@ impl Cards {
         modal(t, body, crate::layer::OVER_DIALOG)
             .stands()
             .room(move |room| room.items_start().pt(px(top)))
+            .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx)))
+    }
+
+    /// What was planned in a window of its own, as it runs and as it ended: that window is as high as it was, and its
+    /// buttons stand where they stood.
+    pub(super) fn planned_run(&self, card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
+        let (all, on) = (card.steps(), card.commands);
+        let (says, status) = match &card.ended {
+            None => {
+                let line = now(&all);
+                let mark = div().w(px(icon::SIZE)).flex_none().child(spinner_small(t.accent));
+                let row = div().flex().items_center().gap_2().text_color(t.text_muted).child(mark);
+                (
+                    line.clone(),
+                    row.child(div().flex_1().min_w_0().whitespace_normal().child(select::read(line))),
+                )
+            }
+            Some(ended) => self.how_it_ended(card, ended, None, &card.title, t),
+        };
+        // What went wrong is said over them, and what git did only to whoever asks.
+        let steps = all.into_iter().filter(|s| on || s.title != CHECKING).enumerate().map(|(ix, mut s)| {
+            if !on {
+                (s.note, s.requests) = (None, 0);
+                s.commands.clear();
+            }
+            step_row(t, ix, &s).flex_none().pb_1()
+        });
+        let by_hand_too = match card.ended.as_ref().and_then(|e| e.prompt.as_ref()) {
+            Some(AgentPrompt::FixBrief(_, how)) => Some(by_hand(t, how, cx)),
+            _ => None,
+        };
+        let title = card.title.clone();
+        let head = div()
+            .id("flow-title")
+            .min_w_0()
+            .when(!card.whole, |head| head.overflow_hidden().whitespace_nowrap().text_ellipsis())
+            .when(card.whole, |head| head.whitespace_normal())
+            .tip(title.clone())
+            .child(select::read(title.clone()));
+        let toggle = commands_button(on, cx);
+
+        let live = card.ended.is_none();
+        // One with more to say than its room (`Open settings`) stands beside them.
+        let resume = card.ended.as_ref().and_then(|e| e.resume.clone()).filter(|r| r.label() == AGAIN);
+        let beside = card.ended.as_ref().map(|e| {
+            let other = e.resume.clone().filter(|_| resume.is_none());
+            ways_on(card, &Ended { resume: other, ..e.clone() }, cx)
+        });
+        let leaves = |id: &'static str, says: &'static str, cx: &mut Context<Main>| {
+            button(id, says)
+                .small()
+                .outlined()
+                .shortcut("back")
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cards.close_card(cx)))
+        };
+        let hides = "Put the card away; the write runs on and says how it ended";
+        // The button of a clean-up shows no key: Enter is its search's.
+        let main = |b: crate::ui::Button| {
+            let b = b.room_for(card.room(card.pressed.clone())).small();
+            b.when(card.clean.is_none(), |b| b.kbd("enter"))
+        };
+        let (leave, act) = match (live, resume) {
+            (true, _) => (
+                Some(leaves("flow-close", "Hide", cx).room_for(LEAVES).tooltip(hides)),
+                main(button("flow-run", card.pressed.clone()).primary().disabled(true)),
+            ),
+            (false, Some(resume)) => (
+                Some(leaves("flow-close", "Close", cx).room_for(LEAVES)),
+                main(goes_on(resume, cx).primary()),
+            ),
+            (false, None) => (None, main(leaves("flow-close", "Close", cx)).kbd_shown(false).answers()),
+        };
+        let status = status.debug_selector(|| "merge-status".into()).typeset(t, Role::Small);
+        let rows = crate::scroll::y(div().id("flow-run-rows"))
+            .track(&card.rows)
+            .flex_1()
+            .min_h_0()
+            .child(status.flex_none().pb_3())
+            .children(by_hand_too.map(|how| how.flex_none().pb_3()))
+            .children(steps);
+        let body = dialog("flow", DialogWidth::Medium)
+            .high(card.high)
+            .title(head)
+            .child(crate::scroll::whole(t.elevated, rows, &card.rows))
+            .child(div().absolute().child(Says("merge-says", format!("{title}. {says}").into())))
+            .lead(div().ml(px(-crate::ui::SMALL_PAD)).child(toggle))
+            .actions(beside.into_iter().flatten())
+            .actions(leave)
+            .action(act)
+            .draw(t);
+        modal(t, body, crate::layer::OVER_DIALOG)
+            .stands()
             .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx)))
     }
 

@@ -1543,8 +1543,10 @@ impl Main {
         // The host numbers lines by the head it last said it has. While that moves (a push on its
         // way, or one the page has not read yet), a line comment waits for the page's next read.
         let hold = anchor.is_some()
-            && (c.here.moved() || c.branch().is_some_and(|b| self.cards.guesses.pushing(repo, b)));
-        let moved = c.here.moved();
+            && (c.here.moved()
+                || c.opening
+                || c.branch().is_some_and(|b| self.cards.guesses.pushing(repo, b)));
+        let moved = c.here.moved() || c.opening;
         let spec = OpSpec::on_pr(
             repo,
             id,
@@ -1654,7 +1656,7 @@ impl Main {
             return;
         };
         let pushing = c.branch().is_some_and(|b| self.cards.guesses.pushing(key.repo(), b));
-        if c.here.moved() || pushing || !self.running.held_posts.iter().any(|h| h.key == *key) {
+        if c.here.moved() || c.opening || pushing || !self.running.held_posts.iter().any(|h| h.key == *key) {
             return;
         }
         let (held, kept): (Vec<_>, Vec<_>) =

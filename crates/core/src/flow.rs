@@ -14,6 +14,8 @@ pub struct Report<S = String> {
     pub left: Vec<Left>,
     /// Where a merge left the branches that it moved here.
     pub moved: Tips,
+    /// A fold left nothing of the folded one: its branch here is deleted, and its pull request is closed.
+    pub gone: bool,
 }
 
 /// A branch that a run kept on purpose, or could not bring up to date. What broke is a [`Stopped`].
@@ -127,11 +129,18 @@ pub struct ByHand {
 
 impl<S> Report<S> {
     pub fn ok(done: Vec<S>) -> Self {
-        Self { done, stopped: None, asks: Vec::new(), left: Vec::new(), moved: Tips::new() }
+        Self { done, stopped: None, asks: Vec::new(), left: Vec::new(), moved: Tips::new(), gone: false }
     }
 
     pub fn stopped(done: Vec<S>, stopped: Stopped) -> Self {
-        Self { done, stopped: Some(stopped), asks: Vec::new(), left: Vec::new(), moved: Tips::new() }
+        Self {
+            done,
+            stopped: Some(stopped),
+            asks: Vec::new(),
+            left: Vec::new(),
+            moved: Tips::new(),
+            gone: false,
+        }
     }
 
     pub fn is_partial(&self) -> bool {

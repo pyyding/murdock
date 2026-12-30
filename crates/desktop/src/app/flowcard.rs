@@ -171,6 +171,8 @@ pub(super) struct FlowCard {
     /// What the row of its branch asks already, before the plan is read, and whether an answer was pressed.
     known: Option<murdock_core::stack::placed::Question>,
     answered: bool,
+    /// What its button said as it was pressed.
+    pressed: SharedString,
 }
 
 impl FlowCard {
@@ -199,6 +201,7 @@ impl FlowCard {
             clean: None,
             known: None,
             answered: false,
+            pressed: SharedString::default(),
         }
     }
 
@@ -208,6 +211,21 @@ impl FlowCard {
         }
         let plan = self.plan.as_ref().and_then(|p| p.as_ref().ok());
         (self.title.clone(), self.work.as_ref().map(|w| w.verb(plan)).unwrap_or_default())
+    }
+
+    /// What its main button says before the press.
+    fn verb(&self) -> SharedString {
+        self.clean.as_ref().map_or_else(|| self.said().1, clean::Clean::verb)
+    }
+
+    /// Whether it is a plan that went on in its own window: that keeps its size, and its buttons their places.
+    fn planned(&self) -> bool {
+        self.high > 0. && self.merge.is_none()
+    }
+
+    /// All that its main button says from the plan to its end, `verb` as long as it is one.
+    fn room(&self, verb: SharedString) -> Vec<SharedString> {
+        self.may_say.iter().cloned().chain([verb, AGAIN.into(), "Close".into()]).collect()
     }
 
     fn live(&self) -> bool {
@@ -276,6 +294,9 @@ fn transcript(steps: &[Step]) -> String {
     out
 }
 
+const AGAIN: &str = "Resume";
+/// What the button beside the main one says, from the plan to its end.
+const LEAVES: [&str; 3] = ["Cancel", "Hide", "Close"];
 const OK_LINGER: Duration = Duration::from_millis(2500);
 const POLL: Duration = Duration::from_millis(100);
 
@@ -404,6 +425,8 @@ impl Main {
         if plan.blocked.is_some() || card.progress.is_some() {
             return;
         }
+        card.pressed = card.verb();
+        card.rows.set_offset(gpui::point(px(0.), px(0.)));
         let Some(work) = card.work.take() else { return };
         let ticked = match (&work, &card.clean) {
             (Work::Stack(StackOp::CleanUp { trunk, .. }), Some(clean)) => clean.work(trunk),
@@ -531,6 +554,8 @@ impl Main {
             };
         }
         card.ended = Some(ended);
+        // Why comes first.
+        card.rows.set_offset(gpui::point(px(0.), px(0.)));
         if let Some(pr) = card.then_decline.take().filter(|_| ok) {
             self.cards.drop_card(id);
             self.ask_decline(repo, pr, cx);
@@ -770,18 +795,18 @@ fn ways_on(card: &FlowCard, e: &Ended, cx: &mut Context<Main>) -> Vec<AnyElement
         );
     }
     if let Some(resume) = e.resume.clone() {
-        acts.push(
-            (button("flow-resume", resume.label())
-                .small()
-                .tooltip("Carry on from where it stopped")
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.cards.flow_card = None;
-                    this.resume(resume.clone(), window, cx);
-                })))
-            .into_any_element(),
-        );
+        acts.push(goes_on(resume, cx).into_any_element());
     }
     acts
+}
+
+fn goes_on(resume: Resume, cx: &mut Context<Main>) -> crate::ui::Button {
+    button("flow-resume", resume.label()).small().tooltip("Carry on from where it stopped").on_click(
+        cx.listener(move |this, _: &ClickEvent, window, cx| {
+            this.cards.flow_card = None;
+            this.resume(resume.clone(), window, cx);
+        }),
+    )
 }
 
 /// What it would do, before the press. Its size and its buttons are there from the first frame, and what is read scrolls
@@ -886,8 +911,9 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
     };
     let ready = matches!(&card.plan, Some(Ok(p)) if p.blocked.is_none() && !p.steps.is_empty());
     let run = card.work.is_some().then(|| {
+        let room = card.room(verb.clone());
         button("flow-run", verb)
-            .room_for(card.may_say.clone())
+            .room_for(room)
             .primary()
             .small()
             .kbd("enter")
@@ -903,6 +929,7 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         .leads(ways)
         .action(
             button("flow-cancel", "Cancel")
+                .room_for(LEAVES)
                 .small()
                 .outlined()
                 .shortcut("back")
@@ -1098,6 +1125,7 @@ impl super::state::Cards {
     pub(super) fn flow_modal(&self, t: &Theme, high: f32, cx: &mut Context<Main>) -> Option<Modal> {
         let card = &*self.flow_drawn.shows(self.flow_card.is_some(), || self.flow_card.clone())?;
         Some(match card.progress.is_some() || card.ended.is_some() {
+            true if card.planned() => self.planned_run(card, t, cx),
             true => self.run_modal(card, high, t, cx),
             false => match &card.clean {
                 Some(clean) => clean::clean_modal(card, clean, t, cx),

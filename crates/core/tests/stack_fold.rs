@@ -37,6 +37,7 @@ fn folding_squashes_into_a_one_commit_parent_moves_head_and_the_children_and_clo
 
     let report = run(&git, &forge, &p, None).unwrap();
     assert!(report.stopped.is_none(), "{report:?}");
+    assert!(report.gone, "{report:?}");
     assert_eq!(sh(&work, &["rev-parse", "feat-a^{tree}"]), b_tree);
     assert_eq!(git.subjects("main", "feat-a").unwrap(), vec!["a: greek"]);
     assert!(sh(&work, &["log", "-1", "--format=%b", "feat-a"]).contains("- b: shout beta"));

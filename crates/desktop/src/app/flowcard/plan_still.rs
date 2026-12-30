@@ -174,3 +174,70 @@ fn no_plan_opens_with_a_line_cut_in_half(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// Each way that what was planned can end. `again`: whether it can be run again.
+fn ends() -> Vec<(bool, Ended)> {
+    let long = "The host said no: the title is too long, and so is this sentence about it. ".repeat(12);
+    let of = |ok, text: &str, resume| Ended {
+        ok,
+        text: text.to_string().into(),
+        prompt: Some(AgentPrompt::Error("why".into())),
+        resume,
+        left: Vec::new(),
+        waits: None,
+    };
+    let again = || Some(Resume::Push { repo: 0, branch: ("feat".into(), None), draft: false, stack: false });
+    vec![
+        (true, of(false, "no", again())),
+        (true, of(false, &long, again())),
+        (false, of(false, "no", None)),
+        (false, of(false, &long, None)),
+        (false, of(true, "Done", None)),
+        (false, of(false, "no", Some(Resume::Settings))),
+    ]
+}
+
+/// The window of what runs, and of how it ended, is the one of its plan: as high, at the same place, with its buttons
+/// where they were. The main one runs it again, or closes it where nothing is left to run.
+#[gpui::test]
+fn no_end_moves_the_buttons(cx: &mut TestAppContext) {
+    let (main, cx, _, _, dir) = wiring::window(cx);
+    wiring::pushed(&dir);
+    main.update(cx, |m, _| m.settings = None);
+    let at = |cx: &mut VisualTestContext, part| cx.debug_bounds(part).unwrap_or_else(|| panic!("no {part}"));
+    for (work, (w, h)) in works().iter().flat_map(|work| WINDOWS.map(|window| (work, window))) {
+        cx.simulate_resize(size(px(w), px(h)));
+        main.update(cx, |m, cx| m.propose(0, work.clone(), cx));
+        cx.run_until_parked();
+        set(&main, cx, |c| {
+            c.plan = Some(Ok(Plan { steps: vec!["Push feat".into(), "Open it".into()], ..Plan::default() }));
+            c.work = Some(work.clone());
+        });
+        let of = format!("{} at {w}", work.title());
+        let [run, cancel] = FOOT.map(|part| at(cx, part));
+        set(&main, cx, |c| {
+            (c.pressed, c.work) = (c.verb(), None);
+            c.progress = Some(Progress::planned(["Push feat".to_string(), "Open it".to_string()]));
+        });
+        assert_eq!((at(cx, FOOT[0]), at(cx, "button flow-close")), (run, cancel), "{of}: it runs");
+        for commands in [false, true] {
+            for (ix, (again, end)) in ends().into_iter().enumerate() {
+                set(&main, cx, |c| (c.commands, c.ended) = (commands, Some(end)));
+                let close = at(cx, "button flow-close");
+                let stands = match again {
+                    true => (at(cx, "button flow-resume"), close) == (run, cancel),
+                    false => close == run,
+                };
+                assert!(
+                    stands,
+                    "{of}: end {ix}, commands: {commands}: {close:?}, not {run:?} and {cancel:?}"
+                );
+                let list = main.read_with(cx, |m, _| m.cards.flow_card.as_ref().unwrap().rows.clone());
+                // What went wrong comes first, and may be longer than the window.
+                let cut: Vec<usize> = cut_rows(&list).into_iter().filter(|row| *row > 0).collect();
+                assert_eq!(cut, [0; 0], "{of}: end {ix}");
+            }
+        }
+        main.update(cx, |m, cx| m.cards.close_card(cx));
+    }
+}

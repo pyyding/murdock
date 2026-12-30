@@ -111,8 +111,8 @@ A branch is in exactly one state, with at most one primary action. Core decides
   it. A branch only this clone has is renamed at once, with Undo. A pushed one shows the flow card first, since
   no host lets a pull request change its branch: an open one is replaced only on **Replace #N**, which says
   first what stays behind on it. If what the card was decided on changed by the time it runs (a commit, origin,
-  the pull requests), the card comes back with the new plan instead. A run that stopped offers **Resume**, which
-  plans again from where it stopped.
+  the pull requests), the card comes back with the new plan instead. A run that stopped keeps the card's size and
+  offers **Resume** where the plan's button stood, which plans again from where it stopped.
 
 ## Whom a push asks
 

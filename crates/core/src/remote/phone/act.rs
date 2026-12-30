@@ -1250,7 +1250,7 @@ fn carry_out(
         if done.is_empty() && r.stopped.is_none() {
             done.push(said::NOTHING_NEW.into());
         }
-        Report { done, stopped: r.stopped, asks: r.asks, left: r.left, moved: r.moved }
+        Report { done, stopped: r.stopped, asks: r.asks, left: r.left, moved: r.moved, gone: r.gone }
     };
     match run {
         Run::Nothing => Err(no(409, "there is nothing to run")),

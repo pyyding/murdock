@@ -155,6 +155,11 @@ impl DetailKey {
         DetailKey::Kind { of: of.change(), kind }
     }
 
+    /// Whether it is the page of one kind of `of`'s files.
+    pub(super) fn is_kind_of(&self, of: &DetailKey) -> bool {
+        matches!(self, DetailKey::Kind { of: mine, .. } if *mine == of.change())
+    }
+
     pub(super) fn target(&self) -> String {
         match self {
             DetailKey::Kind { of, kind } => format!("{} ({})", of.target(), kind.key()),
@@ -683,7 +688,12 @@ impl Main {
             let compared = was.tag.as_mut().and_then(|page| page.comparing.take()).is_some();
             read.landed();
             let text = format!("reading {} again failed: {e} — the page is the last read", key.target());
-            let pressed = compared || self.refreshed.is_some_and(|at| at.elapsed() < super::load::PRESSED);
+            // It would land commits that nothing has told.
+            let merges = |(repo, id): &mut (usize, u64)| *key == DetailKey::Pr { repo: *repo, id: *id };
+            let waited = self.running.pending_merge.take_if(merges).is_some();
+            self.running.pending_fold.take_if(merges);
+            let pressed =
+                waited || compared || self.refreshed.is_some_and(|at| at.elapsed() < super::load::PRESSED);
             if !self.job_failed(key.repo(), text.clone(), kind, false)
                 && pressed
                 && !self.list_tells(key.repo())

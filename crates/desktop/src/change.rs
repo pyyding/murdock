@@ -302,6 +302,8 @@ pub struct Change {
     /// What `RepoStamp::words` was as they were read.
     pub words_at: Option<std::time::SystemTime>,
     pub pr: Option<PullRequest>,
+    /// The host answered a push with `pr`, and the page is not read since: its builds, comments and head are not known.
+    pub opening: bool,
     /// When all of it was read, in Unix seconds, where the host did not answer and this is its last read.
     pub last_read: Option<u64>,
     /// Chosen to review `pr`, and not asked yet when it was read (`still_to_ask`).
@@ -842,6 +844,7 @@ impl Change {
                 beside: Beside::default(),
             }),
             pr: Some(d.pr),
+            opening: false,
             last_read: d.last_read,
             waiting: d.waiting,
             builds: d.builds,
@@ -1590,6 +1593,7 @@ impl Change {
             words: None,
             words_at: None,
             pr: None,
+            opening: false,
             last_read: None,
             waiting: Vec::new(),
             builds: Vec::new(),
@@ -1671,6 +1675,20 @@ impl Change {
         };
         (c.local, c.kept_files) = (Some(l), docs.kept_files);
         c
+    }
+
+    /// This draft, or a page of one kind of its files, is `pr` now, as the host answered the push. What was read of the
+    /// code stands.
+    pub fn opens(&mut self, pr: PullRequest, task_keys: Vec<String>) {
+        if self.kind.is_some() {
+            self.whence = format!("#{} {} → {}", pr.id, pr.source_branch, pr.goes_to()).into();
+            return;
+        }
+        self.author = pr.author.clone().into();
+        self.description = pr.description.clone().into();
+        self.tasks.keys = task_keys;
+        (self.local, self.words) = (None, None);
+        (self.pr, self.opening) = (Some(pr), true);
     }
 
     pub fn from_tag(page: TagPage) -> Self {

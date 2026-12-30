@@ -42,7 +42,7 @@ use murdock_core::{
     trace::timed,
 };
 
-use murdock_core::session::Session;
+use murdock_core::session::{PushShown, Session};
 use murdock_core::stack::deed::{Act, Deed};
 use murdock_core::stack::effect::{self, After, Agreed, Effect};
 use murdock_core::stack::fold::{self as stack_fold, OpenTwice, Plan as FoldPlan, Shape as FoldShape};
@@ -918,16 +918,22 @@ impl Main {
         spec.also = self.goes_along(repo, &branch.0, stack);
         let what = format!("push {}", branch.0);
         let resume = branch.clone();
-        let guess = (branch.1.is_none() && !stack).then(|| self.guess_pushed(repo, &branch.0, cx));
-        // A stack push sends each branch of it with something to send: those with an open pull
-        // request are guessed pushed, as a push of one is.
-        let along: Vec<u64> = match stack {
-            true => {
-                self.stack_going(repo, &branch.0).iter().map(|b| self.guess_pushed(repo, b, cx)).collect()
-            }
-            false => Vec::new(),
+        // A stack push sends each branch of it with something to send: those with an open pull request are guessed
+        // pushed, as a push of one is. A forced one is not (`docs/optimistic.md`, rule 4).
+        let forced = self.info_of(repo, &branch.0).is_some_and(|i| i.facts.rewrites);
+        let going: Vec<String> = match (stack, &branch.1) {
+            (true, _) => self.stack_going(repo, &branch.0),
+            (false, None) if !forced => vec![branch.0.clone()],
+            (false, _) => Vec::new(),
         };
-        spec.guesses.extend(guess.iter().chain(&along));
+        let guessed: Vec<(String, u64)> =
+            going.into_iter().map(|b| (b.clone(), self.guess_pushed(repo, &b, cx))).collect();
+        spec.guesses.extend(guessed.iter().map(|(_, g)| g));
+        let mut shown = self.commits_shown(repo);
+        // Their pages may be opened while it runs.
+        guessed.iter().for_each(|(b, _)| {
+            shown.entry(b.clone()).or_default();
+        });
         let from = self.reading.detail_key.clone();
         self.run_op_judged(
             spec,
@@ -943,26 +949,29 @@ impl Main {
                         (b, None) => resubmit(git, forge, b, false, &asks),
                     }
                 })?;
-                // What the push sent: a press queued behind another write sends the branch as it is then.
-                let sent = git.rev_parse(&murdock_core::git::on_origin(&branch.0)).ok();
-                anyhow::Ok((all, sent))
+                // As origin has them now: a press queued behind another write sends the branch as it is then, and one
+                // that was stopped may have sent some.
+                let went = shown.into_iter().filter_map(|(b, commits)| {
+                    let tip = git.rev_parse(&murdock_core::git::on_origin(&b)).ok()?;
+                    let shown = PushShown::of_push(git, &tip, commits);
+                    Some((b, tip, shown))
+                });
+                let went: Vec<_> = went.collect();
+                anyhow::Ok((all, went))
             },
             |(report, _)| report.outcome(),
             move |this, result, cx| match result {
-                Ok((all, sent)) => {
-                    if let Some(g) = guess {
-                        match all.stopped {
-                            None => this.pushed_sent(g, repo, sent, cx),
-                            Some(_) => this.take_back(g),
-                        }
-                    }
+                Ok((all, went)) => {
                     if all.stopped.is_some() {
-                        along.iter().for_each(|g| this.take_back(*g));
+                        guessed.iter().for_each(|(_, g)| this.take_back(*g));
                     }
+                    let stood = if all.stopped.is_some() { Vec::new() } else { guessed };
                     // The refs moved: every page of the repository says so before the guesses are
                     // confirmed, so no read landing meanwhile takes one off a page still unread.
-                    let then =
-                        guess.iter().chain(&along).copied().filter(|_| all.stopped.is_none()).collect();
+                    let sent: Vec<String> = went.iter().map(|(b, ..)| b.clone()).collect();
+                    let then = this.went_up(repo, stood, went);
+                    // A page opened or read again meanwhile has commits that were not asked about.
+                    sent.iter().for_each(|b| this.learn_pushed(repo, b, cx));
                     this.read_refs(repo, then, cx);
                     let still_here = this.reading.detail_key == from;
                     let said = push_sentence(&all);
@@ -995,14 +1004,17 @@ impl Main {
                         all.iter().filter_map(Submitted::pr).next_back().filter(|_| still_here)
                     {
                         let to = DetailKey::Pr { repo, id: last.id };
-                        if this.reading.detail_key.as_ref() != Some(&to) {
+                        let there =
+                            this.reading.detail_key.as_ref().is_some_and(|k| *k == to || k.is_kind_of(&to));
+                        if !there {
                             this.open_key(to, cx);
                         }
                     }
                     this.after_write(repo, false, cx);
+                    this.reads_drafts(repo, &sent, cx);
                 }
                 Err(e) => {
-                    guess.iter().chain(&along).for_each(|g| this.take_back(*g));
+                    guessed.iter().for_each(|(_, g)| this.take_back(*g));
                     match e.is::<Moved>() || e.is::<PutsBack>() {
                         true => {
                             let work = match stack {
@@ -1436,6 +1448,17 @@ impl Main {
             tracing::info!(target: "murdock::ui", "merge preview #{} waits for the push", pr.id);
             self.running.pending_merge = Some((repo, pr.id));
             self.answer("The merge opens once the push is in");
+            // A read of it failed: this press asks again.
+            cx.spawn(async move |this, cx| {
+                this.update(cx, |this, cx| {
+                    let unread = this.reading.detail().and_then(Load::ready).is_some_and(|c| c.opening);
+                    if unread && !this.reading.reading_detail() {
+                        this.reload_detail(cx);
+                    }
+                })
+                .or_gone();
+            })
+            .detach();
             return crate::frames::notify(cx);
         }
         tracing::info!(target: "murdock::ui", "merge preview #{}", pr.id);
@@ -2084,7 +2107,13 @@ impl Main {
         self.save_quietly(None, what, move || Config::write_merge_picks(&repo, &picks), cx);
     }
 
-    fn run_fold(&mut self, repo: usize, plan: FoldPlan, message: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn run_fold(
+        &mut self,
+        repo: usize,
+        plan: FoldPlan,
+        message: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(session) = self.repos.session(repo) else { return };
         tracing::info!(target: "murdock::ui", "fold {} into {}", plan.branch, plan.parent);
         let spec = OpSpec {
@@ -2119,7 +2148,14 @@ impl Main {
             move |this, result, cx| match result {
                 Ok(report) => {
                     this.running.merge.shut();
-                    if let Some(r) = this.repos.get_mut(repo) {
+                    if this.running.rows_here && report.gone {
+                        let gone = Guess::Gone {
+                            prs: folded_pr.into_iter().collect(),
+                            branches: vec![branch.clone()],
+                        };
+                        let gone = this.guess(repo, gone);
+                        this.cards.guesses.confirm(gone, std::time::Instant::now());
+                    } else if let Some(r) = this.repos.get_mut(repo) {
                         r.read.outdated_by_write();
                         this.rebuild_list();
                     }

@@ -251,6 +251,15 @@ fn rerun_says(session: Option<&murdock_core::session::Session>, state: BuildStat
     }
 }
 
+/// What the first read of a page was to bring, where it failed.
+pub(super) fn not_read(t: &Theme, id: &'static str) -> Stateful<Div> {
+    muted_line(t, id, "Not read yet")
+}
+
+fn muted_line(t: &Theme, id: &'static str, says: &'static str) -> Stateful<Div> {
+    Line::new(div().typeset(t, Role::SmallMuted).child(select::label(says))).draw(t, id)
+}
+
 impl Main {
     pub(in crate::app) fn t3_group(&self, c: &Change, t: &Theme) -> Option<Div> {
         let repo = self.reading.detail_repo()?;
@@ -345,6 +354,13 @@ impl Main {
 
     pub(in crate::app) fn tasks_group(&self, c: &Change, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let tasks = &c.tasks;
+        if c.opening && !tasks.keys.is_empty() {
+            let of = tasks.keys.len();
+            return Some(match self.reading.reading_detail() {
+                true => super::early::tasks_coming(t, of),
+                false => side_group(t, format!("Tasks · {of}")).child(not_read(t, "tasks-not-read")),
+            });
+        }
         if tasks.is_empty() {
             return None;
         }
@@ -447,12 +463,15 @@ impl Main {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reread_builds(cx)))
                 .into_any_element()
         });
+        if c.opening && rows.is_empty() && self.reading.reading_detail() {
+            return Some(self.builds_coming(t));
+        }
         let none = rows
             .is_empty()
             // A row like one with a build, so the first to begin moves nothing.
-            .then(|| {
-                let says = div().typeset(t, Role::SmallMuted).child(select::label("No builds"));
-                Line::new(says).draw(t, "no-builds")
+            .then(|| match c.opening {
+                true => not_read(t, "no-builds"),
+                false => muted_line(t, "no-builds", "No builds"),
             });
         Some(side_group_with(t, "Builds", reread).children(rows).children(none))
     }

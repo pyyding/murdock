@@ -570,7 +570,7 @@ impl super::Main {
                     k.repo() == repo && this.running.held_posts.iter().any(|h| h.key == *k)
                 }) {
                     match this.reading.detail() {
-                        Some(Load::Ready(c)) if c.here.moved() => {
+                        Some(Load::Ready(c)) if c.here.moved() || c.opening => {
                             if this.reading.rereading.is_none() {
                                 this.reload_detail(cx);
                             }
@@ -598,13 +598,13 @@ impl super::Main {
         }
     }
 
-    /// Whether the merge card of pull request `id` waits: a push of its branch is on its way, so
-    /// the commits it would land are not known yet.
+    /// Whether the merge card of pull request `id` waits: a push of its branch is on its way or opened it, so the commits
+    /// it would land are not known yet.
     pub(super) fn merge_waits(&self, repo: usize, id: u64) -> bool {
         self.pages_of(repo)
             .into_iter()
             .filter(|(_, c)| c.pr.as_ref().is_some_and(|p| p.id == id))
-            .any(|(_, c)| c.branch().is_some_and(|b| self.cards.guesses.pushing(repo, b)))
+            .any(|(_, c)| c.opening || c.branch().is_some_and(|b| self.cards.guesses.pushing(repo, b)))
     }
 
     /// The push of `branch` shows at once on its row, while the branch is where it was pressed
@@ -618,13 +618,43 @@ impl super::Main {
         id
     }
 
-    /// The push sent `sent`, which is not what it was guessed to send: a press queued behind
-    /// another write sends the branch as it is when it runs.
-    pub(super) fn pushed_sent(&mut self, id: u64, repo: usize, sent: Option<String>, cx: &mut Context<Self>) {
-        let Some(sent) = sent else { return };
-        let Some(branch) = self.cards.guesses.repoint(id, &sent) else { return };
+    /// The commits of the pages held of each branch of `repo`, and those they were read at.
+    pub(super) fn commits_shown(&self, repo: usize) -> HashMap<String, Vec<String>> {
+        let mut shown: HashMap<String, Vec<String>> = HashMap::new();
+        for (_, c) in self.pages_of(repo) {
+            let Some(branch) = c.branch() else { continue };
+            let commits = c.commits.iter().map(|r| r.commit.sha.clone());
+            shown
+                .entry(branch.to_string())
+                .or_default()
+                .extend(commits.chain(c.read_at().map(str::to_string)));
+        }
+        shown
+    }
+
+    /// A push was answered. `went` is where each branch with a page is on origin since, and which of its commits are
+    /// there: the pages say so with the words about it, also of a branch nothing was guessed of. Every push that stands
+    /// now, to be confirmed once the refs are read.
+    pub(super) fn went_up(
+        &mut self,
+        repo: usize,
+        stood: Vec<(String, u64)>,
+        went: Vec<(String, String, PushShown)>,
+    ) -> Vec<u64> {
+        let mut then: Vec<u64> = stood.iter().map(|(_, g)| *g).collect();
+        for (branch, tip, shown) in went {
+            match stood.iter().find(|(b, _)| *b == branch) {
+                Some((_, g)) => {
+                    self.cards.guesses.repoint(*g, &tip);
+                    self.cards.guesses.learned(*g, shown);
+                }
+                None => {
+                    then.push(self.cards.guesses.add(repo, Guess::Pushed { branch, tip: Some(tip), shown }))
+                }
+            }
+        }
         self.rebuild_list();
-        self.learn_pushed(repo, &branch, cx);
+        then
     }
 
     /// Which commits of the pages held of `branch` each standing push sends, worked out off the

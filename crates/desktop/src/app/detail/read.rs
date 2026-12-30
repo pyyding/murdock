@@ -1098,8 +1098,9 @@ impl Main {
     pub(super) fn lists_rules(&self, c: &Change) -> bool {
         let Some(pr) = c.pr.as_ref().filter(|p| p.state == PrState::Open) else { return false };
         let held = self.reading.detail_repo().and_then(|repo| self.rules_held(repo, pr.id));
-        held.is_some_and(|h| {
-            h.answer.as_ref().map_or(h.reading && self.laid().rules > 0, |a| a.rules.is_some())
+        let coming = |asks: bool| asks && self.laid().rules > 0;
+        held.map_or(coming(c.opening), |h| {
+            h.answer.as_ref().map_or(coming(h.reading || c.opening), |a| a.rules.is_some())
         })
     }
 
@@ -1115,6 +1116,11 @@ impl Main {
         let mut col = div().flex().flex_col();
         let known = self.rules_known(c).filter(|(rules, _)| !rules.checks.is_empty());
         let Some((rules, stands)) = known else {
+            let held = self.reading.detail_repo().zip(c.pr.as_ref());
+            let asked = held.and_then(|(repo, pr)| self.rules_held(repo, pr.id)).is_some_and(|h| h.reading);
+            if c.opening && !asked && !self.reading.reading_detail() {
+                return col.child(super::side::not_read(t, "rules-not-read"));
+            }
             return self.rules_coming(t);
         };
         let mut open: Vec<(usize, &Check)> =

@@ -51,6 +51,15 @@ impl Unsaved {
 }
 
 impl super::state::Editing {
+    /// The page `from` is `to` now: what is written on it, or on its way from it, is that page's.
+    pub(super) fn goes_on(&mut self, from: &DetailKey, to: &DetailKey) {
+        let keys = self.unsaved.iter_mut().map(|u| &mut u.key);
+        let keys = keys.chain(self.pr_edit.as_mut().map(|e| &mut e.key));
+        let keys = keys.chain(self.picked_picture.as_mut().map(|(key, _)| key));
+        let keys = keys.chain(self.media_note.as_mut().map(|(key, _)| key));
+        keys.filter(|key| *key == from).for_each(|key| *key = to.clone());
+    }
+
     /// `shown`, and what stands instead where a save that is on its way did not land or has not yet.
     pub(super) fn may_stand(&self, key: &DetailKey, field: PrField, shown: String) -> Vec<String> {
         let mut out = vec![shown];

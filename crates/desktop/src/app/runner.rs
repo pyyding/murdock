@@ -1,3 +1,4 @@
+use super::in_step::{Left, Reader};
 use super::{Load, Main, OrGone, Resume, undo};
 use crate::off::Off;
 use gpui::{Context, Task, Window};
@@ -365,16 +366,21 @@ impl Main {
         cx: &mut Context<Self>,
     ) {
         let work = self.on_what_stands(&spec, work);
+        let reads = self.reads_left(&spec);
         let (flow, target) = (spec.flow, spec.target.clone());
         let Some(id) = self.begin_op(spec, cx) else { return };
         let ledger_target = target.clone();
         let task = cx.spawn(async move |this, cx| {
-            let ((result, outcome), back) = cx
+            let ((result, outcome), back, left) = cx
                 .background_executor()
-                .off(move || (reported(progress, || judged(flow, target, work, judge)), undo::way_back()))
+                .off(move || {
+                    let was = reads.as_ref().and_then(Reader::stamp);
+                    let out = reported(progress, || judged(flow, target, work, judge));
+                    (out, undo::way_back(), reads.and_then(|reads| reads.read(was)))
+                })
                 .await;
             this.update(cx, |this, cx| {
-                this.ended(id, (flow, ledger_target), (result, outcome), back, done, cx);
+                this.ended(id, (flow, ledger_target), (result, outcome), (back, left), done, cx);
             })
             .or_gone();
         });
@@ -398,20 +404,22 @@ impl Main {
         }
         let progress = self.cards.card_progress(spec.repo);
         let work = self.on_what_stands(&spec, work);
+        let reads = self.reads_left(&spec);
         let (flow, target) = (spec.flow, spec.target.clone());
         let Some(id) = self.begin_op(spec, cx) else { return };
         let ledger_target = target.clone();
         let task = cx.spawn_in(window, async move |this, cx| {
-            let ((result, outcome), back) = cx
+            let ((result, outcome), back, left) = cx
                 .background_executor()
                 .off(move || {
+                    let was = reads.as_ref().and_then(Reader::stamp);
                     let out = reported(progress, || judged(flow, target, work, |_| Outcome::Ok));
-                    (out, undo::way_back())
+                    (out, undo::way_back(), reads.and_then(|reads| reads.read(was)))
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 let done = |this: &mut Self, result, cx: &mut Context<Self>| done(this, result, window, cx);
-                this.ended(id, (flow, ledger_target), (result, outcome), back, done, cx);
+                this.ended(id, (flow, ledger_target), (result, outcome), (back, left), done, cx);
             })
             .or_gone();
         });
@@ -423,7 +431,7 @@ impl Main {
         id: u64,
         (flow, target): (&'static str, String),
         (result, outcome): (anyhow::Result<T>, Outcome),
-        back: Option<murdock_core::git::journal::Entry>,
+        (back, left): (Option<murdock_core::git::journal::Entry>, Option<Left>),
         done: impl FnOnce(&mut Self, anyhow::Result<T>, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
@@ -437,7 +445,13 @@ impl Main {
             }
             self.running.way_back = back.map(|entry| (repo, entry));
             let said = self.history.activity_seq;
+            let whole = result.is_ok() && outcome == Outcome::Ok;
+            let moved = left.is_some_and(|left| self.lay_left(repo, left, whole, cx));
             done(self, result, cx);
+            self.running.rows_here = false;
+            if moved && !self.reading.reading_detail() && self.reading.detail_repo() == Some(repo) {
+                self.reload_detail(cx);
+            }
             self.merge_answers_old(repo, cx);
             (self.running.op_started, self.running.op_repo) = (None, None);
             (self.running.op_context, self.running.way_back) = (None, None);

@@ -1,9 +1,10 @@
+use super::tabs::ChangeKey;
 use super::{DetailKey, Load, Main};
 use crate::change::{Change, NotPushed};
 use crate::off::Off;
 use gpui::Context;
 use murdock_core::forge::unbuilt::Unbuilt;
-use murdock_core::forge::{Build, BuildState};
+use murdock_core::forge::{Build, BuildState, PullRequest};
 use murdock_core::git::same_commit;
 use murdock_core::trace::timed;
 use std::collections::HashMap;
@@ -115,19 +116,28 @@ impl Main {
         }
     }
 
-    /// The same, read again by who calls. Whether the page in front was one.
+    /// The same, read again by who calls. Whether the page in front was one. What the row has of the pull request is on
+    /// the page at once, and what is written on it stays.
     pub(super) fn drafts_are_prs(&mut self, cx: &mut Context<Self>) -> bool {
-        let opened = |this: &Self, key: &DetailKey| match key {
-            DetailKey::Draft { repo, branch } => {
-                let to = this.info_of(*repo, branch).map(|info| DetailKey::of_info(*repo, info))?;
-                (to != *key).then_some(to)
-            }
-            _ => None,
+        let opened = |this: &Self, key: &DetailKey| -> Option<(DetailKey, PullRequest)> {
+            let (repo, branch, kind) = match key {
+                DetailKey::Draft { repo, branch } => (*repo, branch, None),
+                DetailKey::Kind { of: ChangeKey::Draft { repo, branch }, kind } => {
+                    (*repo, branch, Some(*kind))
+                }
+                _ => return None,
+            };
+            let pr = this.info_of(repo, branch)?.page_pr()?.clone();
+            let to = match kind {
+                Some(kind) => DetailKey::Kind { of: ChangeKey::Pr { repo, id: pr.id }, kind },
+                None => DetailKey::Pr { repo, id: pr.id },
+            };
+            Some((to, pr))
         };
-        let found: Vec<(DetailKey, DetailKey)> =
+        let found: Vec<(DetailKey, (DetailKey, PullRequest))> =
             self.tabs.iter().filter_map(|t| Some((t.key.clone(), opened(self, &t.key)?))).collect();
         let mut turned = false;
-        for (from, to) in found {
+        for (from, (to, pr)) in found {
             if let Some(ix) = self.tabs.iter().position(|t| t.key == to) {
                 if self.reading.detail_key.as_ref() == Some(&from) {
                     self.switch_tab(Some(ix), cx);
@@ -136,11 +146,16 @@ impl Main {
                 continue;
             }
             tracing::info!(target: "murdock::ui", "{} is {} now", from.target(), to.target());
+            let keys = self.repos.session(from.repo()).map_or_else(Vec::new, |s| s.task_keys(&pr));
+            if let Some(page) = self.change_of_mut(&from) {
+                page.opens(pr, keys);
+            }
             let front = self.reading.detail_key.as_ref() == Some(&from);
             if let Some(tab) = self.tabs.iter_mut().find(|t| t.key == from) {
                 tab.key = to.clone();
                 tab.stale = !front;
             }
+            self.editing.goes_on(&from, &to);
             if front {
                 self.reading.detail_key = Some(to);
                 turned = true;

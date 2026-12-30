@@ -189,8 +189,33 @@ pub(super) fn read_rows(session: &Arc<Session>, since: std::time::Instant, origi
     Rows { at, list, branch, hop }
 }
 
+/// The rows as git has them now, with what the host last said.
+pub(super) struct HereRows {
+    rows: Vec<BranchInfo>,
+    branch: BranchStatus,
+    hop: Option<Hop>,
+    tips: Option<u64>,
+}
+
+/// Asks the host nothing.
+pub(super) fn here_rows(session: &Session) -> anyhow::Result<HereRows> {
+    let tips = session.tips();
+    let (rows, branch) = session.rows_unasked()?;
+    Ok(HereRows { rows, branch, hop: session.hop(), tips })
+}
+
 impl super::Repo {
-    /// A page fetched, and moved nothing that the rows go by.
+    pub(super) fn lay_here(&mut self, HereRows { rows, branch, hop, tips }: HereRows, whole: bool) {
+        self.read.hold(Load::Ready(rows));
+        self.outside.tips = tips;
+        // After one that failed the watch finds what moved, and the host is asked what it knows of it.
+        if whole {
+            self.outside.own_read();
+        }
+        (self.branch, self.hop) = (Some(Arc::new(branch)), hop);
+    }
+
+    /// A page fetched, or a write of this window noted what it did, and moved nothing that the rows go by.
     fn took_own_fetch(
         &mut self,
         stamp: &Option<RepoStamp>,
@@ -198,12 +223,9 @@ impl super::Repo {
         now: std::time::Instant,
     ) -> bool {
         let moved = tips.zip(self.outside.tips).is_some_and(|(now, then)| now != then);
-        let own = self.outside.own(now)
-            && !moved
-            && !self.read.reading()
-            && self.read.stamp.is_some()
-            && *stamp != self.read.stamp;
-        if own {
+        let own = self.outside.own(now) && !moved && self.read.stamp.is_some() && *stamp != self.read.stamp;
+        // One that is on its way goes by the stamp it began with.
+        if own && !self.read.reading() {
             self.read.stamp = stamp.clone();
         }
         own
@@ -1079,6 +1101,17 @@ impl Main {
         self.open_key(key, cx);
     }
 
+    /// The pages of `branches` with no pull request are read again: `read_refs` reads those of pull requests alone.
+    pub(super) fn reads_drafts(&mut self, repo: usize, branches: &[String], cx: &mut Context<Self>) {
+        let keys = branches.iter().map(|b| DetailKey::Draft { repo, branch: b.clone() });
+        self.running.follow.moved.extend(keys);
+        let front = self.reading.detail_key.as_ref();
+        if front.is_some_and(|key| self.running.follow.moved.contains(key)) && !self.reading.reading_detail()
+        {
+            self.reload_detail(cx);
+        }
+    }
+
     pub(super) fn open_key(&mut self, key: DetailKey, cx: &mut Context<Self>) {
         match key {
             DetailKey::Pr { repo, id } => self.open_pr(repo, id, cx),
@@ -1282,7 +1315,11 @@ impl Main {
     }
 
     /// An agent wrote a title or a description of the page's: nobody was told, so the page reads it.
-    fn follow_words(&mut self, seen: &[(usize, Option<RepoStamp>, Option<u64>)], cx: &mut Context<Self>) {
+    pub(super) fn follow_words(
+        &mut self,
+        seen: &[(usize, Option<RepoStamp>, Option<u64>)],
+        cx: &mut Context<Self>,
+    ) {
         let (Some(DetailKey::Pr { repo, .. }), Some(Load::Ready(c))) =
             (&self.reading.detail_key, self.reading.detail())
         else {
@@ -1293,7 +1330,13 @@ impl Main {
             self.ops.busy_in(*repo) || self.reading.rereading.is_some() || self.editing.pr_edit.is_some();
         // New commits are offered first, and the text comes with them.
         let offered = self.reading.moved_on.is_some();
-        if !busy && !offered && c.last_read.is_none() && stamp.is_some_and(|s| s.words != c.words_at) {
+        // One the host has just opened was never read: where that failed, asking again is a person's to do.
+        if !busy
+            && !offered
+            && !c.opening
+            && c.last_read.is_none()
+            && stamp.is_some_and(|s| s.words != c.words_at)
+        {
             self.reload_detail(cx);
         }
     }
@@ -1351,6 +1394,14 @@ impl Main {
         let tip = tip.filter(|(k, _)| *k == key).map(|(_, tip)| tip);
         // To a commit the page has: an undo, or a reset.
         let back = tip.as_deref().is_some_and(|tip| c.read_at().is_some_and(|at| !same_commit(at, tip)));
+        // A write of this window moved it, and the page is on its way to where it is.
+        let ours = |tip: &String| {
+            self.reading.rereading.as_ref() == Some(&key)
+                && c.branch().and_then(|b| self.info_of(key.repo(), b)?.facts.head.as_deref()) == Some(tip)
+        };
+        if tip.as_ref().is_some_and(ours) {
+            return;
+        }
         let moved =
             tip.filter(|tip| !c.commits.is_empty() && !c.commits.iter().any(|r| r.commit.sha == *tip));
         match (moved, &key) {
@@ -1399,17 +1450,14 @@ impl Main {
                 .background_executor()
                 .off(move || {
                     session.rescan(&discover(&session.config));
-                    let tips = session.tips();
-                    session.rows_unasked().map(|(rows, branch)| (rows, branch, session.hop(), tips))
+                    here_rows(&session)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 let Some(repo) = this.repos.get_mut(ix).filter(|r| !r.read.overtaken(begun)) else { return };
                 match read {
-                    Ok((rows, branch, hop, tips)) => {
-                        repo.read.hold(Load::Ready(rows));
-                        repo.outside.tips = tips;
-                        (repo.branch, repo.hop) = (Some(Arc::new(branch)), hop);
+                    Ok(here) => {
+                        repo.lay_here(here, false);
                         this.reread_list();
                         crate::frames::notify(cx);
                     }

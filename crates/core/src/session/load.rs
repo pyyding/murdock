@@ -106,9 +106,16 @@ impl PushShown {
     /// Of `commits` (and the commit a page was read at), those the push of `tip` sent or the host
     /// had: `tip` itself and what is under it. Reads git, so never on the window's thread.
     pub fn of_push(git: &Git, tip: &str, commits: impl IntoIterator<Item = String>) -> Self {
+        let commits: Vec<String> = commits.into_iter().collect();
+        let beyond = git.beyond(tip, &commits);
+        let there = |c: &String| match &beyond {
+            Some(beyond) => !beyond.contains(c),
+            None => git.is_ancestor(c, tip),
+        };
         let on_host = commits
-            .into_iter()
-            .filter(|c| crate::git::same_commit(c, tip) || git.is_ancestor(c, tip))
+            .iter()
+            .filter(|c| crate::git::same_commit(c, tip) || there(c))
+            .cloned()
             .chain([tip.to_string()])
             .collect();
         Self { on_host }

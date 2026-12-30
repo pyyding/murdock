@@ -680,6 +680,7 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
     // Somebody may have checked out another since, or the parent in another worktree.
     let on_it = git.current_branch().ok().as_deref() == Some(branch);
     let taken = on_it.then(|| git.checkouts().ok()?.remove(parent)).flatten();
+    let mut gone = false;
     let kept = late.is_some() || meanwhile.is_some() || taken.is_some() || !is_here(parent);
     if !kept
         && on_it
@@ -736,7 +737,10 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
             }
         };
         match deleted {
-            Ok(()) => log.push(format!("{branch} deleted (was {})", twelve(&plan.tip))),
+            Ok(()) => {
+                gone = true;
+                log.push(format!("{branch} deleted (was {})", twelve(&plan.tip)));
+            }
             Err(e) => {
                 let Some(why) = taken_up() else {
                     return by_hand(log, &format!("deleting {branch}"), e, &plan.deeds);
@@ -806,7 +810,8 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
     log.extend(went.flat_map(|w| w.lines()));
     log.extend(links::told(forge, plan.link.as_ref(), None));
     Ok(match wrong.is_empty() {
-        true => Report::ok(log),
+        // Every pull request it closes was closed by now.
+        true => Report { gone, ..Report::ok(log) },
         false => Report::stopped(log, stops(Vec::new(), wrong)),
     })
 }

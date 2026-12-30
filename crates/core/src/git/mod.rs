@@ -1328,6 +1328,16 @@ impl Git {
         self.has_ancestor(ancestor, descendant) == Some(true)
     }
 
+    /// Those of `commits` and under them that are not `tip` or under it. None where git has not all of them.
+    pub fn beyond(&self, tip: &str, commits: &[String]) -> Option<HashSet<String>> {
+        if !is_full_id(tip) || !commits.iter().all(|c| is_full_id(c)) {
+            return None;
+        }
+        let asked: String = commits.iter().chain([&format!("^{tip}")]).map(|c| format!("{c}\n")).collect();
+        let listed = self.run_with_stdin(&args!["rev-list", "--stdin"], &asked).ok()?;
+        Some(listed.lines().map(str::to_string).collect())
+    }
+
     /// None where git gave no answer.
     fn has_ancestor(&self, ancestor: &str, descendant: &str) -> Option<bool> {
         let ids = is_full_id(ancestor) && is_full_id(descendant);

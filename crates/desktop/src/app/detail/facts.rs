@@ -152,7 +152,7 @@ pub struct ChangeBits {
     pub facts: Div,
     pub(in crate::app) actions: Vec<Part>,
     #[cfg(test)]
-    named: Vec<String>,
+    pub(super) named: Vec<String>,
 }
 
 impl Main {

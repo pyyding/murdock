@@ -85,7 +85,7 @@ impl Clean {
         self.list.clone()
     }
 
-    fn verb(&self) -> SharedString {
+    pub(super) fn verb(&self) -> SharedString {
         match self.picked.len() {
             0 => "Delete branches".into(),
             n => deletes(n),
@@ -249,6 +249,7 @@ pub(super) fn clean_modal(card: &FlowCard, clean: &Clean, t: &Theme, cx: &mut Co
         .child(crate::scroll::whole(t.elevated, list, &clean.list))
         .action(
             button("flow-cancel", "Cancel")
+                .room_for(LEAVES)
                 .small()
                 .outlined()
                 .shortcut("back")
@@ -256,7 +257,7 @@ pub(super) fn clean_modal(card: &FlowCard, clean: &Clean, t: &Theme, cx: &mut Co
         )
         .action(
             button("flow-run", clean.verb())
-                .room_for(card.may_say.clone())
+                .room_for(card.room(clean.verb()))
                 .primary()
                 .small()
                 .pressed(clean.all.is_none() && card.plan.is_none())

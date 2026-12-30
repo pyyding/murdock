@@ -47,6 +47,13 @@ pub(super) fn bars(t: &Theme, lines: usize, site: &'static str) -> impl Iterator
     })
 }
 
+/// The tasks a pull request names, before they are read.
+pub(super) fn tasks_coming(t: &Theme, named: usize) -> Div {
+    // A task has its summary under it.
+    let task = |bar: Div| div().h(px(2. * LINE_H + 8.)).child(bar);
+    side_group(t, format!("Tasks · {named}")).children(bars(t, named, "change").map(task))
+}
+
 impl Main {
     /// Before every frame: the page being read as the list has it, and how the one that is read was laid out.
     pub(super) fn early_follows(&mut self) {
@@ -73,7 +80,9 @@ impl Main {
                     });
                 }
             }
-            Some(Load::Ready(c)) if c.pr.as_ref().is_some_and(|pr| pr.state == PrState::Open) => {
+            Some(Load::Ready(c))
+                if !c.opening && c.pr.as_ref().is_some_and(|pr| pr.state == PrState::Open) =>
+            {
                 let was = self.reading.laid.get(&repo).copied().unwrap_or_default();
                 let rules = self.rule_lines(c).unwrap_or(was.rules);
                 let (builds, links) = build_lines(&c.builds);
@@ -103,19 +112,18 @@ impl Main {
         repo.and_then(|repo| self.reading.laid.get(&repo).copied()).unwrap_or_default()
     }
 
+    /// The builds before they are read, with the room of those on the page read last.
+    pub(super) fn builds_coming(&self, t: &Theme) -> Div {
+        let laid = self.laid();
+        let links = div().h(px(laid.links as f32 * LINE_H));
+        side_group(t, "Builds").children(bars(t, laid.builds, "change")).child(links)
+    }
+
     /// The groups that only the read brings. One that is not open may have no builds, and gets none.
     pub(super) fn groups_coming(&self, open: bool, t: &Theme) -> Groups {
-        let laid = self.laid();
         let named = self.early().map_or(0, |c| c.tasks.keys.len());
-        let tasks = (named > 0).then(|| {
-            // A task has its summary under it.
-            let task = |bar: Div| div().h(px(2. * LINE_H + 8.)).child(bar);
-            side_group(t, format!("Tasks · {named}")).children(bars(t, named, "change").map(task))
-        });
-        let builds = open.then(|| {
-            let links = div().h(px(laid.links as f32 * LINE_H));
-            side_group(t, "Builds").children(bars(t, laid.builds, "change")).child(links)
-        });
+        let tasks = (named > 0).then(|| tasks_coming(t, named));
+        let builds = open.then(|| self.builds_coming(t));
         let code = side_group(t, "Code").children(bars(t, 1, "change"));
         Groups { builds, tasks, code: Some(code), ..Groups::default() }
     }
