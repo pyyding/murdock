@@ -21,9 +21,9 @@ use std::{cell::Cell, collections::HashSet, ops::Range, rc::Rc, sync::Arc};
 pub struct InRepo {
     /// The file that is read now.
     pub front: Option<gpui::SharedString>,
-    /// Its files stand on the page's own ground, beside a text and not beside code.
-    pub ground: Option<gpui::Hsla>,
-    pub find: Handler<()>,
+    /// Its files stand on the page's own ground, in the page's colours and not the code's.
+    pub page: crate::theme::Theme,
+    pub branch: gpui::SharedString,
 }
 
 pub struct PageData {

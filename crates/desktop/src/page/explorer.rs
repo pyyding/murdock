@@ -1,6 +1,8 @@
 use super::{
     data::{PageData, PageHandlers},
-    layout::{CARET_W, INNER_RADIUS, TREE_INDENT, TREE_PAD, explorer_w},
+    layout::{
+        BAR_ROOM, CARET_GAP, CARET_W, INNER_RADIUS, ROW_END, TREE_INDENT, TREE_PAD, explorer_w, indent_in,
+    },
     model::{FileRow, Section, StepPane},
     tree::{shown_rows, stands_at},
 };
@@ -12,7 +14,7 @@ use crate::{
     change::{status_name, status_tag},
     icon::{self, Icon},
     scroll,
-    ui::{Tips, Tone, control, dot, key_ring},
+    ui::{Tips, Tone, control, dot, fade_top, key_ring},
 };
 use gpui::prelude::*;
 use gpui::{
@@ -28,15 +30,19 @@ pub(super) fn explorer(
     open: &StepPane,
     step: usize,
 ) -> Div {
+    let repo = d.in_repo.as_ref();
+    let code = repo.map_or(code, |repo| &repo.page);
     let scroll = d.files_scroll.get(step).cloned();
     let mut list = div()
         .id(("files", step))
         .role(Role::Tree)
-        .aria_label(if d.browsing || d.in_repo.is_some() { "Repository files" } else { "Changed files" })
+        .aria_label(if d.browsing || repo.is_some() { "Repository files" } else { "Changed files" })
         .size_full()
         .flex()
         .flex_col()
         .py_1()
+        // Its bar stands beside the rows.
+        .when(repo.is_some(), |l| l.pr(px(BAR_ROOM)))
         .overflow_y_hidden()
         .when_some(scroll.clone(), |l, h| l.track_scroll(&h))
         .type_size(Size::Small);
@@ -58,12 +64,16 @@ pub(super) fn explorer(
     list = list.child(div().flex_shrink_0().h(px(window.start as f32 * ROW_H)));
     for &row in &rows[window.clone()] {
         let Some(node) = s.tree.get(row) else { continue };
+        let indent = match repo {
+            Some(_) => indent_in(explorer_w(), node.depth),
+            None => node.depth as f32 * TREE_INDENT,
+        };
         let active = node.file.is_some() && node.file == open.active;
         let stands = stands == Some(row);
         let keyed = stands && d.in_tree.is_some_and(|by_keys| by_keys || !active);
         let drawn = match node.file {
             None if node.leaf => {
-                let lit = d.in_repo.as_ref().is_some_and(|r| r.front.as_ref() == Some(&node.path));
+                let lit = repo.is_some_and(|r| r.front.as_ref() == Some(&node.path));
                 path_row(code, node, row, lit, step, &h.step)
             }
             Some(file) => {
@@ -87,7 +97,8 @@ pub(super) fn explorer(
             }
             None => dir_row(code, node, row, open.folded.contains(&row), step, &h.step),
         };
-        let drawn = drawn.when(stands, |row| row.aria_active_descendant());
+        let drawn = drawn.pl(px(TREE_PAD + indent)).when(stands, |row| row.aria_active_descendant());
+        let drawn = drawn.when(repo.is_some(), |row| row.rounded_md());
         list = list.child(drawn.relative().children(keyed.then(|| key_ring(code).left(px(1.)).rounded_sm())));
     }
     list = list.child(div().flex_shrink_0().h(px((rows.len() - window.end) as f32 * ROW_H)));
@@ -96,12 +107,24 @@ pub(super) fn explorer(
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .bg(d.in_repo.as_ref().and_then(|r| r.ground).unwrap_or(code.surface))
-        .rounded_l(px(INNER_RADIUS))
-        .map(|e| match &d.in_repo {
-            Some(repo) => e.child(find_a_file(code, &repo.find)),
-            None => e.child(browse_tabs(code, d.browsing, &d.switch, &h.step)),
+        .when(repo.is_none(), |e| {
+            e.bg(code.surface)
+                .rounded_l(px(INNER_RADIUS))
+                .child(browse_tabs(code, d.browsing, &d.switch, &h.step))
         })
+        .children(repo.filter(|_| s.tree.is_empty()).map(|repo| {
+            let says = crate::select::label(format!("No files on {}", repo.branch));
+            div()
+                .debug_selector(|| "no-files".into())
+                .flex()
+                .items_center()
+                .h(px(TREE_TOP + ROW_H))
+                .pt(px(TREE_TOP))
+                .pl(px(TREE_PAD + CARET_W + CARET_GAP))
+                .type_size(Size::Small)
+                .text_color(code.text_muted)
+                .child(says)
+        }))
         .child(
             div()
                 .relative()
@@ -109,18 +132,9 @@ pub(super) fn explorer(
                 .min_h_0()
                 .child(list)
                 .child(grown.absolute().size_full())
+                .children(repo.filter(|_| down > 0.).map(|repo| fade_top(repo.page.background, TREE_FADE)))
                 .children(scroll.map(|h| scroll::bar(code, &h, ("files-bar", step)))),
         )
-}
-
-/// It looks like the field it opens: the box, inside this repository.
-fn find_a_file(code: &Theme, find: &Handler<()>) -> Div {
-    let find = find.clone();
-    let field =
-        crate::ui::search_field(code, false, div().text_color(code.text_placeholder).child("Find a file"));
-    let field = crate::ui::control(code, field.id("find-a-file").cursor_text());
-    let field = field.named(Role::Button, Some("Find a file".into()));
-    div().flex_none().p(px(TREE_PAD)).child(field.on_click(move |_, window, cx| find(&(), window, cx)))
 }
 
 /// One stop of Tab, on the one that is chosen: the arrows go from one to the other.
@@ -176,6 +190,9 @@ const TREE_OVERSCAN: usize = 12;
 
 const TREE_TOP: f32 = 4.;
 
+/// Less than the air over a name in its row: the first one that is whole is not dimmed.
+const TREE_FADE: f32 = 8.;
+
 fn tree_window(top: f32, height: f32, len: usize) -> std::ops::Range<usize> {
     let height = if height > 0. { height } else { 1200. };
     let first = ((top - TREE_TOP).max(0.) / ROW_H) as usize;
@@ -210,9 +227,8 @@ fn tree_row(code: &Theme, step: usize, row: usize, node: &FileRow, caret: Option
         .debug_selector(move || format!("tree-{row}"))
         .flex()
         .items_center()
-        .gap_1()
-        .pl(px(TREE_PAD + node.depth as f32 * TREE_INDENT))
-        .pr_2()
+        .gap(px(CARET_GAP))
+        .pr(px(ROW_END))
         .h(px(ROW_H))
         .flex_shrink_0()
         .cursor_pointer()

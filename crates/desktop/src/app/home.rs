@@ -10,7 +10,7 @@ use crate::{
     ui::{Button, SMALL_PAD, button},
 };
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, div, px};
 
 /// The sections of Settings.
 const NAV_W: f32 = 232.;
@@ -19,6 +19,8 @@ pub(super) const PAGE_MIN: f32 = 560.;
 /// The list's column, and what is kept free at its sides in a narrower window.
 const HOME_W: f32 = 800.;
 const HOME_SIDE: f32 = 24.;
+/// A narrower window has the magnifier alone. The path is not asked, so a longer one moves nothing.
+const FIND_SAYS_FROM: f32 = 640.;
 /// The repository picker in the strip, its name cut past this.
 pub(super) const PICKER_W: f32 = 260.;
 
@@ -99,6 +101,23 @@ impl Main {
             .on_click(cx.listener(|this, _, window, cx| this.open_settings(None, window, cx)))
     }
 
+    /// The box inside the repository in front, whose files stand under the strip. One with no file has nothing to find.
+    pub(super) fn find_way(&self, cx: &mut Context<Self>) -> Option<Button> {
+        self.reading.on_repo().filter(|_| !self.covered())?;
+        match self.reading.detail()? {
+            Load::Failed(_) => return None,
+            Load::Ready(c) if c.repo.as_ref().is_some_and(|page| page.paths.is_empty()) => return None,
+            _ => {}
+        }
+        const FIND: &str = "Find a file";
+        let says = if self.reading.window_w < FIND_SAYS_FROM { "" } else { FIND };
+        let find = button("find-a-file", says).icon(Icon::Search).spoken(FIND).tooltip(FIND);
+        Some(
+            find.shortcut("palette")
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.find_in_repo(window, cx))),
+        )
+    }
+
     /// The window's own way in the strip, before its close: the logs, where something stands in the corner they float
     /// in.
     pub(super) fn window_ways(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -109,7 +128,10 @@ impl Main {
         let logs =
             !self.corner_free() && self.path().is_none() && (self.settings.is_none() || self.at_work());
         let logs = logs.then(|| self.logs_way(t, cx)).flatten();
-        Some(div().flex().flex_none().items_center().pl(px(SHEET_GAP)).children(logs))
+        let find = self.find_way(cx);
+        Some(
+            div().flex().flex_none().items_center().gap_0p5().pl(px(SHEET_GAP)).children(find).children(logs),
+        )
     }
 
     /// Whether nothing is written in the window's bottom left corner: the list, History and a pull request's page

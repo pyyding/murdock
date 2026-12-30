@@ -48,8 +48,10 @@ Normative for the pull request page and the window's top strip (2026-12-17), and
   says nesting and nothing else: one step is `detail::side::INDENT` (a mark and its gap, 20 px). Measured
   as gpui lays it out in `detail::side::measure`.
 - **A repository's page** (2026-12-23) stands on the same edges: the code page's file tree where a file has it too, so
-  nothing moves as one opens, the README in the description's column, and the pull requests and tags as side rows, 264 wide.
-  Where there is no room for those beside the README they go under it.
+  nothing moves as one opens, the README in the description's column, and the pull requests and tags as side rows, 264 wide,
+  a title on two lines at most. Where there is no room for those beside the README they go under it, the branches under
+  the line of trunk. The tree starts right under the strip, on the page's ground in both, and its names fade in there. "Find a file" stands in
+  the strip. Deep folders indent less in a narrow tree, so 112 stay for a name.
 - **Space, not lines.** Sections, the page's head and its body, and groups of the side column are parted by
   space. A line is drawn only through `crate::rule`, for one of its closed list of reasons (`rule::Parts`):
   a bar over its content, two panes side by side, items inside one card, the author's

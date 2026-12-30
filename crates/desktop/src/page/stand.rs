@@ -21,14 +21,17 @@ const HALVES_FROM: f32 = 600.;
 
 /// The ways at the right of a repository's page, between them and the text, and between their groups.
 pub const WAYS_W: f32 = 264.;
-pub const WAYS_ASIDE: f32 = 40.;
+pub const WAYS_ASIDE: f32 = 48.;
 pub const WAYS_GAP: f32 = 24.;
 /// The least the text keeps with the ways beside it. With less they go under it.
 const TEXT_LEAST: f32 = 520.;
 
+/// The line between the files and the page.
+const SEAM: f32 = 1.;
+
 /// The same for a repository's page, whose files stand left of it and take `files` of the window.
 pub fn stand_by_files(window: f32, files: f32) -> Stand {
-    let room = window - files;
+    let room = window - files - SEAM;
     let whole = room - 2. * PAD;
     let beside = whole >= TEXT_LEAST + WAYS_ASIDE + WAYS_W;
     let text = if beside { whole - WAYS_ASIDE - WAYS_W } else { whole };

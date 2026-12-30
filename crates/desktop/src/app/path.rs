@@ -39,6 +39,8 @@ enum Here {
 const PAD: f32 = 6.;
 /// A title no number stands before is cut to this.
 const TITLE_LEAST: f32 = 48.;
+/// What is left of a file's path before the repository's name is cut.
+const PATH_LEAST: f32 = 96.;
 
 impl Main {
     /// None where the strip is not a path: on the list, a pull request's own page, and any page's code.
@@ -48,12 +50,13 @@ impl Main {
         }
         let key = self.reading.detail_key.as_ref()?;
         if let DetailKey::Repo { file, .. } = key {
-            // The repository's own name stands before it (`repo_way`).
             let here = Here::Words(file.clone()?.into());
             return Some(Path { above: Vec::new(), here });
         }
         let (ChangeKey::Commit { .. } | ChangeKey::Tag { .. }) = key.change() else { return None };
-        let up: Vec<_> = std::iter::successors(self.above_of(key), |key| self.above_of(key)).collect();
+        let mut up: Vec<_> = std::iter::successors(self.above_of(key), |key| self.above_of(key)).collect();
+        // The repository's own name stands before the path, and goes to its page (`repo_way`).
+        up.retain(|key| !matches!(key, DetailKey::Repo { .. }));
         let under_tags = matches!(up.last().unwrap_or(key), DetailKey::Tag { .. });
         let tags = under_tags.then_some(Above::Tags);
         let above = tags.into_iter().chain(up.into_iter().rev().map(Above::Page)).collect();
@@ -65,9 +68,16 @@ impl Main {
         Some(Path { above, here })
     }
 
-    /// Over a file of a repository its name goes to its page, and not to the list as it does elsewhere.
+    /// The repository whose page is over what is in front.
+    fn under_repo(&self) -> Option<usize> {
+        let front = self.reading.detail_key.as_ref()?;
+        let top = std::iter::successors(self.above_of(front), |key| self.above_of(key)).last()?;
+        matches!(top, DetailKey::Repo { .. }).then(|| top.repo())
+    }
+
+    /// Over a file of a repository, or a commit opened from its page, its name goes to its page, and not to the list as it does elsewhere.
     pub(super) fn repo_way(&self, t: &Theme, most: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let Some(DetailKey::Repo { repo, file: Some(_) }) = self.reading.detail_key else { return None };
+        let repo = self.under_repo()?;
         let named = &self.repos.get(repo)?.session.repo;
         let name = SharedString::from(named.repo.clone());
         let picture = self.who.repo_logos.get(&named.full_name().to_ascii_lowercase());
@@ -107,6 +117,7 @@ impl Main {
 
     pub(super) fn path_parts(&self, path: Path, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let sign = || icon::draw(Icon::ChevronRight, t.text_placeholder).size(px(icon::SIZE_SM)).flex_none();
+        let of_repo = self.reading.on_repo().is_some();
         let mut parts = Vec::new();
         for (ix, above) in path.above.into_iter().enumerate() {
             let (number, title) = match &above {
@@ -152,7 +163,9 @@ impl Main {
         }
         // A file's path is the only one of these that can be longer than the strip.
         let words = |says| {
+            // It is cut before the repository's name gives way.
             let here = div().debug_selector(|| "path-here".into()).min_w_0().overflow_hidden();
+            let here = here.when(of_repo, |d| d.flex_shrink(10_000_000.).min_w(px(PATH_LEAST)));
             here.text_ellipsis_start().px(px(PAD)).whitespace_nowrap().text_color(t.text_muted).child(says)
         };
         let here = match path.here {
@@ -230,6 +243,7 @@ mod tests {
                 cx.simulate_resize(size(px(2000.), px(900.)));
                 cx.run_until_parked();
                 let whole = ["place-picker", "path-part-0"].map(|part| at(cx, part).size.width);
+                let hash = at(cx, here).size.width;
                 let least = main.read_with(cx, |m, cx| px(m.word_w(&"#101".into(), cx) + 2. * PAD));
                 let mut had = [px(0.); 2];
                 for w in (300..=1500).step_by(10) {
@@ -243,6 +257,8 @@ mod tests {
                     assert!(title >= least, "its number is cut at {w}: {title}");
                     let cut = whole[0] - name > px(0.5);
                     assert!(!cut || title - least < px(1.), "the name is cut at {w} before {title}");
+                    let kept = of > 0 || hash - row[3].size.width < px(1.);
+                    assert!(kept || title - least < px(1.), "the hash is cut at {w} before {title}");
                     let arrows = of <= 1 || cx.debug_bounds("commit-previous").is_some();
                     assert!(arrows || name <= px(PICTURE), "no arrows at {w}, and the name is {name}");
                     assert!(name >= had[0] && title >= had[1], "{name} and {title} at {w}, after {had:?}");

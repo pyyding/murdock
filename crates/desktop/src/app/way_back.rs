@@ -126,18 +126,20 @@ impl Main {
         self.above_of(self.reading.detail_key.as_ref()?)
     }
 
-    /// The page over `key` in its path: over a commit the pull request or the tag it was opened from, over the changes of
+    /// The page over `key` in its path: over a commit the pull request, the tag or the repository's page
+    /// it was opened from, the nearest, over the changes of
     /// one kind all of them, over a file its repository, and none for the list, whatever a pull request was opened from.
     pub(super) fn above_of(&self, key: &DetailKey) -> Option<DetailKey> {
         match key {
             DetailKey::Kind { of, .. } => Some(of.clone().into()),
             DetailKey::Commit { repo, .. } | DetailKey::Uncommitted { repo, .. } => {
-                let theirs = |key: &DetailKey| {
-                    let holds =
-                        matches!(key, DetailKey::Pr { .. } | DetailKey::Draft { .. } | DetailKey::Tag { .. });
-                    key.repo() == *repo && holds
+                let holds = |key: DetailKey| match key {
+                    DetailKey::Pr { .. } | DetailKey::Draft { .. } | DetailKey::Tag { .. } => Some(key),
+                    DetailKey::Repo { repo, .. } => Some(DetailKey::Repo { repo, file: None }),
+                    _ => None,
                 };
-                self.way().into_iter().map(|(_, key)| key).find(theirs)
+                let way = self.way().into_iter().map(|(_, key)| key);
+                way.filter(|key| key.repo() == *repo).find_map(holds)
             }
             DetailKey::Repo { repo, file: Some(_) } => Some(DetailKey::Repo { repo: *repo, file: None }),
             DetailKey::Pr { .. }
@@ -341,8 +343,8 @@ mod tests {
 
     /// The law: the strip's arrow, Escape and the path go one page up, from every page, in whichever tab it stands,
     /// and where the button says: from a commit to the pull request or the tag it was opened from, from those to
-    /// the list, whatever they were opened from, from a file to its repository's page and from there to the list. The
-    /// mouse's button and a swipe go one page back the way the person came.
+    /// the list, whatever they were opened from, from a file to its repository's page and from there to the list. A commit opened from
+    /// the repository's page goes back there, whatever stood before it. The mouse's button and a swipe go one page back the way the person came.
     /// Code goes to its own page first. Code and Settings are not swiped away. One of a stack takes the
     /// place of another, and is no step of the way. Forward goes the steps again that were gone back, until another
     /// page is opened.
@@ -514,30 +516,31 @@ mod tests {
                             cx.simulate_mouse_down(point(px(400.), px(400.)), button, Modifiers::none());
                         }
                     }
+                    // A commit stands under the nearest page that can hold it. A file's place there is its repository's.
+                    let holds = |key: &DetailKey| !matches!(key, DetailKey::Commit { .. });
+                    let last = was.pages.last();
+                    let commit = matches!(last, Some(DetailKey::Commit { .. }));
+                    let holder = if commit { was.pages.iter().rfind(|key| holds(key)) } else { last };
+                    let to_trunk = match holder {
+                        Some(DetailKey::Repo { file, .. }) => commit || file.is_some(),
+                        _ => false,
+                    };
                     match () {
                         _ if was.settings => walked.settings = false,
                         _ if was.history => walked.history = false,
                         _ if over => {}
                         // A file that was not come to from its repository's page goes, and the page has its place.
-                        _ if way.climbs()
-                            && matches!(was.pages.last(), Some(DetailKey::Repo { file: Some(_), .. }))
-                            && !was.pages.contains(&trunk) =>
-                        {
+                        _ if way.climbs() && to_trunk && !was.pages.contains(&trunk) => {
                             walked.pages.pop();
                             walked.pages.push(trunk);
                             walked.ahead.clear();
                         }
                         _ => {
-                            let commit = matches!(was.pages.last(), Some(DetailKey::Commit { .. }));
-                            let page =
-                                |key: &DetailKey| matches!(key, DetailKey::Pr { .. } | DetailKey::Tag { .. });
-                            let file =
-                                matches!(was.pages.last(), Some(DetailKey::Repo { file: Some(_), .. }));
                             let left = match way.climbs() {
-                                true if file => {
+                                true if to_trunk => {
                                     was.pages.iter().rposition(|p| *p == trunk).map_or(0, |at| at + 1)
                                 }
-                                true if commit => was.pages.iter().rposition(page).map_or(0, |at| at + 1),
+                                true if commit => was.pages.iter().rposition(holds).map_or(0, |at| at + 1),
                                 true => 0,
                                 false => was.pages.len().saturating_sub(1),
                             };
@@ -754,6 +757,16 @@ mod tests {
                 Act::Repo(Some("a.rs"), false),
                 Act::Back(way),
             ];
+            crate::app::keyboard::tests::as_the_window(|cx| one_page_back(cx, &acts));
+        }
+    }
+
+    /// The tag was opened first, and has nothing to do with the commit.
+    #[test]
+    fn a_commit_of_the_repository_goes_up_to_it_and_not_to_a_tag_seen_before() {
+        for way in [Way::Strip, Way::Path, Way::Escape] {
+            let acts =
+                [Act::Tag(0, false), Act::Repo(None, false), Act::Commit(0, false, true), Act::Back(way)];
             crate::app::keyboard::tests::as_the_window(|cx| one_page_back(cx, &acts));
         }
     }

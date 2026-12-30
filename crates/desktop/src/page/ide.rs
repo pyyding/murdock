@@ -177,22 +177,33 @@ pub fn editor(
         .relative()
         .flex()
         .items_stretch()
-        .rounded(px(IDE_RADIUS))
-        .overflow_hidden()
-        .bg(code.editor)
+        // A repository's files stand beside the card, and not in it.
+        .when(d.in_repo.is_none(), |f| f.rounded(px(IDE_RADIUS)).overflow_hidden().bg(code.editor))
         .map(|f| match d.fills {
             true => f.flex_1().min_h_0(),
             // grid: the card's 1 px border, kept inside it.
             false => f.p(px(1.)),
         });
     let line = crate::rule::line(Along::Down, Parts::Panes).bg(code.border);
-    frame = frame.child(files).child(line).child(pane);
+    frame = match d.in_repo.is_some() {
+        true => {
+            let pane = pane.bg(code.editor).rounded_r(px(IDE_RADIUS)).overflow_hidden();
+            // Down to where the page beside a README ends, so the tree stands still as a file opens.
+            frame.child(files.mb(px(-crate::app::SHEET_GAP))).child(line).child(pane)
+        }
+        false => frame.child(files).child(line).child(pane),
+    };
     let edge = px(explorer_w() + if d.fills { 0. } else { 1. } - (HANDLE_W - 1.) / 2.);
     let grip = handle(code, step, &h.step);
     frame = frame.child(grip.left(edge));
     // Drawn last: no fill covers it. Alone in the window it has no other to be told from.
     let edge = if focused && !d.fills { code.border_focused } else { code.border };
-    frame = frame.child(div().absolute().inset_0().rounded(px(IDE_RADIUS)).border_1().border_color(edge));
+    let edge = div().absolute().inset_0().border_1().border_color(edge);
+    frame = frame.child(match d.in_repo.is_some() {
+        // Its left side is the line beside the tree.
+        true => edge.left(px(explorer_w())).rounded_r(px(IDE_RADIUS)),
+        false => edge.rounded(px(IDE_RADIUS)),
+    });
     let focus = h.step.clone();
     frame.interactivity().capture_any_mouse_down(move |ev, window, cx| {
         if !crate::popup::taken(ev, window) {

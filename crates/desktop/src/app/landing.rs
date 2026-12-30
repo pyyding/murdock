@@ -6,6 +6,10 @@ use murdock_core::{
 };
 
 use super::menu::MenuAct;
+
+/// How many go, and which, is for its window to say.
+pub(super) const CLEAN_UP: &str = "Clean up branches…";
+
 impl crate::app::Repos {
     pub(super) fn trunk_of(&self, repo: usize) -> Option<String> {
         self.get(repo)?.branch.as_ref().map(|st| st.trunk.clone())
@@ -55,12 +59,13 @@ impl Main {
         self.stack_op(repo, StackOp::CleanUp { trunk, branches }, cx)
     }
 
+    /// Whether a clean-up would find a branch to delete.
+    pub(super) fn cleans_up(&self, repo: usize) -> bool {
+        self.repos.trunk_of(repo).is_some() && !self.residue_of(repo).is_empty()
+    }
+
     pub(super) fn clean_up_item(&self, repo: usize) -> Option<(SharedString, MenuAct)> {
-        let n = self.residue_of(repo).len();
-        (n > 0 && self.repos.trunk_of(repo).is_some()).then(|| {
-            let label = format!("Clean up {n} finished branch{}…", if n == 1 { "" } else { "es" });
-            (label.into(), MenuAct::CleanUp(repo))
-        })
+        self.cleans_up(repo).then(|| (CLEAN_UP.into(), MenuAct::CleanUp(repo)))
     }
 
     pub(super) fn tell_settings_repos(&mut self) {

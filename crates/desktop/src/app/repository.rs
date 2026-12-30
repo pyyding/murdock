@@ -12,13 +12,14 @@ use super::{
 };
 use crate::{
     change::{Change, Outside},
+    icon::{self, Icon},
     off::Off,
     page,
     repo_page::RepoPage,
     select,
     theme::{Theme, mono},
     typo::{Role, Size, Typeset},
-    ui::{Tips, control, held_back, skeleton_list},
+    ui::{Tips, control, held_back, skeleton_block_at, skeleton_list},
     when,
 };
 use gpui::prelude::*;
@@ -34,6 +35,12 @@ use murdock_core::{
 };
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
+/// The line of trunk, as high as the branches beside it.
+const TRUNK_H: f32 = BRANCHES_H;
+/// Where the branches stand under the line of trunk, as there is no room for them beside it.
+const BRANCHES_UNDER: f32 = 8.;
+const BRANCHES_H: f32 = 20.;
+const README_UNDER: f32 = 20.;
 const IN_FLIGHT_SHOWN: usize = 5;
 const MERGED_SHOWN: usize = 3;
 const TAGS_SHOWN: usize = 3;
@@ -51,6 +58,8 @@ pub(super) struct Held {
     tree: ScrollHandle,
     /// As the clone was when its trunk was looked at last.
     stamp: Option<RepoStamp>,
+    /// Whether a clean-up would find a branch to delete.
+    cleans: bool,
     in_flight: Vec<Way>,
     flying: usize,
     /// None until the host has said, or could not.
@@ -106,12 +115,18 @@ pub(super) struct TrunkSeen {
     repo: usize,
     stamp: Option<RepoStamp>,
     at: Option<TrunkAt>,
+    here: Option<InClone>,
 }
 
 impl TrunkLook {
     pub(super) fn look(self) -> Option<TrunkSeen> {
         let stamp = self.session.repo_stamp();
-        (stamp != self.was).then(|| TrunkSeen { repo: self.repo, stamp, at: self.session.trunk_at().ok() })
+        (stamp != self.was).then(|| TrunkSeen {
+            repo: self.repo,
+            stamp,
+            at: self.session.trunk_at().ok(),
+            here: InClone::read(&self.session),
+        })
     }
 }
 
@@ -149,12 +164,13 @@ impl super::state::OnScreen {
         }
     }
 
-    /// The tree stands as the last page of this repository left it, with the file in front in sight.
+    /// The tree stands as the last page of this repository left it. A file or a folder that was opened is brought in
+    /// sight, and never the README the page has by itself.
     pub(super) fn lay_tree(&mut self) {
         let Some(repo) = self.on_repo() else { return };
         let Some(Load::Ready(c)) = self.detail.as_ref().map(|d| &d.state) else { return };
         let Some(page) = c.repo.clone() else { return };
-        let front = c.front_in_repo();
+        let front = c.file_list.first().map(|f| f.path.clone());
         let held = self.trunks.entry(repo).or_insert_with(|| Held::new(page.clone()));
         if !Arc::ptr_eq(&held.page, &page) {
             held.folded = page::folds_moved(&held.page.tree, &page.tree, &held.folded);
@@ -192,6 +208,7 @@ impl Held {
             page,
             tree: ScrollHandle::new(),
             stamp: None,
+            cleans: false,
             in_flight: Vec::new(),
             flying: 0,
             merged: None,
@@ -378,6 +395,11 @@ impl Main {
         let front = self.reading.on_repo() == Some(seen.repo) && !self.reading.reading_detail();
         let Some(held) = self.reading.trunks.get_mut(&seen.repo).filter(|_| front) else { return };
         held.stamp = seen.stamp;
+        // Branches and tags made or deleted since, by a clean-up say.
+        if seen.here.is_some() {
+            held.here = seen.here;
+            crate::frames::notify(cx);
+        }
         if seen.at.is_some_and(|at| at != held.page.at) {
             tracing::info!(target: "murdock::ui", "trunk moved; its page is read again");
             self.reload_detail(cx);
@@ -389,8 +411,9 @@ impl Main {
         let Some(repo) = self.reading.on_repo().filter(|repo| self.reading.trunks.contains_key(repo)) else {
             return;
         };
-        let ways = self.ways_of(repo);
+        let (ways, cleans) = (self.ways_of(repo), self.cleans_up(repo));
         if let Some(held) = self.reading.trunks.get_mut(&repo) {
+            held.cleans = cleans;
             held.flying = ways.len();
             held.in_flight = ways.into_iter().take(IN_FLIGHT_SHOWN).collect();
         }
@@ -523,24 +546,80 @@ impl Change {
     }
 }
 
-/// A row at the right: the number, the title cut to the room, and a word at the edge.
-fn way_line(t: &Theme, number: Option<u64>, title: SharedString, trail: AnyElement) -> side::Line {
-    let number = number.map(|n| div().flex_none().text_color(t.text_muted).child(format!("#{n}")));
-    let title = div().min_w_0().truncate().child(title);
-    side::Line::new(div().flex().gap_2().min_w_0().children(number).child(title)).trail(trail)
+/// What is short of its group's widest number starts its title where that one's does.
+const NUMBER_W: f32 = 28.;
+
+/// A row at the right: the number, two lines of the title, and a word at the edge. `widest` is the longest number of
+/// its group, and none where nothing in it has one.
+fn way_line(
+    t: &Theme,
+    number: Option<u64>,
+    widest: Option<u64>,
+    title: SharedString,
+    trail: AnyElement,
+) -> side::Line {
+    let number = widest.map(|widest| {
+        let slot = div().relative().flex_none().min_w(px(NUMBER_W)).pr_2().text_color(t.text_muted);
+        // Not drawn: it holds the place the widest number takes.
+        slot.child(div().invisible().child(format!("#{widest}")))
+            .children(number.map(|n| div().absolute().top_0().left_0().child(format!("#{n}"))))
+    });
+    let words = div().id("title").flex_1().min_w_0().line_clamp(2).child(title.clone()).tip_when_cut(title);
+    side::Line::new(div().flex().min_w_0().children(number).child(words)).wrap().trail(trail)
 }
 
 impl Main {
+    /// The page's own frame, so what comes stands where this stood.
     pub(super) fn repo_loading(&self, t: &Theme) -> AnyElement {
-        let rows = div().child(skeleton_list(t, 12, super::ITEM_H, "change"));
-        let ground = div().flex_1().min_h_0().overflow_hidden().bg(t.background);
-        ground.child(held_back("repo-loading", rows)).into_any_element()
+        let bar = |w: f32, h: f32| skeleton_block_at(t, "change").w(px(w)).h(px(h)).max_w_full();
+        let row = |ix: usize| {
+            let name = bar([88., 64., 112., 72.][ix % 4], 10.);
+            div().flex().items_center().h(px(crate::theme::ROW_H)).pl(px(page::TREE_PAD)).child(name)
+        };
+        let tree = div().w(px(page::explorer_w())).flex_none().pt_1().children((0..12).map(row));
+        let line = crate::rule::line(crate::rule::Along::Down, crate::rule::Parts::Panes).bg(t.code().border);
+        let stand = self.reading.stand();
+        let text = div()
+            .w(px(stand.text))
+            .flex()
+            .flex_col()
+            .pt(px(super::detail::read::TOP))
+            .child(
+                div()
+                    .debug_selector(|| "trunk-line-comes".into())
+                    .flex()
+                    .items_center()
+                    .h(px(TRUNK_H))
+                    .child(bar(360., 10.)),
+            )
+            .when(!stand.beside, |d| d.child(div().h(px(BRANCHES_UNDER + BRANCHES_H + README_UNDER - 16.))))
+            .child(
+                div().pt_4().child(
+                    div()
+                        .debug_selector(|| "readme-comes".into())
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(bar(240., 12.))
+                        .child(bar(400., 12.)),
+                ),
+            );
+        let ways = stand.beside.then(|| div().flex_none().w(px(page::WAYS_W)));
+        let sheet = div().flex().flex_1().min_w_0().justify_center().gap(px(page::WAYS_ASIDE));
+        let whole = div().flex().size_full().child(tree).child(line).child(sheet.child(text).children(ways));
+        let ground =
+            div().flex_1().min_h_0().overflow_hidden().pl(px(super::home::SHEET_GAP)).bg(t.background);
+        ground.child(held_back("repo-loading", whole)).into_any_element()
     }
 
     pub(super) fn render_repo(&self, c: &Change, t: &Theme, cx: &mut Context<Self>) -> Div {
         let (Some(page), Some(repo)) = (c.repo.as_ref(), self.reading.on_repo()) else { return div() };
         let stand = self.reading.stand();
         let groups = self.ways_beside(repo, page, t, cx);
+        let branches = self.branches_row(repo, stand.beside, t, cx);
+        let (beside, under_trunk) =
+            if stand.beside { (Some(branches), None) } else { (None, Some(branches)) };
+        let groups = beside.into_iter().chain(groups);
         let ways = div().flex().flex_col().gap(px(page::WAYS_GAP)).type_size(Size::Small).children(groups);
         let (side, under) = match stand.beside {
             true => {
@@ -553,10 +632,17 @@ impl Main {
         let column = div()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap(px(if stand.beside { 16. } else { README_UNDER }))
             .pt(px(super::detail::read::TOP))
             .pb(px(super::detail::read::END))
-            .child(self.trunk_line(page, repo, t, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(BRANCHES_UNDER))
+                    .child(self.trunk_line(page, repo, t, cx))
+                    .children(under_trunk),
+            )
             .child(match page.readme {
                 Some(_) => self.readme(c, t, cx),
                 None => self.no_readme(repo, t, cx).into_any_element(),
@@ -603,6 +689,7 @@ impl Main {
             control(t, text_link(t, "repo-commit", commit.short().to_string(), None).font_family(mono()));
         div()
             .debug_selector(|| "trunk-line".into())
+            .h(px(TRUNK_H))
             .flex()
             .items_center()
             .gap_2()
@@ -674,13 +761,14 @@ impl Main {
             ),
             Some(Ok(merged)) if merged.is_empty() => page.child(says("No README, and nothing merged yet")),
             Some(Ok(merged)) => {
+                let widest = merged.iter().map(|pr| pr.id).max();
                 let rows = merged.iter().map(|pr| {
                     let who = div().text_color(t.text_muted).child(format!(
                         "{}, {}",
                         pr.author,
                         when::short(&pr.updated_on)
                     ));
-                    self.pr_line("last", repo, pr, who.into_any_element(), t, cx)
+                    self.pr_line("last", repo, (pr, widest), who.into_any_element(), t, cx)
                 });
                 page.child(says("No README. Merged last:"))
                     .child(div().flex().flex_col().type_size(Size::Body).children(rows))
@@ -692,13 +780,13 @@ impl Main {
         &self,
         site: &'static str,
         repo: usize,
-        pr: &PullRequest,
+        (pr, widest): (&PullRequest, Option<u64>),
         trail: AnyElement,
         t: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = pr.id;
-        way_line(t, Some(id), pr.title.clone().into(), trail)
+        way_line(t, Some(id), widest, pr.title.clone().into(), trail)
             .pressed(t, (site, id), format!("#{id} {}", pr.title))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.go_in_place(DetailKey::Pr { repo, id }, cx)
@@ -706,15 +794,56 @@ impl Main {
             .into_any_element()
     }
 
-    /// A few of each, and the way to all of them in the list. A group with none is left out.
+    /// All the branches, and the clean-up where there is something to clean. Its room is there before either is known.
+    fn branches_row(&self, repo: usize, beside: bool, t: &Theme, cx: &mut Context<Self>) -> Div {
+        let row = div().debug_selector(|| "repo-branches".into()).flex().items_center().h(px(BRANCHES_H));
+        let row = if beside { row.justify_between() } else { row.gap_5() };
+        let row = row.type_size(Size::Small);
+        let Some(held) = self.reading.trunks.get(&repo) else { return row };
+        let Some(n) = held.here.as_ref().map(|here| here.branches).filter(|n| *n > 0) else { return row };
+        let says = SharedString::from(format!("{n} {}", if n == 1 { "branch" } else { "branches" }));
+        let mark = icon::draw(Icon::Branch, t.text_accent).size(px(icon::SIZE_SM));
+        let all = div()
+            .id("all-branches")
+            .debug_selector(|| "all-branches".into())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1p5()
+            .cursor_pointer()
+            .text_color(t.text_accent)
+            .hover(|s| s.underline())
+            .child(mark)
+            .child(says.clone());
+        let all = control(t, all).named(gpui::Role::Link, Some(says));
+        let all = all.on_click(
+            cx.listener(move |this, _: &ClickEvent, _, cx| this.view_all(repo, View::Branches, cx)),
+        );
+        let clean = held.cleans.then(|| {
+            let clean = div()
+                .id("clean-up")
+                .debug_selector(|| "clean-up".into())
+                .flex_none()
+                .cursor_pointer()
+                .text_color(t.text_muted)
+                .hover(|s| s.text_color(t.text))
+                .child(super::landing::CLEAN_UP);
+            control(t, clean)
+                .named(gpui::Role::Button, Some(super::landing::CLEAN_UP.into()))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.clean_up_all(repo, cx)))
+        });
+        row.child(all).children(clean)
+    }
+
+    /// A few of each, and the way to all of them in the list. A group with none is left out. One waits until those
+    /// over it are known, so none moves another as it comes.
     fn ways_beside(&self, repo: usize, page: &RepoPage, t: &Theme, cx: &mut Context<Self>) -> Vec<Div> {
         let Some(held) = self.reading.trunks.get(&repo) else { return Vec::new() };
         let group = |title: &str, count: Option<usize>, view: View, cx: &mut Context<Self>| {
-            let title = count.map_or(title.to_string(), |n| format!("{title} {n}"));
+            let title = count.map_or(title.to_string(), |n| format!("{title} · {n}"));
             let says = format!("View all: {title}");
             let id = match view {
                 View::Merged => "all-merged",
-                View::Branches => "all-branches",
                 View::Tags => "all-tags",
                 _ => "all-in-flight",
             };
@@ -726,10 +855,11 @@ impl Main {
         };
         let mut groups = Vec::new();
         if !held.in_flight.is_empty() {
+            let widest = held.in_flight.iter().filter_map(|way| way.number).max();
             let rows = held.in_flight.iter().enumerate().map(|(ix, way)| {
                 let word = div().text_color(way.tone.color(t)).child(way.word).into_any_element();
                 let key = way.key.clone();
-                way_line(t, way.number, way.title.clone(), word)
+                way_line(t, way.number, widest, way.title.clone(), word)
                     .pressed(t, ("in-flight", ix), format!("{}, {}", way.title, way.word))
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.go_in_place(key.clone(), cx)),
@@ -739,29 +869,9 @@ impl Main {
             let rows: Vec<AnyElement> = rows.collect();
             groups.push(group("In flight", Some(held.flying), View::InFlight, cx).children(rows));
         }
-        // They stand in the middle of a page with no README.
-        if page.readme.is_some() && !matches!(&held.merged, Some(Ok(merged)) if merged.is_empty()) {
-            let rows: Vec<AnyElement> = match &held.merged {
-                // The room they will take, so nothing under them moves when they come.
-                None => (0..MERGED_SHOWN)
-                    .map(|_| div().py_1().child(div().h(px(side::LINE_H))).into_any_element())
-                    .collect(),
-                Some(Err(_)) => {
-                    let says = select::label("The host did not say");
-                    vec![div().py_1().text_color(t.text_muted).child(says).into_any_element()]
-                }
-                Some(Ok(merged)) => merged
-                    .iter()
-                    .take(MERGED_SHOWN)
-                    .map(|pr| {
-                        let day = div().text_color(t.text_muted).child(when::short(&pr.updated_on));
-                        self.pr_line("merged", repo, pr, day.into_any_element(), t, cx)
-                    })
-                    .collect(),
-            };
-            groups.push(group("Merged", None, View::Merged, cx).children(rows));
+        if self.repos.get(repo).is_some_and(|r| matches!(r.read.state, Load::Loading)) {
+            return groups;
         }
-        // They come together, so neither moves the other.
         let Some(here) = &held.here else { return groups };
         if !here.tagged.is_empty() {
             let rows = here.tagged.iter().map(|tag| {
@@ -780,8 +890,26 @@ impl Main {
             let rows: Vec<AnyElement> = rows.collect();
             groups.push(group("Tags", Some(here.tags), View::Tags, cx).children(rows));
         }
-        if here.branches > 0 {
-            groups.push(group("Branches", Some(here.branches), View::Branches, cx));
+        // They stand in the middle of a page with no README.
+        let merged = held.merged.as_ref().filter(|_| page.readme.is_some());
+        let rows: Vec<AnyElement> = match merged {
+            None => return groups,
+            Some(Err(NotSaid)) => {
+                let says = select::label("The host did not say");
+                vec![div().py_1().text_color(t.text_muted).child(says).into_any_element()]
+            }
+            Some(Ok(merged)) => {
+                let shown = &merged[..merged.len().min(MERGED_SHOWN)];
+                let widest = shown.iter().map(|pr| pr.id).max();
+                let row = |pr: &PullRequest| {
+                    let day = div().text_color(t.text_muted).child(when::short(&pr.updated_on));
+                    self.pr_line("merged", repo, (pr, widest), day.into_any_element(), t, cx)
+                };
+                shown.iter().map(row).collect()
+            }
+        };
+        if !rows.is_empty() {
+            groups.push(group("Merged", None, View::Merged, cx).children(rows));
         }
         groups
     }
@@ -1165,6 +1293,191 @@ mod tests {
             presses_enter(cx);
             cx.run_until_parked();
             assert_eq!(front(&main, cx).0, on(0, Some("README.md")), "a line of it is one of its text");
+        });
+    }
+
+    fn at(cx: &mut VisualTestContext, what: &'static str) -> gpui::Bounds<gpui::Pixels> {
+        cx.debug_bounds(what).unwrap_or_else(|| panic!("no {what}"))
+    }
+
+    fn sized(cx: &mut VisualTestContext, w: f32, h: f32) {
+        cx.simulate_resize(gpui::size(px(w), px(h)));
+        cx.run_until_parked();
+    }
+
+    /// Enough folders that the README is far down.
+    fn many() -> Vec<(String, String)> {
+        let mut files: Vec<_> =
+            (0..60).map(|n| (format!("d{n:02}/a_file.rs"), "one\n".to_string())).collect();
+        files.push(("README.md".into(), README.into()));
+        files
+    }
+
+    fn borrowed(files: &[(String, String)]) -> Vec<(&str, &str)> {
+        files.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect()
+    }
+
+    /// The law: from the page into a file and out again, the tree keeps its place and its open folders.
+    #[test]
+    fn leaving_a_file_leaves_the_tree_where_it_was() {
+        as_the_window(|cx| {
+            let files = many();
+            let (main, cx, _dir, _origin) = up(cx, &borrowed(&files));
+            sized(cx, 1440., 500.);
+            main.update(cx, |m, cx| m.open_repo(0, None, cx));
+            cx.run_until_parked();
+            let down = |main: &Entity<Main>, cx: &VisualTestContext| {
+                main.read_with(cx, |m, _| f32::from(-m.reading.trunks[&0].tree.offset().y))
+            };
+            assert_eq!(down(&main, cx), 0., "the README it has by itself is not gone to");
+            main.update(cx, |m, cx| m.open_in_repo("d10".into(), None, cx));
+            main.update(cx, |m, cx| {
+                m.reading.trunks[&0].tree.set_offset(gpui::point(px(0.), px(-200.)));
+                crate::frames::notify(cx);
+            });
+            cx.run_until_parked();
+            let (rows, top) = (tree(&main, cx).0, at(cx, "tree-20").top());
+            main.update(cx, |m, cx| m.open_in_repo("d10/a_file.rs".into(), None, cx));
+            cx.run_until_parked();
+            assert_eq!(front(&main, cx).0, on(0, Some("d10/a_file.rs")));
+            assert_eq!((down(&main, cx), at(cx, "tree-20").top()), (200., top), "as the file opens");
+            main.update_in(cx, |m, window, cx| m.go_up(window, cx));
+            cx.run_until_parked();
+            assert_eq!(front(&main, cx).0, on(0, None));
+            assert_eq!((tree(&main, cx).0, down(&main, cx), at(cx, "tree-20").top()), (rows, 200., top));
+        });
+    }
+
+    /// The law: at every width the tree starts where the page and the code do, right under the strip, with nothing
+    /// over it, and the way to find a file stands in the strip, in one place however long the path is.
+    #[test]
+    fn the_tree_starts_at_the_strip_and_a_longer_path_moves_nothing() {
+        as_the_window(|cx| {
+            let long =
+                "src/scheduling/intervals/calendar/recurrence/strategies/the_next_renewal_date_of_one.rs";
+            let (main, cx, _dir, _origin) =
+                up(cx, &[("README.md", README), (long, "one\n"), ("a.rs", "a\n")]);
+            for w in [480., 560., 792., 1440., 2560.] {
+                sized(cx, w, 700.);
+                let mut stood = Vec::new();
+                for file in [None, Some("a.rs"), Some(long)] {
+                    main.update(cx, |m, cx| m.open_repo(0, file.map(str::to_string), cx));
+                    cx.run_until_parked();
+                    let first = at(cx, "tree-0");
+                    assert_eq!(first.top(), px(crate::theme::STRIP_H + 4.), "{file:?} at {w}");
+                    let find = at(cx, "button find-a-file");
+                    assert!(find.bottom() <= px(crate::theme::STRIP_H) && find.right() <= px(w), "{find:?}");
+                    if file.is_some() {
+                        let path = at(cx, "path-here");
+                        assert!(path.right() <= find.left(), "{path:?} on {find:?} at {w}");
+                        assert!(at(cx, "repo-way").right() <= path.left());
+                        stood.push(find);
+                    }
+                }
+                assert_eq!(stood[0], stood[1], "a longer path at {w}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_page_comes_where_its_stripes_stood() {
+        as_the_window(|cx| {
+            let (main, cx, _dir, _origin) = up(cx, &[("README.md", README)]);
+            for w in [792., 1440., 2560.] {
+                sized(cx, w, 900.);
+                main.update(cx, |m, cx| m.open_repo(0, None, cx));
+                cx.run_until_parked();
+                let page = ["trunk-line", "readme"].map(|what| at(cx, what).origin);
+                let read = main.update(cx, |m, cx| {
+                    crate::frames::notify(cx);
+                    m.reading.detail.replace(crate::app::Read::new())
+                });
+                cx.run_until_parked();
+                let comes = ["trunk-line-comes", "readme-comes"].map(|what| at(cx, what).origin);
+                assert_eq!(comes, page, "at {w}");
+                main.update(cx, |m, _| m.reading.detail = read);
+            }
+        });
+    }
+
+    #[test]
+    fn a_branch_that_went_is_not_counted() {
+        as_the_window(|cx| {
+            let (main, cx, dir, _origin) = up(cx, &[("README.md", README)]);
+            git(dir.path(), &["branch", "old", "main"]);
+            main.update(cx, |m, cx| m.open_repo(0, None, cx));
+            cx.run_until_parked();
+            let look = |main: &Entity<Main>, cx: &mut VisualTestContext| {
+                main.update(cx, |m, cx| {
+                    let seen = m.trunk_look().and_then(TrunkLook::look);
+                    seen.into_iter().for_each(|seen| m.trunk_seen(seen, cx));
+                    m.reading.trunks[&0].here.as_ref().unwrap().branches
+                })
+            };
+            let had = look(&main, cx);
+            git(dir.path(), &["branch", "-D", "old"]);
+            assert_eq!(look(&main, cx), had - 1);
+        });
+    }
+
+    #[test]
+    fn a_repository_with_no_file_says_so_and_offers_no_search() {
+        as_the_window(|cx| {
+            let (main, cx, dir, _origin) = up(cx, &[("a.rs", "a\n")]);
+            git(dir.path(), &["checkout", "-q", "main"]);
+            git(dir.path(), &["rm", "-q", "a.rs"]);
+            git(dir.path(), &["commit", "-qm", "Nothing"]);
+            git(dir.path(), &["push", "-q", "origin", "main"]);
+            git(dir.path(), &["fetch", "-q", "origin"]);
+            main.update(cx, |m, cx| m.open_repo(0, None, cx));
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("no-files").is_some());
+            assert!(cx.debug_bounds("button find-a-file").is_none());
+        });
+    }
+
+    /// The branches have their room from the start, beside the line of trunk or under it, and nothing over the README
+    /// or in the ways moves as an answer comes.
+    #[test]
+    fn what_comes_late_moves_nothing_that_is_there() {
+        as_the_window(|cx| {
+            for (w, beside) in [(1440., true), (792., false)] {
+                let (main, cx, dir, _origin) = up(cx, &[("README.md", README)]);
+                git(dir.path(), &["tag", "v1", "main"]);
+                sized(cx, w, 900.);
+                main.update(cx, |m, cx| m.open_repo(0, None, cx));
+                cx.run_until_parked();
+                let (here, merged) = main.update(cx, |m, cx| {
+                    let held = m.reading.trunks.get_mut(&0).unwrap();
+                    crate::frames::notify(cx);
+                    (held.here.take(), held.merged.replace(Ok(Vec::new())))
+                });
+                cx.run_until_parked();
+                let (trunk, row, readme) = (at(cx, "trunk-line"), at(cx, "repo-branches"), at(cx, "readme"));
+                assert!(cx.debug_bounds("all-branches").is_none() && cx.debug_bounds("all-tags").is_none());
+                match beside {
+                    true => assert!(row.left() >= trunk.right() && row.size.height == px(20.)),
+                    false => {
+                        assert_eq!(row.top() - trunk.bottom(), px(8.));
+                        assert_eq!(readme.top() - row.bottom(), px(20.));
+                    }
+                }
+                main.update(cx, |m, cx| {
+                    let held = m.reading.trunks.get_mut(&0).unwrap();
+                    (held.here, held.merged, held.cleans) = (here, merged, true);
+                    crate::frames::notify(cx);
+                });
+                cx.run_until_parked();
+                assert_eq!(
+                    (at(cx, "trunk-line"), at(cx, "repo-branches"), at(cx, "readme")),
+                    (trunk, row, readme)
+                );
+                let (all, clean) = (at(cx, "all-branches"), at(cx, "clean-up"));
+                assert!(all.right() < clean.left() && clean.right() <= row.right() + px(0.5));
+                cx.simulate_click(all.center(), gpui::Modifiers::none());
+                cx.run_until_parked();
+                assert!(main.read_with(cx, |m, _| m.at_home() && m.home.list_filter.view == View::Branches));
+            }
         });
     }
 }

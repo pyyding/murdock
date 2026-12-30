@@ -702,10 +702,10 @@ impl Main {
         let data = PageData {
             model: view.ide.model.clone(),
             fills: true,
-            in_repo: c.repo.is_some().then(|| page::InRepo {
+            in_repo: c.repo.as_ref().map(|repo| page::InRepo {
                 front: c.front_in_repo(),
-                ground: (self.reading.pane == Pane::Overview).then_some(t.background),
-                find: Arc::new(cx.listener(|this, _: &(), window, cx| this.find_in_repo(window, cx))),
+                page: *t,
+                branch: repo.at.branch.clone().into(),
             }),
             at: self.line_at(),
             answer: self.answer_in_code(c),

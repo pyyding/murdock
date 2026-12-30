@@ -56,6 +56,32 @@ pub const TREE_INDENT: f32 = 14.;
 
 pub const CARET_W: f32 = 14.;
 
+/// Between a row's caret and its name.
+pub(super) const CARET_GAP: f32 = 4.;
+
+/// From the end of a name to the end of its row.
+pub(super) const ROW_END: f32 = 8.;
+
+/// Between the rows of a repository's tree and the line beside it, for the scroll bar.
+pub(super) const BAR_ROOM: f32 = 10.;
+
+/// What the indent of a repository's tree leaves of a row for a name, however deep it is.
+const NAME_LEAST: f32 = 112.;
+
+/// What a folder's files are told from it by in a list with no such room.
+const INDENT_LEAST: f32 = 12.;
+
+/// How far in the names of a repository's tree start, `depth` folders down in a list `w` wide.
+pub(super) fn indent_in(w: f32, depth: usize) -> f32 {
+    let step = match w {
+        w if w < 224. => 4.,
+        w if w < 320. => 8.,
+        _ => 12.,
+    };
+    let most = w - TREE_PAD - CARET_W - CARET_GAP - ROW_END - BAR_ROOM - NAME_LEAST;
+    (depth as f32 * step).min(most.max(INDENT_LEAST))
+}
+
 /// Held by a test that changes the sizes: they are the whole program's.
 #[cfg(test)]
 pub static SIZES: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -143,5 +169,24 @@ pub fn load_sizes(ui: &murdock_core::config::Ui) {
     }
     if let Some(w) = ui.file_list_width {
         EXPLORER_PX.store((w as i32).clamp(EXPLORER_MIN, EXPLORER_MAX), Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_deep_in_the_tree_keeps_its_room() {
+        for w in EXPLORER_MIN..=EXPLORER_MAX {
+            let w = w as f32;
+            let name = |depth| w - TREE_PAD - indent_in(w, depth) - CARET_W - CARET_GAP - ROW_END - BAR_ROOM;
+            for depth in 0..40 {
+                assert!(name(depth) >= NAME_LEAST.min(name(0) - INDENT_LEAST), "{depth} deep at {w}");
+                assert!(indent_in(w, depth + 1) >= indent_in(w, depth));
+            }
+            assert!(indent_in(w, 1) > 0., "a file stands under its folder at {w}");
+        }
+        assert_eq!([190., 240., 360.].map(|w| indent_in(w, 1)), [4., 8., 12.]);
     }
 }

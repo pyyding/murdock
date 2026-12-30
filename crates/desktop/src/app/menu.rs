@@ -460,7 +460,6 @@ impl Main {
         for top in self.hop_tops(repo, info) {
             items.push((format!("Check out {top}").into(), MenuAct::Hop { repo, top }));
         }
-        items.extend(self.clean_up_item(repo));
         // One that merges takes no other write.
         let open = info.pr.as_ref().filter(|p| p.state == PrState::Open && !self.merging(repo, p.id));
         if let Some(pr) = open {

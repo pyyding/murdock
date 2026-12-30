@@ -70,7 +70,7 @@ impl crate::app::state::OnScreen {
     /// Where the page's parts stand now.
     pub(in crate::app) fn stand(&self) -> page::Stand {
         if self.on_repo().is_some() {
-            return page::stand_by_files(self.window_w, page::explorer_w());
+            return page::stand_by_files(self.window_w - crate::app::SHEET_GAP, page::explorer_w());
         }
         let arts = &self.arts;
         let open = arts.stood > 0 && arts.open.unwrap_or(page::opens_by_itself(self.window_w));

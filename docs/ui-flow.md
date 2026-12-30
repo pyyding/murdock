@@ -236,7 +236,7 @@ the right on a trackpad retrace the person's steps, and Forward goes the same st
 
 - A commit says the path in the strip: repository › pull request › commit, and a tag's page repository › Tags ›
   tag. Each part before the last goes to its page. "Tags" is the whole list of them, and the arrow the list as it
-  stood.
+  stood. A commit opened from a repository's page goes back to that page, whatever was open before it.
 - The strip's stack arrows and their menu swap the pull request in place, which is no step: back is what was there
   before the first of them. A link and a row of the Stack card are steps.
 - **Commits.** "5 commits" on a pull request's page opens the first of them, the oldest: its message and its diff. No
@@ -268,6 +268,10 @@ files by name, and last the search of every file, with how many lines have it. B
   moves trunk while the page is open has it read again.
 - Only reading: no comment, no edit. A file opens on the page with what the code page has, and Ctrl+Shift+F
   searches every file of it. On this page the name box opens inside the repository.
+- The way out of a file leaves the tree where it was, its open folders too. Only a file or a folder that was opened is
+  brought in sight.
+- "Clean up branches…" stands here beside the branches, where there is one to clean, and in the repository's own menu.
+  Nowhere else, and with no number: how many go is for its window to say.
 - In flight has the list's own order and words, with what waits for the person first. A group with none is not there.
 - The README's harmless HTML is read as the Markdown it means (`core/src/artifact_files/tags.rs`): `details` stand open, and a
   tag the app does not know stays as written. A picture that is a file of the repository is read from the same commit, and

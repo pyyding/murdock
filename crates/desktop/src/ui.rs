@@ -1103,6 +1103,16 @@ pub fn fade(ground: Hsla, line: gpui::Pixels) -> Div {
     div().absolute().left_0().right_0().bottom_0().h(line * 1.5).bg(fading(ground))
 }
 
+/// The top of what is scrolled under the strip, on the same `ground`: no letter is cut through in the open.
+pub fn fade_top(ground: Hsla, h: f32) -> Div {
+    let into = gpui::linear_gradient(
+        180.,
+        gpui::linear_color_stop(ground, 0.),
+        gpui::linear_color_stop(ground.opacity(0.), 1.),
+    );
+    div().absolute().left_0().right_0().top_0().h(px(h)).bg(into)
+}
+
 pub const HOLD_BACK: Duration = Duration::from_millis(300);
 
 pub fn held_back(id: impl Into<ElementId>, el: Div) -> impl IntoElement {
