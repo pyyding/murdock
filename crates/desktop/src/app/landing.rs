@@ -2,13 +2,13 @@ use super::{Main, ops::StackOp};
 use gpui::{Context, SharedString};
 use murdock_core::{
     forge::PrState,
-    stack::{BranchInfo, BranchState, residue},
+    stack::{BranchInfo, BranchState, cleanup::Stay, residue},
 };
 
 use super::menu::MenuAct;
 
 /// How many go, and which, is for its window to say.
-pub(super) const CLEAN_UP: &str = "Clean up branches…";
+pub(super) const CLEAN_UP: &str = "Clean up merged branches…";
 
 impl crate::app::Repos {
     pub(super) fn trunk_of(&self, repo: usize) -> Option<String> {
@@ -42,26 +42,29 @@ impl Main {
         self.stack_op(repo, op, cx)
     }
 
-    pub(super) fn residue_of(&self, repo: usize) -> Vec<String> {
+    /// The finished branches here, and those of them that stay for a teammate's sake.
+    pub(super) fn residue_of(&self, repo: usize) -> (Vec<String>, Vec<Stay>) {
         // What was read, and not the rows of the list: those leave out what the person hid or filtered away.
-        let Some(r) = self.repos.get(repo) else { return Vec::new() };
-        let Some(mut infos) = r.read.ready().cloned() else { return Vec::new() };
+        let Some(r) = self.repos.get(repo) else { return Default::default() };
+        let Some(mut infos) = r.read.ready().cloned() else { return Default::default() };
         self.cards.guesses.apply(r.facts.held(), repo, &mut infos);
-        residue(&infos, r.branch.as_deref()).goes
+        let found = residue(&infos, r.branch.as_deref());
+        let theirs = found.theirs();
+        (found.goes, theirs)
     }
 
     pub(super) fn clean_up_all(&mut self, repo: usize, cx: &mut Context<Self>) {
-        let branches = self.residue_of(repo);
+        let (branches, stays) = self.residue_of(repo);
         let Some(trunk) = self.repos.trunk_of(repo) else { return };
         if branches.is_empty() {
             return;
         }
-        self.stack_op(repo, StackOp::CleanUp { trunk, branches }, cx)
+        self.stack_op(repo, StackOp::CleanUp { trunk, branches, stays, shown: None }, cx)
     }
 
     /// Whether a clean-up would find a branch to delete.
     pub(super) fn cleans_up(&self, repo: usize) -> bool {
-        self.repos.trunk_of(repo).is_some() && !self.residue_of(repo).is_empty()
+        self.repos.trunk_of(repo).is_some() && !self.residue_of(repo).0.is_empty()
     }
 
     pub(super) fn clean_up_item(&self, repo: usize) -> Option<(SharedString, MenuAct)> {

@@ -14,6 +14,8 @@ fn works() -> Vec<Work> {
     let clean = |n: usize| StackOp::CleanUp {
         trunk: "main".into(),
         branches: (0..n).map(|i| format!("old-{i}")).collect(),
+        stays: Vec::new(),
+        shown: None,
     };
     vec![
         Work::Push { branch: ("feat".into(), Some("main".into())), draft: true },
@@ -114,4 +116,51 @@ fn a_plain_plan_shows_whole(cx: &mut TestAppContext) {
     set(&main, cx, |c| c.plan = Some(Ok(Plan { steps, notes, ..Plan::default() })));
     let last = cx.debug_bounds("step 1").expect("its last step").bottom();
     assert!(last < cx.debug_bounds(FOOT[0]).unwrap().top() - px(16.), "over the buttons' line");
+}
+
+/// The rows of `list` that stand in what is seen of it with a part alone, though nothing covers them.
+fn cut_rows(list: &gpui::ScrollHandle) -> Vec<usize> {
+    let ends = list.bounds().bottom() - crate::scroll::cut(list);
+    let rows = (0..list.children_count()).filter_map(|ix| Some((ix, list.bounds_for_item(ix)?)));
+    rows.filter(|(_, row)| row.top() < ends - px(0.5) && row.bottom() > ends + px(0.5))
+        .map(|(ix, _)| ix)
+        .collect()
+}
+
+/// As they open, whatever they are of and however much that is: no line is cut, and a few are all there.
+#[gpui::test]
+fn no_plan_opens_with_a_line_cut_in_half(cx: &mut TestAppContext) {
+    let (main, cx, _, _, dir) = wiring::window(cx);
+    wiring::pushed(&dir);
+    main.update(cx, |m, _| m.settings = None);
+    for (w, h) in WINDOWS {
+        cx.simulate_resize(size(px(w), px(h)));
+        for n in [1, 2, 3, 12, 198] {
+            let of = format!("{n} at {w}");
+            main.update(cx, |m, cx| {
+                m.propose(0, Work::Stack(StackOp::PushTrunk("main".into())), cx);
+                let card = m.cards.flow_card.as_mut().unwrap();
+                let top = Work::PushStack { top: "feat".into() };
+                card.high = plan_height(n).max(card.high);
+                card.work = Some(top);
+            });
+            cx.run_until_parked();
+            let steps = (0..n).map(|i| format!("Push branch-{i} to origin")).collect();
+            let notes = vec!["Local only: the host and origin are not touched".to_string()];
+            set(&main, cx, |c| c.plan = Some(Ok(Plan { steps, notes, ..Plan::default() })));
+            let list = main.read_with(cx, |m, _| m.cards.flow_card.as_ref().unwrap().rows.clone());
+            assert_eq!(cut_rows(&list), [0; 0], "a plan of {of}");
+            if n <= 3 && h > 500. {
+                assert_eq!(list.max_offset().y, px(0.), "all of it is there: a plan of {of}");
+            }
+            main.update(cx, |m, cx| m.cards.close_card(cx));
+
+            let list = clean::tests::opened(&main, cx, n);
+            assert_eq!(cut_rows(&list), [0; 0], "a clean-up of {of}");
+            if n <= 3 && h > 500. {
+                assert_eq!(list.max_offset().y, px(0.), "all of it is there: a clean-up of {of}");
+            }
+            main.update(cx, |m, cx| m.cards.close_card(cx));
+        }
+    }
 }

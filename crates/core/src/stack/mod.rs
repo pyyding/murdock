@@ -2,6 +2,7 @@ mod alone;
 pub mod asked;
 pub mod bases;
 pub mod carry;
+pub mod cleanup;
 pub mod decline;
 pub mod deed;
 pub mod effect;
@@ -3132,11 +3133,16 @@ fn with_words(git: &Git, forge: Option<&dyn Forge>, branch: &str, said: String) 
 }
 
 pub fn delete_branch(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<String> {
-    delete_with(git, forge, branch, alone::goes_along(git, forge, branch)?)
+    delete_with(git, forge, (branch, None), alone::goes_along(git, forge, branch)?)
 }
 
-/// `along`: its commits go on in what sits on it.
-fn delete_with(git: &Recording, forge: &dyn Forge, branch: &str, along: bool) -> Result<String> {
+/// `along`: its commits go on in what sits on it. `tip`: where somebody saw it.
+fn delete_with(
+    git: &Recording,
+    forge: &dyn Forge,
+    (branch, tip): (&str, Option<&str>),
+    along: bool,
+) -> Result<String> {
     let trunk = git.trunk()?;
     if branch == trunk {
         bail!("{branch} is trunk");
@@ -3149,7 +3155,8 @@ fn delete_with(git: &Recording, forge: &dyn Forge, branch: &str, along: bool) ->
     {
         bail!("#{} from {branch} is still open; decline it first", pr.id);
     }
-    drop_branch(git, forge, (branch, &git.rev_parse(branch)?), along)
+    let now = git.rev_parse(branch)?;
+    drop_branch(git, forge, (branch, tip.unwrap_or(&now)), along)
 }
 
 /// The branch, with the commit it is done at: one made since keeps it, and its worktree.
@@ -3273,11 +3280,81 @@ fn finished<'a>(infos: impl IntoIterator<Item = &'a BranchInfo>) -> Vec<String> 
 }
 
 pub fn clean_up(git: &Recording, forge: &dyn Forge, branches: &[String]) -> Result<Report> {
+    clean_up_as(git, forge, branches, None)
+}
+
+/// The same for what somebody saw and no more: a branch that changed since stays.
+pub fn clean_up_shown(git: &Recording, forge: &dyn Forge, shown: &cleanup::Shown) -> Result<Report> {
+    let branches: Vec<String> = shown.tips.keys().cloned().collect();
+    clean_up_as(git, forge, &branches, Some(shown))
+}
+
+/// Why `b` is not what somebody saw any more.
+fn changed_since(git: &Git, forge: &dyn Forge, b: &str, shown: &cleanup::Shown) -> Result<Option<String>> {
+    if !git.branch_exists(b) {
+        return Ok(Some(format!("{b} was deleted meanwhile")));
+    }
+    if shown.tips.get(b) != Some(&git.rev_parse(b)?) {
+        return Ok(Some(format!(
+            "{b} is kept: it has moved since you looked. Clean up again to see it as it is"
+        )));
+    }
+    for pr in open_into(git, forge, &Store::load(git)?, b)? {
+        if !shown.prs.contains(&pr) {
+            return Ok(Some(format!(
+                "{b} is kept: #{pr} goes to it since you looked. Clean up again to see it"
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// The open pull requests that go to `b`, of what sits on it.
+fn open_into(git: &Git, forge: &dyn Forge, store: &Store, b: &str) -> Result<Vec<u64>> {
+    let mut all = Vec::new();
+    for c in store.children(b) {
+        let open = pr_of(git, forge, &c)?.filter(|p| p.state == PrState::Open && p.destination_branch == b);
+        all.extend(open.map(|p| p.id));
+    }
+    Ok(all)
+}
+
+/// Why `b` is not deleted, where what it sits on was to go first and is here still: a pull request that goes to `b`
+/// would not go where somebody read.
+fn waits_under(git: &Git, forge: &dyn Forge, b: &str, shown: &cleanup::Shown) -> Result<Option<String>> {
+    let store = Store::load(git)?;
+    let under = store.get(b).map(|t| t.parent.clone());
+    let Some(under) = under.filter(|p| shown.tips.contains_key(p) && git.branch_exists(p)) else {
+        return Ok(None);
+    };
+    let first = open_into(git, forge, &store, b)?.into_iter().next();
+    let says =
+        |pr| format!("{b} is kept: #{pr} goes to it, and {under} under it stays. Clean up again to see it");
+    Ok(first.map(says))
+}
+
+fn clean_up_as(
+    git: &Recording,
+    forge: &dyn Forge,
+    branches: &[String],
+    shown: Option<&cleanup::Shown>,
+) -> Result<Report> {
     let mut done = Vec::new();
     let mut left = Vec::new();
     let mut refused = Vec::new();
     let mut raw = crate::notice::GitSaid::default();
     let keep = bases::Keep::of(git, forge)?;
+    let mut still = Vec::new();
+    for b in branches {
+        match shown.map_or(Ok(None), |shown| changed_since(git, forge, b, shown))? {
+            Some(why) => left.push(Left::of(b, why)),
+            None => still.push(b.clone()),
+        }
+    }
+    // What sits on another goes after it, so that a pull request is moved past both.
+    let order = Store::load(git)?.topological();
+    still.sort_by_key(|b| order.iter().position(|o| o == b));
+    let branches = &still;
     let cleans = alone::cleans(git, forge, branches)?;
     for b in branches {
         if keep.told(b) {
@@ -3288,7 +3365,12 @@ pub fn clean_up(git: &Recording, forge: &dyn Forge, branches: &[String]) -> Resu
             left.push(why.clone());
             continue;
         }
-        match delete_with(git, forge, b, cleans.along.contains_key(b)) {
+        if let Some(why) = shown.map_or(Ok(None), |shown| waits_under(git, forge, b, shown))? {
+            left.push(Left::of(b, why));
+            continue;
+        }
+        let tip = shown.and_then(|shown| shown.tips.get(b)).map(String::as_str);
+        match delete_with(git, forge, (b, tip), cleans.along.contains_key(b)) {
             Ok(line) => done.push(line),
             Err(e) => refused.push(format!("{b}: {}", raw.plain(&e))),
         }

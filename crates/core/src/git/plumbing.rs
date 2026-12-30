@@ -31,7 +31,7 @@ impl Git {
     }
 
     /// Every checkout of the repository, the main one first, and the branch each has out.
-    pub(super) fn worktrees(&self) -> Result<Vec<(std::path::PathBuf, Option<String>)>> {
+    pub(crate) fn worktrees(&self) -> Result<Vec<(std::path::PathBuf, Option<String>)>> {
         let out = self.run(&args!["worktree", "list", "--porcelain", "-z"])?;
         let one = |entry: &str| {
             let says = |what: &str| entry.split('\0').find_map(|l| l.strip_prefix(what));

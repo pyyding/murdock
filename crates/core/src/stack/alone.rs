@@ -37,6 +37,8 @@ pub(super) struct Branches<'a> {
     asked: RefCell<BTreeMap<String, Option<PullRequest>>>,
     /// Commits found to be here. Origin may have thousands of branches.
     found: RefCell<HashSet<String>>,
+    /// Commits that trunk has, as they were asked for, of those looked up in one go.
+    in_trunk: HashSet<String>,
     /// The commits of pull requests, for those that the host was asked for. None where it did not answer.
     brought: RefCell<BTreeMap<u64, Option<Vec<String>>>>,
 }
@@ -66,6 +68,7 @@ impl<'a> Branches<'a> {
             trunk: tips,
             asked: RefCell::new(prs.iter().map(|(b, p)| (b.clone(), Some(p.clone()))).collect()),
             found: RefCell::default(),
+            in_trunk: HashSet::new(),
             brought: RefCell::default(),
         })
     }
@@ -75,7 +78,37 @@ impl<'a> Branches<'a> {
         self.here.insert(b.to_string(), tip.to_string());
     }
 
+    /// Looks up in one go which of `tips`, and of the commits that merges made, trunk has. A branch at a time takes a
+    /// minute for two hundred.
+    fn look_in_trunk(&mut self, tips: &[String]) -> Result<()> {
+        let mut ids: BTreeSet<String> = tips.iter().cloned().collect();
+        for p in self.asked.borrow().values().flatten().filter(|p| p.state == PrState::Merged) {
+            ids.extend(p.merge_commit.iter().chain(&p.joined_by).filter(|at| !at.is_empty()).cloned());
+        }
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let whole = self.git.whole_ids(&ids)?;
+        let here: Vec<&str> = whole.iter().flatten().map(String::as_str).collect();
+        let out: HashSet<String> = self.git.out_of(&here, &self.trunk)?.into_iter().collect();
+        let on = ids.iter().zip(&whole).filter(|(_, at)| at.as_ref().is_some_and(|at| !out.contains(at)));
+        self.in_trunk = on.map(|(id, _)| id.to_string()).collect();
+        Ok(())
+    }
+
+    /// Whether trunk has the merge of its own pull request, which took all of `tip`. What `landed` finds too, a
+    /// branch at a time.
+    fn is_plainly_in(&self, b: &str, tip: &str) -> bool {
+        let asked = self.asked.borrow();
+        let Some(p) = asked.get(b).and_then(Option::as_ref).filter(|p| p.state == PrState::Merged) else {
+            return false;
+        };
+        let whole = p.source_commit.as_deref().is_some_and(|head| crate::git::same_commit(head, tip));
+        whole && p.merge_commit.iter().chain(&p.joined_by).any(|at| self.in_trunk.contains(at))
+    }
+
     pub fn work_of(&self, b: &str, tip: &str) -> Result<Work> {
+        if self.in_trunk.contains(tip) || self.is_plainly_in(b, tip) {
+            return Ok(Work::Elsewhere);
+        }
         let base = self.store.get(b).map(|t| t.base.clone()).filter(|base| self.git.is_ancestor(base, tip));
         if base.as_deref() == Some(tip) {
             return Ok(Work::Elsewhere);
@@ -101,6 +134,15 @@ impl<'a> Branches<'a> {
         } else {
             Work::Above(on_it)
         })
+    }
+
+    /// Whether one of `merged` may have had `commit`: git is asked once for all of them, and then for each.
+    fn may_have_had(&self, merged: &[PullRequest], commit: &str) -> Result<bool> {
+        let heads: Vec<&str> = merged.iter().filter_map(|p| p.source_commit.as_deref()).collect();
+        let here: Vec<String> = self.git.whole_ids(&heads)?.into_iter().flatten().collect();
+        // Where one is not here, what it had may be found on the host.
+        let unknown = here.len() < merged.len() || !self.git.has_commit(commit);
+        Ok(unknown || self.lacked(commit, &here)?.is_empty())
     }
 
     /// `left` without what it was cut from, where that is in trunk or in what it sits on by now.
@@ -178,11 +220,26 @@ impl<'a> Branches<'a> {
         self.pr(b)?;
         let (mut at, mut seen) = (vec![tip.to_string()], BTreeSet::new());
         while let Some(commit) = at.pop() {
-            let merged: Vec<PullRequest> = self.asked.borrow().values().flatten().cloned().collect();
-            for p in merged.into_iter().filter(|p| p.state == PrState::Merged) {
+            let merged = self.asked.borrow().values().flatten().cloned().collect::<Vec<_>>();
+            let merged: Vec<_> = merged.into_iter().filter(|p| p.state == PrState::Merged).collect();
+            let new = |p: &&PullRequest| !seen.contains(&p.id);
+            // Its own first, which most often is the one.
+            let (own, others): (Vec<_>, Vec<_>) =
+                merged.iter().filter(new).partition(|p| p.source_branch == b);
+            let mut may = None;
+            for p in own.into_iter().chain(others) {
+                if p.source_branch != b {
+                    let any = match may {
+                        Some(any) => any,
+                        None => *may.insert(self.may_have_had(&merged, &commit)?),
+                    };
+                    if !any {
+                        break;
+                    }
+                }
                 let had =
                     p.source_commit.as_deref().is_some_and(|head| super::had_all(self.git, head, &commit));
-                if seen.contains(&p.id) || !(had || (asks && self.brought(b, &p, &commit))) {
+                if !(had || (asks && self.brought(b, p, &commit))) {
                     continue;
                 }
                 seen.insert(p.id);
@@ -255,6 +312,64 @@ impl<'a> Branches<'a> {
             }
         }
         Ok(false)
+    }
+
+    /// The branch that has the work of `b`, which is elsewhere. None where no single one can be shown to.
+    fn place(&self, b: &str, tip: &str) -> Result<Option<String>> {
+        let trunk = self.git.trunk()?;
+        if self.in_trunk.contains(tip) || self.is_plainly_in(b, tip) {
+            return Ok(Some(trunk));
+        }
+        let on = |at: &str, tips: &[String]| {
+            self.git.has_commit(at) && tips.iter().any(|t| self.git.is_ancestor(at, t))
+        };
+        let mut pr = self.pr(b)?.filter(|p| p.state == PrState::Merged);
+        // A commit it got since the merge is not in that.
+        let whole = |p: &PullRequest| {
+            let head = p.source_commit.as_deref().filter(|head| !head.is_empty());
+            head.is_none_or(|head| !self.git.has_commit(head) || super::had_all(self.git, head, tip))
+        };
+        pr = pr.filter(whole);
+        let mut seen = BTreeSet::new();
+        while let Some(p) = pr.take().filter(|p| p.state == PrState::Merged && seen.insert(p.id)) {
+            let made = |tips: &[String]| {
+                let mut made = p.merge_commit.iter().chain(&p.joined_by).filter(|at| !at.is_empty());
+                made.any(|at| on(at, tips))
+            };
+            if made(&self.trunk) {
+                return Ok(Some(trunk));
+            }
+            let to = p.lands_on();
+            if let Some(name) = self.named(to, |at| made(&[at.to_string()])) {
+                return Ok(Some(name));
+            }
+            pr = if to == trunk { None } else { self.pr(to)? };
+        }
+        if on(tip, &self.trunk) {
+            return Ok(Some(trunk));
+        }
+        let base = self.store.get(b).map(|t| t.base.clone()).filter(|base| self.git.is_ancestor(base, tip));
+        for at in &self.trunk {
+            let whole = self.git.squash_tree(at, tip).unwrap_or_else(|e| unread(b, &e));
+            let same = whole.is_some_and(|tree| self.git.tree_of(at).is_ok_and(|now| now == tree));
+            let landed =
+                |base: &String| self.git.range_landed(tip, at, base).unwrap_or_else(|e| unread(b, &e));
+            if same || base.as_ref().is_some_and(landed) {
+                return Ok(Some(trunk));
+            }
+        }
+        let has = self.git.refs_with(tip)?;
+        let mut has = has.iter().map(|of| of.strip_prefix("origin/").unwrap_or(of));
+        Ok(has.find_map(|of| self.named(of, |at| on(tip, &[at.to_string()]))))
+    }
+
+    /// `b` as it is called here, or else on origin, where that one stays and `has` it.
+    fn named(&self, b: &str, has: impl Fn(&str) -> bool) -> Option<String> {
+        if self.here.get(b).is_some_and(|at| has(at)) {
+            return Some(b.to_string());
+        }
+        let there = self.there.as_ref()?.get(b)?;
+        has(there).then(|| format!("origin/{b}"))
     }
 
     /// Whether it merged, or what it went into did, with commits that are not here, so that nobody can tell what went.
@@ -452,6 +567,10 @@ pub(super) struct Cleans {
     /// Those whose work goes on in what sits on them, with the ones that then have it. Beside them those in between,
     /// with none.
     pub along: BTreeMap<String, Vec<String>>,
+    /// Of those that go, the branch that has the work, where one can be named and somebody asked for it.
+    pub places: BTreeMap<String, String>,
+    /// Origin did not answer.
+    pub unheard: bool,
 }
 
 fn on_origin(git: &Git) -> Result<Option<HashMap<String, String>>> {
@@ -479,20 +598,39 @@ pub(super) fn goes_along(git: &Git, forge: &dyn Forge, b: &str) -> Result<bool> 
 }
 
 pub(super) fn cleans(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Cleans> {
+    cleans_of(git, forge, branches, false)
+}
+
+/// The same with where the work of each is.
+pub(super) fn placed(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Cleans> {
+    cleans_of(git, forge, branches, true)
+}
+
+fn cleans_of(git: &Git, forge: &dyn Forge, branches: &[String], places: bool) -> Result<Cleans> {
     let names: Vec<&str> = branches.iter().map(String::as_str).collect();
     let prs = forge.prs_for_branches(&names)?;
     let store = Store::load(git)?;
     let mut all =
         Branches::of(git, (forge, &prs.into_iter().collect()), &store, on_origin(git)?, (branches, &[]))?;
-    // The highest first: one that is kept has the commits of those under it.
-    let here = branches.iter().filter(|b| git.branch_exists(b));
-    let mut order = here.map(|b| Ok((git.count_reachable(b)?, b))).collect::<Result<Vec<_>>>()?;
+    let mut tips = git.refs()?.heads;
+    let tips: BTreeMap<&String, String> =
+        branches.iter().filter_map(|b| Some((b, tips.remove(b)?.sha))).collect();
+    all.look_in_trunk(&tips.values().cloned().collect::<Vec<_>>())?;
+    // The highest first: one that is kept has the commits of those under it. Two that are as high share their tip, or
+    // are both in trunk.
+    let ahead = git.ahead_of_all(&git.newest(&git.trunk()?))?;
+    let mut order: Vec<(usize, &String)> = Vec::new();
+    for b in tips.keys() {
+        let n = ahead.get(*b).copied().map_or_else(|| git.count_reachable(b), Ok)?;
+        order.push((n, b));
+    }
     order.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-    let mut out = Cleans::default();
+    let mut out = Cleans { unheard: all.there.is_none(), ..Cleans::default() };
+    let mut goes = Vec::new();
     for (_, b) in order {
-        let tip = git.rev_parse(b)?;
+        let tip = tips[b].clone();
         match all.work_of(b, &tip)? {
-            Work::Elsewhere => {}
+            Work::Elsewhere => goes.push((b, tip)),
             // Where origin does not answer nobody can tell, and it stays, as with a sync.
             Work::Above(mut on_it) if all.there.is_some() => {
                 let all = on_it.clone();
@@ -504,6 +642,9 @@ pub(super) fn cleans(git: &Git, forge: &dyn Forge, branches: &[String]) -> Resul
                 all.stays(b, &tip);
             }
         }
+    }
+    for (b, tip) in goes.into_iter().filter(|_| places) {
+        out.places.extend(all.place(b, &tip)?.map(|at| (b.clone(), at)));
     }
     let under: Vec<String> = out.along.keys().cloned().collect();
     for b in under.iter().flat_map(|b| store.descendants(b)) {

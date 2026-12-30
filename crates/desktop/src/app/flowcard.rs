@@ -1,3 +1,4 @@
+mod clean;
 #[cfg(test)]
 mod plan_still;
 mod runs;
@@ -55,11 +56,7 @@ impl Work {
             Work::Stack(StackOp::Rename { from, to, .. }) => {
                 format!("Rename {from} to {to}, here and on the host")
             }
-            Work::Stack(StackOp::CleanUp { branches, trunk }) => format!(
-                "Delete {} branch{} {trunk} already has, or that were given up",
-                branches.len(),
-                if branches.len() == 1 { "" } else { "es" }
-            ),
+            Work::Stack(StackOp::CleanUp { .. }) => "Clean up merged branches on this computer".into(),
             Work::Stack(op) => notice::capitalised(&op.label()),
             Work::Push { branch: (b, Some(p)), .. } => format!("Push {b} and open its PR onto {p}"),
             Work::Push { branch: (b, None), .. } => format!("Push {b}"),
@@ -166,6 +163,10 @@ pub(super) struct FlowCard {
     /// How high its plan is and all that its button may say, by what is known as it opens.
     high: f32,
     may_say: Vec<SharedString>,
+    /// Where the lines of its plan are.
+    rows: gpui::ScrollHandle,
+    /// A clean-up has a window of its own, where each branch can be ticked.
+    clean: Option<clean::Clean>,
 }
 
 impl FlowCard {
@@ -190,6 +191,8 @@ impl FlowCard {
             log: runs::Log::new(),
             high: 0.,
             may_say: Vec::new(),
+            rows: Default::default(),
+            clean: None,
         }
     }
 
@@ -291,7 +294,9 @@ impl Main {
         tracing::info!(target: "murdock::ui", "propose: {}", work.title());
         self.cards.card_seq += 1;
         let id = self.cards.card_seq;
+        let clean = matches!(work, Work::Stack(StackOp::CleanUp { .. })).then(|| clean::Clean::new(cx));
         self.cards.flow_card = Some(FlowCard {
+            clean,
             whole: matches!(work, Work::Stack(StackOp::SyncPr { .. })),
             high: self.plan_high(repo, &work),
             may_say: self.may_say(repo, &work),
@@ -306,13 +311,17 @@ impl Main {
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(card) = this.cards.flow_card.as_mut().filter(|c| c.id == id) {
-                    let planned = planned.map(|(plan, work)| {
-                        if let Some(work) = work
+                    let planned = planned.map(|read| {
+                        if let Some(work) = read.work
                             && card.work.is_some()
                         {
                             card.work = Some(work);
                         }
-                        plan
+                        if let (Some(clean), Some(all)) = (&mut card.clean, read.clean) {
+                            clean.read(all);
+                            return clean.plan().unwrap_or(read.plan);
+                        }
+                        read.plan
                     });
                     let asks = planned.as_ref().map(|p| p.asks.clone()).unwrap_or_default();
                     card.plan = Some(planned.map_err(|e| format!("{e:#}")));
@@ -328,17 +337,17 @@ impl Main {
 
     /// How high the plan of `work` is, in points: what it may be about is known before it is read, and more scrolls.
     fn plan_high(&self, repo: usize, work: &Work) -> f32 {
-        // The title, its sentence, a line of what it says besides, and the buttons.
-        const ENDS: f32 = 202.;
         let steps = match work {
-            Work::Stack(StackOp::CleanUp { branches, .. }) => branches.len(),
+            Work::Stack(StackOp::CleanUp { branches, stays, .. }) => {
+                return clean::Clean::high(branches.len(), stays.len());
+            }
             Work::PushStack { top } => 1 + self.home.stack_chain_at(repo, top).len(),
             Work::Stack(StackOp::Update(branch)) => 1 + self.home.whole_stack(repo, branch).len(),
             // It says besides what becomes of the branch it goes onto, and of origin's.
             Work::Stack(StackOp::SyncPr { .. }) => 3,
             _ => 2,
         };
-        ENDS + STEP * steps.clamp(2, 10) as f32
+        plan_height(steps)
     }
 
     fn may_say(&self, repo: usize, work: &Work) -> Vec<SharedString> {
@@ -354,6 +363,7 @@ impl Main {
                 let replaces = pr.map(|pr| format!("Replace #{}", pr.id).into());
                 std::iter::once(work.verb(None)).chain(replaces).collect()
             }
+            Work::Stack(StackOp::CleanUp { branches, .. }) => clean::may_say(branches.len()),
             _ => Vec::new(),
         }
     }
@@ -381,6 +391,11 @@ impl Main {
             return;
         }
         let Some(work) = card.work.take() else { return };
+        let ticked = match (&work, &card.clean) {
+            (Work::Stack(StackOp::CleanUp { trunk, .. }), Some(clean)) => clean.work(trunk),
+            _ => None,
+        };
+        let work = ticked.unwrap_or(work);
         let held_to = (plan.asks.clone(), plan.pin.clone());
         let progress = Progress::planned(plan.steps.clone());
         card.progress = Some(progress);
@@ -620,6 +635,12 @@ fn by_hand(t: &Theme, how: &ByHand, cx: &mut Context<Main>) -> Div {
 /// grid: a step of a plan or a log, with what is under it.
 const STEP: f32 = 28.;
 
+fn plan_height(steps: usize) -> f32 {
+    // The title, its sentence, a line of what it says besides, and the buttons.
+    const ENDS: f32 = 224.;
+    ENDS + STEP * steps.clamp(2, 10) as f32
+}
+
 /// All there is of a step: one that failed says why as git and the host did, the code and the address with it.
 fn step_row(t: &Theme, ix: usize, s: &Step) -> Div {
     let mark: AnyElement = match s.state {
@@ -784,13 +805,24 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
     let draft = matches!(card.work, Some(Work::Push { draft: true, .. }));
     let notes = plan.map(|p| p.says(draft)).unwrap_or_default();
     let notes = (!notes.is_empty()).then(|| {
-        div().flex().flex_col().gap_1().children(notes.into_iter().map(|n| {
+        let last = notes.len() - 1;
+        notes.into_iter().enumerate().map(move |(ix, n)| {
             let warns = flow_plan::asks_first(&n);
-            muted(t, n).when(warns, |line| line.text_color(t.warning))
-        }))
+            let line = muted(t, n).when(warns, |line| line.text_color(t.warning));
+            line.flex_none().map(|line| if ix == last { line.pb_3() } else { line.pb_1() })
+        })
     });
     let steps = plan.map(|p| p.steps.iter().map(Step::waiting).collect::<Vec<_>>()).unwrap_or_default();
-    let steps = steps.iter().enumerate().map(|(ix, s)| step_row(t, ix, s));
+    let steps = steps.iter().enumerate().map(|(ix, s)| step_row(t, ix, s).flex_none().pb_1());
+    // One box of rows, so that none of them stands cut in half.
+    let rows = crate::scroll::y(div().id("flow-plan").debug_selector(|| "flow-plan".into()))
+        .track(&card.rows)
+        .flex_1()
+        .min_h_0()
+        .child(div().flex_none().pb_3().child(line))
+        .children(shown.is_none().then(|| super::ops::unread("flow-unread", &[260., 320., 200.], t)))
+        .children(notes.into_iter().flatten())
+        .children(steps);
 
     let (title, verb) = card.said();
     let head = div()
@@ -843,10 +875,7 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
     let body = dialog("flow", DialogWidth::Medium)
         .high(card.high)
         .title(head)
-        .child(line)
-        .children(shown.is_none().then(|| super::ops::unread("flow-unread", &[260., 320., 200.], t)))
-        .children(notes)
-        .child(div().flex().flex_col().gap_1().children(steps))
+        .child(crate::scroll::whole(t.elevated, rows, &card.rows))
         .leads(drafts)
         .leads(ways)
         .action(
@@ -863,22 +892,29 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.cards.close_card(cx)))
 }
 
+/// What was read before the press.
+#[derive(Default)]
+struct Read {
+    plan: Plan,
+    work: Option<Work>,
+    clean: Option<murdock_core::stack::cleanup::Survey>,
+}
+
 /// The plan to show, and the work as planned where running it takes what was read: a rename runs
 /// the plan the person saw and no other.
-fn read_plan(
-    session: &Session,
-    work: &Work,
-    status: Option<&BranchStatus>,
-) -> anyhow::Result<(Plan, Option<Work>)> {
+fn read_plan(session: &Session, work: &Work, status: Option<&BranchStatus>) -> anyhow::Result<Read> {
+    if let Work::Stack(StackOp::CleanUp { branches, stays, .. }) = work {
+        let forge = session.forge.as_ref();
+        let all = murdock_core::stack::cleanup::survey(session.git()?, forge, branches, stays.clone())?;
+        return Ok(Read { clean: Some(all), ..Read::default() });
+    }
     if let Work::Stack(StackOp::Rename { from, to, .. }) = work {
         let (shown, planned) = flow_plan::rename(&session.git_for(from)?, session.forge.as_ref(), from, to);
         let approved = planned.map(Box::new);
-        return Ok((
-            shown,
-            Some(Work::Stack(StackOp::Rename { from: from.clone(), to: to.clone(), approved })),
-        ));
+        let work = Work::Stack(StackOp::Rename { from: from.clone(), to: to.clone(), approved });
+        return Ok(Read { plan: shown, work: Some(work), clean: None });
     }
-    read_plan_of(session, work, status).map(|p| (p, None))
+    read_plan_of(session, work, status).map(|plan| Read { plan, ..Read::default() })
 }
 
 fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -> anyhow::Result<Plan> {
@@ -886,7 +922,7 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
     match work {
         Work::Stack(op) => {
             let git = &match op {
-                StackOp::Delete(_) | StackOp::CleanUp { .. } => session.git()?.clone(),
+                StackOp::Delete(_) => session.git()?.clone(),
                 _ => session.git_for(op.branch())?,
             };
             match op {
@@ -897,8 +933,7 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
                 StackOp::PushOver(b) => flow_plan::push_over(git, Some(forge), b),
                 StackOp::PushTrunk(b) => flow_plan::push_trunk(git, b),
                 StackOp::Delete(b) => flow_plan::delete(git, forge, b),
-                StackOp::CleanUp { branches, .. } => flow_plan::clean_up(git, forge, branches),
-                StackOp::Rename { .. } => unreachable!("planned above"),
+                StackOp::Rename { .. } | StackOp::CleanUp { .. } => unreachable!("planned above"),
                 other => Ok(Plan { steps: vec![notice::capitalised(&other.label())], ..Plan::default() }),
             }
         }
@@ -1041,7 +1076,10 @@ impl super::state::Cards {
         let card = &*self.flow_drawn.shows(self.flow_card.is_some(), || self.flow_card.clone())?;
         Some(match card.progress.is_some() || card.ended.is_some() {
             true => self.run_modal(card, high, t, cx),
-            false => plan_modal(card, t, cx),
+            false => match &card.clean {
+                Some(clean) => clean::clean_modal(card, clean, t, cx),
+                None => plan_modal(card, t, cx),
+            },
         })
     }
 

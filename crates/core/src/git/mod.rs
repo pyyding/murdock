@@ -985,6 +985,23 @@ impl Git {
         self.holds_under(branch, &tip, &above)
     }
 
+    /// The branches that have `commit`, those here first. One of origin is written `origin/NAME`, as last fetched.
+    pub(crate) fn refs_with(&self, commit: &str) -> Result<Vec<String>> {
+        let has = self.run(&args![
+            "for-each-ref",
+            "--contains",
+            self.rev(commit)?,
+            "--format=%(refname)",
+            "refs/heads",
+            "refs/remotes/origin",
+        ])?;
+        let name = |full: &str| {
+            let short = full.strip_prefix("refs/heads/").or_else(|| full.strip_prefix("refs/remotes/"));
+            short.map(str::to_string)
+        };
+        Ok(has.lines().filter_map(name).collect())
+    }
+
     fn holding_each(&self, shas: &[&str], globs: &[&str]) -> Result<Vec<Vec<(String, usize)>>> {
         self.each_against(shas, globs, Want::Over)
     }

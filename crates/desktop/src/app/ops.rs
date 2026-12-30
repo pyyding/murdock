@@ -33,9 +33,11 @@ use murdock_core::{
         rules::{self, Judged, MergeRules},
     },
     stack::{
-        BranchInfo, Op, Opened, PutsBack, Submitted, Yes, clean_up, cleanup_merged_branch, delete_branch,
-        dismiss_offer, hop, hop_back, new_pr, pull_remote, push_trunk, pushed, resubmit, retire_worktree,
-        sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with, update_seen, uploaded,
+        BranchInfo, Op, Opened, PutsBack, Submitted, Yes, clean_up_shown,
+        cleanup::{Shown, Stay},
+        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_remote, push_trunk,
+        pushed, resubmit, retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops, untrack_with,
+        update_seen, uploaded,
     },
     trace::timed,
 };
@@ -75,9 +77,13 @@ pub(super) enum StackOp {
     },
     Delete(String),
     DeleteMerged(String),
+    /// `stays`: what is known to stay without a look. `shown`: what of `branches` was ticked, as it was seen, which is
+    /// all that goes. None until then.
     CleanUp {
         trunk: String,
         branches: Vec<String>,
+        stays: Vec<Stay>,
+        shown: Option<Box<Shown>>,
     },
     Pull(String),
     PushOver(String),
@@ -116,6 +122,22 @@ pub(super) enum StackOp {
     },
 }
 
+/// How many went and how one comes back, over the names of all.
+fn cleaned_up(report: &Report) -> String {
+    let gone: Vec<&str> = report.done.iter().filter_map(|l| l.strip_prefix("Deleted ")).collect();
+    let rest = Report { done: Vec::new(), ..report.clone() }.told();
+    let n = gone.len();
+    let first = match n {
+        0 => "No branch was deleted".to_string(),
+        1 => "1 branch deleted. Undo, here or in History, brings it back".to_string(),
+        _ => format!(
+            "{n} branches deleted. Undo brings all of them back. For one: git branch NAME COMMIT, as History has them"
+        ),
+    };
+    let names = gone.join(", ");
+    [first, rest, names].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
 impl StackOp {
     pub(super) fn title(&self) -> String {
         match self {
@@ -131,11 +153,9 @@ impl StackOp {
             StackOp::Retrack { branch, parent } => format!("stack {branch} on {parent}"),
             StackOp::PutOn { branch, onto } => format!("put {branch} on {onto}"),
             StackOp::Delete(b) | StackOp::DeleteMerged(b) => format!("delete {b}"),
-            StackOp::CleanUp { branches, .. } => format!(
-                "delete {} finished branch{}",
-                branches.len(),
-                if branches.len() == 1 { "" } else { "es" }
-            ),
+            StackOp::CleanUp { branches, .. } => {
+                format!("delete {} branch{}", branches.len(), if branches.len() == 1 { "" } else { "es" })
+            }
             StackOp::Pull(b) => format!("pull origin/{b}"),
             StackOp::PushOver(b) => format!("push {b} over origin"),
             StackOp::PushTrunk(b) => format!("push {b} to origin"),
@@ -1135,7 +1155,9 @@ impl Main {
                         let forge = session.forge.as_ref();
                         return murdock_core::stack::put_on(git, forge, &branch, &onto, pin.as_ref());
                     }
-                    StackOp::CleanUp { branches, .. } => return clean_up(git, session.forge.as_ref(), &branches),
+                    StackOp::CleanUp { shown, .. } => {
+                        return clean_up_shown(git, session.forge.as_ref(), &shown.unwrap_or_default());
+                    }
                     StackOp::NewPr { branch, onto } => new_pr(git, &branch, Some(&onto))
                         .map(|t| vec![format!("Local PR made: {branch} onto {}, not pushed", t.parent)])?,
                     StackOp::Retrack { branch, parent } => {
@@ -1204,6 +1226,7 @@ impl Main {
                         } else {
                         let asked = label.split(": ").next().unwrap_or(&label);
                         let msg = match report.told() {
+                            _ if matches!(which, StackOp::CleanUp { .. }) => cleaned_up(&report),
                             none if none.is_empty() && report.asks.is_empty() => {
                                 format!("{asked}: everything is up to date")
                             }

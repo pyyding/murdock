@@ -273,7 +273,7 @@ files by name, and last the search of every file, with how many lines have it. B
   searches every file of it. On this page the name box opens inside the repository.
 - The way out of a file leaves the tree where it was, its open folders too. Only a file or a folder that was opened is
   brought in sight.
-- "Clean up branches…" stands here beside the branches, where there is one to clean, and in the repository's own menu.
+- "Clean up merged…" stands here beside the branches, where there is one to clean, and in the repository's own menu.
   Nowhere else, and with no number: how many go is for its window to say.
 - In flight has the list's own order and words, with what waits for the person first. A group with none is not there.
 - The README's harmless HTML is read as the Markdown it means (`core/src/artifact_files/tags.rs`): `details` stand open, and a
@@ -462,6 +462,10 @@ thread by it, and shows its start page for an archived one.
 ## Finished branches
 
 Cleaning up is asked for with the list of what goes. A branch or worktree with work in it is kept.
+Its window says first that only this computer changes, then how many go and where their work is, then how many stay
+and why. Under that is each branch by why it may go, the newest first, with a tick of its own and one for its group; what
+is not plainly merged starts without. A search shows fewer and changes no tick. The button counts what is ticked. Enter
+presses nothing here, and Escape shows all again and then closes it.
 
 ## Disabled only with a reason
 
@@ -470,6 +474,7 @@ on. A missing feature of a host is absent, not off (`permissions.md`).
 
 A window that is read after it opens, as those of a merge, a plan and a decline, has its size and its buttons in their
 place from its first frame: what comes later fills room that was kept for it, and more than that scrolls.
+No line of a plan is cut in half before somebody scrolls: one that does not fit whole is not seen (`scroll::whole`).
 While work runs its window says one line, and all that git and the host did is behind **Show git commands**.
 
 In a merge card the reason stands beside the button (`Dialog::why`), in the words of the page's line under the

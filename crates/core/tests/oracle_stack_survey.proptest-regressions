@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc ddb576789aace0e45069481efbfd69681f38ce23b49f3c1acac8075621f57053 # shrinks to all = [Made { onto: 0, end: None, tracked: false, pushed: false, ticked: false, open: false }, Made { onto: 0, end: None, tracked: false, pushed: false, ticked: true, open: true }], tree = None, moved = Some(1), asked = None
+cc 4c691a52ababff0acb8439e0f2476efaeb4a0660ace2e8a66764878ea3bb3f1d # shrinks to all = [Made { onto: 0, end: None, tracked: false, pushed: false, ticked: false, open: false }, Made { onto: 1, end: None, tracked: true, pushed: false, ticked: true, open: true }], tree = None, moved = None, asked = None
+cc e1d9b1446dd3bb4253bc12ad0a6d6ba8a8eaeb00462d6e905a8beacf84d9d118 # shrinks to all = [Made { onto: 0, end: None, tracked: false, pushed: false, ticked: true, open: false }, Made { onto: 1, end: None, tracked: true, pushed: false, ticked: true, open: true }], tree = None, moved = Some(0), asked = None
+cc 5e78887202e0aec62c4251edbe5955b29cccb197908bbe61997d78217d9d298f # shrinks to all = [Made { onto: 0, end: None, tracked: false, pushed: false, ticked: false, open: false }, Made { onto: 0, end: None, tracked: false, pushed: false, ticked: true, open: false }, Made { onto: 0, end: None, tracked: false, pushed: false, ticked: false, open: false }, Made { onto: 2, end: None, tracked: true, pushed: false, ticked: true, open: true }], tree = None, moved = None, asked = Some(1)

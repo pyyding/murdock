@@ -124,6 +124,33 @@ impl Git {
         Ok(said.lines().filter_map(|l| l.strip_suffix(" commit")).map(str::to_string).collect())
     }
 
+    /// The whole id of each of `ids` that is a commit here, whether it was given whole or cut short. One process.
+    pub(crate) fn whole_ids(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
+        let is_id = |id: &str| id.len() >= 7 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        let asked: Vec<&str> = ids.iter().copied().filter(|id| is_id(id)).collect();
+        if asked.is_empty() {
+            return Ok(vec![None; ids.len()]);
+        }
+        let words = args!["cat-file", not_a_rev("--batch-check=%(objectname) %(objecttype)")];
+        let said = self.run_with_stdin(&words, &asked.join("\n"))?;
+        let mut said = said.lines().map(|l| l.strip_suffix(" commit").map(str::to_string));
+        Ok(ids.iter().map(|id| if is_id(id) { said.next().flatten() } else { None }).collect())
+    }
+
+    /// Those of `of`, whole ids of commits here, that none of `heads` has. One process.
+    pub(crate) fn out_of(&self, of: &[&str], heads: &[String]) -> Result<Vec<String>> {
+        if of.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut asked: Vec<String> = of.iter().map(|id| id.to_string()).collect();
+        for head in heads {
+            asked.push(format!("^{}", self.rev_parse(head)?));
+        }
+        let lacks = self.run_with_stdin(&args!["rev-list", "--stdin"], &asked.join("\n"))?;
+        let lacks: std::collections::HashSet<&str> = lacks.lines().collect();
+        Ok(of.iter().filter(|id| lacks.contains(*id)).map(|id| id.to_string()).collect())
+    }
+
     pub fn commit_id(&self, hash: &str) -> Result<String> {
         let commit = |id: &str| {
             let commit = not_a_rev(format!("{id}^{{commit}}"));

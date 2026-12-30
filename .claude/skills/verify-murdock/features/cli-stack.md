@@ -35,7 +35,7 @@ billing-api for pull. `y()` below is `sed -n 's/.*--yes=\([0-9a-f]*\).*/\1/p' ta
 | Fold | `fold` (exit 3), `fold --yes=CODE` | keyboard-filter gains probe-a's commit, probe-a deleted |
 | Track | `untrack`, `local`, `track main --title "Filter workspaces from the keyboard"`, `local` | gone, back |
 | Delete | `delete icon-components` (exit 3), `--yes=CODE`, `branches` | gone |
-| Clean-up | in ledger: a branch merged into main and pushed, then `clean-up` (exit 3), `--yes=CODE` | the merged branch deleted, "Local only" |
+| Clean-up | in ledger: a branch merged into main and pushed, then `clean-up BRANCH` (exit 3), `--yes=CODE` | the branch deleted, "Nothing on the host changes"; without its name it is listed and stays, as no pull request of it merged |
 | Pull | clone the world's origin into `$HOME/teammate`, commit on pay-412-usage-rate-limits, push; then `pull` in billing-api | "Pulled pay-412-usage-rate-limits: 1 commit from origin" |
 | Reset | `$V sh … -- sh -c 'git push -qf origin fd5ebad:refs/heads/pay-412-usage-rate-limits && git reset -q --hard fd5ebad'` | billing-api as before, for the files after this one |
 

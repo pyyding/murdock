@@ -827,7 +827,8 @@ impl Main {
                 .cursor_pointer()
                 .text_color(t.text_muted)
                 .hover(|s| s.text_color(t.text))
-                .child(super::landing::CLEAN_UP);
+                // Beside how many branches there are, which with three digits leaves no room for the whole.
+                .child("Clean up merged…");
             control(t, clean)
                 .named(gpui::Role::Button, Some(super::landing::CLEAN_UP.into()))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.clean_up_all(repo, cx)))

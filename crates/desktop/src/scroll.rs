@@ -40,6 +40,45 @@ pub fn both(el: Stateful<Div>) -> Area {
     murdock_kit::scroll::both(el).barred(inks)
 }
 
+/// How much at the end of what is seen a row stands in with a part of itself alone, while nobody has scrolled.
+pub fn cut(h: &ScrollHandle) -> Pixels {
+    let view = h.bounds();
+    if h.offset().y != px(0.) || view.size.height <= px(0.) {
+        return px(0.);
+    }
+    let rows = (0..h.children_count()).filter_map(|ix| h.bounds_for_item(ix));
+    let half = rows.filter(|row| row.top() < view.bottom() && row.bottom() > view.bottom() + px(0.5));
+    // One higher than all that is seen has to be cut.
+    half.filter(|row| row.top() > view.top()).map(|row| view.bottom() - row.top()).fold(px(0.), Pixels::max)
+}
+
+/// A box of rows that shows no row in half as it opens: that one is covered until somebody scrolls. `area` is tracked
+/// by `h`, and the rows are its own children.
+pub fn whole(ground: gpui::Hsla, area: impl IntoElement, h: &ScrollHandle) -> gpui::Div {
+    let h = h.clone();
+    let cover = gpui::canvas(
+        move |bounds, window, _| {
+            let cut = cut(&h);
+            let at = gpui::Bounds::from_corners(
+                gpui::point(bounds.left(), bounds.bottom() - cut),
+                bounds.bottom_right(),
+            );
+            // Nobody presses what they do not see.
+            (cut > px(0.)).then(|| {
+                window.insert_hitbox(at, gpui::HitboxBehavior::BlockMouseExceptScroll);
+                at
+            })
+        },
+        move |_, at, window, _| {
+            if let Some(at) = at {
+                window.paint_quad(gpui::fill(at, ground));
+            }
+        },
+    );
+    let room = div().relative().flex_1().min_h_0().flex().flex_col();
+    room.child(area).child(cover.absolute().inset_0())
+}
+
 /// The window's half of every drag, the first thing in it.
 pub fn watch() -> impl IntoElement {
     div()

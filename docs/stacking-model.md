@@ -276,6 +276,9 @@ The base is never worked out from history.
     merged names the commits nobody else holds, first. Clean up keeps the only copy of any work (37). It goes on past a branch that refuses and names it,
     and keeps one that somebody else's pull request goes to. The window, the phone and the command line offer the
     same ones (`stack::residue`), and a branch that has a row goes by what its row says.
+    Clean up says why each may go (`stack/cleanup.rs`): its pull request merged, trunk has its work without one, it was
+    declined, or its work is on another branch that stays. Only the first is chosen for the person (2026-12-30): in the
+    window the rest starts unticked, and the command takes one only by its name. The phone still takes all of them.
 27. **No branch goes straight into trunk from here** (2026-12-29): `land` is gone from the command line, the window
     and the phone. A pull request is merged, or plain git does it.
 28. **Where a new pull request goes:** first the upstream the branch was cut from, then the destination last

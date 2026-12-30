@@ -4,8 +4,9 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::Rebase;
 use murdock_core::stack::{
-    Action, BranchState, Store, branch_states, branch_status, clean_up, delete_branch, plan, residue,
-    submit_current_branch, track, untrack,
+    Action, BranchState, Store, branch_states, branch_status, clean_up, clean_up_shown,
+    cleanup::{Hold, Why, survey},
+    delete_branch, plan, residue, submit_current_branch, track, untrack,
 };
 
 mod support;
@@ -265,4 +266,64 @@ fn a_base_stays_once_it_merged() {
     );
     murdock_core::stack::cleanup_merged_branch(&git, &status).unwrap();
     assert!(git.branch_exists("develop") && git.current_branch().unwrap() == "main");
+}
+
+/// What the window and the command say before anybody presses, of one branch of each kind.
+#[test]
+fn a_survey_says_why_each_may_go_and_where_its_work_is() {
+    let (t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    let made = |b: &str, on: &str| {
+        sh(&work, &["checkout", "-q", "-b", b, on]);
+        commit(&work, &format!("{b}.txt"), "x\n", b);
+        track(&git, b, on).unwrap();
+    };
+    for b in ["squashed", "declined", "alone", "dirty"] {
+        made(b, "main");
+        submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
+    }
+    made("plain", "main");
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["merge", "-q", "--ff-only", "plain"]);
+    for b in ["squashed", "dirty"] {
+        sh(&work, &["merge", "-q", "--squash", b]);
+        sh(&work, &["commit", "-qm", b]);
+        forge.set_merge_commit(b, &sh(&work, &["rev-parse", "HEAD"]));
+        forge.set_state(b, PrState::Merged);
+    }
+    sh(&work, &["push", "-q", "origin", "main"]);
+    forge.set_state("declined", PrState::Declined);
+    forge.set_state("alone", PrState::Declined);
+    sh(&work, &["push", "-q", "origin", "--delete", "alone"]);
+    let dirty = t.path().join("wt-dirty");
+    sh(&work, &["worktree", "add", "-q", dirty.to_str().unwrap(), "dirty"]);
+    std::fs::write(dirty.join("scratch.txt"), "wip").unwrap();
+
+    let names = ["alone", "declined", "dirty", "plain", "squashed"].map(String::from);
+    let all = survey(&git, &forge, &names, Vec::new()).unwrap();
+    let goes: Vec<_> = all.goes.iter().map(|g| (&*g.branch, g.why, g.kept_in.as_deref())).collect();
+    let (main, there) = (Some("main"), Some("origin/declined"));
+    let want =
+        [("squashed", Why::Merged, main), ("plain", Why::OnTrunk, main), ("declined", Why::Declined, there)];
+    assert_eq!(goes, want, "{all:?}");
+    let mut stays: Vec<_> = all.stays.iter().map(|s| (&*s.branch, s.hold)).collect();
+    stays.sort();
+    assert_eq!(stays, [("alone", Hold::OnlyCopy), ("dirty", Hold::Uncommitted)], "{all:?}");
+    let [touches, first, left] = all.says(&|g| g.why.picked());
+    assert_eq!(touches, "Only branches on this computer go. Nothing on the host changes.");
+    assert_eq!(first, "1 branch goes. Its work is on main.");
+    let why = "1 may have the only copy of its work and 1 has changes that are not committed";
+    assert_eq!(left, format!("2 finished ones stay: {why}."));
+    assert_eq!(all.says(&|_| true)[1], "3 branches go. Their work is on main and origin/declined.");
+
+    // Only what was picked goes, and one that moved since it was shown stays.
+    let shown = all.shown(&|g| g.why != Why::Declined);
+    sh(&work, &["checkout", "-q", "plain"]);
+    commit(&work, "more.txt", "more\n", "more");
+    sh(&work, &["checkout", "-q", "main"]);
+    let report = clean_up_shown(&git, &forge, &shown).unwrap();
+    assert_eq!(report.done.len(), 1, "{report:?}");
+    assert!(report.left[0].says.starts_with("plain is kept: it has moved"), "{report:?}");
+    assert!(!git.branch_exists("squashed"));
+    assert!(names.iter().filter(|b| *b != "squashed").all(|b| git.branch_exists(b)));
 }

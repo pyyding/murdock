@@ -17,8 +17,8 @@ use murdock_core::{
     link::Which,
     setup::here::Here,
     stack::{
-        BranchInfo, BranchState, BranchStatus, PutsBack, Residue, Restacked, Store, Submitted, Yes,
-        branch_states,
+        BranchInfo, BranchState, BranchStatus, PutsBack, Restacked, Store, Submitted, Yes, branch_states,
+        cleanup,
         decline::{self, First, Picks},
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone,
@@ -433,40 +433,86 @@ pub(super) fn clean_up_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let store = Store::load(git)?;
     let infos = branch_states(git, s.forge.as_ref(), &store, &live(git))?;
     let status = murdock_core::stack::branch_status(git, s.forge.as_ref())?;
-    let Residue { goes: branches, kept } = residue(&infos, Some(&status));
-    let mut said = safe::Plan::new();
-    for (b, pr) in kept {
-        let merged = infos.iter().any(|i| i.branch == b && i.state == BranchState::Merged);
-        let offers = merged && store.get(&pr.source_branch).is_some_and(|t| t.parent == b);
-        let then = if offers { format!(", and `{CLI} sync` offers to move it") } else { String::new() };
-        said.say(format!("{b} is kept: {}'s #{} still goes there{then}", pr.author, pr.id));
+    let finished = residue(&infos, Some(&status));
+    let mut stays = finished.theirs();
+    for (stay, (b, pr)) in stays.iter_mut().zip(&finished.kept) {
+        let merged = infos.iter().any(|i| i.branch == *b && i.state == BranchState::Merged);
+        if merged && store.get(&pr.source_branch).is_some_and(|t| t.parent == *b) {
+            stay.says.push_str(&format!(", and `{CLI} sync` offers to move it"));
+        }
     }
-    let keep = s.keep()?;
-    let (stay, branches): (Vec<String>, Vec<String>) = branches.into_iter().partition(|b| keep.told(b));
-    let stay: Vec<String> = stay.iter().map(|b| murdock_core::stack::bases::Stays::Base.says(b)).collect();
-    if branches.is_empty() {
-        stay.iter().for_each(|line| println!("{line}"));
+    let all = cleanup::survey(git, s.forge.as_ref(), &finished.goes, stays)?;
+    let named = args.words();
+    for b in &named {
+        if let Some(stay) = all.stays.iter().find(|s| s.branch == *b) {
+            bail!("{}", stay.says);
+        }
+        if !all.goes.iter().any(|g| g.branch == *b) {
+            bail!("{b} is no finished branch here; `{CLI} delete {b}` deletes one by its name");
+        }
+    }
+    let picked = |g: &cleanup::Goes| match named.is_empty() {
+        true => g.why.picked(),
+        false => named.contains(&g.branch.as_str()),
+    };
+    let goes = all.goes.iter().any(&picked);
+    let mut said = safe::Plan::new();
+    let lines = clean_up_says(&all, &picked);
+    if all.goes.is_empty() && all.stays.is_empty() {
         println!("nothing to clean up");
         return Ok(());
     }
-    stay.iter().for_each(|line| said.say(line.clone()));
-    let plan = murdock_core::stack::plan::clean_up(git, s.forge.as_ref(), &branches)?;
-    say_plan(&mut said, &plan, git, &branches)?;
-    if plan.steps.is_empty() {
-        stay.iter().chain(&plan.notes).for_each(|line| println!("{line}"));
+    if !goes {
+        lines.iter().for_each(|line| println!("{line}"));
+        println!("nothing to clean up{}", if all.goes.is_empty() { "" } else { " unless you name it" });
         return Ok(());
     }
+    lines.iter().for_each(|line| said.say(line));
     if !said.ask(args, "Delete these?")? {
         return Ok(());
     }
+    let shown = all.shown(&picked);
     let mut flow = murdock_core::trace::Flow::start("clean-up", &status.trunk);
-    let report = murdock_core::stack::clean_up(git, s.forge.as_ref(), &branches)?;
-    flow.set_steps(report.done.len(), branches.len());
+    let report = murdock_core::stack::clean_up_shown(git, s.forge.as_ref(), &shown)?;
+    flow.set_steps(report.done.len(), shown.tips.len());
     flow.end(report.outcome());
     for line in report.lines() {
         println!("{line}");
     }
     Ok(())
+}
+
+/// The groups of the window, in its words.
+fn clean_up_says(all: &cleanup::Survey, picked: &dyn Fn(&cleanup::Goes) -> bool) -> Vec<String> {
+    let mut lines = all.says(picked).to_vec();
+    let row = |g: &cleanup::Goes| {
+        let pr = g.pr.map(|id| format!("#{id}, "));
+        let kept = g.kept_in.as_ref().filter(|_| g.why != cleanup::Why::Merged);
+        let kept = kept.map(|at| format!(", kept in {at}"));
+        let day = g.date.get(..10).unwrap_or(&g.date);
+        format!("{}{day}, at {}{}", pr.unwrap_or_default(), twelve(&g.tip), kept.unwrap_or_default())
+    };
+    for why in cleanup::Why::ALL {
+        let group: Vec<_> = all.goes.iter().filter(|g| g.why == why).collect();
+        let (goes, not): (Vec<_>, Vec<_>) = group.into_iter().partition(|g| picked(g));
+        if !goes.is_empty() {
+            lines.push(format!("{}:", why.title(&all.trunk)));
+        }
+        for g in goes {
+            lines.push(format!("- {}: {}", plan::title::delete_branch(&g.branch), row(g)));
+            lines.extend(all.beside(g).into_iter().map(|line| format!("    {line}")));
+        }
+        if !not.is_empty() {
+            let how = format!("not deleted unless you name it: `{CLI} clean-up BRANCH…`");
+            lines.push(format!("{}, {how}", why.title(&all.trunk)));
+            lines.extend(not.into_iter().map(|g| format!("  {}: {}", g.branch, row(g))));
+        }
+    }
+    if !all.stays.is_empty() {
+        lines.push("Stays:".into());
+        lines.extend(all.stays.iter().map(|s| format!("  {}", s.says)));
+    }
+    lines
 }
 
 /// Why `merge` does not take `pr`: it goes by the branch, and this is not what the branch of that name stands for.

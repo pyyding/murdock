@@ -25,6 +25,7 @@ Preconditions: baseline; `$V up`; `R=$($V where | sed -n 's/^worlds //p')/world/
 | A file | `$V press src; $V press src/limits; $V press src/limits/plans.rs; $V shot repository-2` | `billing-api › src/limits/plans.rs`, one column of numbers, the tree where it stood |
 | Up | `$V press "Back to the repository's page"; $V press "Back to the list"` | the page, then the list |
 | Its tags | `$V sh repository-tag -- git -C $R tag v1 main; $V open murdock://trunk$R; sleep 1; $V shot repository-3` | Tags over Merged; View all goes to More › Tags |
+| Clean up | `$V sh repository-clean -- sh -c 'git checkout -qb tidy-1 main && git commit -q --allow-empty -m Tidy && git checkout -q main && git merge -q --no-ff tidy-1 && git push -q origin main'`; `$V key ctrl+r`; `$V press "Clean up merged branches…"; sleep 2; $V shot repository-4` | the window: what goes, by why, tidy-1 not ticked |
 | By a link | `$V open "murdock://trunk$R?file=src/limits/plans.rs:3"` | the file |
 | In a terminal | `$V cli repository-browse -- browse trunk` | branch, commit, author, every file |
 | A search there | `$V cli repository-search -- browse trunk --search plan` | `src/limits/plans.rs:3` |

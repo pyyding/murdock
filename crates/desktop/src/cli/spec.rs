@@ -437,10 +437,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Stack,
-        s(&["clean-up"], Asks, "Delete every branch whose work is merged or given up")
-            .forms(&["[--yes]"])
+        s(&["clean-up"], Asks, "Delete the branches here whose pull requests merged, or the finished ones you name")
+            .forms(&["[BRANCH…] [--yes]"])
             .flags(&[DRY, YES])
-            .notes(&["Local only. `undo` brings the branches back, not the worktrees: the plan names the files git ignores there, which go for good."]),
+            .notes(&["It lists the others that are finished, by why: on trunk without a pull request, declined and kept on another branch, or only kept on another branch. Those go only by name.", "Local only. `undo` brings the branches back, not the worktrees: the plan names the files git ignores there, which go for good."]),
     ),
     (
         Group::Stack,

@@ -223,7 +223,7 @@ murdock open trunk   # the repository's page
 | [`fold`](#murdock-fold) | Fold this branch into the one under it: they are one change | asks first |
 | [`delete`](#murdock-delete) | Delete a branch and its clean worktree | asks first |
 | [`rename`](#murdock-rename) | Rename a branch, with its local pull request and what is stacked on it | asks first |
-| [`clean-up`](#murdock-clean-up) | Delete every branch whose work is merged or given up | asks first |
+| [`clean-up`](#murdock-clean-up) | Delete the branches here whose pull requests merged, or the finished ones you name | asks first |
 | [`undo`](#murdock-undo) | Put back the last change to branches made from this checkout | asks first |
 | [`history`](#murdock-history) | What the stack's record saw, newest first | reads |
 
@@ -437,14 +437,16 @@ murdock rename cache-rows   # the checked-out branch, as cache-rows
 
 ### murdock clean-up
 
-Delete every branch whose work is merged or given up.
+Delete the branches here whose pull requests merged, or the finished ones you name.
 
 ```
-murdock clean-up [--yes]
+murdock clean-up [BRANCH…] [--yes]
 ```
 
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
+
+It lists the others that are finished, by why: on trunk without a pull request, declined and kept on another branch, or only kept on another branch. Those go only by name.
 
 Local only. `undo` brings the branches back, not the worktrees: the plan names the files git ignores there, which go for good.
 
