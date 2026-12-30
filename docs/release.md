@@ -133,7 +133,10 @@ On the Mac itself `MURDOCK_SIGN_IDENTITY` picks the certificate ("Developer ID A
 
 The Mac is a self-hosted runner: Settings › Actions › Runners › **New self-hosted runner** › macOS,
 then follow its commands, and `./svc.sh install && ./svc.sh start` so it runs in your login session,
-where the keychain is open. It needs `brew install cmake python`, [rustup](https://rustup.rs), and in this
+where the keychain is open. Put its folder in your home folder: macOS keeps a service out of Downloads. Then take
+`SessionCreate` out of `~/Library/LaunchAgents/actions.runner.*.plist` and start it again: with it the runner gets a
+session of its own, where the certificate cannot be used (`errSecInternalComponent`). `svc.sh install` writes it back.
+The screen has to stay unlocked until the release is done, as a locked one hides the notary profile. It needs `brew install cmake python`, [rustup](https://rustup.rs), and in this
 checkout `RUSTUP_TOOLCHAIN="$(./scripts/rust.sh)" rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 **Once the repository is public**, set Settings › Actions › General › *Require approval for all
 external contributors*: a runner on your own Mac must never run a stranger's pull request. The
