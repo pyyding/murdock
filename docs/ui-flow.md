@@ -81,6 +81,8 @@ A branch is in exactly one state, with at most one primary action. Core decides
   (`ProviderKind::after_decline`). It names each pull request that stands on it and where that goes, with one tick to
   leave them, off where one is somebody else's. Where one of mine lacks the newest commits, its button is **Restack…**
   instead, and the question comes back after it. The first of them opens in its place; with none the list does.
+  Where there is a stack it also offers all of it, and its branches on origin go only on a tick. The choice moves
+  nothing in the card.
 - A button that shows Ctrl+Enter (`Button::sends`) is pressed by it from anywhere in its dialog.
 - The click that closes a menu only closes it. A right-click may open the next menu in one go.
 - A right-click on any text that can be selected offers Copy: of the selection, else of the paragraph under the

@@ -958,6 +958,44 @@ fn a_decline_names_the_way_to_the_newest_commits() {
     assert!(said.contains("It keeps the 3 commits of #2."), "{said}");
 }
 
+/// The same command goes on after a stop, though the one it names is declined by then. What the host left unsaid is for
+/// a person: the answer has the command, and so has the history of a run that changed a branch.
+#[test]
+fn a_stack_stopped_halfway_goes_on_by_the_same_command() {
+    let failing = |w: &World, args: &[&str], fails: &str| {
+        let at = |path: &str| w.at(path).to_str().unwrap().to_string();
+        let (seed, origin, keep) = (at("host.json"), at("origin.git"), at("keep.json"));
+        let host = [
+            (env_var!("FORGE"), "fake"),
+            (env_var!("FAKE_SEED"), &*seed),
+            (env_var!("FAKE_ORIGIN"), &*origin),
+            (env_var!("FAKE_KEEP"), &*keep),
+            (env_var!("FAKE_FAIL"), fails),
+        ];
+        words(&w.run_with(args, &host))
+    };
+    let same = ["decline", "3", "--stack", "--delete-branches", "--yes"];
+    let by_hand = " origin :refs/heads/c` deletes it there, once no pull request needs it";
+
+    let w = World::stacked(false);
+    let said = failing(&w, &same, "list_open_prs:3=timeout");
+    assert!(said.contains("Declined #3, #2 and #1") && said.contains("Deleted b and a on origin"), "{said}");
+    assert!(said.contains("c stays on origin: the host could not say") && said.contains(by_hand), "{said}");
+    let (_, all) = w.hosted(&["undo", "--list"]);
+    let (_, said) = w.hosted(&["undo", all.split_whitespace().next().unwrap()]);
+    assert!(said.contains("c may still be on origin") && said.contains(by_hand), "{said}");
+
+    let w = World::stacked(false);
+    let said = failing(&w, &same, "decline:2=403 no");
+    assert!(said.contains("Declined #3") && said.contains("stopped at #2"), "{said}");
+    let (_, said) = w.hosted(&["decline", "3"]);
+    assert!(said.contains("#3 is declined already"), "{said}");
+    let (code, said) = w.hosted(&same);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("#3 is declined already. This goes on with what is open of its stack."), "{said}");
+    assert!(said.contains("Declined #2 and #1"), "{said}");
+}
+
 #[test]
 fn a_clean_up_says_which_commit_is_nowhere_else() {
     let w = World::stacked(false);

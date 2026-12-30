@@ -1196,7 +1196,7 @@ pub fn labeled_checkbox(
 ) -> Control {
     let label = label.into();
     let el = div().id(id).flex().items_center().gap_2().typeset(t, Role::SmallMuted);
-    tick_box(t, el.hover(|s| s.text_color(t.text)), on, label.clone()).child(label)
+    tick_box(t, el.hover(|s| s.text_color(t.text)), on, label.clone()).child(div().min_w_0().child(label))
 }
 
 /// `el` with a tick box first in it, pressed as a whole.

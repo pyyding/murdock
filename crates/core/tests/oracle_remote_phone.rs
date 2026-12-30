@@ -3169,6 +3169,47 @@ fn acts(w: &World, which: &str, pr: Option<u64>, op: OpKind) -> Response {
     w.post("act", json!({ "branch": which, "pr": pr, "op": op, "fingerprint": print, "how": how }))
 }
 
+fn labels(of: &Value) -> Vec<(String, bool)> {
+    let one = |v: &Value| (v["label"].as_str().unwrap().to_string(), v["on"].as_bool().unwrap());
+    of.as_array().unwrap().iter().map(one).collect()
+}
+
+/// Each press sends back all that is picked: the whole stack, then its branches.
+#[test]
+fn a_whole_stack_is_declined_from_the_phone() {
+    let w = World::scene(Scene { up: true, ..LOW });
+    let high = w.forge.pr("high").id;
+    let ask = |how: &str| w.get(&format!("plan?branch=low&pr=1&op=decline&how={how}"));
+    let id = |v: &Value| v["id"].as_str().unwrap().to_string();
+    let plan = ask(&id(&w.get("plan?branch=low&pr=1&op=decline")["ways"][1]));
+    assert_eq!(labels(&plan["ways"])[1], ("The whole stack (2)".into(), true), "{plan}");
+    assert_eq!(labels(&plan["ticks"]), [("Also delete high and low on origin".into(), false)]);
+    assert_eq!(plan["steps"].as_array().unwrap().len(), 2, "{plan}");
+    let how = id(&plan["ticks"][0]);
+    let plan = ask(&how);
+    let steps = plan["steps"].as_array().unwrap();
+    assert!(steps[0].as_str().unwrap().starts_with(&format!("Decline #{high} ")), "{plan}");
+    assert_eq!(steps[2..], [json!("Delete high on origin"), json!("Delete low on origin")]);
+    let did = w.post(
+        "act",
+        json!({ "branch": "low", "pr": 1, "op": "decline", "fingerprint": plan["fingerprint"], "how": how }),
+    );
+    let did: Value = serde_json::from_str(&did.body).unwrap();
+    assert_eq!(did["title"], format!("Declined #{high} and #1"), "{did}");
+    assert_eq!(did["lines"][1], "Deleted high and low on origin. They are still on this computer");
+    assert!(["low", "high"].iter().all(|b| w.forge.pr(b).state == PrState::Declined));
+
+    // Picked, and by then there is no stack: only the one is asked about.
+    let w = World::scene(Scene { up: true, ..LOW });
+    w.forge.set_state("high", PrState::Merged);
+    let plan = w.get("plan?branch=low&pr=1&op=decline&how=stack,delete");
+    assert_eq!(
+        (&plan["confirm"], plan["ways"].as_array().map(Vec::len)),
+        (&json!("Decline #1"), Some(0)),
+        "{plan}"
+    );
+}
+
 /// The question names what stands on it, and all of it happens: the same as the window and the command.
 #[test]
 fn a_decline_from_the_phone_moves_what_stands_on_it() {
@@ -3182,10 +3223,10 @@ fn a_decline_from_the_phone_moves_what_stands_on_it() {
     );
     assert!(steps[0].contains("It keeps the "), "{plan}");
     assert_eq!((steps.last(), &plan["confirm"]), (Some(&"Decline #1"), &json!("Decline #1")));
-    let ways: Vec<_> = plan["ways"].as_array().unwrap().iter().map(|w| (&w["label"], &w["on"])).collect();
+    assert_eq!(labels(&plan["ways"]), [("Only #1".into(), true), ("The whole stack (2)".into(), false)]);
     assert_eq!(
-        ways,
-        [(&json!(format!("Move #{high}")), &json!(true)), (&json!(format!("Leave #{high}")), &json!(false))]
+        labels(&plan["ticks"]),
+        [("Also delete low on origin".into(), false), (format!("Also move #{high} onto main"), true)]
     );
     let did = acts(&w, "low", Some(1), OpKind::Decline);
     let did: Value = serde_json::from_str(&did.body).unwrap();
@@ -3203,7 +3244,10 @@ fn a_decline_from_the_phone_stops_and_asks_as_the_window_does() {
     let w = World::scene(Scene { up: true, ..LOW });
     w.forge.set_author("high", "Astrid");
     let ask = |how: &str| w.get(&format!("plan?branch=low&pr=1&op=decline{how}"));
-    assert_eq!((&ask("")["ways"][1]["on"], &ask("&how=move")["ways"][0]["on"]), (&json!(true), &json!(true)));
+    assert_eq!(
+        (&ask("")["ticks"][1]["on"], &ask("&how=one,move")["ticks"][1]["on"]),
+        (&json!(false), &json!(true))
+    );
     let w = World::scene(Scene { up: true, ahead: true, ..LOW });
     let plan = w.get("plan?branch=low&pr=1&op=decline");
     let why = plan["blocked"].as_str().unwrap();
@@ -3212,9 +3256,9 @@ fn a_decline_from_the_phone_stops_and_asks_as_the_window_does() {
         "{why}"
     );
     // Left where it is, nothing stops it.
-    assert_eq!(plan["ways"][1]["id"], "leave", "{plan}");
-    let plan = w.get("plan?branch=low&pr=1&op=decline&how=leave");
-    assert_eq!((&plan["blocked"], &plan["ways"][1]["on"]), (&Value::Null, &json!(true)), "{plan}");
+    assert_eq!(plan["ticks"][1]["id"], "one", "{plan}");
+    let plan = w.get("plan?branch=low&pr=1&op=decline&how=one");
+    assert_eq!((&plan["blocked"], &plan["ticks"][1]["on"]), (&Value::Null, &json!(false)), "{plan}");
 }
 
 /// Half done, the phone says what was and what was not.

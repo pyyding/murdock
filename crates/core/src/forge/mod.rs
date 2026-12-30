@@ -158,13 +158,30 @@ impl ProviderKind {
         registry::info(self).label
     }
 
-    /// What becomes of a pull request that is declined, for whoever is asked before it is.
-    pub fn after_decline(self) -> &'static str {
-        match self {
-            Self::Bitbucket => {
+    /// What becomes of a pull request that is declined, or of `many`, for whoever is asked before it is. `off`: its
+    /// branch goes on origin too.
+    pub fn after_decline(self, many: bool, off: bool) -> &'static str {
+        match (self, many, off) {
+            (Self::Bitbucket, false, false) => {
                 "Bitbucket cannot reopen it: the work would need a new pull request. The branch and its commits stay."
             }
-            _ => "The branch and its commits stay, and it can be reopened on the host.",
+            (Self::Bitbucket, false, true) => {
+                "Bitbucket cannot reopen it: the work would need a new pull request. Your branch here stays."
+            }
+            (Self::Bitbucket, true, false) => {
+                "Bitbucket cannot reopen them: the work would need new pull requests. The branches and their commits stay."
+            }
+            (Self::Bitbucket, true, true) => {
+                "Bitbucket cannot reopen them: the work would need new pull requests. Your branches here stay."
+            }
+            (_, false, false) => "The branch and its commits stay, and it can be reopened on the host.",
+            (_, false, true) => {
+                "Your branch here stays. Once it is pushed again, the pull request can be reopened on the host."
+            }
+            (_, true, false) => "The branches and their commits stay, and they can be reopened on the host.",
+            (_, true, true) => {
+                "Your branches here stay. Once they are pushed again, the pull requests can be reopened on the host."
+            }
         }
     }
 

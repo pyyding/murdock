@@ -8,12 +8,17 @@ use super::{DetailKey, Main, OrGone, undo};
 use crate::off::Off;
 use crate::{
     theme::Theme,
-    ui::{DialogWidth, Modal, Tone, button, dialog, labeled_checkbox, modal},
+    typo::{Role, Typeset as _},
+    ui::{DialogWidth, Modal, Tone, button, checkbox, dialog, labeled_checkbox, modal, segments},
 };
-use gpui::{ClickEvent, Context, InteractiveElement as _, ParentElement as _, div};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, div, relative,
+};
 use murdock_core::flow::Report;
 use murdock_core::forge::{PrState, PullRequest};
-use murdock_core::stack::decline::{self, Behind, First, Plan};
+use murdock_core::stack::BranchInfo;
+use murdock_core::stack::decline::{self, Behind, First, Picks, Plan};
 use murdock_core::stack::deed::Changed;
 
 pub(super) struct DeclineAsk {
@@ -28,16 +33,105 @@ pub(super) struct DeclineAsk {
     read: Option<Result<(), String>>,
     /// Whether what stands on it goes too, once the person said.
     ticked: Option<bool>,
+    /// The rest of what the person picked.
+    picked: Picks,
+}
+
+/// The two ticks of the question. Which the first is, goes by what is declined.
+#[derive(Clone, Copy)]
+enum Tick {
+    Also,
+    Deletes,
 }
 
 impl DeclineAsk {
-    fn moves(&self) -> bool {
-        !matches!(self.read, Some(Err(_))) && self.ticked.unwrap_or(!self.plan.asks())
+    /// Without a plan that was read, only the one is declined.
+    fn picks(&self) -> Picks {
+        if matches!(self.read, Some(Err(_))) {
+            return Picks::default();
+        }
+        // The stack it was picked for may be none by now.
+        let whole = self.picked.whole && self.plan.reach().is_some();
+        Picks { whole, moves: self.ticked.unwrap_or(!self.plan.asks()), ..self.picked }
     }
 
     fn behind(&self) -> Option<Behind> {
-        self.plan.behind(self.moves())
+        self.plan.behind(self.picks())
     }
+
+    fn press(&mut self, tick: Tick) {
+        let picks = self.picks();
+        match tick {
+            Tick::Also if picks.whole => self.picked.theirs = !picks.theirs,
+            Tick::Also => self.ticked = Some(!picks.moves),
+            Tick::Deletes => self.picked.deletes = !picks.deletes,
+        }
+    }
+
+    /// Each question that a press on the choice or a tick leads to: the card has the room of the longest,
+    /// so that nothing in it moves.
+    fn others(&self) -> Vec<Picks> {
+        let picks = self.picks();
+        let both = |whole| {
+            let of = |(on, deletes)| Picks { whole, moves: on, theirs: on, deletes };
+            [(true, true), (true, false), (false, true), (false, false)].map(of)
+        };
+        match (&self.read, self.plan.reach()) {
+            (Some(Err(_)), _) => vec![picks],
+            (_, Some(_)) => [both(false), both(true)].concat(),
+            (_, None) => both(false).to_vec(),
+        }
+    }
+
+    fn says(&self, picks: Picks) -> Vec<String> {
+        let failed = self.read.as_ref().and_then(|read| read.as_ref().err());
+        let failed =
+            failed.map(|e| format!("What stands on it could not be read, so nothing else moves: {e}"));
+        let stop = self.plan.behind(picks).map(|b| b.says);
+        let says = self.plan.says(picks).into_iter().chain(self.plan.stays_beside_the_tick(picks));
+        says.chain(failed).chain(stop).collect()
+    }
+
+    /// Each tick with its words, whether it is on and whether it can be pressed.
+    fn ticks(&self, picks: Picks) -> Vec<(Tick, String, bool, bool)> {
+        if matches!(self.read, Some(Err(_))) {
+            return Vec::new();
+        }
+        let also = match picks.whole {
+            true => self.plan.theirs().map(|says| (Tick::Also, says, picks.theirs, true)),
+            false => self.plan.also().map(|says| (Tick::Also, says, picks.moves, true)),
+        };
+        let deletes = self.plan.tick(picks).map(|t| (Tick::Deletes, t.says, picks.deletes && t.can, t.can));
+        also.into_iter().chain(deletes).collect()
+    }
+
+    fn act(&self, picks: Picks) -> Option<String> {
+        Some(match self.plan.behind(picks).map(|b| b.first) {
+            None if picks.whole => "Decline the stack".into(),
+            None => format!("Decline #{}", self.id),
+            Some(First::Restack) => "Restack…".into(),
+            Some(First::Push) => "Push…".into(),
+            Some(First::Pull) => "Pull…".into(),
+            Some(First::Unread) => "Try again".into(),
+            Some(First::CheckOut | First::Fetch) => return None,
+        })
+    }
+}
+
+/// `shown`, with the room of the highest of `others`, which lie unseen over it.
+fn steady(shown: Div, others: impl IntoIterator<Item = Div>) -> Div {
+    let over = |el: Div| el.flex_none().w_full().ml(relative(-1.)).invisible();
+    div().flex().child(shown.flex_none().w_full()).children(others.into_iter().map(over))
+}
+
+/// The plan by the rows alone.
+fn at_hand(pr: &PullRequest, rows: &[&BranchInfo], in_checkout: bool) -> Plan {
+    let prs = || rows.iter().filter_map(|i| i.pr.as_ref());
+    let ends = |p: &PullRequest| rows.iter().any(|i| i.branch == p.source_branch && i.base);
+    let plan = Plan::at_hand(pr, prs())
+        .with_stack(pr, prs(), &ends)
+        .with_local(rows.iter().copied().filter(|_| !pr.from_fork));
+    if in_checkout { plan } else { plan.in_no_checkout() }
 }
 
 impl Main {
@@ -50,10 +144,10 @@ impl Main {
             id,
             title: pr.title.clone(),
             theirs: (!pr.author_is_me).then(|| pr.author.clone()),
-            plan: Plan::at_hand(pr, rows.iter().filter_map(|i| i.pr.as_ref()))
-                .with_local(rows.iter().copied().filter(|_| !pr.from_fork)),
+            plan: at_hand(pr, &rows, session.git.is_some()),
             read: None,
             ticked: None,
+            picked: Picks::default(),
         };
         self.running.decline = Some(ask);
         crate::frames::notify(cx);
@@ -99,8 +193,8 @@ impl Main {
     fn decline_asked(&mut self, cx: &mut Context<Self>) {
         let ready = |ask: &mut DeclineAsk| ask.read.is_some() && ask.behind().is_none();
         let Some(ask) = self.running.decline.take_if(ready) else { return };
-        let moves = ask.moves();
-        self.decline_pr(ask.repo, ask.plan, moves, cx);
+        let picks = ask.picks();
+        self.decline_pr(ask.repo, ask.plan, picks, cx);
     }
 
     /// Brings the one that lacks the newest commits up to date, by its own plan, and then asks again.
@@ -121,34 +215,52 @@ impl Main {
         crate::frames::notify(cx);
     }
 
-    /// Declines what `plan` is of. Where its page is in front, the one that stood on it comes in its place.
-    pub(super) fn decline_pr(&mut self, repo: usize, plan: Plan, moves: bool, cx: &mut Context<Self>) {
+    /// Declines what `plan` is of. Where its page is in front, the one that stood on it comes in its place, if that is
+    /// still open.
+    pub(super) fn decline_pr(
+        &mut self,
+        repo: usize,
+        plan: Plan,
+        picks: impl Into<Picks>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(session) = self.repos.session(repo) else { return };
-        let id = plan.pr;
+        let (id, picks) = (plan.pr, picks.into());
         let key = DetailKey::Pr { repo, id };
+        let closes: Vec<u64> = plan.declines(picks).iter().map(|one| one.pr).collect();
+        let closed = {
+            let closes = closes.clone();
+            move |k: &DetailKey| closes.iter().any(|id| *k == DetailKey::Pr { repo, id: *id })
+        };
         let in_front = self.reading.detail_key.as_ref() == Some(&key);
         let was_open = in_front || self.tabs.iter().any(|t| t.key == key);
         let rows = self.home.branches(repo).unwrap_or_default();
         let next = decline::next(&rows, &plan.branch).or(plan.ids().first().copied());
-        let next = next.filter(|_| in_front).map(|id| DetailKey::Pr { repo, id });
+        let next = next.filter(|id| in_front && !closes.contains(id)).map(|id| DetailKey::Pr { repo, id });
         let was_next = next.as_ref().is_some_and(|next| self.tabs.iter().any(|t| t.key == *next));
+        let moves = picks.moves && !picks.whole;
         let goes: Vec<_> = plan.goes.iter().filter(|_| moves).map(|g| g.deed.clone()).collect();
 
-        let mut guesses = vec![self.guess(repo, Guess::Declined { pr: id })];
+        let mut guesses: Vec<u64> =
+            closes.iter().map(|pr| self.guess(repo, Guess::Declined { pr: *pr })).collect();
         guesses.extend(goes.iter().map(|d| {
             self.guess(repo, Guess::Goes { pr: d.pr, onto: plan.onto.clone(), was: d.onto.clone() })
         }));
+        let what = if picks.whole { format!("the stack of #{id}") } else { format!("#{id}") };
+        let others =
+            plan.declines(picks).into_iter().filter(|one| one.pr != id).map(|one| one.branch.clone());
+        let also = goes.iter().map(|d| d.branch.clone()).chain(others);
         let spec = OpSpec {
             kind: OpKind::Act,
             guesses: guesses.clone(),
-            also: goes.iter().map(|d| d.branch.clone()).collect(),
-            ..OpSpec::on_pr(repo, id, "decline", format!("declining #{id}"))
+            also: also.collect(),
+            ..OpSpec::on_pr(repo, id, "decline", format!("declining {what}"))
         };
         let stands = self.still_stands(&spec);
         if let Some(next) = next.clone() {
             self.go_in_place(next, cx);
         }
-        self.close_tabs_where(|k| *k == key, cx);
+        self.close_tabs_where(&closed, cx);
 
         let bases = self.bases_of(&session.repo);
         self.run_op_judged(
@@ -157,10 +269,10 @@ impl Main {
                 stands()?;
                 let forge = session.forge.as_ref();
                 match session.git() {
-                    Ok(git) => undo::recorded(git, format!("decline #{id}"), |git| {
-                        decline::run(Some(git), forge, &plan, moves, &bases)
+                    Ok(git) => undo::recorded(git, format!("decline {what}"), |git| {
+                        decline::run(Some(git), forge, &plan, picks, &bases)
                     }),
-                    Err(_) => decline::run(None, forge, &plan, moves, &bases),
+                    Err(_) => decline::run(None, forge, &plan, picks, &bases),
                 }
             },
             Report::outcome,
@@ -185,7 +297,7 @@ impl Main {
                 match result {
                     Ok(report) if went => {
                         this.said_done(repo, report.told(), None, cx);
-                        this.close_tabs_where(|k| *k == key, cx);
+                        this.close_tabs_where(&closed, cx);
                     }
                     ended => {
                         if was_open && (still || !in_front) {
@@ -218,32 +330,80 @@ impl Main {
 
     pub(super) fn decline_modal(&self, t: &Theme, cx: &mut Context<Self>) -> Option<Modal> {
         let ask = self.running.decline.as_ref()?;
-        let after = self.repos.get(ask.repo)?.session.forge.kind().after_decline();
+        let host = self.repos.get(ask.repo)?.session.forge.kind();
         let whose = ask.theirs.as_ref().map(|who| format!("{who} opened it. ")).unwrap_or_default();
-        let (moves, reading) = (ask.moves(), ask.read.is_none());
-        let failed = ask.read.as_ref().and_then(|read| read.as_ref().err());
-        let failed =
-            failed.map(|e| format!("What stands on it could not be read, so nothing else moves: {e}"));
-        let also = ask.plan.also().filter(|_| failed.is_none()).map(|says| {
-            labeled_checkbox(t, "decline-also", moves, says).on_click(cx.listener(
-                move |this, _: &ClickEvent, _, cx| {
-                    if let Some(ask) = this.running.decline.as_mut() {
-                        ask.ticked = Some(!moves);
-                    }
-                    crate::frames::notify(cx);
-                },
-            ))
+        let (picks, reading) = (ask.picks(), ask.read.is_none());
+        let others = ask.others();
+        let after = |picks| format!("{whose}{}", ask.plan.after(host, picks));
+        let unread = others.iter().map(|picks| div().child(after(*picks)));
+        let choice = ask.plan.reach().filter(|_| !matches!(ask.read, Some(Err(_)))).map(|labels| {
+            let ways = [("decline-one", false), ("decline-stack", true)].into_iter().zip(labels);
+            let ways = ways.map(|((id, whole), label)| {
+                button(id, label).small().selected(whole == picks.whole).on_click(cx.listener(
+                    move |this, _: &ClickEvent, _, cx| {
+                        if let Some(ask) = this.running.decline.as_mut() {
+                            ask.picked.whole = whole;
+                        }
+                        crate::frames::notify(cx);
+                    },
+                ))
+            });
+            div().flex().child(segments(t, ways.collect()))
         });
-        let behind = ask.behind();
-        let stop = behind.as_ref().map(|b| b.says.clone());
-        let says = ask.plan.says(moves).into_iter().chain(failed).chain(stop).map(crate::select::read);
-        let says = says.map(|line| div().child(line));
+        let column = || div().flex().flex_col().gap_3();
+        // The pull requests of a stack are a list, and what becomes of one is a paragraph.
+        let lines = |picks: Picks| if picks.whole { column().gap_1() } else { column() };
+        let says = lines(picks)
+            .children(ask.says(picks).into_iter().map(|line| div().child(crate::select::read(line))));
+        let unsaid = others
+            .iter()
+            .map(|picks| lines(*picks).children(ask.says(*picks).into_iter().map(|line| div().child(line))));
+        let ticks = ask.ticks(picks).into_iter().map(|(tick, says, on, can)| -> AnyElement {
+            let (id, seen) = match tick {
+                Tick::Also => ("decline-tick", "decline-also"),
+                Tick::Deletes => ("decline-off-tick", "decline-off-origin"),
+            };
+            let el = match can {
+                false => tick_at_rest(t, says).into_any_element(),
+                true => labeled_checkbox(t, id, on, says)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if let Some(ask) = this.running.decline.as_mut() {
+                            ask.press(tick);
+                        }
+                        crate::frames::notify(cx);
+                    }))
+                    .into_any_element(),
+            };
+            div().debug_selector(|| seen.into()).child(el).into_any_element()
+        });
+        let ticks = column().children(ticks);
+        let unticked = others.iter().map(|picks| {
+            column().children(ask.ticks(*picks).into_iter().map(|(_, says, ..)| tick_at_rest(t, says)))
+        });
+        let act = ask.act(picks);
+        let room: Vec<String> = others.iter().filter_map(|picks| ask.act(*picks)).collect();
+        let act = act.map(|label| {
+            let act = |id| button(id, label).small().primary().room_for(room);
+            match ask.behind() {
+                Some(_) => act("decline-first")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.first_asked(cx))),
+                None => act("decline-go")
+                    .tone(Tone::Danger)
+                    .pressed(reading)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.decline_asked(cx))),
+            }
+        });
+        let title = match picks.whole {
+            true => format!("Decline the stack of #{}?", ask.id),
+            false => format!("Decline #{}?", ask.id),
+        };
         let card = dialog("decline", DialogWidth::Narrow)
-            .title(format!("Decline #{}?", ask.id))
+            .title(title)
             .about(ask.title.clone())
-            .child(crate::select::read(format!("{whose}{after}")))
-            .children(says)
-            .children(also.map(|tick| div().debug_selector(|| "decline-also".into()).child(tick)))
+            .child(steady(div().child(crate::select::read(after(picks))), unread).items_start())
+            .children(choice)
+            .child(steady(says, unsaid).items_start())
+            .child(steady(ticks, unticked).items_end())
             .action(
                 button("decline-cancel", "Cancel")
                     .small()
@@ -252,33 +412,24 @@ impl Main {
                     .shortcut("back")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_decline(cx))),
             )
-            .actions(match behind.map(|b| b.first) {
-                Some(first) => {
-                    let label = match first {
-                        First::Restack => Some("Restack…"),
-                        First::Push => Some("Push…"),
-                        First::Pull => Some("Pull…"),
-                        First::Unread => Some("Try again"),
-                        First::CheckOut | First::Fetch => None,
-                    };
-                    let go = cx.listener(|this, _: &ClickEvent, _, cx| this.first_asked(cx));
-                    label.map(|label| button("decline-first", label).small().primary().on_click(go))
-                }
-                None => Some(
-                    button("decline-go", format!("Decline #{}", ask.id))
-                        .small()
-                        .primary()
-                        .tone(Tone::Danger)
-                        .pressed(reading)
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.decline_asked(cx))),
-                ),
-            })
+            .actions(act)
             .draw(t);
         Some(
             modal(t, card, crate::layer::INTERRUPT)
                 .shuts(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.close_decline(cx))),
         )
     }
+}
+
+/// A tick that cannot be pressed, or is not seen.
+fn tick_at_rest(t: &Theme, says: String) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .typeset(t, Role::SmallMuted)
+        .child(checkbox(t, false).opacity(0.5))
+        .child(div().min_w_0().child(says))
 }
 
 #[cfg(test)]
@@ -344,9 +495,9 @@ mod tests {
 
     #[test]
     fn it_says_whether_the_host_opens_it_again() {
-        assert!(ProviderKind::Bitbucket.after_decline().contains("cannot reopen"));
+        assert!(ProviderKind::Bitbucket.after_decline(false, false).contains("cannot reopen"));
         for host in [ProviderKind::GitHub, ProviderKind::GitLab] {
-            assert!(host.after_decline().contains("can be reopened"));
+            assert!(host.after_decline(true, true).contains("can be reopened"));
         }
     }
 
@@ -486,7 +637,7 @@ mod tests {
                 cx.run_until_parked();
                 main.read_with(cx, |m, _| {
                     let ask = m.running.decline.as_ref().unwrap();
-                    assert!(!ask.moves());
+                    assert!(!ask.picks().moves);
                     assert!(ask.plan.says(true)[0].starts_with(&format!("Astrid's #{two} ")));
                 });
                 if ticks {
@@ -501,6 +652,76 @@ mod tests {
                 let front = main.read_with(cx, |m, _| m.reading.detail_key.clone());
                 assert_eq!(front, Some(DetailKey::Pr { repo: 0, id: two }));
             }
+        });
+    }
+
+    /// The choice and the ticks move nothing in the card, and what is picked is what is done.
+    #[test]
+    fn a_whole_stack_and_its_branches() {
+        as_the_window(|cx| {
+            for theirs in [false, true] {
+                let (main, cx, fake, [one, two], dir) = stack_up(cx, theirs);
+                main.update(cx, |m, cx| m.ask_decline(0, one, cx));
+                cx.run_until_parked();
+                let places = |cx: &mut gpui::VisualTestContext| {
+                    ["button decline-one", "button decline-stack", "decline-off-origin", "button decline-go"]
+                        .map(|id| cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} is there")))
+                };
+                let at = places(cx);
+                let picks = |cx: &mut gpui::VisualTestContext| {
+                    main.read_with(cx, |m, _| m.running.decline.as_ref().unwrap().picks())
+                };
+                assert!(!picks(cx).whole && !picks(cx).deletes, "off until somebody picks it");
+                press(cx, "button decline-stack");
+                cx.run_until_parked();
+                assert_eq!(places(cx), at);
+                if theirs {
+                    assert!(!picks(cx).theirs);
+                    press(cx, "decline-also");
+                    cx.run_until_parked();
+                    assert_eq!(places(cx), at);
+                }
+                press(cx, "decline-off-origin");
+                cx.run_until_parked();
+                assert_eq!(places(cx), at);
+                press(cx, "button decline-go");
+                cx.run_until_parked();
+                assert_eq!([goes(&fake, one).0, goes(&fake, two).0], [PrState::Declined; 2]);
+                assert_eq!(fake.calls("update_pr_destination"), 0);
+                let left = crate::app::line_written_on::git(
+                    &dir.path().join("origin.git"),
+                    &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+                    "",
+                );
+                let left: Vec<&str> = left.lines().collect();
+                assert_eq!(left, if theirs { vec!["main", "two"] } else { vec!["main"] });
+                assert_eq!(
+                    main.read_with(cx, |m, _| m.reading.detail_key.clone()),
+                    None,
+                    "nothing is left to open"
+                );
+            }
+        });
+    }
+
+    /// Picked before the host was read, and by then there is no stack: only the one is asked about.
+    #[test]
+    fn a_stack_that_is_none_by_now_is_only_the_one() {
+        as_the_window(|cx| {
+            let (main, cx, fake, [one, _], _dir) = stack_up(cx, false);
+            main.update(cx, |m, cx| {
+                m.ask_decline(0, one, cx);
+                let ask = m.running.decline.as_mut().unwrap();
+                ask.picked.whole = true;
+                assert!(ask.picks().whole);
+            });
+            fake.set_state("two", PrState::Merged);
+            cx.run_until_parked();
+            main.read_with(cx, |m, _| {
+                let ask = m.running.decline.as_ref().unwrap();
+                assert!(ask.plan.reach().is_none() && !ask.picks().whole);
+                assert_eq!(ask.act(ask.picks()), Some(format!("Decline #{one}")));
+            });
         });
     }
 

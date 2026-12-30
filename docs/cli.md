@@ -565,14 +565,22 @@ Stops at the first that cannot merge and says why. A merge cannot be undone.
 Decline a pull request.
 
 ```
-murdock decline PR [--alone] [--yes]
+murdock decline PR [--alone] [--delete-branches] [--yes]
+murdock decline PR --stack [--theirs] [--delete-branches] [--yes]
 ```
 
 - `--alone` — leave what stands on it where it is
+- `--stack` — decline every open pull request of its stack, from the top down
+- `--theirs` — somebody else's in it too
+- `--delete-branches` — delete the branches of what is declined on origin too
 - `-n, --dry-run` — print what it would do and change nothing
 - `-y, --yes[=CODE]` — carry out the plan that was printed with CODE, or print it again if it has changed; without CODE, whatever the plan is now
 
 An open pull request that goes to its branch goes onto what it went onto instead. No branch is rebased and nothing is pushed, so it keeps the commits. A branch there with no pull request yet goes too. Where one of yours does not have the newest commits, nothing is declined and the way to bring it up to date is printed. The declined one gets a note where its commits go on. Where one is somebody else's, a bare `--yes` is not enough. If the host refuses one, nothing is declined.
+
+With `--stack` nothing goes onto what is under it, so the work is in no open pull request afterwards. Somebody else's stays open and is named, unless `--theirs` is given and a yes by code. After a stop halfway the same command goes on with what is still open, also where PR itself is declined by then. A yes by code is asked for again. Where the host does not show for sure which stack PR was in, nothing is done and an open one to run it on is named.
+
+`--delete-branches` deletes a branch only where the branch of that name here has every commit it has on origin. It keeps trunk, a base, a fork's, somebody else's in the stack, and one that another open pull request or a branch here still needs, and says why. No branch here is deleted, and `git push origin BRANCH` puts one back. Where the host does not answer and one stays for that, the command that deletes it is printed.
 
 Bitbucket cannot reopen a declined pull request.
 

@@ -1546,7 +1546,15 @@ impl FakeForge {
         pr.id
     }
 
-    /// The same, from a branch of that name in the author's fork.
+    /// One of mine, also where another is open from `source`: a host takes that onto another branch.
+    pub fn open_another(&self, source: &str, destination: &str) -> u64 {
+        let mut s = self.state.lock().unwrap();
+        let pr = new_pr(&s, &opens(source, destination));
+        s.prs.push(pr.clone());
+        pr.id
+    }
+
+    /// One of theirs from a branch of that name in the author's fork.
     pub fn open_from_fork(&self, author: &str, source: &str, destination: &str) -> u64 {
         let id = self.open_as(author, source, destination);
         let mut s = self.state.lock().unwrap();

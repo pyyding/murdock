@@ -6,13 +6,20 @@
 //! what the host has (`stack::decline`). Left alone, only it closes. On the host's own stacks, all that are left of a
 //! line are one again, and none beside it takes the place of one.
 //!
-//! Source: `docs/stacking-model.md` decision 35.
+//! Law of a whole stack and of the branches on origin: whatever is picked, refused or happens to the branches, every
+//! commit that was on a branch, here or on origin, still is; no branch moved here; what went on origin is of a pull
+//! request that was declined, and nothing that is open, no base and no branch here needs it; all that could go went
+//! where it was asked, and nothing where it was not. Of the stack all mine are declined from the top down and somebody
+//! else's only where that was picked, so that a stop leaves none on a declined one, and the same again ends it.
+//!
+//! Source: `docs/stacking-model.md` decisions 35 and 36.
 //! Domain: two to five branches in any tree on trunk, one or two commits each, each with an open pull request, some of
 //! them somebody else's and some not tracked here; on each host, and on GitHub maybe linked from the bottom up; beside
 //! them one from a fork's branch of the same name, and one of a branch that is only here; any of them declined, moving
 //! what stands on it or not; what it goes onto amended since, with nothing restacked; any one write to the host
 //! refused, unanswered and not made, or made with its answer lost; the declined one amended or gone on with since,
 //! pushed, only here, or by somebody else on origin; its branch deleted on origin and nobody here told.
+//! Of a whole stack, one branch at a time also: a second pull request open from it, into the stack or out of it.
 //! Held apart: a branch others build on, which has a test of its own below; two people at once (`Changed`); one that
 //! stands on one we have no record of whose own base was amended, whose later restack may stop on a conflict.
 //! Reference: the tree as the case has it, `onto[c]` of a child becoming `onto[k]`.
@@ -22,12 +29,12 @@
 mod oracle;
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::decline::{First, Holds, next, plan, run};
+use murdock_core::stack::decline::{self, First, Holds, Picks, goes_on, next, plan, run};
 use murdock_core::stack::deed::Changed;
 use murdock_core::stack::{Store, clean_up, plan as plans, restack, submit_all, track, update};
 use proptest::prelude::*;
@@ -836,4 +843,593 @@ fn a_second_run_names_what_came_since() {
     }
     run(Some(&git), &forge, &ask(), true, &[]).unwrap();
     assert!(plan(Some(&git), &forge, forge.pr("two").id, &[]).unwrap().says(true).is_empty());
+}
+
+/// Opens one, by a teammate or by me.
+fn open(forge: &FakeForge, mates: bool, from: &str, onto: &str) -> u64 {
+    match mates {
+        true => forge.open_as("Bo", from, onto),
+        false => forge.open_another(from, onto),
+    }
+}
+
+fn origin_of(git: &Recording) -> std::path::PathBuf {
+    git.remote_url("origin").unwrap().into()
+}
+
+/// Every commit on a branch, here or on origin.
+fn all_commits(work: &std::path::Path, origin: &std::path::Path) -> BTreeSet<String> {
+    let of = |at: &std::path::Path| sh(at, &["rev-list", "--branches"]);
+    [of(work), of(origin)].iter().flat_map(|all| all.lines()).map(str::to_string).collect()
+}
+
+fn branches_at(at: &std::path::Path) -> BTreeMap<String, String> {
+    let all = sh(at, &["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"]);
+    all.lines().filter_map(|l| l.split_once(' ')).map(|(b, sha)| (b.into(), sha.into())).collect()
+}
+
+/// What happened to a branch before the question.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Odd {
+    /// Somebody pushed a commit that is not here.
+    Ahead,
+    Amended,
+    NotHere,
+    GoneThere,
+    AlsoOpen,
+    /// The same onto another branch of these, by a teammate or by me.
+    Twice(bool),
+    /// A fork's pull request goes to it.
+    ForkOn,
+    Base,
+    /// A branch here with no pull request yet sits on it.
+    Sits,
+}
+
+const ODD: [Odd; 10] = [
+    Odd::Ahead,
+    Odd::Amended,
+    Odd::NotHere,
+    Odd::GoneThere,
+    Odd::AlsoOpen,
+    Odd::Twice(false),
+    Odd::Twice(true),
+    Odd::ForkOn,
+    Odd::Base,
+    Odd::Sits,
+];
+
+/// The nth write of its kind goes wrong.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Wrong {
+    No,
+    Decline(usize, &'static str),
+    /// Origin takes no branch away.
+    Protected,
+}
+
+fn wrong() -> impl Strategy<Value = Wrong> {
+    let how = prop::sample::select(vec!["422 not that one", "timeout", "lost"]);
+    prop_oneof![
+        3 => Just(Wrong::No),
+        2 => (1..=4usize, how).prop_map(|(n, how)| Wrong::Decline(n, how)),
+        1 => Just(Wrong::Protected),
+    ]
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: oracle::config().cases / 32, ..oracle::config() })]
+
+    #[test]
+    fn a_whole_stack_goes_and_no_commit_with_it(
+        tree in trees(),
+        k in any::<prop::sample::Index>(),
+        host in prop::sample::select(ProviderKind::ALL.to_vec()),
+        (whole, theirs, moves, deletes) in (prop::bool::weighted(0.7), any::<bool>(), any::<bool>(), prop::bool::weighted(0.8)),
+        odd in prop::option::of((any::<prop::sample::Index>(), prop::sample::select(ODD.to_vec()))),
+        wrong in wrong(),
+    ) {
+        let picks = Picks { whole, theirs, moves, deletes };
+        let (_t, work, git) = repo();
+        let forge = FakeForge::new(host);
+        let origin = origin_of(&git);
+        let name = |i: usize| if i == 0 { "main".to_string() } else { format!("b{i}") };
+        for (i, (on, n, ..)) in tree.iter().enumerate() {
+            sh(&work, &["checkout", "-q", "-b", &name(i + 1), &name(*on)]);
+            for c in 0..*n {
+                commit(&work, &format!("b{}", i + 1), &format!("{c}\n"), &format!("b{}: {c}", i + 1));
+            }
+            track(&git, &name(i + 1), &name(*on)).unwrap();
+        }
+        submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+        sh(&work, &["checkout", "-q", "main"]);
+        let id: Vec<u64> = (0..=tree.len()).map(|i| if i == 0 { 0 } else { forge.pr(&name(i)).id }).collect();
+        for (i, (_, _, theirs, _)) in tree.iter().enumerate() {
+            if *theirs {
+                forge.set_author(&name(i + 1), "Astrid");
+            }
+        }
+        let k = 1 + k.index(tree.len());
+        let odd = odd.map(|(at, odd)| (1 + at.index(tree.len()), odd));
+        let is = |i: usize, what: Odd| odd == Some((i, what));
+        // The second one from a branch: from where, onto what, by whom, and its number.
+        let mut second: Option<(usize, usize, bool, u64)> = None;
+        if let Some((at, odd)) = odd {
+            let b = name(at);
+            match odd {
+                Odd::Ahead => {
+                    let sha = mate_pushes(&origin, &b, ("mate", "x\n"), "from a mate");
+                    forge.set_source_commit(&b, &sha);
+                }
+                Odd::Amended => {
+                    sh(&work, &["checkout", "-q", &b]);
+                    std::fs::write(work.join(&b), "amended\n").unwrap();
+                    sh(&work, &["commit", "-qa", "--amend", "--no-edit"]);
+                    sh(&work, &["checkout", "-q", "main"]);
+                }
+                Odd::NotHere => drop(sh(&work, &["branch", "-qD", &b])),
+                Odd::GoneThere => drop(sh(&origin, &["update-ref", "-d", &format!("refs/heads/{b}")])),
+                Odd::AlsoOpen => {
+                    forge.open_as("Bo", &b, "release");
+                }
+                // Onto the lowest that it does not go to yet. The first has none under it.
+                Odd::Twice(mates) => {
+                    if let Some(onto) = (1..at).find(|i| *i != tree[at - 1].0) {
+                        let nr = open(&forge, mates, &b, &name(onto));
+                        second = Some((at, onto, mates, nr));
+                    }
+                }
+                Odd::ForkOn => {
+                    forge.open_from_fork("Bo", "main", &b);
+                }
+                Odd::Base => forge.set_shared(&[&b]),
+                Odd::Sits => {
+                    sh(&work, &["checkout", "-q", "-b", "here", &b]);
+                    commit(&work, "here", "x\n", "here");
+                    track(&git, "here", &b).unwrap();
+                    sh(&work, &["checkout", "-q", "main"]);
+                }
+            }
+        }
+
+        // The reference: the tree that `k` is in, cut where a branch is no link of a stack.
+        let links = |i: usize| i > 0 && !is(i, Odd::Base) && !is(i, Odd::AlsoOpen) && second.is_none_or(|s| s.0 != i);
+        let mut low = k;
+        while links(tree[low - 1].0) {
+            low = tree[low - 1].0;
+        }
+        let mut stack = BTreeSet::from([low]);
+        for i in 1..=tree.len() {
+            let on = tree[i - 1].0;
+            if stack.contains(&on) && links(on) {
+                stack.insert(i);
+            }
+        }
+        let is_theirs = |i: usize| tree[i - 1].2;
+        let closes: BTreeSet<usize> =
+            if whole { stack.iter().copied().filter(|i| *i == k || theirs || !is_theirs(*i)).collect() } else { [k].into() };
+        let second_in = second.filter(|s| stack.contains(&s.1) && links(s.1));
+        let closes_second = second_in.is_some_and(|s| whole && (theirs || !s.2));
+        let on = |i: usize| (1..=tree.len()).filter(|c| tree[c - 1].0 == i).collect::<Vec<_>>();
+        // A branch another one is open from too, or that others build on, keeps what goes to it.
+        let goes_on = moves && !whole && links(k);
+        let fork = odd.is_some_and(|(_, o)| o == Odd::ForkOn);
+        let free = |i: usize| {
+            let needed = on(i).iter().any(|c| !closes.contains(c))
+                || is(i, Odd::AlsoOpen)
+                || second.is_some_and(|s| (s.0 == i || s.1 == i) && !closes_second)
+                || is(i, Odd::ForkOn) && !(whole && theirs)
+                || is(i, Odd::Sits);
+            let needed = needed && !(goes_on && i == k);
+            let odd_one = [Odd::Ahead, Odd::Amended, Odd::NotHere, Odd::GoneThere, Odd::Base].iter().any(|o| is(i, *o));
+            let mates = second_in.is_some_and(|s| s.0 == i && s.2);
+            closes.contains(&i) && !needed && !odd_one && !mates && (i == k || !is_theirs(i))
+        };
+
+        let all: Vec<u64> = id[1..].to_vec();
+        let (before, commits) = (on_host(&forge, &all), all_commits(&work, &origin));
+        let (here, there) = (branches_at(&work), branches_at(&origin));
+        let p = plan(Some(&git), &forge, id[k], &[]).unwrap();
+        let named: BTreeSet<u64> = p.declines(Picks { whole: true, theirs: true, ..picks }).iter().map(|o| o.pr).collect();
+        let want_all: BTreeSet<u64> = stack.iter().map(|i| id[*i]).chain((fork && stack.iter().any(|i| is(*i, Odd::ForkOn) )).then(|| forge.list_open_prs().unwrap().iter().find(|p| p.from_fork).unwrap().id)).chain(second_in.map(|s| s.3)).collect();
+        prop_assert_eq!(&named, &want_all);
+        prop_assert_eq!(p.reach().is_some(), want_all.len() > 1);
+        if p.behind(picks).is_some() {
+            prop_assert!(goes_on);
+            return Ok(());
+        }
+        // The question names each it closes, and each that it leaves open.
+        let says = p.says(picks);
+        if whole {
+            for pr in &want_all {
+                prop_assert!(says.iter().any(|l| l.contains(&format!("#{pr} "))), "{} in {:?}", pr, says);
+            }
+        }
+        let off: Vec<String> = p.off_origin(picks).into_iter().map(|(b, _)| b).collect();
+        prop_assert_eq!(off.len(), off.iter().collect::<BTreeSet<_>>().len(), "one is named twice: {:?}", off);
+        let off: BTreeSet<String> = off.into_iter().collect();
+        let want_off: BTreeSet<String> = (1..=tree.len()).filter(|i| deletes && free(*i)).map(name).collect();
+        prop_assert_eq!(&off, &want_off, "{:?}", p.stays_on_origin(picks));
+        // Somebody else's goes only after a yes to this plan.
+        if closes.iter().any(|i| *i != k && is_theirs(*i)) || closes_second && second.is_some_and(|s| s.2) || is_theirs(k) && off.contains(&name(k)) {
+            prop_assert!(p.needs_a_yes(picks));
+        }
+
+        match wrong {
+            Wrong::No => {}
+            Wrong::Decline(n, how) => forge.refuse_next("decline", n, how),
+            Wrong::Protected => drop(sh(&origin, &["config", "receive.denyDeletes", "true"])),
+        }
+        let ran = run(Some(&git), &forge, &p, picks, &[]);
+        let check = |ended: bool, ran: &str| -> Result<(), TestCaseError> {
+            let after = on_host(&forge, &all);
+            let now = branches_at(&origin);
+            prop_assert_eq!(&branches_at(&work), &here, "no branch moves here");
+            prop_assert_eq!(all_commits(&work, &origin), commits.clone(), "a commit is on no branch any more");
+            let open = forge.list_open_prs().unwrap();
+            for i in 1..=tree.len() {
+                let (b, (state, goes)) = (name(i), &after[&id[i]]);
+                let closed = *state == PrState::Declined;
+                prop_assert!(!closed || closes.contains(&i), "{} was not to be declined", b);
+                prop_assert!(!ended || closed == closes.contains(&i), "{} is {:?}: {}", b, state, ran);
+                let moved = goes_on && tree[i - 1].0 == k;
+                prop_assert!(*goes == before[&id[i]].1 || moved, "{} moved", b);
+                // A stop halfway leaves none of them on a declined one.
+                let under = tree[i - 1].0;
+                if whole && !closed && closes.contains(&i) && closes.contains(&under) {
+                    prop_assert_eq!(after[&id[under]].0, PrState::Open, "{} went before {}", name(under), b);
+                }
+                match now.get(&b) {
+                    Some(at) => {
+                        prop_assert_eq!(Some(at), there.get(&b));
+                        prop_assert!(!closed || !off.contains(&b) || wrong != Wrong::No, "{} is still there: {}", b, ran);
+                    }
+                    None if there.contains_key(&b) => {
+                        prop_assert!(closed && off.contains(&b), "{} went on origin", b);
+                        let needs = open.iter().find(|p| p.destination_branch == b || !p.from_fork && p.source_branch == b);
+                        prop_assert!(needs.is_none(), "{} went, and {:?} needs it", b, needs);
+                        prop_assert!(ran.contains(" on origin. "), "{}", ran);
+                    }
+                    None => {}
+                }
+            }
+            if let Some((.., nr)) = second {
+                let closed = forge.get_pr(nr).unwrap().state == PrState::Declined;
+                prop_assert!(closed == closes_second || !ended && !closed, "#{} is declined: {}", nr, closed);
+            }
+            prop_assert_eq!(now.get("main"), there.get("main"));
+            Ok(())
+        };
+        let (ended, said) = match &ran {
+            Ok(r) => (r.stopped.is_none(), r.describe()),
+            Err(e) => (false, format!("{e:#}")),
+        };
+        check(ended, &said)?;
+        for b in there.keys().filter(|b| !branches_at(&origin).contains_key(*b)) {
+            prop_assert!(!said.contains(&format!("{b} stays on origin")), "{} went: {}", b, said);
+        }
+        if wrong == Wrong::Protected && !off.is_empty() && ran.is_ok() {
+            prop_assert!(off.iter().all(|b| said.contains(&format!("{b} stays on origin: origin did not take it"))), "{}", said);
+        }
+        // The same again goes on from there, also where the one that was picked is declined by now.
+        let again = if whole { decline::goes_on(Some(&git), &forge, id[k], &[]) } else { Ok(id[k]) };
+        if !ended && let Err(e) = &again {
+            let e = format!("{e:#}");
+            let open: Vec<usize> = closes.iter().copied().filter(|i| forge.get_pr(id[*i]).unwrap().state == PrState::Open).collect();
+            // Only a second one from a branch, or that all left are a teammate's, may keep it from going on.
+            prop_assert!(second.is_some() || open.iter().all(|i| is_theirs(*i)), "{}", e);
+            let left = forge.list_open_prs().unwrap();
+            let named = left.iter().any(|p| e.contains(&format!("decline {} --stack`", p.id)));
+            prop_assert!(open.is_empty() || second.is_some() || named, "{}", e);
+        }
+        if let Ok(on) = &again {
+            let mine = forge.get_pr(*on).unwrap().author_is_me;
+            prop_assert!(*on == id[k] || mine, "a teammate's #{} is taken for the one that was picked", on);
+        }
+        if !ended && let Ok(on) = again && let Ok(p) = plan(Some(&git), &forge, on, &[]) && p.behind(picks).is_none() {
+            let ran = run(Some(&git), &forge, &p, picks, &[]).unwrap();
+            check(ran.stopped.is_none(), &format!("{said}; {}", ran.describe()))?;
+        }
+        // What tidies up after it takes none of them either.
+        let mine: Vec<String> = closes.iter().map(|i| name(*i)).filter(|b| git.branch_exists(b)).collect();
+        if ended {
+            clean_up(&git, &forge, &mine).unwrap();
+            prop_assert_eq!(all_commits(&work, &origin), commits);
+        }
+    }
+}
+
+const STACK: Picks = Picks { whole: true, theirs: false, moves: false, deletes: false };
+const OFF: Picks = Picks { deletes: true, ..STACK };
+
+/// The ordinary case, word for word.
+#[test]
+fn a_whole_stack_of_mine_is_a_short_question() {
+    let (_t, work, git, forge) = two(ProviderKind::Bitbucket);
+    let (one, two) = (forge.pr("one").id, forge.pr("two").id);
+    let p = plan(Some(&git), &forge, one, &[]).unwrap();
+    assert_eq!(p.reach().unwrap(), [format!("Only #{one}"), "The whole stack (2)".into()]);
+    assert_eq!(
+        p.says(STACK),
+        [format!("#{two} two"), format!("#{one} one"), "The work is then in no open pull request.".into()]
+    );
+    assert_eq!(p.theirs(), None);
+    let tick = p.tick(STACK).unwrap();
+    assert_eq!((tick.says.as_str(), tick.can), ("Also delete two and one on origin", true));
+    assert!(p.off_origin(STACK).is_empty() && !p.needs_a_yes(OFF));
+    assert_eq!(
+        p.steps(OFF),
+        [
+            format!("Decline #{two} two"),
+            format!("Decline #{one} one"),
+            "Delete two on origin".into(),
+            "Delete one on origin".into()
+        ]
+    );
+    // Only the one, with what stands on it moved or not.
+    let alone = Picks { deletes: true, ..Picks::default() };
+    let moves = Picks { moves: true, ..alone };
+    assert_eq!(p.tick(moves).unwrap().says, "Also delete one on origin");
+    let tick = p.tick(alone).unwrap();
+    assert_eq!((tick.says, tick.can), (format!("one stays on origin: #{two} stands on it"), false));
+
+    let ran = run(Some(&git), &forge, &p, OFF, &[]).unwrap();
+    assert_eq!(
+        ran.lines(),
+        [
+            format!("Declined #{two} and #{one}"),
+            "Deleted two and one on origin. They are still on this computer".into()
+        ]
+    );
+    assert_eq!(forge.calls("update_pr_destination"), 0);
+    assert_eq!(branches_at(&origin_of(&git)).into_keys().collect::<Vec<_>>(), ["main"]);
+    assert_eq!(branches_at(&work).len(), 3);
+}
+
+/// Somebody else's in the middle stays open and keeps the branch under it, until it is picked.
+#[test]
+fn a_teammates_in_the_stack_is_left_open_and_named() {
+    let (_t, _work, git, forge) = two(ProviderKind::GitHub);
+    let (one, two) = (forge.pr("one").id, forge.pr("two").id);
+    forge.set_author("two", "Astrid");
+    let ask = || plan(Some(&git), &forge, one, &[]).unwrap();
+    let p = ask();
+    assert_eq!(p.theirs().unwrap(), format!("Also decline Astrid's #{two}"));
+    assert_eq!(
+        p.says(STACK),
+        [
+            format!("Astrid's #{two} two stays open."),
+            format!("#{one} one"),
+            format!("Only what Astrid's #{two} has is then still in an open pull request.")
+        ]
+    );
+    assert!(!p.needs_a_yes(STACK));
+    assert_eq!(p.stays_on_origin(OFF), [format!("one stays on origin: Astrid's #{two} stands on it.")]);
+    let both = Picks { theirs: true, ..OFF };
+    assert!(p.needs_a_yes(both));
+    assert_eq!(p.stays_on_origin(both), ["two stays on origin: it is Astrid's."]);
+    run(Some(&git), &forge, &p, both, &[]).unwrap();
+    let after = on_host(&forge, &[one, two]);
+    assert!(after.values().all(|(state, _)| *state == PrState::Declined), "{after:?}");
+    assert_eq!(branches_at(&origin_of(&git)).into_keys().collect::<Vec<_>>(), ["main", "two"]);
+}
+
+/// Between the question and the delete: a push, a new pull request on it, the branch here rewritten.
+#[test]
+fn a_branch_that_somebody_needs_by_now_stays() {
+    type Between = fn(&std::path::Path, &Recording, &FakeForge);
+    let cases: [(Between, &str); 3] = [
+        (
+            |_, git, _| drop(mate_pushes(&origin_of(git), "two", ("mate", "x\n"), "from a mate")),
+            "two stays on origin: somebody pushed to it since",
+        ),
+        (
+            |_, _, forge| {
+                forge.open_as("Bo", "more", "two");
+            },
+            "two stays on origin: #",
+        ),
+        (
+            |work, _, _| drop(sh(work, &["branch", "-qf", "two", "main"])),
+            "two stays on origin: origin has commits that are not in it here",
+        ),
+    ];
+    for (between, says) in cases {
+        let (_t, work, git, forge) = two(ProviderKind::GitLab);
+        sh(&work, &["checkout", "-q", "main"]);
+        let id = forge.pr("one").id;
+        let p = plan(Some(&git), &forge, id, &[]).unwrap();
+        let held = forge.hold_next("decline");
+        let ran = std::thread::scope(|scope| {
+            let ran = murdock_core::work::spawn_scoped(scope, "decline", || {
+                run(Some(&git), &forge, &p, OFF, &[]).unwrap()
+            });
+            held.came();
+            between(&work, &git, &forge);
+            drop(held);
+            ran.join().unwrap()
+        });
+        assert!(!ran.is_partial(), "{ran:?}");
+        assert!(ran.lines().iter().any(|l| l.starts_with(says)), "{ran:?}");
+        let there = branches_at(&origin_of(&git));
+        assert_eq!((there.contains_key("two"), there.contains_key("one")), (true, false), "{ran:?}");
+    }
+}
+
+/// Two from one branch, both in the stack: it goes once, after the second. A teammate's keeps it, whichever comes last.
+#[test]
+fn a_branch_that_two_are_open_from_goes_once() {
+    for mates in [false, true] {
+        for first in [false, true] {
+            let (_t, work, git, forge) = two(ProviderKind::Bitbucket);
+            sh(&work, &["checkout", "-q", "-b", "x", "two"]);
+            commit(&work, "x", "x\n", "x");
+            sh(&work, &["push", "-q", "origin", "x"]);
+            open(&forge, mates && first, "x", "one");
+            open(&forge, mates && !first, "x", "two");
+            let p = plan(Some(&git), &forge, forge.pr("one").id, &[]).unwrap();
+            let all = Picks { theirs: true, ..OFF };
+            let x = p.off_origin(all).iter().filter(|(b, _)| b == "x").count();
+            assert_eq!(x, usize::from(!mates), "{:?}", p.stays_on_origin(all));
+            let ran = run(Some(&git), &forge, &p, all, &[]).unwrap();
+            assert!(forge.list_open_prs().unwrap().is_empty());
+            assert_eq!(branches_at(&origin_of(&git)).contains_key("x"), mates, "{ran:?}");
+            assert!(!ran.describe().contains("stays on origin"), "{ran:?}");
+        }
+    }
+}
+
+/// A stop says what is known: merged meanwhile is not open, and of one with no answer the branch is named.
+#[test]
+fn a_stop_halfway_says_only_what_is_known() {
+    let (_t, _work, git, forge) = two(ProviderKind::GitHub);
+    let (one, two) = (forge.pr("one").id, forge.pr("two").id);
+    let p = plan(Some(&git), &forge, one, &[]).unwrap();
+    let held = forge.hold_next("decline");
+    let ran = std::thread::scope(|scope| {
+        let ran = murdock_core::work::spawn_scoped(scope, "decline", || {
+            run(Some(&git), &forge, &p, STACK, &[]).unwrap()
+        });
+        held.came();
+        forge.set_state("one", PrState::Merged);
+        drop(held);
+        ran.join().unwrap()
+    });
+    let said = ran.describe();
+    assert!(ran.is_partial() && said.contains("it is merged by now"), "{said}");
+    assert!(!said.contains("still open"), "{said}");
+
+    let (_t, _work, git, forge) = self::two(ProviderKind::GitHub);
+    let p = plan(Some(&git), &forge, forge.pr("one").id, &[]).unwrap();
+    forge.refuse_next("decline", 1, "timeout");
+    forge.fail_next("get_pr", 3, "timeout");
+    let said = run(Some(&git), &forge, &p, OFF, &[]).unwrap().describe();
+    assert!(said.contains("may be declined by now"), "{said}");
+    let lease = format!("--force-with-lease=refs/heads/two:{}", branches_at(&origin_of(&git))["two"]);
+    assert!(
+        said.contains(&format!("`git push {lease} origin :refs/heads/two` deletes it there, once")),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("two stays on origin: nobody knows yet whether #{two} is declined")),
+        "{said}"
+    );
+}
+
+/// Three of mine in a row, and the run stopped under the two on top, the picked one among them. The same goes on with
+/// the last one, unless the host does not lead there for sure: then the error names an open one.
+#[test]
+fn a_run_on_a_declined_one_goes_on_where_that_is_sure() {
+    let stopped = || {
+        let (t, work, git, forge) = two(ProviderKind::Bitbucket);
+        sh(&work, &["checkout", "-q", "-b", "three", "two"]);
+        commit(&work, "three", "x\n", "three");
+        sh(&work, &["push", "-q", "origin", "three"]);
+        let three = forge.open_another("three", "two");
+        let p = plan(Some(&git), &forge, three, &[]).unwrap();
+        forge.refuse_next("decline", 3, "422 not now");
+        assert!(run(Some(&git), &forge, &p, OFF, &[]).unwrap().is_partial());
+        assert_eq!(forge.list_open_prs().unwrap().len(), 1);
+        (t, git, forge, three)
+    };
+    let (_t, git, forge, three) = stopped();
+    let one = forge.pr("one").id;
+    let go = || goes_on(Some(&git), &forge, three, &[]);
+    assert_eq!(go().unwrap(), one);
+    let p = plan(Some(&git), &forge, one, &[]).unwrap();
+    run(Some(&git), &forge, &p, OFF, &[]).unwrap();
+    assert_eq!(branches_at(&origin_of(&git)).into_keys().collect::<Vec<_>>(), ["main"]);
+    let e = go().unwrap_err().to_string();
+    assert_eq!(e, format!("#{three} is declined already, and nothing under it is open"));
+
+    type Then = fn(&FakeForge);
+    let cases: [Then; 4] = [
+        // Hers is hers to decline, or to pick by its number.
+        |forge| forge.set_author("one", "Astrid"),
+        |forge| forge.shared_unknown(),
+        // Somebody went on with it since.
+        |forge| assert_ne!(forge.open_another("four", "two"), 0),
+        // The middle one was declined onto two.
+        |forge| {
+            let other = forge.open_another("two", "release");
+            forge.ended(other, PrState::Declined, "0");
+        },
+    ];
+    for (n, then) in cases.into_iter().enumerate() {
+        let (_t, git, forge, three) = stopped();
+        then(&forge);
+        let e = goes_on(Some(&git), &forge, three, &[]).expect_err("not sure").to_string();
+        assert!(e.contains(&format!("decline {} --stack`", forge.pr("one").id)), "case {n}: {e}");
+    }
+    let (_t, git, forge, three) = stopped();
+    forge.fail_next("list_prs", 1, "timeout");
+    let e = goes_on(Some(&git), &forge, three, &[]).expect_err("not read").to_string();
+    assert!(e.ends_with("what else its stack has could not be read"), "{e}");
+}
+
+/// The host does not say whether anything needs the branch: it stays, with the command that deletes that very commit.
+/// The window has no room for it, and the name is safe to paste.
+#[test]
+fn a_branch_that_stays_for_no_answer_comes_with_its_command() {
+    for branch in ["two", "it's$(two)"] {
+        let (_t, work, git, forge) = two(ProviderKind::GitLab);
+        if branch != "two" {
+            sh(&work, &["branch", "-q", branch, "two"]);
+            sh(&work, &["push", "-q", "origin", branch]);
+            forge.set_state("two", PrState::Merged);
+            forge.open_another(branch, "one");
+        }
+        let origin = origin_of(&git);
+        let p = plan(Some(&git), &forge, forge.pr(branch).id, &[]).unwrap();
+        forge.fail_next("list_open_prs", 2, "timeout");
+        let ran = run(Some(&git), &forge, &p, Picks { deletes: true, ..Picks::default() }, &[]).unwrap();
+        let said = ran.describe();
+        assert!(!ran.told().contains("git push"), "{}", ran.told());
+        let command = said.split('`').nth(1).unwrap_or_else(|| panic!("{said}"));
+        assert!(command.starts_with("git push "), "{said}");
+        let was = branches_at(&origin)[branch].clone();
+        let push = || {
+            let out = std::process::Command::new("sh").args(["-c", command]).current_dir(&work).output();
+            out.unwrap().status.success()
+        };
+        mate_pushes(&origin, branch, ("mate", "x\n"), "from a mate");
+        assert!(!push(), "it goes only at the commit that was shown");
+        sh(&origin, &["update-ref", &format!("refs/heads/{branch}"), &was]);
+        assert!(push(), "{command}");
+        assert!(!branches_at(&origin).contains_key(branch));
+    }
+}
+
+/// One changed since the question: what is on top of it went, and it stays with all that is under it.
+#[test]
+fn a_stack_that_changed_since_is_asked_about_again() {
+    let (_t, _work, git, forge) = two(ProviderKind::GitLab);
+    let p = plan(Some(&git), &forge, forge.pr("one").id, &[]).unwrap();
+    forge.open_as("Bo", "three", "two");
+    assert!(run(Some(&git), &forge, &p, STACK, &[]).unwrap_err().is::<Changed>());
+    assert_eq!(forge.calls("decline"), 0);
+    // Who declines only the one is told nothing of what is further up.
+    run(Some(&git), &forge, &p, true, &[]).unwrap();
+}
+
+#[test]
+fn no_branch_goes_where_nobody_can_look() {
+    // No checkout.
+    let (_t, _work, _git, forge) = two(ProviderKind::GitHub);
+    let p = plan(None, &forge, forge.pr("one").id, &[]).unwrap();
+    assert!(p.tick(STACK).is_none() && p.off_origin(OFF).is_empty());
+    run(None, &forge, &p, OFF, &[]).unwrap();
+    assert_eq!(forge.pr("two").state, PrState::Declined);
+    // The host cannot say what others build on.
+    let (_t, _work, git, forge) = two(ProviderKind::Bitbucket);
+    forge.shared_unknown();
+    let p = plan(Some(&git), &forge, forge.pr("one").id, &[]).unwrap();
+    assert!(p.off_origin(OFF).is_empty() && p.needs_a_yes(STACK) && !p.tick(STACK).unwrap().can);
+    assert_eq!(p.warns(STACK), ["Bitbucket could not say whether others build on one."]);
+    // Origin does not answer.
+    let (_t, work, git, forge) = two(ProviderKind::GitLab);
+    sh(&work, &["remote", "set-url", "origin", "/nowhere/at/all.git"]);
+    let p = plan(Some(&git), &forge, forge.pr("one").id, &[]).unwrap();
+    assert!(p.off_origin(OFF).is_empty());
+    assert_eq!(p.stays_on_origin(OFF)[0], "two stays on origin: origin does not answer.");
 }

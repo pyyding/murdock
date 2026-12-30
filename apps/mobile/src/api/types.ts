@@ -172,7 +172,11 @@ export type PlanView = { op: OpKind, branch: string, title: string, steps: Array
 /**
  * As the change's. `confirm` then asks the host once more.
  */
-waits: string | null, writes: WritesView | null, ways: Array<WayView>, moves: TaskMove | null, blocked: string | null, confirm: string, schedules: boolean, merges: MergesView | null, fingerprint: string, };
+waits: string | null, writes: WritesView | null, ways: Array<WayView>,
+/**
+ * Beside the ways, each on or off by itself.
+ */
+ticks: Array<TickView>, moves: TaskMove | null, blocked: string | null, confirm: string, schedules: boolean, merges: MergesView | null, fingerprint: string, };
 
 export type MergesView = { title: string, from: string, into: string, };
 
@@ -183,6 +187,16 @@ export type NoteView = { says: string, tone: Tone, };
 export type WritesView = { label: string, text: string, may_edit: boolean, };
 
 export type WayView = { id: string, label: string, on: boolean, };
+
+export type TickView = {
+/**
+ * The `how` of the plan once it is pressed.
+ */
+id: string, label: string, on: boolean,
+/**
+ * Whether it can be pressed; `label` says why not.
+ */
+can: boolean, };
 
 export type ActRequest = { key: string, repo: string, branch: string, pr: number | null, op: OpKind, fingerprint: string, how: string | null, message: string | null, move_to: string | null, };
 

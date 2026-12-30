@@ -180,6 +180,10 @@ If you changed #1 and #2 does not have the newest commits yet, nothing is declin
 
 If one of the pull requests on top is somebody else's, it moves only when you say so: tick it in the app, or repeat the command with the `--yes=CODE` it printed. `--alone` declines #1 and moves nothing else. In the app, the pull request that stood on it opens next.
 
+To give up all of it, pick **The whole stack** in the app, or add `--stack`. Every open pull request of the stack is declined, from the top down, and nothing changes its target. The work is then in no open pull request. If it stops halfway, run the same command again. Somebody else's in the stack stays open unless you tick it, or add `--theirs`.
+
+**Also delete … on origin** in the app, or `--delete-branches`, deletes the branches of what is declined. It is off until you pick it. The branches on your computer stay, so `git push origin BRANCH` brings one back. A branch stays on origin if it has a commit that yours lacks, if another open pull request needs it, or if others build on it. Murdock says which and why. If the host gave no answer, the command prints the `git push` that deletes it.
+
 ## Sync
 
 After a merge, one sync updates the rest of the stack on your computer and on the host.

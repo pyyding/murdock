@@ -287,6 +287,17 @@ pub(crate) fn told(it: Option<&Told>) {
     }
 }
 
+/// Something for a person to do that no write to the host says. One whose answer is still out stays said too.
+pub(crate) fn leaves(it: &Told) {
+    for m in live() {
+        let out = match m.lines.borrow().iter().rfind(|l| matches!(l, Line::Tells(_) | Line::Told(_))) {
+            Some(Line::Tells(out)) => Some(out.clone()),
+            _ => None,
+        };
+        out.iter().chain([it]).for_each(|it| m.note(Line::Told(Some(it.clone()))));
+    }
+}
+
 pub(crate) fn landed(branch: &str) {
     for m in live() {
         m.note(Line::Landed(branch.to_string()));

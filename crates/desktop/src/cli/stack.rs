@@ -19,7 +19,7 @@ use murdock_core::{
     stack::{
         BranchInfo, BranchState, BranchStatus, PutsBack, Residue, Restacked, Store, Submitted, Yes,
         branch_states,
-        decline::{self, First},
+        decline::{self, First, Picks},
         deed::Deed,
         delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
@@ -1077,17 +1077,24 @@ pub(super) fn local_cmd(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// `decline PR [--alone] [--yes]`: the pull request is shown first, since Bitbucket never opens one again, with where
-/// what stands on it goes.
+/// `decline PR [--alone] [--delete-branches] [--yes]`, `decline PR --stack [--theirs] …`: the pull request is shown
+/// first, since Bitbucket never opens one again, with where what stands on it goes.
 pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
-    let id = pr_number(args.need(0)?)?;
+    let asked = pr_number(args.need(0)?)?;
+    let picks = Picks {
+        whole: args.on("--stack"),
+        theirs: args.on("--theirs"),
+        moves: !args.on("--alone") && !args.on("--stack"),
+        deletes: args.on("--delete-branches"),
+    };
     let s = connect()?;
     let forge = s.forge.as_ref();
     let bases = s.bases.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let plan = decline::plan(rec.map(|git| &**git), forge, id, &bases)?;
+    let git = rec.map(|git| &**git);
+    let id = if picks.whole { decline::goes_on(git, forge, asked, &bases)? } else { asked };
+    let plan = decline::plan(git, forge, id, &bases)?;
     let pr = forge.get_pr(id)?;
-    let moves = !args.on("--alone");
-    if let Some(behind) = plan.behind(moves) {
+    if let Some(behind) = plan.behind(picks) {
         let (on, under) = (&behind.on, &behind.branch);
         let then = match behind.first {
             First::Restack => format!("`{CLI} restack {on}`, then push {on}"),
@@ -1103,26 +1110,54 @@ pub(super) fn decline(rec: Option<&Recording>, args: &Args) -> Result<()> {
         );
     }
     let mut said = safe::Plan::new();
+    if id != asked {
+        said.say(format!("#{asked} is declined already. This goes on with what is open of its stack."));
+    }
     said.say(format!("#{id} {}", pr.title));
     let at = pr.source_commit.as_deref().map(|c| format!(" at {}", twelve(c))).unwrap_or_default();
     said.say(format!("{}{at} → {}, by {}", pr.source_branch, pr.destination_branch, pr.author));
-    said.say(s.forge.kind().after_decline());
-    plan.says(moves).iter().for_each(|line| said.say(line));
-    if moves && plan.asks() {
-        said.aside("`--alone` declines it and moves nothing else");
+    said.say(plan.after(s.forge.kind(), picks));
+    if picks.whole {
+        said.say("From the top of the stack down:");
+        for one in plan.declines(picks) {
+            let at = one.head().map(|c| format!(" ({} at {})", one.branch, twelve(c))).unwrap_or_default();
+            said.say(format!("- Decline {} {}{at}", one.named(), one.title));
+        }
+        plan.stays(picks).into_iter().chain(plan.warns(picks)).for_each(|line| said.say(line));
+        if let Some(theirs) = plan.theirs().filter(|_| !picks.theirs) {
+            said.aside(format!("{theirs}: `--theirs`"));
+        }
+    } else {
+        plan.says(picks).iter().for_each(|line| said.say(line));
+        if picks.moves && plan.asks() {
+            said.aside("`--alone` declines it and moves nothing else");
+        }
     }
-    let question = format!("Decline #{id}?");
-    let agreed = match moves && plan.asks() {
+    let off = plan.off_origin(picks);
+    for (branch, at) in &off {
+        said.say(format!("{} at {}", plan::title::delete_on_origin(branch), twelve(at)));
+    }
+    if picks.deletes {
+        plan.stays_on_origin(picks).iter().for_each(|line| said.say(line));
+        if off.is_empty() {
+            said.say("No branch is deleted on origin.");
+        }
+    }
+    let question = match picks.whole {
+        true => format!("Decline the stack of #{id}?"),
+        false => format!("Decline #{id}?"),
+    };
+    let agreed = match plan.needs_a_yes(picks) {
         true => said.ask_by_code(args, &question)?,
         false => said.ask(args, &question)?,
     };
     if !agreed {
         return Ok(());
     }
-    let report = decline::run(rec, forge, &plan, moves, &bases)?;
+    let report = decline::run(rec, forge, &plan, picks, &bases)?;
     report.lines().iter().for_each(|line| println!("{line}"));
     if report.is_partial() {
-        bail!("#{id} may still be open; see above");
+        bail!("not all of it was declined; see above");
     }
     Ok(())
 }

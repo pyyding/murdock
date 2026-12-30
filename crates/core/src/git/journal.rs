@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 pub use super::lock::{SAYS, let_go, lock};
 pub use super::moved::Told;
 use super::moved::{self, Log, Moved};
-pub(crate) use super::moved::{landed, tells, told};
+pub(crate) use super::moved::{landed, leaves, tells, told};
 use super::undo::{Here, Overtaken, Plan, Pushed, Undo, Written};
 use super::{Git, args, fault, not_a_rev};
 use crate::brand::{CLI, UNDO_REFS};

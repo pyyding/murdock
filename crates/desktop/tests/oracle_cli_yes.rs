@@ -494,7 +494,7 @@ struct Asks {
     ready: fn(&mut World),
 }
 
-const ASKS: [Asks; 37] = [
+const ASKS: [Asks; 39] = [
     Asks { command: "merge", typed: "merge b", ready: |_| {} },
     Asks { command: "fold", typed: "fold", ready: |w| w.go("b") },
     // Ahead of the host.
@@ -553,6 +553,12 @@ const ASKS: [Asks; 37] = [
     },
     Asks { command: "decline", typed: "decline 1", ready: |_| {} },
     Asks { command: "decline", typed: "decline 1 --alone", ready: |_| {} },
+    Asks { command: "decline", typed: "decline 1 --stack --delete-branches", ready: |_| {} },
+    Asks {
+        command: "decline",
+        typed: "decline 1 --stack --theirs",
+        ready: |w| w.pr("b").author = Some("Teammate One"),
+    },
     Asks { command: "pr auto-merge", typed: "pr 5 auto-merge HEAD --into main", ready: |w| w.rules = true },
     Asks {
         command: "pr auto-merge",
@@ -1095,7 +1101,7 @@ fn each<T: Sync>(all: &[T], one: impl Fn(&T) -> Result<(), String> + Sync) {
 }
 
 /// For each command, what makes its plan another one.
-const CHANGES: [(&str, &[Between]); 38] = [
+const CHANGES: [(&str, &[Between]); 40] = [
     (
         "merge b",
         &[
@@ -1154,6 +1160,11 @@ const CHANGES: [(&str, &[Between]); 38] = [
         ],
     ),
     ("decline 1 --alone", &[There("a"), Goes("a", "t"), Goes("b", "main")]),
+    (
+        "decline 1 --stack --delete-branches",
+        &[There("a"), There("b"), Rewritten("b"), Goes("b", "main"), Titled("b"), Ended("b", "Declined")],
+    ),
+    ("decline 1 --stack --theirs", &[There("b"), Rewritten("b"), Goes("b", "main")]),
     ("pr 5 auto-merge HEAD --into main", &[Goes("w", "a"), There("w"), Rewritten("w")]),
     ("pr 5 auto-merge cancel", &[There("w"), Rewritten("w"), Goes("w", "a"), Titled("w")]),
     ("pr 1 comment 1501 delete", &[Edited, Answered]),
@@ -1318,8 +1329,27 @@ fn a_bare_yes_moves_no_teammates_onto_another() {
     let ran = w.run(&["decline", "1", "--yes"]);
     assert_eq!((ran.code, w.kept() == before), (3, true), "{ran:?}");
     assert!(ran.out.contains("Teammate One's #2 "), "{ran:?}");
+    let ran = w.run(&["decline", "1", "--stack", "--theirs", "--yes"]);
+    assert_eq!((ran.code, w.kept() == before), (3, true), "{ran:?}");
+    assert!(ran.out.contains("- Decline Teammate One's #2 "), "{ran:?}");
     assert_eq!(w.run(&["decline", "1", "--alone", "--yes"]).code, 0);
     assert_ne!(w.kept(), before);
+}
+
+/// Of the stack a teammate's stays open where nobody asked for it, and keeps the branch that it stands on.
+#[test]
+fn a_whole_stack_leaves_a_teammates() {
+    let mut w = World::new();
+    w.pr("b").author = Some("Teammate One");
+    w.put();
+    let ran = w.run(&["decline", "1", "--stack", "--delete-branches", "--yes"]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    for says in ["Teammate One's #2 ", "stays open.", "a stays on origin: Teammate One's #2 stands on it."] {
+        assert!(ran.out.contains(says), "{says}: {ran:?}");
+    }
+    for wrong in [&["decline", "1", "--theirs"][..], &["decline", "1", "--stack", "--alone"]] {
+        assert_eq!(w.run(wrong).code, 2, "{wrong:?}");
+    }
 }
 
 /// Not decided yet (`docs/oracle.md`, Open), and kept as it was: without a code, it is a yes to

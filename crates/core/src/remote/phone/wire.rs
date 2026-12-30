@@ -489,6 +489,8 @@ wire! {
         pub waits: Option<String>,
         pub writes: Option<WritesView>,
         pub ways: Vec<WayView>,
+        /// Beside the ways, each on or off by itself.
+        pub ticks: Vec<TickView>,
         pub moves: Option<TaskMove>,
         pub blocked: Option<String>,
         pub confirm: String,
@@ -524,6 +526,15 @@ wire! {
         pub id: String,
         pub label: String,
         pub on: bool,
+    }
+
+    pub struct TickView {
+        /// The `how` of the plan once it is pressed.
+        pub id: String,
+        pub label: String,
+        pub on: bool,
+        /// Whether it can be pressed; `label` says why not.
+        pub can: bool,
     }
 
     /// `POST /v1/act`: run the plan that was read. Every write names itself with a fresh `key`;

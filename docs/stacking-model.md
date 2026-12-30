@@ -434,6 +434,26 @@ The base is never worked out from history.
     - The page of the first that stood on it, in the stack's order, comes in its place at once, moved or not.
     - GitHub takes its own stack apart when a base changes; what is left of a line is linked again,
       and one beside it takes the place of none. A push, a rename and a fold choose between the two the same way.
+36. **A whole stack, and the branches on origin** (2026-12-30). A decline offers "Only #1" or "The whole stack (3)":
+    every open pull request joined to it by where each goes, from the lowest up. It ends at trunk, at a base, and at a
+    branch that two are open from. Nothing goes onto what is under it, and the question says that the work is then in
+    no open pull request, or in whose it still is.
+    - From the top down, each read again first. It stops at one the host refuses or that changed, so none is left
+      on a declined one, and the same again goes on from there. A command on one that the run declined goes on with
+      the open ones under it, where the host leads to one stack alone. Else it does nothing and names an open one. It
+      never takes a teammate's for the one that was picked.
+    - Somebody else's stays open and is named. It is declined on a tick of its own; a command needs `--theirs` and a
+      yes by code. The pull request that was pressed needs neither, whoever's it is.
+    - **"Also delete … on origin"** is off until ticked, names the branches, and works for only the one too. Each goes
+      right after its decline, leased on the commit that was shown. No branch here goes, and the answer says so.
+    - A branch stays on origin, named with why, where: the branch of that name here lacks a commit it has there, or is
+      not here; it is trunk or a base, or the host cannot say; another open pull request goes to it or comes from it; a
+      branch here with no pull request yet sits on it; it is somebody else's in the stack; origin or the host does not
+      answer. A fork's is never touched. What it rests on is asked again right before the delete.
+    - With no checkout nobody knows what is only there, so nothing is offered.
+    - A delete that origin refuses leaves the decline standing, and the answer says so. One that waited for an answer
+      that did not come is offered by no later run. So the command gives the `git push` for it, leased, and so does the
+      history of a run that changed a branch. No undo is offered: a push of the branch puts it back.
 
 ### Branch states the UI must show
 

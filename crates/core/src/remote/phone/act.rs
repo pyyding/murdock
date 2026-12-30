@@ -17,10 +17,11 @@ use crate::git::undo::Undo;
 use crate::review::{self, words};
 use crate::session::{Answer, PartSent, Session, Shown};
 use crate::stack::bases::Keep;
+use crate::stack::decline::{self, Picks};
 use crate::stack::effect::{After, Agreed, Effect, after_merge};
 use crate::stack::offers::First;
 use crate::stack::plan::{self as plans, Pin};
-use crate::stack::{self, BranchInfo, Op, Store, decline, fold, merge, newer, said};
+use crate::stack::{self, BranchInfo, Op, Store, fold, merge, newer, said};
 use crate::trace::{Flow, Outcome};
 use crate::tracker;
 use crate::usage;
@@ -111,13 +112,39 @@ pub(super) enum Run {
     },
     Decline {
         plan: Box<decline::Plan>,
-        moves: bool,
+        picks: Picks,
         bases: Vec<String>,
     },
 }
 
-const MOVE: &str = "move";
-const LEAVE: &str = "leave";
+const ONE: &str = "one";
+const STACK: &str = "stack";
+
+/// The picks as the phone sends them back: each press names all of them as they are after it.
+fn picks_as(picks: Picks) -> String {
+    let also = [(picks.moves, "move"), (picks.theirs, "theirs"), (picks.deletes, "delete")];
+    let reach = if picks.whole { STACK } else { ONE };
+    [reach]
+        .into_iter()
+        .chain(also.into_iter().filter(|(on, _)| *on).map(|(_, word)| word))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn picks_of(how: &str) -> Result<Picks> {
+    let mut picks = Picks::default();
+    for word in how.split(',') {
+        match word {
+            ONE => picks.whole = false,
+            STACK => picks.whole = true,
+            "move" => picks.moves = true,
+            "theirs" => picks.theirs = true,
+            "delete" => picks.deletes = true,
+            _ => return Err(no(400, "a decline knows no such choice")),
+        }
+    }
+    Ok(picks)
+}
 
 /// The question of the window and the command, with the pull requests that stand on it.
 fn declining(s: &Session, branch: &str, id: u64, how: Option<&str>) -> Result<Ready> {
@@ -127,39 +154,63 @@ fn declining(s: &Session, branch: &str, id: u64, how: Option<&str>) -> Result<Re
     }
     let bases = s.bases.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let plan = decline::plan(s.git().ok(), s.forge.as_ref(), id, &bases)?;
-    let moves = match how {
-        Some(MOVE) => true,
-        Some(LEAVE) => false,
-        Some(_) => return Err(no(400, "it moves what stands on it, or leaves it")),
-        None => !plan.asks(),
-    };
+    let first = Picks::from(!plan.asks());
+    let picks = how.map_or(Ok(first), picks_of)?;
+    // The stack it was picked for may be none by now.
+    let picks = if picks.whole && plan.reach().is_none() { first } else { picks };
     let mut told = Told::default();
     told.pins.push(format!("{plan:?}"));
-    let title = plans::title::decline(id);
     let mut made = plans::Plan::default();
-    if let Some([goes, stays]) = plan.ways() {
-        let way = |id: &str, label, on| WayView { id: id.into(), label, on };
-        told.ways = vec![way(MOVE, goes, moves), way(LEAVE, stays, !moves)];
+    if let Some([one, all]) = plan.reach() {
+        let way = |label, whole| WayView {
+            id: picks_as(Picks { whole, ..picks }),
+            label,
+            on: whole == picks.whole,
+        };
+        told.ways = vec![way(one, false), way(all, true)];
     }
-    if let Some(behind) = plan.behind(moves) {
+    let mut tick = |after: Picks, label, on, can| {
+        told.ticks.push(TickView { id: picks_as(after), label, on, can });
+    };
+    // The one that is there either way comes first, so that none moves as the way changes.
+    if let Some(t) = plan.tick(picks) {
+        tick(Picks { deletes: !picks.deletes, ..picks }, t.says, picks.deletes && t.can, t.can);
+    }
+    let (also, on, after) = match picks.whole {
+        true => (plan.theirs(), picks.theirs, Picks { theirs: !picks.theirs, ..picks }),
+        false => (plan.also(), picks.moves, Picks { moves: !picks.moves, ..picks }),
+    };
+    if let Some(says) = also {
+        tick(after, says, on, true);
+    }
+    let title = match picks.whole {
+        true => format!("Decline the stack of #{id}"),
+        false => plans::title::decline(id),
+    };
+    if let Some(behind) = plan.behind(picks) {
         made.blocked = Some(match behind.first {
             decline::First::Unread => behind.says,
             _ => format!("{} Do that on your computer, then decline it here.", behind.says),
         });
     } else {
-        match moves {
-            true => made.steps = plan.goes(true),
-            false => plan.goes(false).into_iter().for_each(|line| told.note(line, Tone::Info)),
-        }
-        made.steps.push(title.clone());
-        plan.warns(moves).into_iter().for_each(|line| told.note(line, Tone::Warn));
-        plan.links(moves).into_iter().for_each(|line| told.note(line, Tone::Quiet));
+        made.steps = plan.steps(picks);
+        let stays = match (picks.whole, picks.moves) {
+            (true, _) => plan.stays(picks),
+            (false, true) => Vec::new(),
+            (false, false) => plan.goes(picks),
+        };
+        stays
+            .into_iter()
+            .chain(plan.stays_beside_the_tick(picks))
+            .for_each(|line| told.note(line, Tone::Info));
+        plan.warns(picks).into_iter().for_each(|line| told.note(line, Tone::Warn));
+        plan.links(picks).into_iter().for_each(|line| told.note(line, Tone::Quiet));
         if !pr.author_is_me {
             told.note(format!("{} opened it", pr.author), Tone::Info);
         }
-        told.note(s.forge.kind().after_decline(), Tone::Quiet);
+        told.note(plan.after(s.forge.kind(), picks), Tone::Quiet);
     }
-    let run = Run::Decline { plan: Box::new(plan), moves, bases };
+    let run = Run::Decline { plan: Box::new(plan), picks, bases };
     Ok(ready(branch, OpKind::Decline, title.clone(), (title, made, run), told))
 }
 
@@ -205,6 +256,7 @@ fn undoing(s: &Session, branch: &str) -> Result<Ready> {
         merges: None,
         waits: None,
         ways: vec![],
+        ticks: vec![],
         blocked: entry.check(&s.git_for(branch)?).err().map(|e| format!("{e:#}")),
         confirm: "Undo".into(),
         schedules: false,
@@ -362,6 +414,7 @@ fn ready(
         notes: told.said(notes),
         writes: told.writes,
         ways: told.ways,
+        ticks: told.ticks,
         moves: told.moves,
         merges: told.merges,
         waits: told.waits.map(|asked| asked.says("")),
@@ -380,6 +433,7 @@ pub(super) struct Told {
     notes: Vec<NoteView>,
     pub writes: Option<WritesView>,
     pub ways: Vec<WayView>,
+    ticks: Vec<TickView>,
     tasks: Vec<(u64, Vec<String>)>,
     moves: Option<TaskMove>,
     merges: Option<MergesView>,
@@ -489,7 +543,7 @@ fn tone_of_builds(worst: BuildState) -> Tone {
 pub(super) fn fingerprint(view: &PlanView, pins: &[String]) -> String {
     let said = serde_json::to_string(&(
         (&view.op, &view.branch, &view.title, &view.confirm),
-        (&view.steps, &view.notes, &view.writes, &view.ways, &view.blocked),
+        (&view.steps, &view.notes, &view.writes, &view.ways, &view.ticks, &view.blocked),
         (&view.merges, view.moves.as_ref().map(|m| &m.keys)),
         pins,
     ));
@@ -1204,7 +1258,7 @@ fn carry_out(
             Ok(Report::ok(vec![branch::said(branch, &above)]))
         }
         Run::CleanUp { branches } => stack::clean_up(&own()?, forge, &branches),
-        Run::Decline { plan, moves, bases } => decline::run(rec, forge, &plan, moves, &bases),
+        Run::Decline { plan, picks, bases } => decline::run(rec, forge, &plan, picks, &bases),
         Run::Undo(it) => put_back(s, branch, &it),
         Run::Schedule { id, into, request, shown } => {
             let done = merge::schedule(s.git().ok(), forge, (id, &into), &request, shown.as_ref())?;

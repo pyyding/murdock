@@ -4,7 +4,7 @@ import { useNavigation } from 'expo-router';
 import { Stack, useLocalSearchParams, useRouter } from '@/ui/navigation';
 import { SymbolView } from '@/ui/controls';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { ActAnswer, MineRow, NoteView, OpKind, PlanView } from '@/api/types';
 import { machine } from '@/api/machine';
 import { useHome } from '@/api/home';
@@ -72,6 +72,12 @@ function Confirm() {
     setHeld(null);
     setSince(Date.now());
     reload();
+  };
+  const pick = (id: string) => {
+    clear();
+    setHeld(null);
+    setSince(Date.now());
+    setHow(id);
   };
   const askAgain = () => {
     setDone(null);
@@ -207,14 +213,16 @@ function Confirm() {
               on={plan.ways.find((w) => w.on)?.id ?? null}
               off={sent}
               pick={(id) => {
-                if (plan.ways.some((w) => w.on && w.id === id)) return;
-                clear();
-                setHeld(null);
-                setSince(Date.now());
-                setHow(id);
+                if (!plan.ways.some((w) => w.on && w.id === id)) pick(id);
               }}
             />
           ) : null}
+          {plan.ticks.map((tick, n) => (
+            <View key={n} style={styles.tick}>
+              <Text style={[styles.note, styles.grow, tick.can ? { color: c.text } : null]}>{tick.label}</Text>
+              <Switch accessibilityLabel={tick.label} disabled={sent || !tick.can} value={tick.on} onValueChange={() => pick(tick.id)} />
+            </View>
+          ))}
           {plan.blocked || !plan.steps.length ? null : (
             <>
               <Text accessibilityRole="header" style={styles.part}>Plan</Text>
@@ -315,6 +323,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 17, lineHeight: 24, color: c.text },
   dim: { color: c.text2, fontVariant: ['tabular-nums'] },
   grow: { flex: 1 },
+  tick: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   step: { flexDirection: 'row', gap: 8 },
   symbol: { marginTop: 2 },
   note: { fontSize: 15, lineHeight: 21, color: c.text2 },

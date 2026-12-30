@@ -24,18 +24,21 @@ pub struct Left {
     pub says: String,
     /// Whether a sync that somebody asks for follows it.
     pub cleans: bool,
+    /// The command that does it by hand, and when. Too long for a window.
+    pub by_hand: Option<String>,
 }
 
 impl Left {
     pub fn of(branch: impl Into<String>, says: impl Into<String>) -> Self {
-        Self { branch: branch.into(), says: says.into(), cleans: false }
+        Self { branch: branch.into(), says: says.into(), cleans: false, by_hand: None }
     }
 
     /// The same where no button stands beside it.
     pub fn typed(&self) -> String {
-        match self.cleans {
-            true => format!("{}. `{} sync` cleans it up", self.says, crate::brand::CLI),
-            false => self.says.clone(),
+        match &self.by_hand {
+            _ if self.cleans => format!("{}. `{} sync` cleans it up", self.says, crate::brand::CLI),
+            Some(by_hand) => format!("{}. {by_hand}", self.says),
+            None => self.says.clone(),
         }
     }
 }
