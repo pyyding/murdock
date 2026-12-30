@@ -340,6 +340,8 @@ pub(super) struct MergePreview {
     pub(super) keep: bool,
     /// Chosen as it opens, by what is known then: nothing that is read later makes it another.
     pub(super) high: f32,
+    /// How far down its body is.
+    rows: gpui::ScrollHandle,
     /// The ways to merge that have a place on it. One the host turns out not to take leaves its place empty.
     ways: Vec<MergeStrategy>,
 }
@@ -636,18 +638,28 @@ struct Heads {
     here: Option<String>,
 }
 
-/// How high the window of a merge is, in points, by what is known as it opens.
+/// How high the window of a merge is, in points, by what is known as it opens. It has room for all that may be said of
+/// the plan with each of its ticks on and off: what is read later moves no button, and a line that has no room is cut.
 struct Room {
     /// The branches it draws, over the one they go into. None is drawn for one that stands alone.
     chain: usize,
+    /// Those of them that stand over what it opens on, and stay open.
+    above: usize,
     single: bool,
     /// It opens on the whole stack.
     whole: bool,
     /// The lines of the description, and the commits it names.
     lines: usize,
     commits: usize,
+    /// The lines that say how it merges.
+    says: usize,
     tasks: bool,
-    tree: bool,
+    /// The letters in the name and the path of each worktree that has one of those that merge open.
+    trees: Vec<usize>,
+    /// The lines it says over its body and over its buttons.
+    told: usize,
+    /// It ends in the ways to the host's own settings.
+    links: bool,
 }
 
 impl Room {
@@ -659,31 +671,37 @@ impl Room {
         // The title, the buttons, and what is between them and the body.
         let ends = 152.;
         let extra = |on: bool, high: f32| if on { high + GAP } else { 0. };
-        // Its tick, and the lines that say what stays with it, or what git ignores in it.
-        let tree = if self.tree { 3. * LINE } else { 0. };
+        let told = (LINE + GAP) * self.told as f32;
         let tasks = extra(self.tasks, 46.);
-        let graph = extra(self.chain > 1, ROW * (self.chain + 1) as f32 + 8.);
+        // The line that parts what stays open from what lands is one more.
+        let rows = self.chain + 1 + usize::from(self.above > 0);
+        let graph = extra(self.chain > 1, ROW * rows as f32 + 12.);
+        let follows = LINE * self.follows() as f32;
+        // Its sentence has two lines, and what the host adds to it stands under the rows.
         let stack = match self.chain > 1 {
-            // Each branch goes, and the checkout moves.
-            true => 3. * LINE + graph + GAP + LINE * (self.chain + 1) as f32 + tasks + tree,
+            true => 3. * LINE + 2. * GAP + graph + follows + tasks + extra(self.links, ROW),
             false => 0.,
         };
-        let fields = 182. + WORDS * self.lines.clamp(1, 8) as f32;
-        // The tick that deletes its branch, and what follows for those on it.
-        let follows = LINE * self.chain.clamp(1, 3) as f32;
+        // The two fields stand under their name.
+        let fields = LINE * self.says as f32 + 113. + WORDS * self.lines.clamp(1, 8) as f32 + GAP;
+        let commits = extra(self.commits > 1, WORDS * self.commits.min(9) as f32);
         let single = match self.single {
-            true => {
-                fields
-                    + graph
-                    + extra(self.commits > 1, WORDS * self.commits.min(9) as f32)
-                    + tasks
-                    + tree
-                    + follows
-            }
+            true => fields + graph + commits + follows + tasks,
             false => 0.,
         };
         // The other of the two scrolls in it, where somebody turns to it.
-        ends + if self.whole { stack } else { stack.max(single) }
+        ends + told + if self.whole { stack } else { stack.max(single) }
+    }
+
+    /// The lines under the plan: a tick for the branches and one for the worktrees, then what follows.
+    fn follows(&self) -> usize {
+        // About as many letters as a line has. Of a worktree it is said that it stays and why, or what goes with it.
+        let of_a_tree = |letters: &usize| (letters + 130).div_ceil(95);
+        let trees: usize = self.trees.iter().map(of_a_tree).sum();
+        // One goes onto another base, and each is restacked.
+        let above = if self.above > 0 { 1 + self.above } else { 0 };
+        // That the branch stays, or that the checkout moves.
+        1 + 1 + above + if trees > 0 { 1 + trees } else { 0 }
     }
 }
 
@@ -1695,20 +1713,30 @@ impl Main {
         });
         let reading_targets = tasks.is_some();
         let chain = self.home.stack_chain_at(repo, &pr.source_branch);
-        let elsewhere = |s: &Arc<Session>| {
-            let main = s.git.as_ref().map(|g| g.root().to_path_buf());
-            let held = s.checked_out().into_iter().filter(|(_, path)| main.as_ref() != Some(path));
-            held.map(|(b, _)| b).any(|b| chain.iter().any(|i| i.branch == b))
+        let at = |b: &String| chain.iter().position(|i| i.branch == *b);
+        let above = at(&pr.source_branch).filter(|_| !whole).map_or(0, |at| chain.len() - 1 - at);
+        let lands = |b: &String| {
+            *b == pr.source_branch || planning && at(b).is_some_and(|at| at + above < chain.len())
         };
-        let room = Room {
+        let trees = |s: Arc<Session>| {
+            let held = s.in_worktrees().into_iter().filter(|(b, _)| lands(b));
+            held.map(|(b, path)| b.len() + path.as_os_str().len()).collect()
+        };
+        let nothing = self.running.nothing_merged.as_ref().is_some_and(|(r, i, _)| (*r, *i) == (repo_ix, id));
+        let mut room = Room {
             chain: chain.len(),
+            above,
             single: alone,
             whole: planning,
             // About as many letters as its field has in a line.
             lines: murdock_core::forge::merge_words(pr).1.lines().map(|l| 1 + l.chars().count() / 78).sum(),
             commits: c.commits.len(),
             tasks: reading_targets,
-            tree: self.repos.session(repo_ix).as_ref().is_some_and(elsewhere),
+            trees: self.repos.session(repo_ix).map(trees).unwrap_or_default(),
+            told: usize::from(nothing) + usize::from(!planning && c.words.is_some()),
+            says: 2,
+            links: planning
+                && self.repos.session(repo_ix).is_some_and(|s| !s.forge.settings_links().is_empty()),
         };
         self.running.merge.open(MergePreview {
             head: pr.source_commit.clone(),
@@ -1730,11 +1758,20 @@ impl Main {
             again: self.running.ask_again.take() == Some((repo_ix, id)),
             after: None,
             keep: picks.keep_branches.unwrap_or(false),
-            high: room.high(),
+            high: 0.,
+            rows: gpui::ScrollHandle::new(),
             ways: Vec::new(),
         });
         let ways = self.merge_ways(repo_ix);
-        self.running.merge.as_mut().expect("just made").ways = ways;
+        // What the host warns of is known of the window that is up.
+        if let Some(Load::Ready(c)) = self.reading.detail().filter(|_| !planning) {
+            room.told += self.card_warnings(c, None).len();
+        }
+        if lone_commit(room.commits, &ways) {
+            room.says = 1;
+        }
+        let m = self.running.merge.as_mut().expect("just made");
+        (m.ways, m.high) = (ways, room.high());
         self.read_merge_after(repo_ix, id, (fork, here), cx);
         if let Some(pr) = to_read {
             self.read_here(repo_ix, pr, cx);
@@ -2727,6 +2764,7 @@ impl Main {
             .children(select);
         let mut card = dialog("merge", DialogWidth::Medium)
             .high(m.high)
+            .scrolls(&m.rows)
             .title(head)
             .children(self.running.nothing_merged_line(t))
             .children(c.words.as_ref().map(|w| {
@@ -3101,14 +3139,19 @@ impl Main {
             true => unread("merge-reads-plan", &[430., 210.], t).into_any_element(),
             false => select::read(sentence).into_any_element(),
         };
-        let mut card = dialog("merge", DialogWidth::Medium).high(m.high).title(head).children(nothing).child(
-            div()
-                .typeset(t, Role::SmallMuted)
-                .line_height(px(LINE))
-                .min_h(px(2. * LINE))
-                .when(failed.is_some(), |says| says.text_color(t.error))
-                .child(sentence),
-        );
+        let mut card = dialog("merge", DialogWidth::Medium)
+            .high(m.high)
+            .scrolls(&m.rows)
+            .title(head)
+            .children(nothing)
+            .child(
+                div()
+                    .typeset(t, Role::SmallMuted)
+                    .line_height(px(LINE))
+                    .min_h(px(2. * LINE))
+                    .when(failed.is_some(), |says| says.text_color(t.error))
+                    .child(sentence),
+            );
 
         let mut says: Vec<(String, bool, AnyElement)> = Vec::new();
         if let Some(p) = plan {

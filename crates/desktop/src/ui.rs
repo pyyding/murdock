@@ -1438,7 +1438,11 @@ impl Dialog {
             .when(!page, |d| d.flex_1())
             .min_h_0()
             .children(self.body);
-        out.push(select::piece(&read, body).into_any_element());
+        let body = select::piece(&read, body);
+        out.push(match self.scroll.as_ref().filter(|_| self.high.is_some()) {
+            Some(by) => crate::scroll::goes_on(t.elevated, body, by).into_any_element(),
+            None => body.into_any_element(),
+        });
         out.extend(self.warns.map(|el| div().flex_none().child(el).into_any_element()));
         let held = self.high.is_some();
         // grid: two lines of the small size.

@@ -201,3 +201,137 @@ fn nothing_that_is_read_moves_the_buttons(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// A stack of `names` on main and on origin, a pull request each, with the page of the one at `at` in front. Each in
+/// `trees` is open in a worktree of its own that no scan has seen, with files in it that git ignores.
+fn real<'a>(
+    cx: &'a mut TestAppContext,
+    names: &[&str],
+    trees: &[&str],
+    at: usize,
+) -> (Entity<Main>, &'a mut VisualTestContext, tempfile::TempDir) {
+    let (main, cx, fake, _, dir) = asked_merge_wiring::window(cx);
+    let git = asked_merge_wiring::stacked_here(&dir, names);
+    let sh = |args: &[&str]| crate::app::line_written_on::git(dir.path(), args, "");
+    sh(&["init", "-q", "--bare", "origin.git"]);
+    sh(&["remote", "add", "origin", "origin.git"]);
+    sh(&["push", "-q", "origin", "--all"]);
+    if !trees.is_empty() {
+        sh(&["checkout", "-q", "main"]);
+    }
+    std::fs::write(dir.path().join(".git/info/exclude"), "target\nnode_modules\n").unwrap();
+    for b in trees {
+        let at = dir.path().join(".hidden/worktrees").join(b);
+        sh(&["worktree", "add", "-q", at.to_str().unwrap(), b]);
+        for ignored in ["target", "node_modules"] {
+            std::fs::create_dir(at.join(ignored)).unwrap();
+            std::fs::write(at.join(ignored).join("a"), "a").unwrap();
+        }
+    }
+    fake.moves_refs(&dir.path().join("origin.git"));
+    fake.require("");
+    for (ix, b) in names.iter().enumerate() {
+        if ix > 0 {
+            fake.open_as("ann", b, names[ix - 1]);
+        }
+        fake.set_source_commit(b, &git.rev_parse(b).unwrap());
+        fake.set_draft(b, false);
+    }
+    let rows: Vec<_> =
+        names.iter().map(|b| murdock_core::stack::of_pull_request(&fake.pr(b), "main")).collect();
+    main.update(cx, |m, _| m.prefs.repos = tests::merges_stacks(m, true));
+    tests::shows(&main, cx, &rows, at);
+    (main, cx, dir)
+}
+
+/// The law: the window has room for all it says of a plan of `n`, with each tick on and off, though nobody scanned the
+/// folder of a worktree. Where the window is too low the plan scrolls, and the buttons stand all the same.
+fn no_line_is_cut(cx: &mut TestAppContext, n: usize) {
+    let names = &["feat", "second", "third"][..n];
+    // The first alone, up to the second, and all of them from the first.
+    let opens = [(0, false), (1, false), (0, true)].into_iter().take(if n == 1 { 1 } else { 3 });
+    let mut cut = Vec::new();
+    for (at, whole) in opens {
+        for trees in 0..=n {
+            let (main, cx, _dir) = real(cx, names, &names[..trees], at);
+            for (commits, high) in [(1, 900.), (2, 900.), (2, 420.)] {
+                let of = format!(
+                    "{} of {n}, whole: {whole}, {trees} in worktrees, {commits} commits, {high}",
+                    at + 1
+                );
+                cx.simulate_resize(size(px(1440.), px(high)));
+                main.update(cx, |m, cx| {
+                    m.running.merge.shut();
+                    let Some(Load::Ready(c)) = m.reading.detail_mut() else { panic!("no page") };
+                    c.commits = (0..commits).map(crate::app::steps::commit).collect();
+                    c.pr.as_mut().unwrap().description = "- one\n- two".into();
+                    m.open_merge(whole, cx);
+                });
+                let mut still = Still::of(&["button confirm-merge", "button cancel-merge"]);
+                cx.run_until_parked();
+                main.read_with(cx, |m, _| {
+                    let m = m.running.merge.as_ref().unwrap();
+                    let read = m.stack.as_ref().map_or(m.after.is_some(), |s| matches!(s.plan, Some(Ok(_))));
+                    assert_eq!((read, m.stack.is_some()), (true, whole || at > 0), "{of}");
+                });
+                let mut fits = |cx: &mut VisualTestContext, when: &str| {
+                    still.holds(cx, format!("{of}, {when}"));
+                    let list = main.read_with(cx, |m, _| m.running.merge.as_ref().unwrap().rows.clone());
+                    let last = cx.debug_bounds("merge-does").or(cx.debug_bounds("merge-deletes")).unwrap();
+                    let (over, spare) = (list.max_offset().y, list.bounds().bottom() - last.bottom());
+                    if high > 500. && (over > px(0.) || spare < px(0.)) {
+                        cut.push(format!("{of}, {when}: too low by {over:?}"));
+                    }
+                };
+                fits(cx, "as it opens");
+                let ticks = ["merge-delete-branches", "merge-remove-worktree"];
+                for tick in ticks.repeat(2).into_iter().filter(|_| high > 500.) {
+                    if let Some(at) = cx.debug_bounds(tick) {
+                        cx.simulate_click(at.center(), gpui::Modifiers::none());
+                        cx.run_until_parked();
+                        fits(cx, tick);
+                    }
+                }
+            }
+        }
+    }
+    assert!(cut.is_empty(), "{}", cut.join("\n"));
+}
+
+#[gpui::test]
+fn no_line_of_one_is_cut(cx: &mut TestAppContext) {
+    no_line_is_cut(cx, 1);
+}
+
+#[gpui::test]
+fn no_line_of_two_is_cut(cx: &mut TestAppContext) {
+    no_line_is_cut(cx, 2);
+}
+
+#[gpui::test]
+fn no_line_of_three_is_cut(cx: &mut TestAppContext) {
+    no_line_is_cut(cx, 3);
+}
+
+/// What the host warned of before the window opened stands over its buttons and takes nothing from the plan.
+#[gpui::test]
+fn what_the_host_warns_of_has_its_room(cx: &mut TestAppContext) {
+    use murdock_core::forge::rules::{Check, MergeRules, Rule, Standing};
+    let (main, cx, _dir) = real(cx, &["feat"], &[], 0);
+    let mut highs = Vec::new();
+    for warns in [0, 2] {
+        main.update(cx, |m, cx| {
+            m.running.merge.shut();
+            let id = m.reading.detail().and_then(Load::ready).unwrap().pr.as_ref().unwrap().id;
+            let check =
+                |n| Check { blocks: false, ..Check::new(Rule::Other(format!("Rule {n}")), Standing::Unmet) };
+            let rules = MergeRules { checks: (0..warns).map(check).collect(), ..Default::default() };
+            let held = RulesHeld { answer: Some(Answer::of(Some(rules))), ..Default::default() };
+            m.reading.rules = vec![((0, id), held)];
+            m.open_merge(false, cx);
+            highs.push(m.running.merge.as_ref().unwrap().high);
+        });
+        cx.run_until_parked();
+    }
+    assert!(highs[1] - highs[0] >= 2. * super::LINE + 16., "{highs:?}");
+}

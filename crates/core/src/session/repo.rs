@@ -54,6 +54,18 @@ impl Session {
         checkouts.iter().filter_map(|c| Some((scan::head_of(&c.path)?, c.path.clone()))).collect()
     }
 
+    /// Each branch a linked worktree has open, wherever that is. `checked_out` has those a scan came by, which enters no
+    /// hidden folder. By git's files and not by git, for the moment something opens.
+    pub fn in_worktrees(&self) -> Vec<(String, std::path::PathBuf)> {
+        let Some(dirs) = &self.dirs else { return Vec::new() };
+        let own = self.git.as_ref().and_then(|git| git.root().canonicalize().ok());
+        let linked = |path: &std::path::PathBuf| {
+            Some(path) != own.as_ref() && scan::git_dir_of(path).is_some_and(|(_, linked)| linked)
+        };
+        let folders = scan::folders_of(&dirs.common_dir).into_iter().filter(linked);
+        folders.filter_map(|path| Some((scan::head_of(&path)?, path))).collect()
+    }
+
     /// `checked_out`, and what a rebase is unfinished on: for finding a branch by its place, not for writing there.
     pub fn branches_at(&self) -> Vec<(String, std::path::PathBuf)> {
         let checkouts = self.checkouts.read().unwrap_or_else(|e| e.into_inner());

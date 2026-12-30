@@ -79,6 +79,23 @@ pub fn whole(ground: gpui::Hsla, area: impl IntoElement, h: &ScrollHandle) -> gp
     room.child(area).child(cover.absolute().inset_0())
 }
 
+/// A box whose foot fades into `ground` while there is more under it. `area` is tracked by `h`.
+pub fn goes_on(ground: gpui::Hsla, area: impl IntoElement, h: &ScrollHandle) -> gpui::Div {
+    let h = h.clone();
+    let fade = gpui::canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| {
+            if room(&h, px(-1.)) {
+                window.paint_quad(gpui::fill(bounds, crate::ui::fading(ground)));
+            }
+        },
+    );
+    // grid: a line and a half of the small size.
+    let high = px(crate::theme::FONT_SM * 1.5 * 1.5);
+    let room = div().relative().flex_1().min_h_0().flex().flex_col();
+    room.child(area).child(fade.absolute().left_0().right_0().bottom_0().h(high))
+}
+
 /// The window's half of every drag, the first thing in it.
 pub fn watch() -> impl IntoElement {
     div()

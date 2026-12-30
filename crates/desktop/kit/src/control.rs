@@ -158,6 +158,8 @@ pub struct Control {
     /// Whether it was asked to, or is only drawn as the main one.
     answers: Option<bool>,
     sends: bool,
+    /// The pointer goes through it to what it lies on.
+    by_keys: bool,
     ring: Ring,
 }
 
@@ -177,6 +179,7 @@ impl Control {
             spot: None,
             answers: None,
             sends: false,
+            by_keys: false,
             ring,
         }
     }
@@ -275,6 +278,13 @@ impl Control {
     /// Ctrl+Enter, ⌘Enter on a Mac, presses it wherever the keyboard is in the dialog it stands in, a field too.
     pub fn sends(mut self, sends: bool) -> Self {
         self.sends = sends;
+        self
+    }
+
+    /// For the keyboard and a screen reader alone. What it is laid over answers the pointer itself, as a text does that
+    /// is selected as well as pressed.
+    pub fn by_keys_alone(mut self) -> Self {
+        self.by_keys = true;
         self
     }
 
@@ -491,56 +501,62 @@ impl RenderOnce for Control {
         let press = stand.press.clone();
         let acts = does.is_some() && !matches!(opens, Some((_, (Opens::Menu, ..))));
         let meant = self.meant;
-        // As it comes in: a menu that is raised lets nothing else hear it.
-        let el = self.el.capture_any_mouse_down({
-            let press = press.clone();
-            move |ev, _, _| {
-                if ev.button == MouseButton::Left {
-                    press.set(match meant.as_ref().is_none_or(|meant| meant()) {
-                        false => Press::Passes,
-                        true if acts => Press::Acts,
-                        true => Press::Nothing,
-                    })
-                }
-            }
-        });
-        let pressed = stand.clone();
-        let el = el.on_mouse_down(MouseButton::Left, move |ev, window, cx| {
-            text::keep_off(ev, window, cx);
-            // One that stands in another hears the press first, and it is its own.
-            PRESSED.with_borrow_mut(|on| {
-                if on.is_none() {
-                    pressed.down.set(true);
-                    pressed.measured.set(Place::By(pressed.at.clone()).covers(ev.position));
-                    *on = Some(pressed.clone());
-                }
-            });
-        });
-        let el = match &opens {
-            Some((spot, (Opens::Card, edge, ink))) => popup::opens(el, spot, *edge, *ink),
-            _ => el,
-        };
-        let el = match (does, opens) {
-            (Some(does), Some((spot, (Opens::Menu, edge, ink)))) => {
-                let meant = move || press.get() != Press::Passes;
-                popup::raises(el, &spot, edge, ink, meant, move |ev, window, cx| does(ev, window, cx))
-            }
-            (Some(does), _) => el.on_click(move |ev, window, cx| {
-                let press = if matches!(ev, ClickEvent::Keyboard(_)) { Press::Acts } else { press.get() };
-                if press != Press::Passes {
-                    cx.stop_propagation();
-                }
-                if press == Press::Acts {
-                    does(ev, window, cx)
-                }
-            }),
-            (None, _) => el.when(self.off, |el| {
-                el.on_click(move |_, _, cx| {
-                    if press.get() != Press::Passes {
-                        cx.stop_propagation()
+        let el = match self.by_keys {
+            true => self.el,
+            false => {
+                // As it comes in: a menu that is raised lets nothing else hear it.
+                let el = self.el.capture_any_mouse_down({
+                    let press = press.clone();
+                    move |ev, _, _| {
+                        if ev.button == MouseButton::Left {
+                            press.set(match meant.as_ref().is_none_or(|meant| meant()) {
+                                false => Press::Passes,
+                                true if acts => Press::Acts,
+                                true => Press::Nothing,
+                            })
+                        }
                     }
-                })
-            }),
+                });
+                let pressed = stand.clone();
+                let el = el.on_mouse_down(MouseButton::Left, move |ev, window, cx| {
+                    text::keep_off(ev, window, cx);
+                    // One that stands in another hears the press first, and it is its own.
+                    PRESSED.with_borrow_mut(|on| {
+                        if on.is_none() {
+                            pressed.down.set(true);
+                            pressed.measured.set(Place::By(pressed.at.clone()).covers(ev.position));
+                            *on = Some(pressed.clone());
+                        }
+                    });
+                });
+                let el = match &opens {
+                    Some((spot, (Opens::Card, edge, ink))) => popup::opens(el, spot, *edge, *ink),
+                    _ => el,
+                };
+                match (does, opens) {
+                    (Some(does), Some((spot, (Opens::Menu, edge, ink)))) => {
+                        let meant = move || press.get() != Press::Passes;
+                        popup::raises(el, &spot, edge, ink, meant, move |ev, window, cx| does(ev, window, cx))
+                    }
+                    (Some(does), _) => el.on_click(move |ev, window, cx| {
+                        let press =
+                            if matches!(ev, ClickEvent::Keyboard(_)) { Press::Acts } else { press.get() };
+                        if press != Press::Passes {
+                            cx.stop_propagation();
+                        }
+                        if press == Press::Acts {
+                            does(ev, window, cx)
+                        }
+                    }),
+                    (None, _) => el.when(self.off, |el| {
+                        el.on_click(move |_, _, cx| {
+                            if press.get() != Press::Passes {
+                                cx.stop_propagation()
+                            }
+                        })
+                    }),
+                }
+            }
         };
         let place =
             div().id("keys").role(self.role).absolute().inset_0().track_focus(&keys).aria_disabled(self.off);

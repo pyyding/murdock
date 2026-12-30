@@ -12,7 +12,10 @@ use crate::{
     keys,
 };
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use murdock_core::forge::{AsOf, Forge as _, InlineAnchor, fake::FakeForge};
+use murdock_core::{
+    forge::{AsOf, Forge as _, InlineAnchor, PrState, fake::FakeForge},
+    stack::PrField,
+};
 
 struct Keyed<'a> {
     main: Entity<Main>,
@@ -322,4 +325,69 @@ fn the_keys_for_hunks_reach_each_of_them() {
         k.keys("p");
         assert_eq!(k.line().as_deref(), Some("first"));
     });
+}
+
+/// The title and the description open for writing by Tab and Enter or Space, and their names are told. The ring stands
+/// on the box that lights up under the pointer.
+#[test]
+fn the_title_and_the_description_open_by_a_key() {
+    for described in [false, true] {
+        page(|k| {
+            let name = if described { "Edit the description" } else { "Add a description" };
+            let id = k.id;
+            k.does(|m, _, cx| {
+                let mut page = pr_change(Vec::new());
+                page.pr = Some(m.repos[0].session.forge.get_pr(id).unwrap());
+                if described {
+                    let text = "See [it](https://example.com)\n\n- [ ] one\n- [x] two";
+                    page.description = text.to_string().into();
+                }
+                m.deliver(&DetailKey::Pr { repo: 0, id }, Ok(page), cx);
+            });
+            let open = |k: &mut Keyed| k.sees(|m| m.editing.pr_edit.as_ref().map(|e| e.field));
+            for (part, field, key) in [
+                ("edit-title", PrField::Title, "enter"),
+                ("edit-title", PrField::Title, "space"),
+                ("edit-description", PrField::Description, "enter"),
+                ("edit-description", PrField::Description, "space"),
+            ] {
+                k.tabs_to(part);
+                let before = k.sees(|m| {
+                    super::composer::written_description(m.reading.detail().and_then(Load::ready).unwrap())
+                });
+                k.keys(key);
+                assert_eq!(open(k), Some(field), "{part} by {key}");
+                let typed = k.does(|m, _, cx| m.editing.pr_edit.as_ref().unwrap().input.read(cx).text(cx));
+                assert!(
+                    !typed.starts_with([' ', '\n']) && !typed.ends_with([' ', '\n']),
+                    "the key is not typed: {typed:?}"
+                );
+                assert!(field == PrField::Title || typed == before, "{typed:?}");
+                k.keys("escape");
+                assert_eq!(open(k), None);
+            }
+            let told = |k: &mut Keyed| {
+                murdock_kit::control::heard_told();
+                k.cx.update(|window, _| window.refresh());
+                k.cx.run_until_parked();
+                let all = murdock_kit::control::heard_told();
+                all.into_iter()
+                    .filter(|one| one.press.is_some())
+                    .filter_map(|one| one.name)
+                    .collect::<Vec<_>>()
+            };
+            let has = told(k);
+            for one in ["Edit the title", name] {
+                assert_eq!(has.iter().filter(|told| *told == one).count(), 1, "{one} in {has:?}");
+            }
+            // Merged, it is read alone.
+            k.does(|m, _, cx| {
+                let Some(Load::Ready(c)) = m.reading.detail_mut() else { panic!("no page") };
+                c.pr.as_mut().unwrap().state = PrState::Merged;
+                crate::frames::notify(cx);
+            });
+            let has = told(k);
+            assert!(!has.iter().any(|told| *told == "Edit the title" || *told == name), "{has:?}");
+        });
+    }
 }

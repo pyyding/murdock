@@ -179,6 +179,10 @@ impl Main {
                     ),
                 )
             });
+        let opener = Self::text_opener(editable, PrField::Title, cx);
+        // grid: the box is as high as its letters, and the ring stands round it.
+        let by_key =
+            opener.as_ref().map(|open| opens_by_key(t, "edit-title", "Edit the title", open).inset(px(-2.)));
         let title_text = match editing {
             Some(input) => {
                 // grid: the box's 6 px padding taken back, so its text stays flush with the page.
@@ -194,9 +198,11 @@ impl Main {
                         within,
                         (Place::new(part::TITLE, 0, 0), d.title().to_string().into()),
                         &Prose::plain(d.title()).linked(tracker),
-                        Self::text_opener(editable, PrField::Title, cx),
+                        opener,
                     ),
                 )
+                .relative()
+                .children(by_key)
                 .flex_1()
                 .min_w_0(),
             )
@@ -361,7 +367,10 @@ impl Main {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let open = Self::text_opener(true, PrField::Description, cx);
-        let invites = outset(t, true, div()).max_w(px(BOX_W)).id("describe");
+        let by_key = open.as_ref().map(|open| {
+            opens_by_key(t, "edit-description", "Add a description", open).inset(px(-1.)) // grid: the box's border
+        });
+        let invites = outset(t, true, div()).max_w(px(BOX_W)).children(by_key).id("describe");
         head.child(
             Self::takes_dropped(invites, drop_line(t, Side::Bottom), Self::drop_pictures, cx)
                 .pt_2()
@@ -574,9 +583,13 @@ impl Main {
         };
         let cut =
             upto.is_some_and(|keep| keep < blocks.len() && !matches!(blocks[keep - 1], Block::Diagram(_)));
+        let by_key = Self::text_opener(editable, PrField::Description, cx).map(|open| {
+            opens_by_key(t, "edit-description", "Edit the description", &open).inset(px(-1.)) // grid: the box's border
+        });
+        let read = div().relative().children(by_key).child(block);
         head.child(
             // Its gaps and its edges are its text's: a drag may begin in them.
-            select::ground(outset(t, editable, div().relative().child(block)), within.column, &on_text)
+            select::ground(outset(t, editable, read), within.column, &on_text)
                 .max_w(px(if editable { BOX_W } else { page::PROSE_W }))
                 .type_size(Size::Prose)
                 .line_height(px(DESCRIPTION_LINE))
@@ -868,6 +881,16 @@ const BOX_W: f32 = page::PROSE_W + 2. * OUTSET;
 fn lights(name: &'static str, mut el: Div) -> Div {
     el.interactivity().element_id = Some(name.into());
     el
+}
+
+/// The way into a text for whoever has no pointer, laid over the box that lights up under one. The text under it is
+/// pressed and selected as ever.
+fn opens_by_key(t: &Theme, id: &'static str, name: &'static str, open: &Handler<()>) -> crate::ui::Control {
+    let open = open.clone();
+    crate::ui::control(t, div().id(id).debug_selector(move || id.into()).absolute().inset_0())
+        .named(gpui::Role::Button, Some(name.into()))
+        .by_keys_alone()
+        .on_click(move |_, window, cx| open(&(), window, cx))
 }
 
 fn hoverable(t: &Theme, editable: bool, el: Div) -> Div {
