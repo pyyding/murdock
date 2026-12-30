@@ -254,6 +254,7 @@ impl Forge for Host {
                 strategies: h.ways.clone(),
                 may_bypass: h.bypass,
                 auto_merge: h.auto.filter(|on| *on || same),
+                may_edit: None,
             })),
         }
     }

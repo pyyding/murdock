@@ -700,20 +700,42 @@ fn what_a_merge_takes_falls_back_to_the_one_status_every_server_has() {
         });
         let gl = client(&server);
         let rules = gl.merge_rules(&gl.get_pr(7).unwrap()).unwrap().unwrap();
-        (rules.refusal(), rules.only_waits())
+        (rules.refusal(), rules.only_waits(), rules.may_edit)
     };
-    let checks = r#"{"data":{"project":{"mergeRequest":{"detailedMergeStatus":"CI_STILL_RUNNING","userPermissions":{"canMerge":true},"approvalsRequired":2,"approvalsLeft":1,
+    let checks = r#"{"data":{"project":{"mergeRequest":{"detailedMergeStatus":"CI_STILL_RUNNING","userPermissions":{"canMerge":true,"updateMergeRequest":false},"approvalsRequired":2,"approvalsLeft":1,
         "mergeabilityChecks":[{"identifier":"NOT_OPEN","status":"SUCCESS"},{"identifier":"CI_MUST_PASS","status":"FAILED"},{"identifier":"NEED_REBASE","status":"INACTIVE"}]}}}}"#;
-    assert_eq!(asked(checks, "mergeable"), (Some("A required build has not finished".into()), true));
+    assert_eq!(
+        asked(checks, "mergeable"),
+        (Some("A required build has not finished".into()), true, Some(false))
+    );
     let older = r#"{"errors":[{"message":"Field 'mergeabilityChecks' doesn't exist"}]}"#;
     assert_eq!(
         asked(older, "discussions_not_resolved"),
-        (Some("Open threads have to be resolved".into()), false)
+        (Some("Open threads have to be resolved".into()), false, None)
     );
-    assert_eq!(asked(older, "mergeable"), (None, false));
+    assert_eq!(asked(older, "mergeable"), (None, false, None));
     // It fails the conflict check until it has tried the merge.
     let untried = r#"{"data":{"project":{"mergeRequest":{"detailedMergeStatus":"CHECKING","mergeabilityChecks":[{"identifier":"CONFLICT","status":"FAILED"}]}}}}"#;
-    assert_eq!(asked(untried, "checking"), (Some("Still being checked: conflicts".into()), true));
+    assert_eq!(asked(untried, "checking"), (Some("Still being checked: conflicts".into()), true, None));
+}
+
+#[test]
+fn a_new_text_is_all_that_gitlab_is_sent_and_a_draft_stays_one() {
+    let server = serve(|_| {
+        vec![
+            route("GET", "/user", 200, USER),
+            route("GET", format!("{P}/merge_requests/7"), 200, MR),
+            route("GET", format!("{P}/merge_requests/7/approvals"), 200, "{}"),
+            route("PUT", format!("{P}/merge_requests/7"), 200, MR),
+        ]
+    });
+    let sent = |title, text| {
+        client(&server).update_pr_text(7, title, text).unwrap();
+        let last = server.find_all("PUT", &format!("{P}/merge_requests/7")).pop().unwrap();
+        serde_json::from_str::<serde_json::Value>(&last.body).unwrap()
+    };
+    assert_eq!(sent(Some("New"), None), serde_json::json!({"title": "Draft: New"}));
+    assert_eq!(sent(None, Some("Why")), serde_json::json!({"description": "Why"}));
 }
 
 #[test]

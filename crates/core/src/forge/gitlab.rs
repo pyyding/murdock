@@ -1025,18 +1025,18 @@ impl Forge for GitLab {
     }
     fn merge_rules(&self, pr: &PullRequest) -> Result<Option<super::rules::MergeRules>> {
         use super::rules::{self, MergeRules};
-        let ask = |approvals: bool| -> Option<(Vec<rules::Check>, Option<bool>)> {
+        let ask = |approvals: bool| {
             let about = json!({"path": self.repo.full_name(), "iid": pr.id.to_string()});
             let data = &self.graphql(&rules::gitlab_query(approvals), about).ok()?;
-            Some((rules::of_gitlab(data)?, rules::gitlab_auto_merge(data, pr)))
+            Some((rules::of_gitlab(data)?, rules::gitlab_auto_merge(data, pr), rules::gitlab_may_edit(data)))
         };
-        let (mut checks, auto_merge) = match ask(true).or_else(|| ask(false)) {
+        let (mut checks, auto_merge, may_edit) = match ask(true).or_else(|| ask(false)) {
             Some(read) => read,
             None => {
                 let raw = self.get(&self.mr(pr.id))?;
                 let on = raw[MERGE_WHEN_PIPELINE_SUCCEEDS] == true && string(&raw, "state") == Some("opened");
                 let status = string(&raw, "detailed_merge_status").unwrap_or_default();
-                (rules::of_gitlab_status(status), on.then_some(true))
+                (rules::of_gitlab_status(status), on.then_some(true), None)
             }
         };
         if checks.iter().any(|c| c.rule == rules::Rule::External && c.blocks)
@@ -1045,7 +1045,7 @@ impl Forge for GitLab {
             rules::name_external(&mut checks, &list);
         }
         let strategies = self.settings.get().and_then(Option::as_ref).map(strategies);
-        Ok(Some(MergeRules { checks, strategies, may_bypass: false, auto_merge }))
+        Ok(Some(MergeRules { checks, strategies, may_bypass: false, auto_merge, may_edit }))
     }
     fn workspace_picture(&self) -> Option<String> {
         self.get(&format!("/namespaces/{}", urlencode(&self.repo.workspace)))

@@ -178,6 +178,36 @@ test('three backticks closed on their own line open no block of code', () => {
   assert.deepEqual(blocks('~~~a`b\nx\n~~~').map((b) => b.type), ['code']);
 });
 
+test('a key with its own page in brackets behind it reads as the key', () => {
+  const page = 'https://acme.example/browse/PAY-34';
+  for (const src of [`PAY-34 (${page}): why`, `PAY-34 (<${page}>): why`, `[PAY-34](${page}) (${page}): why`])
+    assert.deepEqual(spans(src), [{ t: 'PAY-34', href: page }, { t: ': why' }], src);
+  assert.deepEqual(spans(`**PAY-34** (${page}), PAY-34 (${page})`), [{ t: 'PAY-34', b: true, href: page }, { t: ', ' }, { t: 'PAY-34', href: page }]);
+  for (const src of [`\`PAY-34\` (${page})`, `PAY-34 (\`${page}\`)`, 'PAY-34 (https://acme.example/browse/PAY-35)', `[PAY-34](https://x.example/a) (${page})`, `PAY-34 (https://acme.example/?to=/PAY-34)`, 'PAY-34 (https://PAY-34)', `our plan (${page})`])
+    assert.ok(spans(src).map((s) => s.t).join('').includes(' (https://'), src);
+});
+
+test('only the page of the very key goes, whatever stands around it', () => {
+  const [page, other] = ['https://x.example/PAY-34', 'https://x.example/AB-1'];
+  const parts: [string, string, string[]][] = [
+    [`PAY-34 (${page})`, 'PAY-34', [`PAY-34>${page}`]], [`**AB-1 (${other})**`, 'AB-1', [`AB-1>${other}`]],
+    [`[Fix PAY-34](${page}) (${page})`, 'Fix PAY-34', [`Fix PAY-34>${page}`]], [`PAY-3 (${page})`, `PAY-3 (${page})`, [`${page}>${page}`]],
+    [`\`PAY-34 (${page})\``, `PAY-34 (${page})`, []], ['PAY-34', 'PAY-34', []], ['(PAY-34)', '(PAY-34)', []], ['*é word*,', 'é word,', []],
+  ];
+  for (const a of parts) for (const b of parts) for (const c of parts) {
+    const all = [a, b, c];
+    const read = spans(all.map((p) => p[0]).join(' '));
+    assert.equal(read.map((s) => s.t).join(''), all.map((p) => p[1]).join(' '));
+    const links: string[] = [];
+    read.forEach((s, i) => {
+      if (!s.href) return;
+      if (read[i - 1]?.href === s.href) links.push(links.pop()!.replace('>', `${s.t}>`));
+      else links.push(`${s.t}>${s.href}`);
+    });
+    assert.deepEqual(links, all.flatMap((p) => p[2]));
+  }
+});
+
 test('markdown never loses a word or hangs', () => {
   for (const s of ['snake_case_name and *', '**open', '`', '``` \nunclosed', '[a](', '* * *x', '2 * 3 * 4', '_', '****', '[](x)', '|', '- ', '🐕 _é_']) {
     const words = (of: unknown): string => (typeof of === 'string' ? of : Object.entries(of ?? {}).map(([k, v]) => (k === 'type' ? '' : words(v))).join(' '));

@@ -15,7 +15,7 @@ pull request's real build: the head is pushed again without `[skip ci]`, and the
 
 - **Bitbucket** says which scopes a token has: on any answer with `X-OAuth-Scopes`, and in the
   `granted` list of every 403. It says the account's role on a repository
-  (`/user/permissions/repositories`, read at `warm`). Once it has said, an action whose scope
+  (`/user/workspaces/{workspace}/permissions/repositories`, read at `warm`). Once it has said, an action whose scope
   is not granted, or whose role is above the account's, is disabled with a tooltip such as
   *Your token has no write:pullrequest scope · Settings*. Until it has said, the action is
   **not tried yet** and stays live.

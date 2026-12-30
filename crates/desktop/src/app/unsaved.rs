@@ -2,7 +2,6 @@
 //! that nobody answered, is opened again in its editor: at once on its page, else when the person is back there.
 
 use gpui::{Context, Window};
-use murdock_core::forge::PrState;
 use murdock_core::review::words::Unsent;
 use murdock_core::stack::PrField;
 
@@ -159,8 +158,7 @@ impl Main {
         let here = |u: &Unsaved| u.now == Now::Waits && self.reading.detail_key.as_ref() == Some(&u.key);
         let at = self.editing.unsaved.iter().position(here)?;
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
-        let closed = c.local.is_none() && c.pr.as_ref().is_some_and(|p| p.state != PrState::Open);
-        (closed || Self::pr_text_editable(c)).then_some((at, !closed))
+        Some((at, self.pr_text_editable(c)))
     }
 
     /// Nobody types or has something else open.

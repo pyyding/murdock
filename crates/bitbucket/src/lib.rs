@@ -205,11 +205,12 @@ impl Client {
         self.granted.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// `GET /user/permissions/repositories?q=…`: the account's role on one repository —
+    /// `GET /user/workspaces/{workspace}/permissions/repositories?q=…`: the account's role on one repository —
     /// `read`, `write` or `admin` — or `None` when the host lists none for it.
     pub fn repository_permission(&self, workspace: &str, slug: &str) -> Result<Option<String>> {
         let q = format!("repository.full_name=\"{workspace}/{slug}\"");
-        let url = self.url(&format!("/user/permissions/repositories?q={}", urlencode(&q)));
+        let of = format!("/user/workspaces/{}/permissions/repositories", urlencode(workspace));
+        let url = self.url(&format!("{of}?q={}", urlencode(&q)));
         let rows: Vec<serde_json::Value> = self.paged(&url, 1)?;
         Ok(rows.first().and_then(|r| r.get("permission")).and_then(|p| p.as_str()).map(str::to_owned))
     }

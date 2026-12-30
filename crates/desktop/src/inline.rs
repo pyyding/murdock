@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gpui::SharedString;
-use murdock_core::forge::{Tracker, urls};
+use murdock_core::forge::{Tracker, keys_beside_their_page, urls};
 
 /// Text as it is read. The ranges are byte ranges into `text`, ordered and non-overlapping, as
 /// `StyledText` requires.
@@ -47,6 +47,41 @@ impl Prose {
         self.links.extend(links);
         self.links.sort_by_key(|(r, _)| r.start);
         self
+    }
+
+    /// A key with its own page in brackets behind it reads as the key, which leads there. Only what is read changes:
+    /// an editor has the words as they were written.
+    fn with_keys_for_their_pages(self) -> Self {
+        let clear = |r: &Range<usize>, to: &str| {
+            let meets = |of: &Range<usize>| of.start < r.end && r.start < of.end;
+            !self.code.iter().any(meets) && !self.links.iter().any(|(of, at)| meets(of) && at != to)
+        };
+        let mut found = keys_beside_their_page(&self.text);
+        found.retain(|k| clear(&(k.key.start..k.said.end), &self.text[k.url.clone()]));
+        if found.is_empty() {
+            return self;
+        }
+        let kept = |at: &usize| !found.iter().any(|k| k.said.contains(at));
+        let from: Vec<usize> = (0..self.text.len()).filter(kept).collect();
+        let (mut text, mut at) = (String::with_capacity(from.len()), 0);
+        for k in &found {
+            text.push_str(&self.text[at..k.said.start]);
+            at = k.said.end;
+        }
+        text.push_str(&self.text[at..]);
+        let mut out = self.part(text, &from);
+        for k in &found {
+            let start = from.partition_point(|b| *b < k.key.start);
+            let key = start..start + k.key.len();
+            // One that covers it leads to the same page.
+            if out.links.iter().any(|(r, _)| r.start <= key.start && key.end <= r.end) {
+                continue;
+            }
+            out.links.retain(|(r, _)| r.end <= key.start || key.end <= r.start);
+            out.links.push((key, self.text[k.url.clone()].to_string().into()));
+        }
+        out.links.sort_by_key(|(r, _)| r.start);
+        out
     }
 
     /// Nothing where no line of it is longer than what is shown of one.
@@ -130,7 +165,7 @@ pub fn markdown(src: &str) -> Prose {
     out.text = text.into();
     out.code.sort_by_key(|r| r.start);
     out.links.sort_by_key(|(r, _)| r.start);
-    out
+    out.with_keys_for_their_pages()
 }
 
 /// How many marks and links deep inline markdown is read: past it, the rest is shown as written.
@@ -432,6 +467,71 @@ mod tests {
             ]
         );
         assert!(parse("WEB-1").linked(None).links.is_empty(), "no tracker, no links");
+    }
+
+    #[test]
+    fn a_key_with_its_own_page_behind_it_reads_as_the_key() {
+        const PAGE: &str = "https://acme.example/browse/PAY-34";
+        let jira = Tracker { url: "https://other.example/{key}".into() };
+        let read = |src: &str, tracker| {
+            let p = markdown(src).linked(tracker);
+            let links: Vec<_> = p.links.iter().map(|(r, u)| format!("{}>{u}", &p.text[r.clone()])).collect();
+            (p.text.to_string(), links)
+        };
+        let leads = vec![format!("PAY-34>{PAGE}")];
+        for tracker in [None, Some(&jira)] {
+            for src in [
+                format!("PAY-34 ({PAGE}): why"),
+                format!("**PAY-34 ({PAGE})**: why"),
+                format!("**PAY-34** ({PAGE}): why"),
+                format!("PAY-34 (<{PAGE}>): why"),
+                format!("PAY-34 ([{PAGE}]({PAGE})): why"),
+                format!("[PAY-34]({PAGE}) ({PAGE}): why"),
+            ] {
+                assert_eq!(read(&src, tracker), ("PAY-34: why".into(), leads.clone()), "{src}");
+            }
+            for src in [
+                format!("`PAY-34` ({PAGE})"),
+                format!("`PAY-34 ({PAGE})`"),
+                format!("PAY-34 (`{PAGE}`)"),
+                "PAY-34 (https://acme.example/browse/PAY-35)".into(),
+                format!("[PAY-34](https://elsewhere.example/a) ({PAGE})"),
+                format!("PAY-34 ([{PAGE}](https://elsewhere.example/a))"),
+                format!("our plan ({PAGE})"),
+            ] {
+                let (text, _) = read(&src, tracker);
+                assert!(text.contains(" (https://") && text.ends_with(')'), "{src}: {text}");
+            }
+        }
+        let p = markdown(&format!("é **PAY-34 ({PAGE}) and** `c` [d](https://d.example)"));
+        assert_eq!(p.text, "é PAY-34 and c d");
+        let said = |r: &Range<usize>| p.text[r.clone()].to_string();
+        assert_eq!(
+            (said(&p.marks[0].0), said(&p.code[0]), said(&p.links[1].0)),
+            ("PAY-34 and".into(), "c".into(), "d".into())
+        );
+    }
+
+    proptest::proptest! {
+        /// Only the page of the very key goes from what is read, and only that key gains a link by it.
+        #[test]
+        fn only_the_page_of_a_key_goes(of in proptest::collection::vec(proptest::sample::select(vec![
+            ("PAY-34 (https://x.example/PAY-34)", "PAY-34", Some(("PAY-34", "https://x.example/PAY-34"))),
+            ("**AB-1  (https://x.example/a/AB-1)**", "AB-1", Some(("AB-1", "https://x.example/a/AB-1"))),
+            ("[Fix PAY-34](https://x.example/PAY-34) (https://x.example/PAY-34)", "Fix PAY-34", Some(("Fix PAY-34", "https://x.example/PAY-34"))),
+            ("PAY-3 (https://x.example/PAY-34)", "PAY-3 (https://x.example/PAY-34)", Some(("https://x.example/PAY-34", "https://x.example/PAY-34"))),
+            ("`PAY-34 (https://x.example/PAY-34)`", "PAY-34 (https://x.example/PAY-34)", None),
+            ("(https://x.example/é)", "(https://x.example/é)", Some(("https://x.example/é", "https://x.example/é"))),
+            ("PAY-34", "PAY-34", None),
+            ("(PAY-34)", "(PAY-34)", None),
+            ("*é word*,", "é word,", None),
+        ]), 0..7)) {
+            let join = |s: Vec<&str>| s.join(" ");
+            let p = markdown(&join(of.iter().map(|o| o.0).collect())).linked(None);
+            proptest::prop_assert_eq!(p.text.as_ref(), join(of.iter().map(|o| o.1).collect()));
+            let links: Vec<_> = p.links.iter().map(|(r, to)| (&p.text[r.clone()], to.as_ref())).collect();
+            proptest::prop_assert_eq!(links, of.iter().filter_map(|o| o.2).collect::<Vec<_>>());
+        }
     }
 
     #[test]

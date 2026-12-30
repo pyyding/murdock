@@ -58,7 +58,7 @@ pub(super) struct Reading {
     pub artifacts: artifact::Heard,
     builds: Vec<forge::Build>,
     unbuilt: Option<forge::unbuilt::Unbuilt>,
-    rules: Option<Judged<'static>>,
+    pub(super) rules: Option<Judged<'static>>,
     tasks: Tasks,
     /// The newest first, which is how the phone lists them.
     commits: Vec<CommitRow>,
@@ -890,6 +890,11 @@ pub(super) fn change(s: &Session, r: &Reading, can_act: bool) -> Change {
             approve: open && (!mine || caps.authors_approve),
             request_changes: open && !mine && caps.request_changes,
             edit: can_act && mine && matches!(state, ChangeState::Open | ChangeState::Local),
+            words: can_act
+                && match pr {
+                    Some(p) => crate::review::words::editable(p, r.rules.as_deref()),
+                    None => mine && state == ChangeState::Local,
+                },
             move_tasks: can_act && s.tracker.is_some(),
             ask_again: open && mine && caps.rerequests,
             mark_viewed: can_act && r.commit.is_none(),

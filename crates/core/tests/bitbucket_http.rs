@@ -894,6 +894,62 @@ fn what_a_merge_takes_is_read_from_the_pull_request_and_its_destination() {
     assert_eq!(rules.strategies, Some(vec![murdock_core::forge::MergeStrategy::Squash]));
 }
 
+#[test]
+fn the_role_on_the_repository_says_who_may_edit_the_words_of_somebody_elses() {
+    let role = "/user/workspaces/acme/permissions/repositories?q=repository.full_name%3D%22acme%2Fwidgets%22";
+    let says = |said: &str| format!(r#"{{"values":[{{"permission":"{said}"}}]}}"#);
+    for (status, body, expected) in [
+        (200, says("admin"), Some(true)),
+        (200, says("write"), Some(true)),
+        (200, says("read"), Some(false)),
+        (200, r#"{"values":[]}"#.into(), None),
+        (403, "{}".into(), None),
+    ] {
+        for mine in [true, false] {
+            let pr = pr_json(7, "OPEN", "feat", "main");
+            let pr = if mine { pr } else { pr.replacen("{me}", "{bo}", 1) };
+            let server = serve(|_| {
+                vec![
+                    route("GET", "/user", 200, USER),
+                    route("GET", format!("{REPO}/7{DATED}"), 200, &pr),
+                    route("GET", format!("{REPO}/7/mergeability/checks"), 200, r#"{"values":[]}"#),
+                    route("GET", role, status, &body),
+                ]
+            });
+            let bb = client(&server);
+            let pr = bb.get_pr(7).unwrap();
+            assert_eq!(pr.author_is_me, mine);
+            for _ in 0..2 {
+                let may = bb.merge_rules(&pr).unwrap().unwrap().may_edit;
+                assert_eq!(may, if mine { Some(true) } else { expected }, "{status} {body}");
+            }
+            let asked = if mine { 0 } else { 1 + usize::from(expected != Some(true)) };
+            assert_eq!(
+                server.find_all("GET", role).len(),
+                asked,
+                "a right I was given since is seen: {body}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_new_text_is_all_that_bitbucket_is_sent() {
+    let server = serve(|_| {
+        vec![
+            route("GET", "/user", 200, USER),
+            route("PUT", format!("{REPO}/7"), 200, pr_json(7, "OPEN", "feat", "main")),
+        ]
+    });
+    let sent = |title, text| {
+        client(&server).update_pr_text(7, title, text).unwrap();
+        let last = server.find_all("PUT", &format!("{REPO}/7")).pop().unwrap();
+        serde_json::from_str::<serde_json::Value>(&last.body).unwrap()
+    };
+    assert_eq!(sent(Some("New"), None), json!({"title": "New"}));
+    assert_eq!(sent(None, Some("Why")), json!({"description": "Why"}));
+}
+
 /// A repository search is one page of one workspace, the query quoted as the host reads it, and
 /// the next page is said and not read.
 #[test]

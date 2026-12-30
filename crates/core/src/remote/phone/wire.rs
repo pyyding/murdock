@@ -247,6 +247,8 @@ wire! {
         pub approve: bool,
         pub request_changes: bool,
         pub edit: bool,
+        /// Its title and description, which may be somebody else's.
+        pub words: bool,
         pub move_tasks: bool,
         pub ask_again: bool,
         pub mark_viewed: bool,

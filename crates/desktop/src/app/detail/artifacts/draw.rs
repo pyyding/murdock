@@ -122,7 +122,7 @@ impl Main {
                     .child(kept(p.local, part(i, "where").child(says.line_height(px(16.))), t).h(px(16.))),
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_artifact(id.clone(), cx)));
-        let describable = matches!(self.reading.detail(), Some(Load::Ready(c)) if Self::pr_text_editable(c));
+        let describable = matches!(self.reading.detail(), Some(Load::Ready(c)) if self.pr_text_editable(c));
         let tile = match &p.what {
             What::Own(_, Shown { kind: Kind::Picture, path, .. }) if describable => {
                 let (me, says) = (cx.entity(), crate::app::composer::chip(t, "Add picture"));

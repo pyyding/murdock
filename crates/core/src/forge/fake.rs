@@ -466,6 +466,8 @@ pub struct Required {
     pub queue: Option<bool>,
     /// I may not merge.
     pub no_rights: bool,
+    /// Whether I may write titles and descriptions, where the host says it.
+    pub edits: Option<bool>,
     pub ways: Option<Vec<MergeStrategy>>,
 }
 
@@ -488,6 +490,7 @@ fn required(said: &str) -> Required {
             ("bypass", _) => r.bypass = true,
             ("queue", how) => r.queue = Some(how == "in"),
             ("norights", _) => r.no_rights = true,
+            ("edits", how) => r.edits = Some(how != "no"),
             ("ways", all) => {
                 r.ways = Some(
                     all.split(',').filter_map(|w| crate::config::parse_strategy(w.trim()).ok()).collect(),
@@ -925,7 +928,13 @@ impl State {
         if r.no_rights {
             checks.push(Check::new(Rule::Permission, Standing::Unmet));
         }
-        Some(MergeRules { checks, strategies: r.ways.clone(), may_bypass: r.bypass, auto_merge: None })
+        Some(MergeRules {
+            checks,
+            strategies: r.ways.clone(),
+            may_bypass: r.bypass,
+            auto_merge: None,
+            may_edit: r.edits,
+        })
     }
 }
 
@@ -2458,6 +2467,9 @@ impl Forge for FakeForge {
 
     fn update_pr_text(&self, id: u64, title: Option<&str>, description: Option<&str>) -> Result<PullRequest> {
         let mut s = self.tick("update_pr_text")?;
+        if s.required.as_ref().is_some_and(|r| r.edits == Some(false)) {
+            bail!("403 you may not change #{id}");
+        }
         let description = description.map(|d| self.sent(d)).transpose()?;
         with_pr(&mut s, id, |p| {
             if let Some(t) = title {

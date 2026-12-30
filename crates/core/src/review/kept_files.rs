@@ -189,6 +189,10 @@ pub fn publish(git: &Git, forge: &dyn Forge, branch: &str, pr: u64) -> Result<Pu
         out.held = !told.is_empty();
         return Ok(out);
     }
+    if let Err(e) = super::words::allowed(forge, &forge.get_pr(pr)?, "description") {
+        out.waiting = Some(format!("{e:#}"));
+        return Ok(out);
+    }
     for artifact in &mut all {
         if !artifact.queued() || artifact.uploaded.is_some() {
             continue;

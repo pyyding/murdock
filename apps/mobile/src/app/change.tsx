@@ -521,6 +521,7 @@ function Answer({ ch, read, target, head }: { ch: ChangeT; read: ReturnType<type
   const ready = () => markReady(ch, press);
   const withdraw = useWithdraw();
   const op = canAct && !mayAnswer(ch, canAct) ? ch.op : null;
+  const mayAsk = (ch.draft || waits.length > 0) && op?.op !== 'ready';
   const merge = ch.more.find((b) => b.op === 'merge');
   const below = canAct ? ch.below : null;
   const own: Act[] = below ? [{ says: below.label, go: () => router.push(changeOf(ch.repo, below)), color: c.on }] : !op ? [] : [
@@ -553,11 +554,15 @@ function Answer({ ch, read, target, head }: { ch: ChangeT; read: ReturnType<type
               ))}
             </Stack.Toolbar.Menu>
           ) : null}
-          {ch.can.edit ? (
+          {ch.can.words ? (
             <Stack.Toolbar.Menu inline>
               <Stack.Toolbar.MenuAction icon="textformat" onPress={() => rewrite('title')}>Edit title</Stack.Toolbar.MenuAction>
               <Stack.Toolbar.MenuAction icon="text.alignleft" onPress={() => rewrite('description')}>Edit description</Stack.Toolbar.MenuAction>
-              {(ch.draft || waits.length) && op?.op !== 'ready' ? (
+            </Stack.Toolbar.Menu>
+          ) : null}
+          {ch.can.edit && (ch.pr || mayAsk) ? (
+            <Stack.Toolbar.Menu inline>
+              {mayAsk ? (
                 <Stack.Toolbar.MenuAction icon="eyes" onPress={ready}>
                   {!ch.draft ? `Ask ${names}` : waits.length ? `Ready, and ask ${names}` : 'Ready for review'}
                 </Stack.Toolbar.MenuAction>

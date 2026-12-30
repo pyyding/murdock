@@ -3649,6 +3649,30 @@ fn a_text_waits_for_the_push_on_the_phone_too() {
     assert_eq!(act("discard").0, 409, "nothing waits any more");
 }
 
+#[test]
+fn the_phone_edits_the_words_of_a_teammates_where_the_host_lets_it() {
+    let w = World::new(false);
+    w.forge.set_author("low", "Astrid");
+    let look = |says: &str| {
+        w.forge.require(says);
+        w.session.forge.invalidate_pr(1);
+        let page = w.get("change?pr=1");
+        (page["can"]["words"].clone(), page["can"]["edit"].clone())
+    };
+    let edit = |was: &str, now: &str| {
+        let edit = json!({ "type": "description", "was": was, "now": now });
+        w.post("edit", json!({ "pr": 1, "edit": edit })).status
+    };
+    let host = || w.forge.pr("low").written().to_string();
+    assert_eq!(look("edits"), (json!(true), json!(false)));
+    assert_eq!((edit("", "Two lines more"), host().as_str()), (200, "Two lines more"));
+    assert_eq!(look("edits=no"), (json!(false), json!(false)));
+    assert_ne!(edit("Two lines more", "Mine"), 200);
+    assert_eq!(look(""), (json!(true), json!(false)), "it did not say");
+    assert_eq!(edit("What was there before", "Mine"), 409);
+    assert_eq!(host(), "Two lines more");
+}
+
 /// 18, for every other route of the contract that writes.
 #[test]
 fn no_answer_to_what_else_is_sent_is_never_a_refusal() {

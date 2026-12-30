@@ -582,7 +582,7 @@ impl Main {
         let stand = self.reading.stand();
         let side = stand.beside.then(|| self.pr_side(c, t, cx).into_any_element());
         let under = (!stand.beside).then(|| self.list_under(c, &stand, t, cx));
-        let says = !c.description.trim().is_empty() || Self::pr_text_editable(c) || c.files == 0;
+        let says = !c.description.trim().is_empty() || self.pr_text_editable(c) || c.files == 0;
         let column = div()
             .flex()
             .flex_col()

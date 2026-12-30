@@ -329,7 +329,7 @@ impl Main {
         let Some(Load::Ready(c)) = self.reading.detail() else { return None };
         let tb = self.full_table(c)?;
         let (nth, described) = (tb.nth, matches!(self.editing.table_full.drawn(), Some((None, _))));
-        let editable = described && Self::pr_text_editable(c);
+        let editable = described && self.pr_text_editable(c);
         let tracker = c.pr.as_ref().and_then(|p| p.tracker.as_ref()).filter(|_| described);
         let card = large_card(t)
             .id("md-table-full")
@@ -383,7 +383,7 @@ impl Main {
     ) {
         self.save_cell(None, cx);
         let Some(Load::Ready(c)) = self.reading.detail() else { return };
-        if !Self::pr_text_editable(c) {
+        if !self.pr_text_editable(c) {
             return;
         }
         let text = c
@@ -472,7 +472,7 @@ impl Main {
     pub(super) fn table_op(&mut self, nth: usize, op: TableOp, cx: &mut Context<Self>) {
         self.editing.table_cell = None;
         let Some(Load::Ready(c)) = self.reading.detail() else { return };
-        if !Self::pr_text_editable(c) {
+        if !self.pr_text_editable(c) {
             return;
         }
         tracing::info!(target: "murdock::ui", "table {nth}: {op:?}");

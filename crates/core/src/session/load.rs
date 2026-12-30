@@ -231,6 +231,11 @@ pub(crate) fn has_unpushed(git: &Git, pr: &PullRequest) -> bool {
     host_head(git, pr).is_some_and(|host| lacks(git, &host, &tip))
 }
 
+/// Whether what is here of the branch of `pr` has all the host has of it.
+pub(crate) fn is_on_top(git: &Git, pr: &PullRequest) -> bool {
+    host_head(git, pr).is_some_and(|host| git.is_ancestor(&host, &pr.source_branch))
+}
+
 fn lacks(git: &Git, host: &str, tip: &str) -> bool {
     tip != host && !git.is_ancestor(tip, host)
 }

@@ -10,6 +10,7 @@ use murdock_bitbucket::{Client, HostText, PullRequests};
 pub use murdock_bitbucket::{DEFAULT_BASE_URL, HttpError, Timeouts};
 
 use super::Capabilities;
+use super::access::Role;
 use super::directory::RepoSummary;
 use super::filter::{Filter, Status};
 use super::probe::{Identity, ProbeError};
@@ -38,6 +39,7 @@ pub struct Bitbucket {
     repository: OnceLock<Option<String>>,
     rules: OnceLock<Option<murdock_bitbucket::types::BranchRules>>,
     learnt: OnceLock<super::access::Report>,
+    role: OnceLock<Role>,
 }
 
 fn stands_for_branch_over(pr: &PullRequest, held: &PullRequest) -> bool {
@@ -60,6 +62,23 @@ fn summary(workspace: &str, r: murdock_bitbucket::types::Repository) -> RepoSumm
 }
 
 impl Bitbucket {
+    /// Mine on the repository. One that may write is kept, a lesser or an unread one is asked for again.
+    fn role(&self) -> Option<Role> {
+        let (ws, slug) = (&self.repo.workspace, &self.repo.repo);
+        if let Some(role) = self.role.get() {
+            return Some(*role);
+        }
+        let said = self
+            .client
+            .repository_permission(ws, slug)
+            .inspect_err(|e| tracing::debug!(target: "murdock::http", "role on {ws}/{slug} not read: {e:#}"));
+        let role = Role::parse(&said.ok()??)?;
+        if role >= Role::Write {
+            let _ = self.role.set(role);
+        }
+        Some(role)
+    }
+
     pub fn from_auth(repo: RepoRef, auth: &ProviderAuth) -> Result<Self> {
         let token = auth.token.as_deref().filter(|t| !t.is_empty()).context("bitbucket: no token")?;
         let email = auth
@@ -140,6 +159,7 @@ impl Bitbucket {
             repository: OnceLock::new(),
             rules: OnceLock::new(),
             learnt: OnceLock::new(),
+            role: OnceLock::new(),
         }
     }
 
@@ -657,7 +677,7 @@ impl Forge for Bitbucket {
     }
 
     fn warm(&self) {
-        use super::access::{Action, Outcome, Report, Role};
+        use super::access::{Action, Outcome, Report};
         let _ = self.account();
         let (ws, slug) = (&self.repo.workspace, &self.repo.repo);
         let mut rules_outcome = None;
@@ -672,22 +692,10 @@ impl Forge for Bitbucket {
             )
             .ok()
         });
-        self.learnt.get_or_init(|| {
-            let role = self
-                .client
-                .repository_permission(ws, slug)
-                .inspect_err(
-                    |e| tracing::debug!(target: "murdock::http", "role on {ws}/{slug} not read: {e:#}"),
-                )
-                .ok()
-                .flatten()
-                .and_then(|p| Role::parse(&p))
-                .map(|r| (format!("{ws}/{slug}"), r));
-            Report {
-                scopes: self.client.granted_scopes(),
-                role,
-                outcomes: rules_outcome.map(|o| (Action::RepoRules, o)).into_iter().collect(),
-            }
+        self.learnt.get_or_init(|| Report {
+            scopes: self.client.granted_scopes(),
+            role: self.role().map(|r| (format!("{ws}/{slug}"), r)),
+            outcomes: rules_outcome.map(|o| (Action::RepoRules, o)).into_iter().collect(),
         });
     }
 
@@ -718,6 +726,11 @@ impl Forge for Bitbucket {
             strategies,
             may_bypass: false,
             auto_merge: None,
+            // It says this of no pull request. Whoever may push edits any on its page, and who opened one edits that.
+            may_edit: match pr.author_is_me {
+                true => Some(true),
+                false => self.role().map(|role| role >= Role::Write),
+            },
         }))
     }
 

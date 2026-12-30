@@ -12,7 +12,32 @@ export type Block =
 const INLINE =
   /(`+)([\s\S]*?[^`])\1(?!`)|\[([^\]]+)\]\((\S+?)(?:\s+"[^"]*")?\)|<?(https?:\/\/[^\s<>)]+)>?|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])|(?<!\w)_([^_\s][^_]*?)_(?!\w)/;
 
-export function spans(text: string, style: Omit<Span, 't'> = {}): Span[] {
+const ITS_PAGE = /(?<![\w/])([A-Z][A-Z0-9_]+-\d+) *\((https?:\/\/[^\s/?#()<]+(?:\/[^\s/?#()<]*)*?\/\1)\)/g;
+
+export function spans(text: string): Span[] {
+  return keysForTheirPages(inline(text));
+}
+
+// A key with its own page in brackets behind it reads as the key, as on the desktop (crates/desktop/src/inline.rs).
+function keysForTheirPages(all: Span[]): Span[] {
+  let out = all;
+  for (const m of [...all.map((s) => s.t).join('').matchAll(ITS_PAGE)].reverse()) {
+    const [key, end] = [m.index + m[1].length, m.index + m[0].length];
+    const cut = (from: number, to: number) => {
+      let at = 0;
+      return out.flatMap((s) => {
+        const t = s.t.slice(Math.max(from - at, 0), Math.max(to - at, 0));
+        at += s.t.length;
+        return t ? [{ ...s, t }] : [];
+      });
+    };
+    if (cut(m.index, end).some((s) => s.code || (s.href && s.href !== m[2]))) continue;
+    out = [...cut(0, m.index), ...cut(m.index, key).map((s) => ({ ...s, href: m[2] })), ...cut(end, Infinity)];
+  }
+  return out;
+}
+
+function inline(text: string, style: Omit<Span, 't'> = {}): Span[] {
   const out: Span[] = [];
   let rest = text;
   while (rest) {
@@ -20,14 +45,14 @@ export function spans(text: string, style: Omit<Span, 't'> = {}): Span[] {
     if (!m) break;
     if (m.index) out.push({ ...style, t: rest.slice(0, m.index) });
     if (m[1]) out.push({ ...style, code: true, t: m[2].trim() || m[2] });
-    else if (m[3]) out.push(...spans(m[3], { ...style, href: m[4] }));
+    else if (m[3]) out.push(...inline(m[3], { ...style, href: m[4] }));
     else if (m[5]) {
       const url = m[5].replace(/[.,;:!?]+$/, '');
       out.push({ ...style, href: url, t: url });
       rest = rest.slice(m.index + m[0].length - (m[5].length - url.length));
       continue;
-    } else if (m[6] ?? m[7]) out.push(...spans(m[6] ?? m[7], { ...style, b: true }));
-    else out.push(...spans(m[8] ?? m[9], { ...style, i: true }));
+    } else if (m[6] ?? m[7]) out.push(...inline(m[6] ?? m[7], { ...style, b: true }));
+    else out.push(...inline(m[8] ?? m[9], { ...style, i: true }));
     rest = rest.slice(m.index + m[0].length);
   }
   if (rest) out.push({ ...style, t: rest });

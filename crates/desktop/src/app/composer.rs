@@ -566,7 +566,7 @@ impl Main {
         else {
             return;
         };
-        if !Self::pr_text_editable(c) {
+        if !self.pr_text_editable(c) {
             return;
         }
         self.save_pr_text(&key, PrField::Description, (text, None), false, cx);
@@ -574,9 +574,9 @@ impl Main {
 
     /// Whether a new `field` of the page waits for the push of its commits (`review::words`).
     pub(super) fn text_waits_for_push(c: &Change, field: PrField) -> bool {
-        let ahead = c.source.as_ref().is_some_and(|s| s.ahead.is_some());
+        let ahead = c.source.as_ref().and_then(|s| s.ahead.as_deref());
         let changed = c.words.as_ref().and_then(|w| w.of(field)).is_some_and(|w| w.changed);
-        c.pr.as_ref().is_some_and(|p| p.state == PrState::Open) && (ahead || changed)
+        c.pr.as_ref().is_some_and(|p| words::waits_for(p, ahead) || (changed && p.state == PrState::Open))
     }
 
     pub(super) fn toggle_task(&mut self, nth: usize, cx: &mut Context<Self>) {
@@ -588,8 +588,10 @@ impl Main {
         crate::frames::notify(cx);
     }
 
-    pub(super) fn pr_text_editable(c: &Change) -> bool {
-        c.local.is_some() || c.pr.as_ref().is_some_and(|p| p.author_is_me && p.state == PrState::Open)
+    pub(super) fn pr_text_editable(&self, c: &Change) -> bool {
+        let rules =
+            |pr: u64| self.rules_held(self.reading.detail_repo()?, pr)?.answer.as_ref()?.rules.as_ref();
+        c.local.is_some() || c.pr.as_ref().is_some_and(|p| words::editable(p, rules(p.id)))
     }
 
     pub(super) fn open_pr_edit(&mut self, field: PrField, window: &mut Window, cx: &mut Context<Self>) {
@@ -597,7 +599,7 @@ impl Main {
         else {
             return;
         };
-        if !Self::pr_text_editable(c) {
+        if !self.pr_text_editable(c) {
             return;
         }
         if self.editing.pr_edit.as_ref().is_some_and(|e| e.key == key && e.field == field) {
@@ -1004,7 +1006,7 @@ impl Main {
         ) else {
             return;
         };
-        if !Self::pr_text_editable(c) {
+        if !self.pr_text_editable(c) {
             return;
         }
         let pictures: Vec<std::path::PathBuf> =

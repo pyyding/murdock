@@ -326,3 +326,57 @@ fn unread(cx: &mut TestAppContext) {
 fn one_saved_while_its_page_is_read_is_kept() {
     as_the_window(unread);
 }
+
+/// Astrid's: open for writing until the host says it is not. One it refuses comes back, or can be copied once it says so.
+fn theirs(cx: &mut TestAppContext) {
+    let mut w = Window::up(cx);
+    let DetailKey::Pr { id, .. } = w.key else { unreachable!() };
+    w.fake.set_author("feat", "Astrid");
+    w.main.update(w.cx, |m, _| {
+        let Some(Load::Ready(c)) = m.reading.detail_mut() else { panic!("no page") };
+        let pr = c.pr.as_mut().unwrap();
+        (pr.author, pr.author_is_me) = ("Astrid".into(), false);
+    });
+    let host_says = |w: &mut Window, says: &str| {
+        w.fake.require(says);
+        let rules = w.fake.merge_rules(&w.fake.pr("feat")).unwrap();
+        w.main.update(w.cx, |m, cx| {
+            let answer = Some(murdock_core::forge::rules::Answer::of(rules));
+            m.reading.rules = vec![((0, id), super::state::RulesHeld { answer, ..Default::default() })];
+            crate::frames::notify(cx);
+        });
+    };
+    let editable = |w: &mut Window| {
+        w.main.read_with(w.cx, |m, _| match m.reading.detail() {
+            Some(Load::Ready(c)) => m.pr_text_editable(c),
+            _ => panic!("no page"),
+        })
+    };
+    w.main.update(w.cx, |m, _| m.reading.rules.clear());
+    assert!(editable(&mut w), "nobody said no");
+    for (says, may) in [("", true), ("edits", true), ("edits=no", false)] {
+        host_says(&mut w, says);
+        assert_eq!(editable(&mut w), may, "{says:?}");
+    }
+
+    host_says(&mut w, "");
+    w.fake.refuse_next(WRITE, 1, "403 no");
+    w.saves(Description, "Typed");
+    w.answered(1);
+    assert_eq!(w.open(), Some((Description, "Typed".into())));
+    w.main.update_in(w.cx, |m, window, cx| m.save_pr_edit(window, cx));
+    host_says(&mut w, "edits=no");
+    w.main.update(w.cx, |m, cx| {
+        let key = w.key.clone();
+        m.text_waits(key, Title, "Typed too".into());
+        crate::frames::notify(cx);
+    });
+    w.cx.run_until_parked();
+    assert_eq!(w.open(), None);
+    assert!(w.offers().contains(&"Copy what you typed"), "{:?}", w.offers());
+}
+
+#[test]
+fn a_teammates_is_open_for_writing_until_the_host_says_no() {
+    as_the_window(theirs);
+}

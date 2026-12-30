@@ -331,6 +331,130 @@ fn a_text_written_after_the_plan_stops_what_it_planned() {
     assert!(pin.check(&w.git).unwrap_err().is::<plan::Moved>());
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Copy {
+    None,
+    Same,
+    OnTop,
+    /// The host's was rewritten since.
+    Old,
+}
+
+/// Whoever opened it: it is written where the host says I may or has not said, only over what was read, only that
+/// field, and it waits for no commits but ones that a push can take.
+fn whoever_opened_it(host: ProviderKind) {
+    for copy in [Copy::None, Copy::Same, Copy::OnTop, Copy::Old] {
+        let (_t, work, git, forge) = pushed(host);
+        let id = forge.pr("feat-b").id;
+        match copy {
+            Copy::None => {
+                sh(&work, &["checkout", "-q", "main"]);
+                sh(&work, &["branch", "-q", "-D", "feat-b"]);
+            }
+            Copy::Same => {}
+            Copy::OnTop => commit(&work, "new.txt", "new\n", "b: new"),
+            Copy::Old => {
+                let old = sh(&work, &["rev-parse", "HEAD"]);
+                sh(&work, &["commit", "-q", "--amend", "-m", "rewritten"]);
+                sh(&work, &["push", "-q", "--force", "origin", "feat-b"]);
+                sh(&work, &["reset", "-q", "--hard", &old]);
+            }
+        }
+        forge.set_head(id, &sh(&work, &["rev-parse", "origin/feat-b"]));
+        let mut n = 0;
+        // Last mine, as `set_author` has no way back.
+        for theirs in [false, true] {
+            if theirs {
+                forge.set_author("feat-b", "Astrid");
+            }
+            for (says, field, changed) in ["", "edits", "edits=no", "unread"]
+                .into_iter()
+                .flat_map(|says| FIELDS.map(|f| (says, f)))
+                .flat_map(|(says, f)| [false, true].map(|changed| (says, f, changed)))
+            {
+                n += 1;
+                let case = format!("{host} {copy:?} theirs {theirs} {says:?} {field:?} changed {changed}");
+                forge.require("");
+                let put = |text: &str| match field {
+                    Title => forge.update_pr_text(id, Some(text), None).unwrap(),
+                    Description => forge.update_pr_text(id, None, Some(text)).unwrap(),
+                };
+                let read = format!("read {n}");
+                put(&read);
+                if changed {
+                    put(&format!("Astrid's {n}"));
+                }
+                let before = forge.get_pr(id).unwrap();
+                match says {
+                    "unread" => forge.refuse_next("merge_rules", 1, "500 no"),
+                    says => forge.require(says),
+                }
+                let mine = format!("mine {n}");
+                let edit = Edit { field, text: &mine, read: &[&read], now: false, cwd: &work };
+                let wrote = words::write(&git, &forge, id, &edit, &mut |_| {});
+                forge.forget_failures();
+                let after = forge.get_pr(id).unwrap();
+                let unsent = words::unsent(&git, &forge, &after).unwrap();
+                let waits = copy == Copy::OnTop || (copy == Copy::Old && !theirs);
+                let sent = says != "edits=no" && !changed && !waits;
+                let mut expected = before.clone();
+                if sent {
+                    match field {
+                        Title => expected.title = mine.clone(),
+                        Description => expected.description = mine.clone(),
+                    }
+                    expected.updated_on = after.updated_on.clone();
+                }
+                assert_eq!(after, expected, "{case}");
+                assert_eq!(matches!(wrote, Ok(Wrote::Sent { .. })), sent, "{case}");
+                if says == "edits=no" && theirs {
+                    let why = wrote.err().map(|e| e.to_string()).unwrap_or_default();
+                    assert!(why.contains("does not let you change"), "{case}: {why}");
+                    assert_eq!(unsent, None, "{case}");
+                } else if changed || waits {
+                    let held = unsent.as_ref().and_then(|u| u.of(field)).unwrap_or_else(|| panic!("{case}"));
+                    assert_eq!((held.text.as_str(), held.changed), (mine.as_str(), changed), "{case}");
+                    let seen = Seen { field, mine: &mine, host: "" };
+                    words::discard(&git, &forge, id, &[seen]).unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn whoever_opened_it_on_bitbucket() {
+    whoever_opened_it(ProviderKind::Bitbucket);
+}
+
+#[test]
+fn whoever_opened_it_on_github() {
+    whoever_opened_it(ProviderKind::GitHub);
+}
+
+#[test]
+fn whoever_opened_it_on_gitlab() {
+    whoever_opened_it(ProviderKind::GitLab);
+}
+
+#[test]
+fn only_a_no_or_a_closed_one_is_not_open_for_writing() {
+    use murdock_core::forge::{PrState, rules::MergeRules};
+    let (_t, _, _, forge) = pushed(ProviderKind::Bitbucket);
+    let mut pr = forge.pr("feat-b");
+    for (state, may_edit, mine) in [PrState::Open, PrState::Merged, PrState::Declined]
+        .into_iter()
+        .flat_map(|s| [None, Some(true), Some(false)].map(|e| (s, e)))
+        .flat_map(|(s, e)| [true, false].map(|mine| (s, e, mine)))
+    {
+        (pr.state, pr.author_is_me) = (state, mine);
+        let rules = MergeRules { may_edit, ..Default::default() };
+        let may = state == PrState::Open && may_edit != Some(false);
+        assert_eq!(words::editable(&pr, Some(&rules)), may, "{state:?} {may_edit:?} mine {mine}");
+        assert_eq!(words::editable(&pr, None), state == PrState::Open);
+    }
+}
+
 /// The editor was open on a text that somebody has written over since, here or on the host.
 #[test]
 fn what_was_not_read_is_not_written_over() {
@@ -368,6 +492,32 @@ fn a_picture_waits_in_the_description() {
     assert!(text.contains("https://bitbucket.org/") && !text.contains("file://"), "{text}");
     kept_files::publish(&w.git, &w.forge, "feat-b", w.id).unwrap();
     assert_eq!((w.forge.calls("upload_picture"), w.forge.calls("update_pr_text")), (1, 1));
+}
+
+/// A picture for a description I may not change goes nowhere, by itself or in a text that was kept while I might.
+#[test]
+fn no_file_goes_up_for_words_the_host_keeps_from_me() {
+    use murdock_core::review::kept_files;
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    let id = forge.pr("feat-b").id;
+    forge.set_author("feat-b", "Astrid");
+    forge.set_head(id, &sh(&work, &["rev-parse", "origin/feat-b"]));
+    let png = work.join("after.png");
+    std::fs::write(&png, bytes("after.png", "1")).unwrap();
+    forge.require("edits=no");
+    kept_files::add(&git, "feat-b", &png, Some("After"), true).unwrap();
+    let done = kept_files::publish(&git, &forge, "feat-b", id).unwrap();
+    assert!(done.waiting.is_some_and(|why| why.contains("does not let you change")) && done.sent.is_empty());
+
+    forge.require("");
+    commit(&work, "new.txt", "new\n", "b: new");
+    let edit = Edit { field: Description, text: "Why ![](after.png)", read: &[], now: false, cwd: &work };
+    assert!(matches!(words::write(&git, &forge, id, &edit, &mut |_| {}), Ok(Wrote::Waits(_))));
+    forge.require("edits=no");
+    let why = words::send(&git, &forge, id).unwrap_err().to_string();
+    assert!(why.contains("does not let you change the description"), "{why}");
+    assert_eq!((forge.calls("upload_picture"), forge.calls("update_pr_text")), (0, 0));
+    assert!(words::unsent(&git, &forge, &forge.pr("feat-b")).unwrap().is_some());
 }
 
 /// A fold and a rename push too: what waits goes with them, and their plans name it.

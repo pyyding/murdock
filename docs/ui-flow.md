@@ -166,7 +166,9 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - It never goes over what somebody else wrote on the host since. Then both stay, and the person picks.
 - Leaving the title's field sends nothing.
 - A picture is uploaded when its comment is sent, before it. If it cannot be, nothing is sent.
-- Only the author's own title, description and comments open for writing.
+- Only my own comments open for writing. A title and a description do on any open pull request, unless the host has said
+  that I may not (`review::words::editable`). Where it has not said, it decides as they are written.
+- On a teammate's branch new words wait only for commits on top of theirs, never for an older copy of it here.
 
 ## Reading
 

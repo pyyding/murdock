@@ -159,7 +159,7 @@ impl Main {
         let tracker = d.pr.as_ref().and_then(|p| p.tracker.as_ref());
         let within =
             select::Within { column: select::column::PAGE, sel: self.code.selection.as_ref(), on: &on_text };
-        let editable = Self::pr_text_editable(d);
+        let editable = self.pr_text_editable(d);
         let editing = self
             .editing
             .pr_edit
@@ -182,7 +182,7 @@ impl Main {
         let title_text = match editing {
             Some(input) => {
                 // grid: the box's 6 px padding taken back, so its text stays flush with the page.
-                let open_box = div().rounded_md().px_1p5().mx(px(-6.));
+                let open_box = div().rounded_md().bg(written_on(t)).px_1p5().mx(px(-6.));
                 face(open_box.flex().flex_1().min_w_0().child(input))
             }
             None => face(
@@ -221,7 +221,7 @@ impl Main {
             .map(|e| e.input.clone());
         if let Some(input) = editing {
             self.description_editor(head, input, t, cx)
-        } else if d.description.trim().is_empty() && Self::pr_text_editable(d) {
+        } else if d.description.trim().is_empty() && self.pr_text_editable(d) {
             self.description_invitation(head, t, cx)
         } else {
             self.description_prose(head, d, upto, t, cx)
@@ -312,7 +312,7 @@ impl Main {
                         .px_3()
                         .py_2()
                         .rounded_lg()
-                        .bg(t.editor)
+                        .bg(written_on(t))
                         .border_1()
                         .border_color(t.border_focused)
                         .capture_action(cx.listener(|this, _: &crate::field::Paste, _, cx| {
@@ -386,7 +386,7 @@ impl Main {
         t: &Theme,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let editable = Self::pr_text_editable(d);
+        let editable = self.pr_text_editable(d);
         let tracker = d.pr.as_ref().and_then(|p| p.tracker.as_ref());
         let on_text = self.on_select(cx);
         let within =
@@ -396,7 +396,7 @@ impl Main {
         let room = self.reading.stand().text;
         // The box turns the editor's colour under the pointer, and what fades in it fades into that.
         let ground = crate::scroll::Ground::of(t.background);
-        let ground = if editable { ground.under(DESCRIBE, t.editor) } else { ground };
+        let ground = if editable { ground.under(DESCRIBE, written_on(t)) } else { ground };
         let mut tables: std::collections::HashMap<usize, Div> = blocks
             .iter()
             .enumerate()
@@ -828,6 +828,11 @@ impl Main {
     }
 }
 
+/// The ground of the title and of the description, under the pointer and open for editing.
+fn written_on(t: &Theme) -> gpui::Hsla {
+    t.editor
+}
+
 /// The description's box, where a click opens it for editing: drawn outside the text — the open
 /// editor's own frame — so the text stays on the page's edge and the editor opens where the box was.
 fn outset(t: &Theme, editable: bool, el: Div) -> Div {
@@ -843,7 +848,7 @@ fn outset(t: &Theme, editable: bool, el: Div) -> Div {
             .mx(px(-OUTSET))
             .mt(px(-1.)) // grid: the border over the text's own 8 px
             .mb(px(-9.)) // grid: the 8 px padding and border under the text
-            .hover(|s| s.bg(t.editor)),
+            .hover(|s| s.bg(written_on(t))),
         false => el,
     }
 }
@@ -868,7 +873,7 @@ fn lights(name: &'static str, mut el: Div) -> Div {
 fn hoverable(t: &Theme, editable: bool, el: Div) -> Div {
     match editable {
         // grid: the box's 6 px padding taken back, so its text stays flush with the page.
-        true => lights("title-box", el).rounded_md().px_1p5().mx(px(-6.)).hover(|s| s.bg(t.element_hover)),
+        true => lights("title-box", el).rounded_md().px_1p5().mx(px(-6.)).hover(|s| s.bg(written_on(t))),
         false => el,
     }
 }

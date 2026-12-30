@@ -1577,6 +1577,20 @@ mod tests {
     }
 
     #[test]
+    fn a_task_and_a_cell_keep_the_address_that_is_not_drawn() {
+        const LINE: &str = "PAY-34 (https://acme.example/browse/PAY-34): why";
+        let src = format!("- [ ] {LINE}\n\n| a |\n| - |\n| {LINE} |");
+        let drawn = blocks(&src);
+        assert_eq!(drawn[0].prose().unwrap().text, "PAY-34: why");
+        assert_eq!(toggle_task(&src, 0), Some(src.replace("[ ]", "[x]")));
+        let same = edit_table(&src, 0, |rows, _| {
+            assert_eq!(rows[1][0], LINE);
+            rows[1][0].push('!');
+        });
+        assert_eq!(same.unwrap().matches(LINE).count(), 2);
+    }
+
+    #[test]
     fn a_task_box_flips_and_nothing_else_moves() {
         let src = "Intro\n\n- [ ] one\n  - [X] two\n```\n- [ ] in code\n```\n* [ ] three\n";
         assert_eq!(toggle_task(src, 0).unwrap(), src.replacen("- [ ] one", "- [x] one", 1));

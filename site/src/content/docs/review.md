@@ -27,7 +27,7 @@ A recording plays where it is. Space plays or pauses it.
 
 ## Change the title or the description
 
-Click your own title or description to edit it. While the branch has commits you haven't pushed, the new text waits on your computer and goes out with the next push, so reviewers don't read about code they can't see. The page says so. Press **See what changed** to compare the two, or **Send now** if you only fixed a typo.
+Click a title or a description to edit it. A teammate's opens too, if your account may change it on the host. If somebody changed the text there while you were writing, both versions stay and you pick one. While the branch has commits you haven't pushed, the new text waits on your computer and goes out with the next push, so reviewers don't read about code they can't see. The page says so. Press **See what changed** to compare the two, or **Send now** if you only fixed a typo.
 
 If somebody changed the text on the host after you wrote yours, nothing is overwritten. Press **Compare**, then **Use mine** or **Keep theirs**.
 

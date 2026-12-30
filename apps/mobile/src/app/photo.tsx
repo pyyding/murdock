@@ -68,7 +68,7 @@ function Photo() {
             {photo ? <Image source={photo.uri} contentFit="contain" style={styles.picture} /> : <Text style={styles.choose}>Choose a photo</Text>}
           </Pressable>
           <TextInput editable={!sending} value={caption} onChangeText={setCaption} placeholder="What it shows" placeholderTextColor={c.text2 as string} accessibilityLabel="Caption" style={styles.field} />
-          {ch?.can.edit ? (
+          {ch?.can.words ? (
             <View style={styles.row}>
               <Text style={styles.label}>Include in description</Text>
               <Switch accessibilityLabel="Include in description" disabled={sending} value={describe} onValueChange={setDescribe} />

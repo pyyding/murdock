@@ -84,7 +84,8 @@ rules are not the ones they will meet. Going over the rules is asked for in word
 
 To see it on the fake host, set `MURDOCK_FAKE_RULES`, such as
 `approvals=2;builds;external=Security review;threads;bypass;ways=squash,rebase`. `queue` sends merges through a queue, `queue=in` has the
-pull request in it, and `norights` is a reader who may not merge. Its merge refuses by the same rules.
+pull request in it, and `norights` is a reader who may not merge. Its merge refuses by the same rules. `edits=no` lets nobody change a title or a
+description, and `edits` says that I may.
 
 ## Merge when the builds pass
 

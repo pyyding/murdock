@@ -2,7 +2,8 @@
 //!
 //! The rule, for whoever writes one: it waits while the branch has commits that are not pushed, else it goes at once.
 //! A push from here takes it along. It never goes over a text on the host that is not the one it was written on:
-//! then both stay as they are, and a person picks.
+//! then both stay as they are, and a person picks. On somebody else's branch only commits on top of theirs wait to be
+//! pushed: an older copy of it here is no work.
 
 use std::path::Path;
 
@@ -10,10 +11,14 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use super::Scope;
+use super::ahead::Ahead;
 use super::kept_files::{self, SentFile, Takes};
 use super::library::Document;
 use super::private::Private;
-use crate::forge::{Forge, PrState, PullRequest, charts};
+use crate::forge::{
+    Forge, PrState, PullRequest, charts,
+    rules::{self, MergeRules},
+};
 use crate::git::Git;
 use crate::progress;
 use crate::stack::{PrField, plan::title};
@@ -212,6 +217,38 @@ impl Unsent {
     }
 }
 
+/// Whether the title and the description of `pr` open for writing, whoever opened it. A host that has not said lets
+/// me try, and decides as it is written.
+pub fn editable(pr: &PullRequest, rules: Option<&MergeRules>) -> bool {
+    pr.state == PrState::Open && rules.and_then(|r| r.may_edit) != Some(false)
+}
+
+/// Stops where the host is known not to let me change the words of `pr`: before a file goes up, which nothing takes back.
+pub(super) fn allowed(forge: &dyn Forge, pr: &PullRequest, what: &str) -> Result<()> {
+    if pr.author_is_me || pr.state != PrState::Open || editable(pr, rules::read(forge, pr).as_ref()) {
+        return Ok(());
+    }
+    bail!(
+        "{} does not let you change the {what} of #{}, which {} opened",
+        forge.kind().label(),
+        pr.id,
+        pr.author
+    )
+}
+
+/// Whether new words of `pr` wait for the push of commits here, which stand `on_top` of the host's or beside them.
+fn waits(pr: &PullRequest, unpushed: bool, on_top: impl FnOnce() -> bool) -> bool {
+    pr.state == PrState::Open && unpushed && (pr.author_is_me || on_top())
+}
+
+pub fn waits_for(pr: &PullRequest, ahead: Option<&Ahead>) -> bool {
+    waits(pr, ahead.is_some(), || ahead.is_some_and(|a| !a.rewritten))
+}
+
+fn waits_for_push(git: &Git, pr: &PullRequest) -> bool {
+    waits(pr, crate::session::has_unpushed(git, pr), || crate::session::is_on_top(git, pr))
+}
+
 fn library(git: &Git, forge: &dyn Forge) -> Result<Library> {
     let dir = git.git_common_dir();
     let owner = forge.owner();
@@ -240,7 +277,7 @@ pub fn unsent(git: &Git, forge: &dyn Forge, pr: &PullRequest) -> Result<Option<U
         return Ok(None);
     }
     let open = pr.state == PrState::Open;
-    let pushes = open && crate::session::has_unpushed(git, pr);
+    let pushes = waits_for_push(git, pr);
     Ok(Some(Unsent { id: pr.id, title, description, pushes, open }))
 }
 
@@ -391,6 +428,7 @@ pub fn write(
     let field = edit.field;
     let (lib, scope) = (library(git, forge)?, Scope::PullRequest(id));
     let pr = now(forge, id)?;
+    allowed(forge, &pr, field.label())?;
     let host = on_host(&pr, field).to_string();
     let held = lib.load(&scope)?.and_then(|w| w.of(field).cloned());
     // One that reached the host already waits no more, whoever took it there.
@@ -428,8 +466,7 @@ pub fn write(
         return Ok(Wrote::Same(Box::new(pr)));
     }
     let changed = !same(&was, &host);
-    let open = pr.state == PrState::Open;
-    if changed || (open && !edit.now && crate::session::has_unpushed(git, &pr)) {
+    if changed || (!edit.now && waits_for_push(git, &pr)) {
         keep(Some(Held { text, was }))?;
         let unsent = unsent(git, forge, &pr)?.context("it was just kept")?;
         return Ok(Wrote::Waits(unsent));
@@ -608,6 +645,7 @@ pub fn send(git: &Git, forge: &dyn Forge, id: u64) -> Result<Option<Went>> {
     if go.is_empty() {
         return Ok((!out.stays.is_empty()).then_some(out));
     }
+    allowed(forge, &pr, &go.iter().map(|(f, _)| f.label()).collect::<Vec<_>>().join(" and "))?;
     let (after, _) = put(git, forge, &pr, &go, &mut |_| {})?;
     out.sent = go.iter().map(|(f, _)| *f).collect();
     let sent: Vec<_> = out.sent.iter().map(|f| (*f, held.of(*f).cloned())).collect();
@@ -696,7 +734,7 @@ pub fn use_mine(git: &Git, forge: &dyn Forge, pr: &PullRequest, seen: &[Seen]) -
         }
         Ok(())
     })?;
-    if crate::session::has_unpushed(git, pr) { Ok(None) } else { send(git, forge, pr.id) }
+    if waits_for_push(git, pr) { Ok(None) } else { send(git, forge, pr.id) }
 }
 
 /// Puts `lines` at the end of the description that waits, or that is to: whether it did. False: it goes at once.
@@ -710,7 +748,7 @@ pub(super) fn add_lines(
     let pr = now(forge, id)?;
     let went = |h: &Held| same(&h.text, pr.written());
     let waits = lib.load(&Scope::PullRequest(id))?.and_then(|w| w.description).is_some_and(|h| !went(&h));
-    if pr.state != PrState::Open || !(waits || crate::session::has_unpushed(git, &pr)) {
+    if pr.state != PrState::Open || !(waits || waits_for_push(git, &pr)) {
         return Ok(false);
     }
     let lines = lines();

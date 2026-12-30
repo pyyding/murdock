@@ -194,6 +194,8 @@ pub struct MergeRules {
     pub strategies: Option<Vec<MergeStrategy>>,
     pub may_bypass: bool,
     pub auto_merge: Option<bool>,
+    /// Whether the host lets me write its title and description (`words::editable`).
+    pub may_edit: Option<bool>,
 }
 
 impl MergeRules {
@@ -898,7 +900,7 @@ fn standard(kind: &str) -> Rule {
 
 use serde_json::Value;
 
-pub const GITHUB: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number:$number){state isDraft mergeable mergeStateStatus reviewDecision viewerCanMergeAsAdmin isMergeQueueEnabled isInMergeQueue baseRef{refUpdateRule{requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution requiresLinearHistory requiredStatusCheckContexts}} latestOpinionatedReviews(first:100,writersOnly:true){nodes{state}} reviewThreads(first:100){nodes{isResolved}} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion isRequired(pullRequestNumber:$number)} ... on StatusContext{context state isRequired(pullRequestNumber:$number)}}}}}}}}}}";
+pub const GITHUB: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed pullRequest(number:$number){state isDraft mergeable mergeStateStatus reviewDecision viewerCanMergeAsAdmin viewerCanUpdate isMergeQueueEnabled isInMergeQueue baseRef{refUpdateRule{requiredApprovingReviewCount requiresCodeOwnerReviews requiresConversationResolution requiresLinearHistory requiredStatusCheckContexts}} latestOpinionatedReviews(first:100,writersOnly:true){nodes{state}} reviewThreads(first:100){nodes{isResolved}} commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename ... on CheckRun{name status conclusion isRequired(pullRequestNumber:$number)} ... on StatusContext{context state isRequired(pullRequestNumber:$number)}}}}}}}}}}";
 
 pub fn of_github(data: &Value, rules: &Value, builds: Option<&[Build]>) -> Option<MergeRules> {
     let repo = data.get("repository")?;
@@ -1013,6 +1015,7 @@ pub fn of_github(data: &Value, rules: &Value, builds: Option<&[Build]>) -> Optio
         strategies: (!strategies.is_empty()).then_some(strategies),
         may_bypass: yes(pr, "viewerCanMergeAsAdmin"),
         auto_merge: None,
+        may_edit: pr.get("viewerCanUpdate").and_then(Value::as_bool),
     })
 }
 
@@ -1093,8 +1096,12 @@ fn required_run(c: &Value) -> Option<(String, Standing)> {
 pub fn gitlab_query(approvals: bool) -> String {
     let more = if approvals { " approvalsRequired approvalsLeft" } else { "" };
     format!(
-        "query($path:ID!,$iid:String!){{project(fullPath:$path){{mergeRequest(iid:$iid){{detailedMergeStatus state draft diffHeadSha targetBranch autoMergeEnabled userPermissions{{canMerge}} mergeabilityChecks{{identifier status}}{more}}}}}}}"
+        "query($path:ID!,$iid:String!){{project(fullPath:$path){{mergeRequest(iid:$iid){{detailedMergeStatus state draft diffHeadSha targetBranch autoMergeEnabled userPermissions{{canMerge updateMergeRequest}} mergeabilityChecks{{identifier status}}{more}}}}}}}"
     )
+}
+
+pub fn gitlab_may_edit(data: &Value) -> Option<bool> {
+    data.pointer("/project/mergeRequest/userPermissions/updateMergeRequest")?.as_bool()
 }
 
 pub fn of_gitlab(data: &Value) -> Option<Vec<Check>> {
@@ -1216,6 +1223,7 @@ mod schedule_tests {
             strategies: None,
             may_bypass: false,
             auto_merge: Some(false),
+            may_edit: None,
         }
     }
 

@@ -95,7 +95,11 @@ export type KeptFileRow = { key: string, title: string, kind: KeptFileKind, widt
 
 export type KindRow = { kind: string, files: number, added: number, removed: number, };
 
-export type Can = { comment: boolean, approve: boolean, request_changes: boolean, edit: boolean, move_tasks: boolean, ask_again: boolean, mark_viewed: boolean, review: boolean, comment_lines: boolean, browse: boolean, add_files: boolean, };
+export type Can = { comment: boolean, approve: boolean, request_changes: boolean, edit: boolean,
+/**
+ * Its title and description, which may be somebody else's.
+ */
+words: boolean, move_tasks: boolean, ask_again: boolean, mark_viewed: boolean, review: boolean, comment_lines: boolean, browse: boolean, add_files: boolean, };
 
 export type FileStatus = "added" | "deleted" | "modified" | "renamed";
 

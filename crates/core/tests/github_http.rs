@@ -769,6 +769,33 @@ fn ruled(pull: &str, rules: &str, runs: &str) -> murdock_core::forge::rules::Mer
 }
 
 #[test]
+fn github_says_whether_i_may_edit_the_words_with_the_rules() {
+    let of = |said: &str| ruled(&format!(r#""state":"OPEN"{said}"#), "[]", "{}").may_edit;
+    assert_eq!(of(r#","viewerCanUpdate":true"#), Some(true));
+    assert_eq!(of(r#","viewerCanUpdate":false"#), Some(false));
+    assert_eq!((of(""), of(r#","viewerCanUpdate":null"#)), (None, None));
+}
+
+#[test]
+fn a_new_text_is_all_that_github_is_sent() {
+    let server = serve(|_| {
+        vec![
+            route("GET", "/user", 200, r#"{"login":"alice"}"#),
+            route("PATCH", "/repos/acme/widgets/pulls/7", 200, PR),
+            route("GET", "/repos/acme/widgets/pulls/7", 200, PR),
+            route("GET", "/repos/acme/widgets/pulls/7/reviews?per_page=100&page=1", 200, "[]"),
+        ]
+    });
+    let sent = |title, text| {
+        client(&server).update_pr_text(7, title, text).unwrap();
+        let last = server.find_all("PATCH", "/repos/acme/widgets/pulls/7").pop().unwrap();
+        serde_json::from_str::<serde_json::Value>(&last.body).unwrap()
+    };
+    assert_eq!(sent(Some("New"), None), serde_json::json!({"title": "New"}));
+    assert_eq!(sent(None, Some("Why")), serde_json::json!({"body": "Why"}));
+}
+
+#[test]
 fn a_rulesets_requirements_are_what_a_merge_takes() {
     let rules = ruled(
         r#""state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"REVIEW_REQUIRED","commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[null]}}}}]}"#,

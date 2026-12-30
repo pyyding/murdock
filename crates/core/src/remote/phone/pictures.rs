@@ -11,7 +11,7 @@ use super::{artifact, no, text};
 use crate::artifact_files;
 use crate::diagram::kept;
 use crate::diagram::picture::Ground;
-use crate::forge::{PrState, charts};
+use crate::forge::charts;
 use crate::git::journal::{self, By, Recording};
 use crate::highlight;
 use crate::review::attachments::{FileKind, Store};
@@ -135,9 +135,8 @@ pub(super) fn rows(s: &Session, r: &Reading) -> Vec<PictureRow> {
 pub(super) fn add(s: &Session, r: &Reading, q: KeptFileRequest) -> Result<KeptFileAnswer> {
     use base64::Engine as _;
     let pr = r.pr.as_ref();
-    let open = pr.is_none_or(|p| p.state == PrState::Open);
-    if q.describe && !(open && pr.is_none_or(|p| p.author_is_me)) {
-        return Err(no(409, "only the description of your own open change can be written"));
+    if q.describe && !pr.is_none_or(|p| crate::review::words::editable(p, r.rules.as_deref())) {
+        return Err(no(409, "you cannot change the description of this one"));
     }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(q.data.as_bytes())

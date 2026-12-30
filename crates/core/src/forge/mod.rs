@@ -2027,6 +2027,40 @@ pub fn keys(text: &str) -> Vec<Range<usize>> {
     out
 }
 
+/// A key with the address of its own page in brackets behind it, as in `PAY-34 (https://acme.example/browse/PAY-34)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyBeside {
+    pub key: Range<usize>,
+    /// From the end of the key to behind the bracket.
+    pub said: Range<usize>,
+    pub url: Range<usize>,
+}
+
+pub fn keys_beside_their_page(text: &str) -> Vec<KeyBeside> {
+    if !text.contains("(http") {
+        return Vec::new();
+    }
+    let addresses = urls(text);
+    let of = |key: Range<usize>| {
+        let rest = &text[key.end..];
+        let open = rest.len() - rest.trim_start_matches(' ').len();
+        let url = rest[open..].strip_prefix('(')?;
+        let url = &url[..url.find(')')?];
+        let (_, page) = url.split_once("://")?;
+        let is_page = Tracker::from_anchor(&text[key.clone()], url).is_some()
+            && page.find('/').is_some_and(|host| host > 0)
+            && !url.contains(|c: char| c.is_whitespace() || matches!(c, '?' | '#' | '(' | '<'));
+        let from = key.end + open + 1;
+        let in_an_address = addresses.iter().any(|a| a.start < key.end && key.start < a.end);
+        (is_page && !in_an_address).then(|| KeyBeside {
+            said: key.end..from + url.len() + 1,
+            url: from..from + url.len(),
+            key,
+        })
+    };
+    keys(text).into_iter().filter_map(of).collect()
+}
+
 pub fn urls(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut from = 0;
@@ -2185,6 +2219,40 @@ mod tests {
         assert_eq!(found("feat/PAY-34-sort and API2-7, see WEB-1."), ["PAY-34", "API2-7", "WEB-1"]);
         assert_eq!(found("xWEB-1 and WEB-1a and W-1 and WEB- and WEB-x"), Vec::<&str>::new());
         assert_eq!(found("UTF-8 is not a task"), ["UTF-8"], "a shape, not a dictionary: the tracker decides");
+    }
+
+    #[test]
+    fn only_the_page_of_the_very_key_stands_beside_it() {
+        let found = |text: &str| -> Vec<String> {
+            let all = keys_beside_their_page(text);
+            all.iter()
+                .map(|k| {
+                    format!("{}|{}|{}", &text[k.key.clone()], &text[k.said.clone()], &text[k.url.clone()])
+                })
+                .collect()
+        };
+        let page = "https://acme.example/browse/PAY-34";
+        assert_eq!(found(&format!("PAY-34 ({page}): why")), [format!("PAY-34| ({page})|{page}")]);
+        assert_eq!(found(&format!("é PAY-34({page}), PAY-34 ({page})")).len(), 2);
+        assert_eq!(found("PAY-34 (http://tasks.example/PAY-34)").len(), 1, "any host");
+        for other in [
+            "PAY-34 (https://acme.example/browse/PAY-35)",
+            "PAY-34 (https://acme.example/browse/XPAY-34)",
+            "PAY-34 (https://acme.example/browse/PAY-34/edit)",
+            "PAY-34 (https://acme.example/?next=/PAY-34)",
+            "PAY-34 (https://acme.example/#/PAY-34)",
+            "PAY-34 (https://PAY-34)",
+            "PAY-34 (see https://acme.example/browse/PAY-34)",
+            "PAY-34 (https://acme.example/browse/PAY-34 is it)",
+            "PAY-34 (https://acme.example/browse/PAY-34",
+            "PAY-34: (https://acme.example/browse/PAY-34)",
+            "PAY-34\n(https://acme.example/browse/PAY-34)",
+            "PAY-34 (/browse/PAY-34)",
+            "the ticket (https://acme.example/browse/PAY-34)",
+            "https://other.example/PAY-34 (https://acme.example/browse/PAY-34)",
+        ] {
+            assert_eq!(found(other), [""; 0], "{other}");
+        }
     }
 
     #[test]
