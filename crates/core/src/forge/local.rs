@@ -30,6 +30,9 @@ macro_rules! refuse_all {
         fn built_before(&self, _: u64, _: &str) -> Result<bool> {
             $refusal()
         }
+        fn commits_of(&self, _: u64) -> Result<Vec<String>> {
+            $refusal()
+        }
         fn comment(
             &self,
             _: $crate::forge::Posting,

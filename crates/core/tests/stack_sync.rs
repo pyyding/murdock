@@ -153,7 +153,7 @@ fn tidy_keeps_a_merged_branch_a_worktree_holds_and_retires_the_rest() {
 
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     let log = tidy(&git, &forge).unwrap();
-    assert_eq!(log.left[0].says, "feat-a stays: it is open in another worktree");
+    assert_eq!(log.left[0].says, "feat-a stays: it is open in another worktree. Remove that, then sync");
     assert!(git.branch_exists("feat-a"));
     assert!(held.join("a2.txt").exists());
     assert!(log.iter().any(|l| l == "feat-b: merged, branch deleted"), "{log:?}");
@@ -222,7 +222,9 @@ fn sync_carries_on_when_trunk_has_commits_of_its_own() {
 
     let log = sync(&git, &forge).unwrap();
     assert!(
-        log.left[0].says == "main was not updated: it has commits that are not on origin/main",
+        log.left[0]
+            .says
+            .starts_with("main was not updated: it has commits that are not on origin/main. Push them "),
         "{log:?}"
     );
     assert!(log.iter().any(|l| l.contains("feat-a: merged, branch deleted")), "{log:?}");
@@ -325,7 +327,9 @@ fn a_declined_parent_with_commits_its_pull_request_never_had_is_kept() {
     let log = sync_agreed(&git, &forge, &asks).unwrap();
     assert_eq!(forge.declined(), vec![1]);
     assert!(
-        log.left.iter().any(|l| l.says == "feat-a stays: it has commits here that its pull request did not"),
+        log.left.iter().any(|l| l
+            .says
+            .starts_with("feat-a stays: it has commits here that its pull request did not. Push feat-a")),
         "{log:?}"
     );
     assert_eq!(sh(&work, &["rev-parse", "feat-a"]), unpushed);
@@ -359,13 +363,13 @@ fn a_merged_branch_whose_pull_request_ended_on_a_commit_not_here_is_kept_and_say
     let (_t, _work, git, forge) = pushed(ProviderKind::Bitbucket);
     forge.set_source_commit("feat-a", "1234567890abcdef1234567890abcdef12345678");
     forge.set_state("feat-a", PrState::Merged);
+    sh(&git.root().join("../origin.git"), &["update-ref", "-d", "refs/heads/feat-a"]);
 
     let log = sync(&git, &forge).unwrap();
     assert!(git.branch_exists("feat-a"), "{log:?}");
-    assert!(
-        log.left.iter().any(|l| l.says == "feat-a stays: #1 merged at 1234567890ab, which is not here"),
-        "{log:?}"
-    );
+    let why =
+        "feat-a is kept: #1 merged without what feat-a has here. Delete feat-a and feat-b keeps its work";
+    assert_eq!(says(&log), [why]);
 }
 
 /// Its branch was deleted here, and what its pull request ended on never came: there is nothing to keep.
@@ -713,7 +717,10 @@ fn a_commit_made_on_a_merged_branch_while_sync_runs_keeps_the_branch() {
     });
     let log = tidy_agreed(&git, &forge, &tidy(&git, &forge).unwrap().asks).unwrap();
     assert_eq!(forge.pr("feat-b").destination_branch, "main", "{log:?}");
-    assert!(log.left.iter().any(|l| l.says == "feat-a stays: it has a commit since"), "{log:?}");
+    assert!(
+        log.left.iter().any(|l| l.says.starts_with("feat-a stays: it has a commit since. Sync again")),
+        "{log:?}"
+    );
     assert_eq!(sh(&work, &["log", "-1", "--format=%s", "feat-a"]), "since");
 }
 
@@ -879,9 +886,10 @@ fn a_branch_that_somebody_deleted_on_origin_is_left_with_what_sits_on_it() {
         let was = heads();
         let said = "somebody deleted beta on origin";
         let report = sync(&m.git, &m.forge).unwrap();
-        let why = report.stopped.as_ref().unwrap().reason.clone();
-        assert!(why.contains(said) && why.contains("gamma, delta"), "{why}");
-        assert!(why.contains("Push beta to put it back there, which asks first"), "{why}");
+        assert_eq!(report.stopped, None);
+        let why = "beta stays as it is here with gamma and delta: somebody deleted it on origin. Push beta to put it \
+                   back there, which asks first, or decline #2";
+        assert_eq!(says(&report), [why]);
         assert!(report.done.contains(&"#5 sigma: restacked and pushed".to_string()), "{:?}", report.done);
         adds(&m.work, "trunk");
         let left = restack(&m.git, "beta").unwrap();
@@ -900,6 +908,379 @@ fn a_branch_that_somebody_deleted_on_origin_is_left_with_what_sits_on_it() {
         assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);
         assert!(m.git.is_ancestor("main", "delta"));
     }
+}
+
+/// Alpha, beta and gamma, one commit each and pushed with plain git: nothing here says that they were.
+fn pushed_plainly() -> Merged {
+    let (_t, work, git) = repo();
+    family(&work, &git, [1; 5]);
+    let (forge, origin) = (FakeForge::new(ProviderKind::Bitbucket), _t.path().join("origin.git"));
+    forge.moves_refs(&origin);
+    forge.knows_its_branches();
+    for (b, on) in &FAMILY[..3] {
+        sh(&work, &["push", "-q", "origin", b]);
+        forge.create_pr(&opens(b, on)).unwrap();
+    }
+    Merged { _t, work, origin, git, forge }
+}
+
+fn says(report: &murdock_core::flow::Report) -> Vec<String> {
+    assert_eq!(report.stopped, None, "what somebody else did is no failure");
+    report.left.iter().map(|l| l.typed()).collect()
+}
+
+/// Its open pull request says that origin had it.
+#[test]
+fn a_branch_pushed_with_plain_git_is_not_made_again_either() {
+    for fetched in [false, true] {
+        let m = pushed_plainly();
+        merges_there(&m.work, &m.forge, "alpha", true);
+        sh(&m.origin, &["update-ref", "-d", "refs/heads/beta"]);
+        if fetched {
+            sh(&m.work, &["fetch", "-q", "--prune"]);
+        }
+        let why = "beta stays as it is here with gamma and delta: somebody deleted it on origin. Push beta to put it back there, \
+                   which asks first, or decline #2";
+        for n in 0..2 {
+            let report = sync(&m.git, &m.forge).unwrap();
+            assert_eq!(says(&report), [why], "{fetched} {n} {report:?}");
+            assert!(!tips(&m.origin).contains_key("beta"));
+        }
+        assert!(push_branch(&m.git, "beta").unwrap_err().is::<PutsBack>());
+    }
+}
+
+/// "Merged" is what the host says. Where its work went, somebody has since pushed over it, or deleted that.
+#[test]
+fn a_merged_branch_whose_work_is_gone_again_is_kept() {
+    for deleted in [false, true] {
+        let m = pushed_plainly();
+        merges_there(&m.work, &m.forge, "beta", true);
+        let then = match deleted {
+            true => {
+                sh(&m.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+                "which somebody deleted on origin"
+            }
+            false => {
+                takes_off(&m.origin, "alpha");
+                "and somebody took that off alpha on origin"
+            }
+        };
+        let was = tips(&m.work);
+        let why = format!(
+            "beta is kept: it merged into alpha, {then}, so only gamma and delta still have its work. Delete beta and they keep it"
+        );
+        for _ in 0..2 {
+            let report = sync(&m.git, &m.forge).unwrap();
+            assert!(says(&report).contains(&why), "{report:?}");
+            assert_eq!(tips(&m.work), was);
+        }
+        // A refresh leaves it too, and nobody asked it to speak.
+        let quiet = tidy(&m.git, &m.forge).unwrap();
+        assert!(!says(&quiet).iter().any(|l| l.starts_with("beta")) && tips(&m.work) == was, "{quiet:?}");
+        murdock_core::stack::delete_branch(&m.git, &m.forge, "beta").unwrap();
+        sync(&m.git, &m.forge).unwrap();
+        let has = sh(&m.work, &["ls-tree", "--name-only", "gamma"]);
+        assert!(has.lines().any(|f| f == "beta-1"), "{has}");
+    }
+}
+
+/// It took the one under it along, and somebody took both off trunk: that one landed no more than it did.
+#[test]
+fn one_under_a_kept_branch_is_not_said_to_have_landed_with_it() {
+    let m = pushed_plainly();
+    let was = sh(&m.origin, &["rev-parse", "main"]);
+    m.forge.set_destination("beta", "main");
+    merges_there(&m.work, &m.forge, "beta", true);
+    sh(&m.origin, &["update-ref", "refs/heads/main", &was]);
+    for _ in 0..2 {
+        let report = sync(&m.git, &m.forge).unwrap();
+        assert!(says(&report).iter().any(|l| l.starts_with("beta is kept: ")), "{report:?}");
+        assert!(report.asks.is_empty() && m.forge.pr("alpha").state == PrState::Open, "{report:?}");
+        assert_eq!(Store::load(&m.git).unwrap().get("beta").unwrap().parent, "alpha");
+    }
+}
+
+/// Its page merges what origin has of `branch`, and deletes that.
+fn host_merges(m: &Merged, branch: &str) {
+    let head = Some(sh(&m.origin, &["rev-parse", branch]));
+    let how = MergeRequest {
+        strategy: murdock_core::forge::MergeStrategy::Squash,
+        head,
+        close_source_branch: true,
+        ..Default::default()
+    };
+    m.forge.merge(m.forge.pr(branch).id, &how).unwrap();
+}
+
+/// The host's page merged mine with a commit a teammate had just put on it, and deleted the branch. The commit it
+/// ended on never came here, and its merge is on trunk.
+#[test]
+fn a_branch_that_a_teammate_pushed_to_and_that_merged_goes_without_a_word() {
+    for (adds_here, cleans_up) in [(false, false), (true, false), (false, true)] {
+        let m = pushed_plainly();
+        if adds_here {
+            sh(&m.work, &["checkout", "-q", "alpha"]);
+            adds(&m.work, "since");
+            sh(&m.work, &["checkout", "-q", "main"]);
+        }
+        puts_on(&m.origin, "alpha", "theirs");
+        host_merges(&m, "alpha");
+        let rows = branch_states(&m.git, &m.forge, &Store::load(&m.git).unwrap(), &[]).unwrap();
+        let row = rows.iter().find(|i| i.branch == "alpha").unwrap();
+        assert_eq!(row.action() == Some(Action::Submit), adds_here, "{row:?}");
+        let report = match cleans_up {
+            true => {
+                sh(&m.work, &["fetch", "-q"]);
+                murdock_core::stack::clean_up(&m.git, &m.forge, &["alpha".into()]).unwrap()
+            }
+            false => sync(&m.git, &m.forge).unwrap(),
+        };
+        assert!(says(&report).is_empty(), "{report:?}");
+        assert_eq!(m.git.branch_exists("alpha"), adds_here, "{report:?}");
+        let has = sh(&m.work, &["ls-tree", "--name-only", "gamma"]);
+        assert!(has.lines().any(|f| f == "gamma-1"), "{has}");
+    }
+}
+
+/// The same with nothing on alpha, so that a clean-up has no branch to leave its work with.
+fn pushed_alone() -> Merged {
+    let (_t, work, git) = repo();
+    let (forge, origin) = (FakeForge::new(ProviderKind::Bitbucket), _t.path().join("origin.git"));
+    forge.moves_refs(&origin);
+    forge.knows_its_branches();
+    sh(&work, &["checkout", "-q", "-b", "alpha"]);
+    adds(&work, "alpha-1");
+    track(&git, "alpha", "main").unwrap();
+    sh(&work, &["push", "-q", "origin", "alpha"]);
+    forge.create_pr(&opens("alpha", "main")).unwrap();
+    sh(&work, &["checkout", "-q", "main"]);
+    Merged { _t, work, origin, git, forge }
+}
+
+/// Each way to tidy, with branches on alpha and without. A clean-up leaves its work with those.
+fn ways() -> impl Iterator<Item = (usize, Merged)> {
+    [(0, true), (2, true), (0, false), (1, false), (2, false)]
+        .into_iter()
+        .map(|(how, on_it)| (how, if on_it { pushed_plainly() } else { pushed_alone() }))
+}
+
+/// How somebody comes to tidy: a sync, the clean-up of it, and the sync that follows on a merge.
+fn tidies(
+    m: &Merged,
+    how: usize,
+    agreed: &murdock_core::stack::effect::Agreed,
+) -> murdock_core::flow::Report {
+    match how {
+        0 => sync(&m.git, &m.forge),
+        1 => {
+            sh(&m.work, &["fetch", "-q", "--prune"]);
+            murdock_core::stack::clean_up(&m.git, &m.forge, &["alpha".into()])
+        }
+        _ => sync_after_merge(&m.git, &m.forge, agreed, true),
+    }
+    .unwrap()
+}
+
+/// A teammate pushed over mine on origin, so that my commit was gone there, and then it merged: "merged" is true, and
+/// my commit is only here.
+#[test]
+fn a_commit_that_was_pushed_away_before_the_merge_is_kept() {
+    for ((adds_here, silent), (how, m)) in
+        [(false, false), (true, false), (false, true)].into_iter().flat_map(|c| ways().map(move |w| (c, w)))
+    {
+        let agreed = murdock_core::stack::effect::Agreed::standing(&m.git, &m.forge, None).unwrap();
+        if adds_here {
+            sh(&m.work, &["checkout", "-q", "alpha"]);
+            adds(&m.work, "since");
+            sh(&m.work, &["checkout", "-q", "main"]);
+        }
+        takes_off(&m.origin, "alpha");
+        puts_on(&m.origin, "alpha", "theirs");
+        host_merges(&m, "alpha");
+        if silent {
+            (1..9).for_each(|n| m.forge.refuse_next("commits_of", n, "it is down"));
+        }
+        let was = sh(&m.work, &["rev-parse", "alpha"]);
+        for _ in 0..2 {
+            let report = tidies(&m, how, &agreed);
+            let all = says(&report);
+            let of: Vec<&String> = all.iter().filter(|l| l.contains("alpha")).collect();
+            let why = match (silent, adds_here && how != 1) {
+                (_, true) => "and alpha has some since. Push alpha, or delete it",
+                (false, _) => "#1 merged without what alpha has here. Delete alpha",
+                (true, _) => "so nobody can tell that main has its work. Delete alpha",
+            };
+            assert!(of.len() == 1 && of[0].contains(why), "{how} {adds_here} {silent}: {report:?}");
+            let at = sh(&m.work, &["rev-parse", "alpha"]);
+            let has = sh(&m.work, &["ls-tree", "--name-only", &at]);
+            assert!(has.lines().any(|f| f == "alpha-1"), "{has}");
+            assert!(adds_here || at == was, "{report:?}");
+        }
+    }
+}
+
+/// The teammate changed my file too, so that trunk shows nothing of mine as I made it: the host's list has my commit.
+#[test]
+fn the_host_is_asked_whether_a_commit_went_in_only_where_trunk_does_not_show_it() {
+    for (silent, (how, m)) in [false, true].into_iter().flat_map(|s| ways().map(move |w| (s, w))) {
+        let agreed = murdock_core::stack::effect::Agreed::standing(&m.git, &m.forge, None).unwrap();
+        let theirs = clone_at(&m.origin, "theirs", "alpha");
+        commit(&theirs, "alpha-1", "better", "theirs");
+        sh(&theirs, &["push", "-q"]);
+        host_merges(&m, "alpha");
+        if silent {
+            m.forge.refuse_next("commits_of", 1, "it is down");
+        }
+        let report = tidies(&m, how, &agreed);
+        assert_eq!(m.forge.calls("commits_of"), 1, "{report:?}");
+        assert_eq!(m.git.branch_exists("alpha"), silent, "{how}: {report:?}");
+        assert_eq!(says(&report).iter().any(|l| l.contains("nobody can tell")), silent, "{report:?}");
+        // It answers by the next one.
+        assert!(!silent || says(&tidies(&m, how, &agreed)).is_empty() && !m.git.branch_exists("alpha"));
+    }
+}
+
+/// What merged as it is here, whichever way, needs no question more.
+#[test]
+fn an_ordinary_sync_does_not_ask_for_the_commits_of_a_pull_request() {
+    use murdock_core::forge::MergeStrategy::{MergeCommit, Rebase, Squash};
+    for (how, strategy) in (0..3).flat_map(|h| [Squash, MergeCommit, Rebase].map(|s| (h, s))) {
+        for theirs in [false, true] {
+            let m = pushed_plainly();
+            let agreed = murdock_core::stack::effect::Agreed::standing(&m.git, &m.forge, None).unwrap();
+            if theirs {
+                puts_on(&m.origin, "alpha", "theirs");
+            }
+            let head = Some(sh(&m.origin, &["rev-parse", "alpha"]));
+            let of = MergeRequest { strategy, head, close_source_branch: true, ..Default::default() };
+            m.forge.merge(1, &of).unwrap();
+            let report = tidies(&m, how, &agreed);
+            assert!(
+                says(&report).is_empty() && !m.git.branch_exists("alpha"),
+                "{how} {strategy:?} {report:?}"
+            );
+            assert_eq!(m.forge.calls("commits_of"), 0, "{how} {strategy:?}");
+        }
+    }
+}
+
+/// Each merged into the one under it on the host's page, the highest first, so none ended on a commit that is here.
+#[test]
+fn a_stack_merged_from_the_top_on_the_host_goes_without_a_word() {
+    let m = pushed_plainly();
+    for b in ["gamma", "beta", "alpha"] {
+        host_merges(&m, b);
+    }
+    let report = sync(&m.git, &m.forge).unwrap();
+    assert!(says(&report).is_empty(), "{report:?}");
+    for b in ["alpha", "beta", "gamma"] {
+        assert!(!m.git.branch_exists(b), "{b}: {report:?}");
+    }
+    let has = sh(&m.work, &["ls-tree", "--name-only", "origin/main"]);
+    assert!(["alpha-1", "beta-1", "gamma-1"].iter().all(|f| has.lines().any(|l| l == *f)), "{has}");
+}
+
+/// A clone cut short has nothing that trunk and the branch share, so git compares none of it.
+#[test]
+fn a_clone_cut_short_keeps_what_it_cannot_compare() {
+    for cleans_up in [false, true] {
+        let m = pushed_plainly();
+        merges_there(&m.work, &m.forge, "beta", true);
+        takes_off(&m.origin, "alpha");
+        let was = sh(&m.work, &["rev-parse", "beta"]);
+        let url = format!("file://{}", m.origin.display());
+        sh(&m.work, &["remote", "set-url", "origin", &url]);
+        puts_on(&m.origin, "alpha", "later");
+        sh(&m.work, &["fetch", "-q", "--depth=1", "origin"]);
+        assert!(!git_ok(&m.work, &["merge-base", "origin/alpha", "beta"]), "they share a commit");
+        let report = match cleans_up {
+            true => murdock_core::stack::clean_up(&m.git, &m.forge, &["beta".into()]).unwrap(),
+            false => sync(&m.git, &m.forge).unwrap(),
+        };
+        assert!(cleans_up || says(&report).iter().any(|l| l.starts_with("beta is kept")), "{report:?}");
+        assert!(cleans_up || sh(&m.work, &["rev-parse", "beta"]) == was, "{report:?}");
+    }
+}
+
+/// Origin is down: a sync keeps what it cannot look up, and so does a clean-up.
+#[test]
+fn a_clean_up_keeps_what_a_sync_keeps_where_origin_is_down() {
+    let m = pushed_plainly();
+    merges_there(&m.work, &m.forge, "beta", true);
+    sh(&m.work, &["remote", "set-url", "origin", "/nowhere/at/all.git"]);
+    let report = murdock_core::stack::clean_up(&m.git, &m.forge, &["beta".into()]).unwrap();
+    let why = "beta is kept: origin did not answer, so nobody can tell that alpha has its work. Try again once it does";
+    assert_eq!(says(&report), [why]);
+    assert!(m.git.branch_exists("beta"));
+    let plan = plan::clean_up(&m.git, &m.forge, &["beta".into()]).unwrap();
+    assert!(plan.steps.is_empty() && plan.notes.contains(&why.to_string()), "{plan:?}");
+}
+
+/// What sits on one that goes is pointed past it on the host, which the plan says.
+#[test]
+fn the_plan_of_a_clean_up_names_what_it_moves_on_the_host() {
+    let m = pushed_plainly();
+    merges_there(&m.work, &m.forge, "alpha", true);
+    sh(&m.work, &["fetch", "-q"]);
+    let plan = plan::clean_up(&m.git, &m.forge, &["alpha".into()]).unwrap();
+    assert!(plan.steps.contains(&"Point #2 at main".to_string()), "{plan:?}");
+    assert!(!plan.notes.iter().any(|n| n.contains("the host")), "{plan:?}");
+    murdock_core::stack::clean_up(&m.git, &m.forge, &["alpha".into()]).unwrap();
+    assert_eq!(m.forge.pr("beta").destination_branch, "main");
+}
+
+/// Nothing needs a restack, so that somebody deleted it is only seen by the pull request that goes there.
+#[test]
+fn what_goes_to_a_deleted_branch_names_the_way_out() {
+    let m = pushed_plainly();
+    sh(&m.origin, &["update-ref", "-d", "refs/heads/beta"]);
+    let report = sync(&m.git, &m.forge).unwrap();
+    let told = report.lines().join("\n");
+    assert!(told.contains("Push beta to put it back there"), "{told}");
+}
+
+/// Where it went lands without its work, so what sits on it would lose that by a restack.
+#[test]
+fn a_kept_branch_stays_where_it_is_as_what_it_went_into_lands() {
+    let m = pushed_plainly();
+    merges_there(&m.work, &m.forge, "beta", true);
+    takes_off(&m.origin, "alpha");
+    merges_there(&m.work, &m.forge, "alpha", true);
+    let was = tips(&m.work);
+    for _ in 0..2 {
+        let report = sync(&m.git, &m.forge).unwrap();
+        let why = "beta is kept: it merged into alpha, and alpha merged without that, so only gamma and delta still have its work. \
+                   Delete beta and they keep it";
+        assert!(says(&report).iter().any(|l| l == why), "{report:?}");
+        let now = tips(&m.work);
+        assert!(["beta", "gamma", "delta"].iter().all(|b| now.get(*b) == was.get(*b)), "{report:?}");
+    }
+}
+
+/// The host kept what merged, and what that went into is deleted: a host takes no pull request there.
+#[test]
+fn no_pull_request_is_pointed_at_a_branch_that_somebody_deleted() {
+    let m = pushed_plainly();
+    let kept = sh(&m.origin, &["rev-parse", "beta"]);
+    merges_there(&m.work, &m.forge, "beta", true);
+    sh(&m.origin, &["update-ref", "refs/heads/beta", &kept]);
+    sh(&m.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+    for n in 0..2 {
+        let report = sync(&m.git, &m.forge).unwrap();
+        let told = says(&report).iter().any(|l| l.starts_with("alpha stays as it is here"));
+        assert!(told || n == 1, "{report:?}");
+        assert_eq!(m.forge.pr("gamma").destination_branch, "beta");
+    }
+}
+
+#[test]
+fn a_trunk_that_origin_has_no_more_is_not_offered_to_be_deleted() {
+    let m = pushed_plainly();
+    sh(&m.origin, &["symbolic-ref", "HEAD", "refs/heads/other"]);
+    sh(&m.origin, &["update-ref", "-d", "refs/heads/main"]);
+    let report = sync(&m.git, &m.forge).unwrap();
+    assert_eq!(says(&report), ["main was not updated: origin has no branch main"]);
 }
 
 /// Git itself pushed it, so that it follows its own there is all that says it was. The dry run says what the sync says.
@@ -923,8 +1304,9 @@ fn a_dry_run_of_sync_says_that_a_branch_was_deleted_on_origin() {
     let would = rehearse_sync(&git, &forge).unwrap();
     let did = sync(&git, &forge).unwrap();
     assert_eq!(would.report.lines(), did.lines());
-    let why = did.stopped.unwrap_or_else(|| panic!("{:?}", did.done)).reason;
-    assert!(why.contains(&format!("somebody deleted {odd} on origin")) && would.pushed.is_empty(), "{why}");
+    let why = format!("{odd} stays as it is here: somebody deleted it on origin");
+    assert!(did.stopped.is_none() && did.left.iter().any(|l| l.typed().starts_with(&why)), "{did:?}");
+    assert!(would.pushed.is_empty(), "{:?}", would.pushed);
 }
 
 /// The host deletes a branch as it merges it. Nobody is stopped by that, nor by an undo of a first push.

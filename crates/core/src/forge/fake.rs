@@ -112,6 +112,7 @@ struct State {
     merge_words: Vec<Option<String>>,
     merge_heads: Vec<Option<String>>,
     origin: Option<std::path::PathBuf>,
+    knows_branches: bool,
     headless: bool,
     strategies: Option<Vec<MergeStrategy>>,
     calls: BTreeMap<&'static str, usize>,
@@ -426,7 +427,8 @@ fn new_pr(s: &State, req: &CreatePr) -> PullRequest {
 
 pub const WRITES_ENV: &str = crate::env_var!("FAKE_WRITES");
 
-const READS: [&str; 21] = [
+const READS: [&str; 22] = [
+    "commits_of",
     "shared_branches",
     "has_downloads",
     "read_attachment",
@@ -1603,6 +1605,16 @@ impl FakeForge {
         self.state.lock().unwrap().failures.clear();
     }
 
+    /// Nobody acts just before a call any more.
+    pub fn forget_befores(&self) {
+        self.state.lock().unwrap().befores.clear();
+    }
+
+    /// Every pull request, with no call of ours to count.
+    pub fn all_now(&self) -> Vec<PullRequest> {
+        self.state.lock().unwrap().prs.clone()
+    }
+
     /// How often each call that writes was asked for, answered or not.
     pub fn asked_to_write(&self) -> std::collections::BTreeMap<&'static str, usize> {
         let s = self.state.lock().unwrap();
@@ -1640,6 +1652,11 @@ impl FakeForge {
 
     pub fn moves_refs(&self, origin: &std::path::Path) {
         self.state.lock().unwrap().origin = Some(origin.to_path_buf());
+    }
+
+    /// From now on no pull request can be pointed at a branch that origin does not have, as on every host.
+    pub fn knows_its_branches(&self) {
+        self.state.lock().unwrap().knows_branches = true;
     }
 
     pub fn merge_heads(&self) -> Vec<Option<String>> {
@@ -2149,6 +2166,22 @@ impl Forge for FakeForge {
         Ok(had.filter(|h| *h != sha).any(|h| ci.started.contains_key(h)))
     }
 
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        let s = self.tick("commits_of")?;
+        let pr = s.prs.iter().find(|p| p.id == id).with_context(|| format!("no #{id}"))?;
+        let Some(head) = pr.source_commit.clone() else { return Ok(Vec::new()) };
+        let Some(origin) = &s.origin else { return Ok(vec![head]) };
+        // What it went into had, as it merged.
+        let into = match &pr.merge_commit {
+            Some(made) => format!("^{made}^1"),
+            None => format!("^refs/heads/{}", pr.lands_on()),
+        };
+        let out = git_there(origin, &["rev-list", &head, &into])?;
+        let all = String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect::<Vec<_>>();
+        anyhow::ensure!(out.status.success(), "the commits of #{id} are not there");
+        Ok(all)
+    }
+
     fn set_build_status(&self, pr: u64, sha: &str, carried: &CarriedBuild) -> Result<()> {
         let s = self.tick("set_build_status")?;
         anyhow::ensure!(self.kind == ProviderKind::Bitbucket, "{} has no build statuses to post", self.kind);
@@ -2302,6 +2335,11 @@ impl Forge for FakeForge {
         let mut s = self.tick("update_pr_destination")?;
         if s.prs.iter().any(|p| p.id == id && p.state != PrState::Open && p.destination_branch != branch) {
             bail!("422 #{id} is not open, so its destination stays");
+        }
+        if let Some(origin) = s.origin.as_ref().filter(|_| s.knows_branches)
+            && tip_there(origin, branch).is_none()
+        {
+            bail!("422 there is no branch {branch}");
         }
         if let Some(group) =
             s.prs.iter().find(|p| p.id == id && p.destination_branch != branch).and_then(|p| p.stack.clone())

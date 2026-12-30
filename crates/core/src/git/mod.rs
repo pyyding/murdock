@@ -33,6 +33,7 @@ mod replay;
 pub(crate) mod rev;
 pub mod tags;
 pub mod undo;
+pub use fetch::NotThere;
 pub(crate) use replay::not_in_git;
 pub use replay::{Clash, InTheWay, Move, NotUpdated, Replay};
 pub mod scan;
@@ -1666,12 +1667,16 @@ impl Git {
         if at == want {
             return Ok(());
         }
+        let ahead = || NotUpdated::ahead(branch, to.strip_prefix("refs/remotes/").unwrap_or(to));
         if !self.is_ancestor(branch, to) {
-            let to = to.strip_prefix("refs/remotes/").unwrap_or(to);
-            return Err(NotUpdated::ahead(branch, to).into());
+            return Err(ahead().into());
         }
-        self.move_branches(&[Move { branch: branch.to_string(), from: at, to: want }]).map_err(|e| {
-            e.downcast::<replay::Held>().map_or_else(|e| e, |by| NotUpdated::held(self, by).into())
+        let moved = self.move_branches(&[Move { branch: branch.to_string(), from: at, to: want }]);
+        moved.map_err(|e| match e.downcast::<replay::Held>() {
+            Ok(by) => NotUpdated::held(self, by).into(),
+            // Somebody committed to it in the middle of this.
+            Err(_) if self.branch_exists(branch) && !self.is_ancestor(branch, to) => ahead().into(),
+            Err(e) => e,
         })
     }
 

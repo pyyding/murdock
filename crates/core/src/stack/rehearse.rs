@@ -89,6 +89,9 @@ impl Forge for Told<'_> {
     fn built_before(&self, id: u64, sha: &str) -> Result<bool> {
         self.0.built_before(id, sha)
     }
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        self.0.commits_of(id)
+    }
     fn decline(&self, id: u64) -> Result<PullRequest> {
         Ok(PullRequest { state: PrState::Declined, ..self.0.get_pr(id)? })
     }

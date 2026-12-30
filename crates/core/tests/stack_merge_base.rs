@@ -89,8 +89,10 @@ fn a_merge_into_another_base_is_told_as_one_that_worked() {
     let main = w.at("main");
     let (ran, synced, _) = w.merges();
     assert!(!ran.is_partial() && !synced.is_partial(), "{:?} {:?}", ran.lines(), synced.lines());
-    let stays =
-        ["typed-api stays: it is open in another worktree", "event-scope merged earlier and is still here"];
+    let stays = [
+        "typed-api stays: it is open in another worktree. Remove that, then sync",
+        "event-scope merged earlier and is still here",
+    ];
     assert_eq!(left(&synced), stays);
     let clean: Vec<bool> = synced.left.iter().map(|l| l.cleans).collect();
     assert_eq!(clean, [false, true]);
@@ -110,7 +112,7 @@ fn a_merge_into_another_base_is_told_as_one_that_worked() {
     let said = Landed::all(vec![1, 2], "test").says(Some(&synced));
     assert_eq!(said.title, "Merged #1 and #2 into test");
     let detail = said.detail.unwrap();
-    assert_eq!(detail, format!("{}. Deleted error-changes", stays.join(". ")));
+    assert_eq!(detail, stays.join(". "), "what went as planned is on the page");
 
     let asked = sync(&w.git, &w.forge).unwrap();
     assert!(!asked.is_partial(), "{:?}", asked.lines());

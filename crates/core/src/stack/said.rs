@@ -3,7 +3,7 @@
 
 use super::Submitted;
 use super::effect::{Effect, named, named_in_log, restacked};
-use crate::flow::{Next, Report, Stopped};
+use crate::flow::{Left, Next, Report, Stopped};
 use crate::forge::PullRequest;
 use crate::notice::Said;
 use crate::text::and;
@@ -123,7 +123,12 @@ pub(super) fn astray(
         (false, Some(on)) => format!("{at}{to}, and {b} sits on {on} here"),
         (false, None) => format!("{at}{to}, which does not have all that {b} sits on"),
     };
-    if more { format!("{goes}, so it shows commits that are not {b}'s own") } else { goes }
+    let goes = if more { format!("{goes}, so it shows commits that are not {b}'s own") } else { goes };
+    match (gone, sits) {
+        (true, None) => format!("{goes}. Push {to} to put it back there, or decline #{id}"),
+        (true, Some(on)) => format!("{goes}. Push {b} to move #{id} onto {on}"),
+        _ => goes,
+    }
 }
 
 fn goes_to(id: u64) -> String {
@@ -137,6 +142,42 @@ pub(super) fn closed(pr: &PullRequest, merged: &str) -> String {
         "#{} is closed, and went to {merged}, which merged; {b} stays here with no open pull request",
         pr.id
     )
+}
+
+/// `c`, which sat on `b`, keeps the commits of that as it is deleted.
+pub(super) fn takes_along(c: &str, b: &str) -> String {
+    format!("{c} keeps the commits of {b}")
+}
+
+/// Its branch sits on `to` from now on, which origin does not have.
+pub(super) fn stays_onto(id: u64, from: &str, to: &str) -> String {
+    format!("#{id} still goes to {from}, as origin has no {to}")
+}
+
+/// Somebody deleted `b` on origin, and a sync leaves it here `with` what sits on it. `open`: its pull request, without
+/// which it could be deleted here.
+pub(super) fn deleted_there(b: &str, with: &[String], open: Option<u64>) -> Left {
+    let with: Vec<&str> = with.iter().map(String::as_str).collect();
+    let with = if with.is_empty() { String::new() } else { format!(" with {}", and(&with)) };
+    let then = match open {
+        Some(id) => format!("Push {b} to put it back there, which asks first, or decline #{id}"),
+        None => super::plan::send_again_or_delete(&[b]),
+    };
+    let or = open.map_or("delete it here too".to_string(), |id| format!("decline #{id}"));
+    let long = format!("{b} stays as it is here{with}: somebody deleted it on origin. {then}");
+    let says = format!("Somebody deleted {b} on origin. It stays here: push it, or {or}");
+    Left { at_length: Some(long), ..Left::of(b, says) }
+}
+
+/// `b` merged as pull request `id` with commits that are not here, and has others since.
+pub(super) fn since_it_merged(b: &str, id: u64) -> Left {
+    let why = format!("#{id} merged with commits that are not here, and {b} has some since");
+    Left::of(b, format!("{why}. Push {b}, or delete it if nobody needs them"))
+}
+
+/// Why a branch that merged stays where another worktree has it.
+pub(super) fn in_a_worktree() -> String {
+    format!("{}. Remove that, then sync", super::effect::ELSEWHERE)
 }
 
 /// The checkout is not on the branch it was on, which may be `gone`.
@@ -213,8 +254,8 @@ impl Landed {
         self.stopped.as_ref().is_some_and(|(.., why)| why.contains(super::plan::DURING))
     }
 
-    /// Where the checkout is, what the sync could not do, what it did, and at the end the branches that went, as
-    /// a toast has room for only so much.
+    /// What the sync could not do, where the checkout is, what it did, and at the end the branches that went. A toast
+    /// has room for only so much: beside a problem, what went as planned is on the page and not here.
     fn after(&self, synced: &Report) -> Vec<String> {
         let lines: Vec<String> = still_open(&self.prs, self.also.iter().chain(&synced.done));
         let (on, lines): (Vec<_>, Vec<_>) = lines.into_iter().partition(|l| l.starts_with(ON));
@@ -250,8 +291,12 @@ impl Landed {
             true => crate::notice::plain(&s.reason).split_once('\n').map(|(_, more)| more.to_string()),
             false => Some(s.told()),
         });
-        let left = synced.left.iter().map(|l| l.says.clone()).collect();
-        [on, stop.into_iter().collect(), left, receipts(&did), receipts(&gone)].concat()
+        let left: Vec<String> = synced.left.iter().map(|l| l.says.clone()).collect();
+        if self.stopped.is_none() && synced.stopped.is_none() && left.is_empty() {
+            return [on, receipts(&did), receipts(&gone)].concat();
+        }
+        let odd: Vec<String> = did.into_iter().filter(|l| Effect::of(l).is_none()).collect();
+        [stop.into_iter().collect(), left, on, receipts(&odd)].concat()
     }
 }
 
@@ -347,7 +392,7 @@ mod tests {
         assert_eq!(said.title, "Merged #7. Stopped at #8");
         assert_eq!(
             said.detail.unwrap(),
-            "Carla Mendes pushed to it. The checkout is on main now, as export-1 is deleted. #8 now targets main"
+            "Carla Mendes pushed to it. The checkout is on main now, as export-1 is deleted"
         );
         let moved = ["#8 export-2: destination export-1 → test", "#9 export-3: destination export-2 → test"]
             .map(String::from)
@@ -369,8 +414,8 @@ mod tests {
         agreed.left.push(crate::flow::Left::of("export-2", stays));
         agreed.stopped = None;
         let all = Landed::all(vec![7], "main").says(Some(&agreed)).detail.unwrap();
-        let first = "The checkout is on main now, as export-1 is deleted. export-2 is not restacked: ";
-        assert!(all.starts_with(first), "{all}");
+        assert!(all.starts_with("export-2 is not restacked: "), "{all}");
+        assert!(all.contains("The checkout is on main now, as export-1 is deleted"), "{all}");
         let refused = Some((8, "export-2".to_string(), "it needs 1 approval".to_string()));
         let said = Landed { stopped: refused, ..Landed::all(vec![7], "main") }.says(Some(&synced));
         assert!(
@@ -390,6 +435,18 @@ mod tests {
             Landed { stopped: Some((8, "export-2".into(), why.clone())), ..Landed::all(vec![7], "main") };
         let on = "The checkout is on main now, as export-1 is deleted";
         assert_eq!(mine.says(Some(&synced)).detail.unwrap(), format!("{why}. {on}"));
+    }
+
+    /// The headline, and at most about two lines beside it.
+    #[test]
+    fn a_merge_beside_what_somebody_deleted_says_that_and_the_way_out() {
+        let done =
+            ["#2 mid: destination low → main", "low: merged, branch deleted"].map(String::from).to_vec();
+        let left = vec![deleted_there("mid", &["top".to_string()], Some(2))];
+        let said = Landed::all(vec![1], "main").says(Some(&Report { left, ..Report::ok(done) }));
+        assert_eq!(said.title, "Merged #1 into main");
+        let short = "Somebody deleted mid on origin. It stays here: push it, or decline #2";
+        assert_eq!(said.detail.unwrap(), short);
     }
 
     #[test]

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 32778476ade60e543155bb07bf9589589153cad14ec6fd377b57646ae5192291 # a commit on the base in the middle of its update, told in git's own words
+cc 5bcf94b33329fa15dd303f24d1c2db28a0cf0e9ed180d3cd0d9ff4c99c938f12 # my commit was pushed away before the merge, and its only copy would go with its branch

@@ -774,7 +774,7 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
 }
 
 /// What `branch` got here since it was at `at`.
-fn since(git: &Git, branch: &str, at: &str) -> Option<String> {
+pub(super) fn since(git: &Git, branch: &str, at: &str) -> Option<String> {
     match git.rev_parse(branch) {
         Ok(now) if now == at => None,
         Ok(now) => Some(match git.commits(at, &now) {

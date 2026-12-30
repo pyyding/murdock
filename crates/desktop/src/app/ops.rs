@@ -3847,7 +3847,7 @@ pub(super) mod asked_merge_wiring {
             assert!(m.cards.asked.is_empty(), "settled");
             let all = format!(
                 "Merged #{one}. Stopped at #{two}: #{two} is no longer open. #{two} is closed, and went to feat, \
-                 which merged; next stays here with no open pull request. Restacked next. Deleted feat"
+                 which merged; next stays here with no open pull request"
             );
             let said: Vec<_> = m.history.activity.iter().map(|a| a.text.clone()).collect();
             assert_eq!(m.notices.toasts.told(&all, |t| t.has_button()), Some(false), "{said:?}");

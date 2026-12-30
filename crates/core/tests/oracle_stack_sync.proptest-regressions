@@ -9,3 +9,10 @@ cc 3cf403992eb10dfb1fd5e7bd14f037280bebe1a66974fe212f0ba4f85359a2fb # shrinks to
 cc 0976bca5a5f978c87b64b0e30fce53880bb9eba49745de14a0709930f7b1007b # GitHub moved what sat on the merged branch to the base, over one still open
 cc 834f4b1f1ab90d4e64ef40ea02eb9a436dc24376f8d7cf11f002588c4d4b47c2 # told yes, and asked again: what it sits on merged and is a new draft here
 cc f91b971e2d871a5b78f3cfeaa3ac645bf76088a32fe453a804e6845f04a4f7c7
+cc 77d94d21bca4bca6900ac7dba47e72c904397ac87d8046dbfb23c2a30aa9f7aa # the host took it to where that went, which merged as well and is still there
+cc b2af1cf26c48d5005f29c2f429de32b6f4f6f8f033b8af5063b065a91e2faf5b # the only copy of merged work would go with its branch
+cc ab28a837627be3c32931330e9fbce7a6ab5431bcf664bde518329c25dfe3a9e7 # a branch somebody deleted would be on origin again
+cc a2b785ba1153a12e0d3a231c2d984fb2dce07eab790124f37d2b623d96fd2935 # somebody deleted the branch, told in git's own words
+cc 693ccae33bd55c754da5d47d94981cdd57e87611cd723866a0d82d3abb161408 # somebody declined in the middle, so it stopped before the rest
+cc 2ec37fa94299565576459d6c47036676de0a1b739339c04849a9e53c710dff62 # two that stopped by themselves, said in one stop by the next
+cc 8c3a2570d0f2161cb11b99ac36dd3e82507622b0788153503506deb601587be6 # my commit was pushed away before the merge, and its only copy would go with its branch

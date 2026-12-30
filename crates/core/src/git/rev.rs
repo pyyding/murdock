@@ -114,6 +114,16 @@ impl Git {
         Ok(Rev(format!("{}...{}", self.rev(a)?, self.rev(b)?)))
     }
 
+    /// Those of `ids`, all whole, that are commits here. One process, however many there are.
+    pub(crate) fn commits_here(&self, ids: &[&str]) -> Result<Vec<String>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let words = args!["cat-file", not_a_rev("--batch-check=%(objectname) %(objecttype)")];
+        let said = self.run_with_stdin(&words, &ids.join("\n"))?;
+        Ok(said.lines().filter_map(|l| l.strip_suffix(" commit")).map(str::to_string).collect())
+    }
+
     pub fn commit_id(&self, hash: &str) -> Result<String> {
         let commit = |id: &str| {
             let commit = not_a_rev(format!("{id}^{{commit}}"));

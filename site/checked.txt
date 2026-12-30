@@ -55,7 +55,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions bb76420c9405
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions fcc228aa95ea
 bitbucket/images-in-pull-requests.md cli:artifact 7d0b9a5f2415
 bitbucket/images-in-pull-requests.md cli:artifact d4a95ed21be0
 bitbucket/images-in-pull-requests.md cli:asset a8447d23696c
@@ -88,8 +88,8 @@ bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:top 7278ad237aa6
 bitbucket/stacked-pull-requests.md cli:track 5948b2daea78
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs a495e87cfea4
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions bb76420c9405
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs c58ea23fc906
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions fcc228aa95ea
 connect/bitbucket.md cli:auth 391593b61855
 connect/bitbucket.md cli:auth bcef94b8ac7e
 connect/bitbucket.md cli:doctor 6b84fcc8c352
@@ -99,12 +99,12 @@ connect/bitbucket.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/bitbucket.md docs/permissions.md 5e488969d739
 connect/github.md cli:auth 391593b61855
 connect/github.md crates/core/src/forge/access.rs c8fef39b2a36
-connect/github.md crates/core/src/forge/github.rs a6aa75ae1698
+connect/github.md crates/core/src/forge/github.rs d33cdb653c27
 connect/github.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/github.md docs/permissions.md 5e488969d739
 connect/gitlab.md cli:auth 391593b61855
 connect/gitlab.md crates/core/src/forge/access.rs c8fef39b2a36
-connect/gitlab.md crates/core/src/forge/gitlab.rs 3b27b81ce8e0
+connect/gitlab.md crates/core/src/forge/gitlab.rs 88d1b45714c3
 connect/gitlab.md crates/core/src/forge/registry.rs 8e9e33dc44af
 connect/gitlab.md crates/desktop/src/app/onboarding.rs 8d78fac0e730
 connect/gitlab.md crates/desktop/src/settings/connection.rs db3a5cfc1c44

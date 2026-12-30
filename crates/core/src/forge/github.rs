@@ -1446,6 +1446,11 @@ impl Forge for GitHub {
         Ok(all.any(|c| c.get("statusCheckRollup").is_some_and(Value::is_object)))
     }
 
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        let all = self.pages(&format!("{}/commits", self.pulls(id)))?;
+        Ok(all.iter().filter_map(|c| string(c, "sha")).map(str::to_owned).collect())
+    }
+
     fn comment(&self, _: Posting, id: u64, body: &str, on: &CommentOn) -> Result<Comment> {
         let raw = match on {
             CommentOn::Reply(parent) => {

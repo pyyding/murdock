@@ -645,7 +645,10 @@ impl NotUpdated {
             Some(format!(" in the worktree at {}", crate::config::home_short(at.as_ref()?)))
         };
         match &self.why {
-            Behind::Ahead(of) => format!("{b} was not updated: it has commits that are not on {of}"),
+            Behind::Ahead(of) => format!(
+                "{b} was not updated: it has commits that are not on {of}. Push them or put them on another branch, \
+                 then {again}"
+            ),
             Behind::Held(InTheWay::Edits(files) | InTheWay::Deleted(files), at) => format!(
                 "{b} was not updated: you have uncommitted changes in {}{}. Commit them or put them away, then {again}",
                 some(files, 3),

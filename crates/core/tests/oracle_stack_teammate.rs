@@ -516,7 +516,9 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
             prop_assert!(is_there, "{b} is not restacked and pushed: {said}\n{there:?}");
         }
         prop_assert!(same || said.contains(b) || mate.late.contains(*b), "{b} is not named: {said}");
-        prop_assert!(same || report.stopped.is_some() || mate.late.contains(*b), "{b}: {said}");
+        // One that they deleted is no failure, and it is said with what sits on it.
+        let is_told = report.stopped.is_some() || report.left.iter().any(|l| l.says.contains(b));
+        prop_assert!(same || is_told || mate.late.contains(*b), "{b}: {said}");
     }
     Ok(())
 }

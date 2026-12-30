@@ -75,7 +75,7 @@ fn a_declined_pull_request_on_an_untracked_branch_is_kept_declined() {
 }
 
 #[test]
-fn a_branch_whose_remote_was_deleted_is_gone_and_cleaned_up_with_a_clean_worktree_kept_if_dirty() {
+fn a_clean_up_keeps_the_only_copy_and_a_dirty_worktree() {
     let (t, work, git) = repo();
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     sh(&work, &["checkout", "-q", "-b", "pushed"]);
@@ -101,11 +101,55 @@ fn a_branch_whose_remote_was_deleted_is_gone_and_cleaned_up_with_a_clean_worktre
     let p = plan::clean_up(&git, &forge, &["pushed".into(), "clean".into(), "dirty".into()]).unwrap();
     assert!(p.notes.iter().any(|n| n.starts_with("dirty is kept")), "{p:?}");
     let report = clean_up(&git, &forge, &["pushed".into(), "clean".into(), "dirty".into()]).unwrap();
-    assert_eq!(report.done.len(), 2, "{report:?}");
+    assert_eq!(report.done.len(), 1, "{report:?}");
     assert!(report.stopped.is_some(), "the dirty worktree is named");
-    assert!(!git.branch_exists("pushed") && !git.branch_exists("clean"));
+    let at = sh(&work, &["rev-parse", "--short=7", "pushed"]);
+    let why = format!(
+        "pushed is kept: 1 commit on it is nowhere else: {at} “pushed”. Push pushed, or delete it if nobody needs it"
+    );
+    assert_eq!(report.left.iter().map(|l| l.typed()).collect::<Vec<_>>(), [why]);
+    assert!(git.branch_exists("pushed") && !git.branch_exists("clean"));
     assert!(git.branch_exists("dirty") && dirty.exists());
     assert!(!clean.exists());
+}
+
+/// The one between has its work in trunk, so by itself it takes nothing along.
+#[test]
+fn a_clean_up_of_two_leaves_the_work_of_the_lower_to_what_stays() {
+    let (_t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    for (b, on) in [("low", "main"), ("mid", "low"), ("top", "mid")] {
+        sh(&work, &["checkout", "-q", "-b", b, on]);
+        commit(&work, b, b, b);
+        track(&git, b, on).unwrap();
+    }
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["cherry-pick", "mid"]);
+    for go in [["low", "mid"], ["mid", "low"]] {
+        let go = go.map(String::from);
+        let plan = plan::clean_up(&git, &forge, &go).unwrap();
+        let along: Vec<&String> = plan.notes.iter().filter(|n| n.contains("keeps the commits")).collect();
+        assert_eq!(along, ["top keeps the commits of low"], "{plan:?}");
+    }
+    let report = clean_up(&git, &forge, &["low".into(), "mid".into()]).unwrap();
+    assert_eq!(report.done.len(), 2, "{report:?}");
+    murdock_core::stack::sync(&git, &forge).unwrap();
+    let has = sh(&work, &["ls-tree", "--name-only", "top"]);
+    assert!(["low", "mid", "top"].iter().all(|f| has.lines().any(|l| l == *f)), "{has}");
+}
+
+#[test]
+fn a_clean_up_that_hears_nothing_from_origin_does_not_say_that_work_is_nowhere_else() {
+    let (_t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    sh(&work, &["checkout", "-q", "-b", "pushed"]);
+    commit(&work, "p.txt", "p\n", "pushed");
+    sh(&work, &["push", "-q", "origin", "pushed"]);
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["remote", "set-url", "origin", "/nowhere/at/all.git"]);
+    let report = clean_up(&git, &forge, &["pushed".into()]).unwrap();
+    let why = "pushed is kept: origin did not answer, so nobody can tell that its work is elsewhere. Try again once it does";
+    assert_eq!(report.left.iter().map(|l| l.says.as_str()).collect::<Vec<_>>(), [why]);
 }
 
 #[test]

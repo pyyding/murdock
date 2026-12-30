@@ -425,6 +425,11 @@ impl<'a> PullRequests<'a> {
         self.client.paged(&self.client.url(&self.at(id, "/statuses?pagelen=50")), 20)
     }
 
+    /// `GET /{id}/commits`: those it brings in, or brought in as it merged.
+    pub fn commits(&self, id: u64) -> Result<Vec<CommitRef>> {
+        self.client.paged(&self.client.url(&self.at(id, "/commits?pagelen=100&fields=next,values.hash")), 20)
+    }
+
     pub fn approve(&self, id: u64) -> Result<Participant> {
         self.client.post(&self.at(id, "/approve"), &json!({}))
     }

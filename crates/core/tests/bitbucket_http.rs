@@ -1123,3 +1123,22 @@ fn a_rate_limit_is_told_as_one_on_the_second_try_too() {
         assert_eq!(server.find_all("GET", &format!("{REPO}/3{DATED}")).len(), answers.len());
     }
 }
+
+/// A clean-up deletes by this, so no answer is not an empty one.
+#[test]
+fn the_commits_of_a_pull_request_are_read_to_the_last_page() {
+    let server = serve(|base| {
+        let next = format!("{base}{REPO}/7/commits?page=2");
+        vec![
+            route(
+                "GET",
+                format!("{REPO}/7/commits?pagelen=100&fields=next,values.hash"),
+                200,
+                format!(r#"{{"values":[{{"hash":"aaaa"}}],"next":"{next}"}}"#),
+            ),
+            route("GET", format!("{REPO}/7/commits?page=2"), 200, r#"{"values":[{"hash":"bbbb"}]}"#),
+        ]
+    });
+    assert_eq!(client(&server).commits_of(7).unwrap(), ["aaaa", "bbbb"]);
+    assert!(client(&server).commits_of(8).is_err());
+}

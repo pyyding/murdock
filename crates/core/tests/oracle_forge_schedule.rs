@@ -275,6 +275,9 @@ impl Forge for Host {
     fn built_before(&self, _: u64, _: &str) -> Result<bool> {
         unimplemented!("not generated")
     }
+    fn commits_of(&self, _: u64) -> Result<Vec<String>> {
+        unimplemented!("not generated")
+    }
     fn comment(&self, _: Posting, _: u64, _: &str, _: &CommentOn) -> Result<Comment> {
         unimplemented!("not asked")
     }

@@ -20,18 +20,21 @@
 //! later; maybe a pull request that a person points elsewhere after the merges; maybe a commit here on the first
 //! one since it merged; maybe a stranger's own branch checked out here, whose pull request is open, merged or
 //! declined, with one of mine on it.
-//! Held apart: a pull request a person moved to where the host may have, which nobody can tell; a restack that conflicts (the conflict oracle's); a branch fast-forwarded into its
-//! parent by hand, which is then an empty branch, and sync keeps those; a branch that went into one that merged
-//! after it (Open): what one that sat on it holds then, and all of it where that one was fast-forwarded into a
-//! branch still open or its own branch is still on the host.
+//! Around it: the cast of `world/cast.rs`, who push, delete, retarget and commit before and in the middle of it, and
+//! what lies in the clone from before; `world/judge.rs` holds what came of it and what is said.
+//! Held apart: a pull request a person moved to where the host may have, which nobody can tell; a restack that
+//! conflicts (the conflict oracle's); a branch fast-forwarded into its parent by hand, which is then an empty
+//! branch, and sync keeps those.
 //! Reference: which branch sits on which and what each wrote, kept beside the repository.
 //! Production path: `stack::{sync, tidy}`, `murdock sync` and every refresh of the list.
 //! Prove it rejects: `the_work_check_sees_a_lost_file`; a child put onto a parent that landed too, a parent
 //! declined that has a later commit, a pull request left where it was, one moved back that a person moved, a
-//! stranger's branch taken for mine, and a sync that says nothing of one that goes elsewhere each fail it.
+//! stranger's branch taken for mine, and a sync that says nothing of one that goes elsewhere each fail it. With the
+//! cast: a branch somebody deleted made again, and git's own words for one each fail the judges.
 
 mod oracle;
 mod support;
+mod world;
 
 use murdock_core::forge::fake::opens;
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,6 +46,9 @@ use murdock_core::stack::deed::Deed;
 use murdock_core::stack::{PutsBack, Store, submit_all, sync_agreed, tidy_agreed, track};
 use proptest::prelude::*;
 use support::*;
+use world::campaign::{Judged, campaign, holds};
+use world::cast::When;
+use world::{Cast, World, cast};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Into {
@@ -168,13 +174,13 @@ fn case() -> impl Strategy<Value = Case> {
         )
 }
 
-/// `left_out`: what is Open is checked too.
-fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
+fn syncs(c: Case, others: &Cast) -> Judged {
     let Case { host, deletes, later, fork, by_hand, fresh, bobs, back, .. } = c;
     let Case { at, into, squash, late, edits, second, theirs, full, .. } = c;
-    let (t, work, git) = repo();
-    let origin = t.path().join("origin.git");
-    sh(&work, &["push", "-q", "origin", "main:staging"]);
+    let w = World::new(host);
+    let World { work, origin, git, .. } = &w;
+    let forge = &*w.forge;
+    sh(work, &["push", "-q", "origin", "main:staging"]);
     let n = back.len();
     let names: Vec<String> = (0..n).map(|j| format!("b{j}")).collect();
     let parent: Vec<Option<usize>> = back.iter().enumerate().map(|(j, d)| j.checked_sub(*d)).collect();
@@ -210,34 +216,32 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
     let top = (0..n).rev().find(|j| !merged.contains(j) && !parent.contains(&Some(*j))).filter(|_| theirs);
     let on = |j: usize| parent[j].map_or("main".to_string(), |p| names[p].clone());
 
-    let forge = FakeForge::new(host);
-    forge.moves_refs(&origin);
     for j in 0..n {
-        sh(&work, &["checkout", "-q", "-b", &names[j], &on(j)]);
-        commit(&work, &format!("{}.txt", names[j]), &format!("b{j}\n"), &format!("b{j}: its file"));
+        sh(work, &["checkout", "-q", "-b", &names[j], &on(j)]);
+        commit(work, &format!("{}.txt", names[j]), &format!("b{j}\n"), &format!("b{j}: its file"));
         if edits && parent[j] == Some(k) {
             commit(
-                &work,
+                work,
                 &format!("{}.txt", names[k]),
                 &format!("b{k}\nby b{j}\n"),
                 &format!("b{j}: edits b{k}"),
             );
         }
-        track(&git, &names[j], &on(j)).unwrap();
+        track(git, &names[j], &on(j)).unwrap();
     }
     if let Some(l) = late {
-        sh(&work, &["checkout", "-q", &names[l]]);
-        commit(&work, "late.txt", "late\n", &format!("b{l}: after the next was cut"));
+        sh(work, &["checkout", "-q", &names[l]]);
+        commit(work, "late.txt", "late\n", &format!("b{l}: after the next was cut"));
     }
     for j in (0..n).filter(|j| *j != k || into != Into::ParentByHand) {
-        sh(&work, &["push", "-q", "origin", &names[j]]);
+        sh(work, &["push", "-q", "origin", &names[j]]);
         forge.create_pr(&opens(&names[j], &on(j))).unwrap();
-        forge.set_source_commit(&names[j], &sh(&work, &["rev-parse", &names[j]]));
+        forge.set_source_commit(&names[j], &sh(work, &["rev-parse", &names[j]]));
     }
     if let Some(top) = top {
         forge.set_author(&names[top], "alice");
     }
-    sh(&work, &["checkout", "-q", "main"]);
+    sh(work, &["checkout", "-q", "main"]);
 
     let dest = match into {
         Into::Parent | Into::ParentByHand => on(k),
@@ -245,13 +249,11 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         Into::Elsewhere => "staging".into(),
     };
     if into == Into::ParentByHand {
-        sh(&work, &["checkout", "-q", &dest]);
-        sh(&work, &["merge", "--squash", "-q", &names[k]]);
-        sh(&work, &["commit", "-q", "-m", "squashed by hand"]);
-        sh(&work, &["checkout", "-q", "main"]);
+        sh(work, &["checkout", "-q", &dest]);
+        sh(work, &["merge", "--squash", "-q", &names[k]]);
+        sh(work, &["commit", "-q", "-m", "squashed by hand"]);
+        sh(work, &["checkout", "-q", "main"]);
     }
-    // Squashed with a commit of the host's that was never here: that branch is kept, and says so.
-    let mut unseen = BTreeSet::new();
     let (mut gone, mut went) = (BTreeSet::new(), BTreeMap::new());
     for (m, close_source_branch) in
         merged.iter().copied().zip(deletes).filter(|(m, _)| *m != k || into != Into::ParentByHand)
@@ -260,23 +262,12 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         let id = forge.pr(&names[m]).id;
         forge.update_pr_destination(id, &goes).unwrap();
         went.insert(m, goes.clone());
-        let head = sh(&origin, &["rev-parse", &names[m]]);
-        let ahead = sh(&origin, &["rev-list", "--count", &format!("{}..{goes}", names[m])]);
+        let head = sh(origin, &["rev-parse", &names[m]]);
+        let ahead = sh(origin, &["rev-list", "--count", &format!("{}..{goes}", names[m])]);
         let strategy = match squash || ahead != "0" {
             true => MergeStrategy::Squash,
             false => MergeStrategy::FastForward,
         };
-        let ended_unseen = !git.has_commit(&head);
-        // docs/oracle.md, Open: a branch that went into one that merged after it. Where that one was then
-        // fast-forwarded into a branch still open, or is still on the host, a sync brings that up and has the
-        // commit for the next one.
-        let brought_up = strategy == MergeStrategy::FastForward && goes != "main";
-        if ended_unseen && (brought_up || !close_source_branch) {
-            prop_assume!(left_out);
-        }
-        if ended_unseen && strategy == MergeStrategy::Squash {
-            unseen.insert(names[m].clone());
-        }
         let req = MergeRequest {
             strategy,
             message: None,
@@ -298,9 +289,9 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
 
     let fresh = fresh && into != Into::ParentByHand;
     if fresh {
-        sh(&work, &["checkout", "-q", &names[k]]);
-        commit(&work, "fresh.txt", "fresh\n", "since it merged");
-        sh(&work, &["checkout", "-q", "main"]);
+        sh(work, &["checkout", "-q", &names[k]]);
+        commit(work, "fresh.txt", "fresh\n", "since it merged");
+        sh(work, &["checkout", "-q", "main"]);
     }
     let carried = |j: &usize| merged.contains(j) || (dest == "main" && under(k).contains(j));
     let left: Vec<usize> = (0..n).filter(|j| !carried(j)).collect();
@@ -324,17 +315,17 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         forge.set_destination(&names[j], "staging");
     }
     let his = bobs.map(|state| {
-        sh(&work, &["checkout", "-q", "-b", "bobs", "main"]);
+        sh(work, &["checkout", "-q", "-b", "bobs", "main"]);
         std::fs::write(work.join("bobs.txt"), "bobs\n").unwrap();
-        sh(&work, &["add", "bobs.txt"]);
-        sh(&work, &["commit", "-q", "--author", "Bob <bob@example.com>", "-m", "bobs"]);
-        track(&git, "bobs", "main").unwrap();
-        sh(&work, &["checkout", "-q", "-b", "on-bobs"]);
-        commit(&work, "on-bobs.txt", "mine\n", "on bobs");
-        track(&git, "on-bobs", "bobs").unwrap();
-        sh(&work, &["checkout", "-q", "main"]);
+        sh(work, &["add", "bobs.txt"]);
+        sh(work, &["commit", "-q", "--author", "Bob <bob@example.com>", "-m", "bobs"]);
+        track(git, "bobs", "main").unwrap();
+        sh(work, &["checkout", "-q", "-b", "on-bobs"]);
+        commit(work, "on-bobs.txt", "mine\n", "on bobs");
+        track(git, "on-bobs", "bobs").unwrap();
+        sh(work, &["checkout", "-q", "main"]);
         let id = forge.open_from_fork("bob", "bobs", "staging");
-        forge.set_source_commit("bobs", &sh(&work, &["rev-parse", "bobs"]));
+        forge.set_source_commit("bobs", &sh(work, &["rev-parse", "bobs"]));
         forge.set_state("bobs", state);
         (id, state)
     });
@@ -343,42 +334,61 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
     let strangers = || stranger.map(|id| forge.get_pr(id).unwrap());
     let as_opened = strangers();
 
+    let run = |full: bool, agreed: &[Deed]| match full {
+        true => sync_agreed(git, forge, agreed),
+        false => tidy_agreed(git, forge, agreed),
+    };
+    let scene = others.on(&w, &names);
+    let is_under = |a: &str, b: &str| {
+        let at = |of: &str| names.iter().position(|n| n == of);
+        at(a).zip(at(b)).is_some_and(|(a, b)| under(b).contains(&a))
+    };
+    let touched = |j: usize| scene.touched(&names[j], is_under);
+    scene.half_done(|| run(true, &[]))?;
+    scene.now(When::BeforePlan);
+
     let goes = || forge.list_open_prs().unwrap().into_iter().map(|p| (p.id, p.destination_branch));
     let mut full = full;
     if !full {
         let was: BTreeMap<u64, String> = goes().collect();
-        let tidied = tidy_agreed(&git, &forge, &[]).unwrap();
-        for (id, to) in goes().filter(|(id, to)| was[id] != *to) {
+        let tidied = tidy_agreed(git, forge, &[]).unwrap();
+        for (id, to) in goes().filter(|(id, to)| was[id] != *to && was[id] != "old") {
             let with_it = if dest == "main" { under(k) } else { Vec::new() };
             let sat = merged.iter().chain(&with_it).any(|m| names[*m] == was[&id]);
-            prop_assert!(sat, "a refresh moved #{id} from {} to {to}: {tidied:?}", was[&id]);
+            prop_assert!(
+                sat || !scene.is_calm(),
+                "a refresh moved #{id} from {} to {to}: {tidied:?}",
+                was[&id]
+            );
         }
         // One that goes somewhere else waits for a sync, and what it sat on is here until then.
-        let store = Store::load(&git).unwrap();
-        full = left.iter().any(|j| {
+        let store = Store::load(git).unwrap();
+        full = left.iter().filter(|j| store.is_tracked(&names[**j])).any(|j| {
             let on = &store.get(&names[*j]).unwrap().parent;
             let to = forge.pr(&names[*j]).destination_branch;
-            merged.iter().any(|m| names[*m] == *on) && !merged.iter().any(|m| names[*m] == to) && to != *on
+            // So does one the host took to where that went, which merged as well and is still there.
+            let went = merged.iter().any(|m| names[*m] == to && gone.contains(m));
+            merged.iter().any(|m| names[*m] == *on) && !went && to != *on
         });
     }
-    let run = |agreed: &[Deed]| match full {
-        true => sync_agreed(&git, &forge, agreed),
-        false => tidy_agreed(&git, &forge, agreed),
-    };
+    let run = |agreed: &[Deed]| run(full, agreed);
     let asked = run(&[]).unwrap();
     prop_assert_eq!(forge.calls("decline"), 0, "closed with no yes; {:?}", asked);
-    let report = run(&asked.asks).unwrap();
-    if let Some(stop) = &report.stopped {
+    scene.now(When::BeforePress);
+    scene.now(When::BeforeClean);
+    let before = scene.before();
+    let report = scene.during(|| run(&asked.asks)).unwrap();
+    if let Some(stop) = report.stopped.as_ref().filter(|_| scene.is_calm()) {
         // The one with a commit since went into a branch of the stack, which has that merge on origin alone.
         let to_pull = fresh && names.contains(&dest) && stop.reason.contains(&format!("Pull {dest} first"));
         prop_assert!(to_pull, "{report:?}");
         for file in (0..n).map(|j| format!("b{j}.txt")).chain(["fresh.txt".to_string()]) {
-            prop_assert!(kept(&origin, &work, &forge, &names, &file), "{file} is gone; {report:?}");
+            prop_assert!(kept(origin, work, forge, &names, &file), "{file} is gone; {report:?}");
         }
-        return Ok(());
+        return Ok(scene.judge(&before, (&report, true), &run));
     }
 
-    prop_assert!(report.asks.is_empty(), "it was told yes, and asks again: {:?}", report);
+    prop_assert!(report.asks.is_empty() || !scene.is_calm(), "it was told yes, and asks again: {:?}", report);
 
     prop_assert_eq!(strangers(), as_opened, "a stranger's pull request changed; {:?}", report);
 
@@ -392,35 +402,46 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
             .collect(),
         false => BTreeSet::new(),
     };
-    prop_assert_eq!(forge.declined().into_iter().collect::<BTreeSet<_>>(), want, "declined; {:?}", report);
+    let is_theirs = |b: &str| (0..n).any(|j| names[j] == b && touched(j));
+    let theirs = forge.all_now().into_iter().filter(|p| is_theirs(&p.source_branch));
+    let theirs: BTreeSet<u64> = theirs.map(|p| p.id).collect();
+    let declined: BTreeSet<u64> = forge.declined().into_iter().collect();
+    prop_assert_eq!(&declined - &theirs, &want - &theirs, "declined; {:?}", report);
 
     // Everybody's work is landed, on an open pull request, or on a branch here.
-    for j in 0..n {
+    for j in (0..n).filter(|j| !touched(*j)) {
         prop_assert!(
-            kept(&origin, &work, &forge, &names, &format!("b{j}.txt")),
+            kept(origin, work, forge, &names, &format!("b{j}.txt")),
             "b{j}'s work is gone; {:?}",
             report
         );
     }
     prop_assert!(
-        late.is_none() || kept(&origin, &work, &forge, &names, "late.txt"),
+        late.is_none_or(touched) || kept(origin, work, forge, &names, "late.txt"),
         "the late commit is gone; {:?}",
         report
     );
 
     prop_assert!(
-        !fresh || kept(&origin, &work, &forge, &names, "fresh.txt"),
+        !fresh || touched(k) || kept(origin, work, forge, &names, "fresh.txt"),
         "the commit since is gone; {report:?}"
     );
 
+    // Somebody acted in the middle, and the next one does the rest.
+    if report.stopped.is_some() {
+        return Ok(scene.judge(&before, (&report, true), &run));
+    }
+
     // Who is left points, on the host, at what it sits on here, and still holds its own work.
-    let store = Store::load(&git).unwrap();
-    for m in &merged {
+    let store = Store::load(git).unwrap();
+    for m in merged.iter().filter(|m| !touched(**m)) {
         let kept = store.is_tracked(&names[*m]);
-        let has_more = unseen.contains(&names[*m]) || (fresh && *m == k);
+        let has_more = fresh && *m == k;
         prop_assert_eq!(kept, has_more, "b{} is still here: {:?}", m, report);
     }
-    let of_mine = |b: &String| names.contains(b) && !unseen.contains(b) && !(fresh && *b == names[k]);
+    let of_mine = |b: &String| {
+        names.iter().position(|n| n == b).is_some_and(|j| !touched(j)) && !(fresh && *b == names[k])
+    };
     for (b, t) in store.branches.iter().filter(|(b, _)| of_mine(b)) {
         let pr = forge.pr(b);
         prop_assert_eq!(pr.state, PrState::Open);
@@ -429,26 +450,27 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         }
         let told = full && report.done.iter().any(|l| l.starts_with(&format!("#{} goes to ", pr.id)));
         // It shows the commit since where its own branch has that and the one it goes to does not.
-        let there = |b: &str| show(&origin, b, "a.txt").is_some();
-        let has = |b: &str| show(&origin, b, "fresh.txt").is_some();
+        let there = |b: &str| show(origin, b, "a.txt").is_some();
+        let has = |b: &str| show(origin, b, "fresh.txt").is_some();
         let to = pr.destination_branch.as_str();
         let right = to == t.parent && there(to) && (has(to) || !has(b));
         // A refresh of the list says nothing of it.
-        let quiet = !full && (fresh || by_hand.is_some() || unseen.contains(&t.parent));
+        let quiet = !full && (fresh || by_hand.is_some());
         prop_assert!(right || told || quiet, "{b} goes elsewhere: {report:?}");
-        prop_assert!(show(&work, b, &format!("{b}.txt")).is_some(), "{b} lost its own file; {report:?}");
+        prop_assert!(show(work, b, &format!("{b}.txt")).is_some(), "{b} lost its own file; {report:?}");
     }
     // After a sync, what sat on the merged branch sits on its parent, the merged work under it.
     if full {
-        for j in (0..n).filter(|j| parent[*j] == Some(k) && !fresh && store.is_tracked(&names[*j])) {
+        for j in
+            (0..n).filter(|j| !touched(*j) && parent[*j] == Some(k) && !fresh && store.is_tracked(&names[*j]))
+        {
             let p = &store.get(&names[j]).unwrap().parent;
-            prop_assert!(git.is_ancestor(p, &names[j]), "b{j} is not on {p}; {report:?}");
-            // docs/oracle.md, Open: a branch that went into one that merged after it.
-            if unseen.contains(p) {
-                continue;
-            }
+            prop_assert!(
+                git.is_ancestor(p, &names[j]) || scene.trunk_moved(),
+                "b{j} is not on {p}; {report:?}"
+            );
             if matches!(into, Into::Parent) || (dest == "main" && late.or(since).is_none()) {
-                let there = show(&work, &names[j], &format!("b{k}.txt"));
+                let there = show(work, &names[j], &format!("b{k}.txt"));
                 let mine = if edits { format!("b{k}\nby b{j}\n") } else { format!("b{k}\n") };
                 prop_assert_eq!(there, Some(mine), "b{} over the merged b{}; {:?}", j, k, report);
             }
@@ -461,25 +483,32 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
     }
 
     // Run again, it may note that a branch already holds its new parent (`heal`) or is kept, and no more.
-    let refs = || sh(&work, &["for-each-ref", "refs/heads", "refs/remotes"]);
-    let (before, calls) = (refs(), (forge.calls("decline"), forge.calls("update_pr_destination")));
-    let again = run(&[]).unwrap();
-    prop_assert!(again.stopped.is_none(), "{again:?}");
-    let notes = |l: &String| {
-        // It says so again of one merged with a commit since, and moves nothing.
-        let since =
-            fresh && l.starts_with(&names[k]) && (l.ends_with("a new draft") || l.ends_with(": restacked"));
-        let astray = l.starts_with('#') && l.contains(" goes to ");
-        since || astray || l.ends_with("base updated")
-    };
-    prop_assert!(again.done.iter().all(notes), "a second run did more: {again:?}; the first: {report:?}");
-    prop_assert!(again.left.iter().all(|l| report.left.contains(l)), "it left more: {again:?}; {report:?}");
-    prop_assert_eq!(refs(), before);
-    prop_assert_eq!((forge.calls("decline"), forge.calls("update_pr_destination")), calls);
+    if scene.is_calm() {
+        let refs = || sh(work, &["for-each-ref", "refs/heads", "refs/remotes"]);
+        let (before, calls) = (refs(), (forge.calls("decline"), forge.calls("update_pr_destination")));
+        let again = run(&[]).unwrap();
+        prop_assert!(again.stopped.is_none(), "{again:?}");
+        let notes = |l: &String| {
+            // It says so again of one merged with a commit since, and moves nothing.
+            let since = fresh
+                && l.starts_with(&names[k])
+                && (l.ends_with("a new draft") || l.ends_with(": restacked"));
+            let astray = l.starts_with('#') && l.contains(" goes to ");
+            since || astray || l.ends_with("base updated")
+        };
+        prop_assert!(again.done.iter().all(notes), "a second run did more: {again:?}; the first: {report:?}");
+        prop_assert!(
+            again.left.iter().all(|l| report.left.contains(l)),
+            "it left more: {again:?}; {report:?}"
+        );
+        prop_assert_eq!(refs(), before);
+        prop_assert_eq!((forge.calls("decline"), forge.calls("update_pr_destination")), calls);
+    }
+    let found = scene.judge(&before, (&report, true), &run);
 
-    if let Some((his, state)) = his {
-        let went = submit_all(&git, &forge, &asks_nobody(&git));
-        let sent = sh(&origin, &["log", "--all", "--author=bob@example.com", "--format=%s"]);
+    if let Some((his, state)) = his.filter(|_| scene.is_calm()) {
+        let went = submit_all(git, forge, &asks_nobody(git));
+        let sent = sh(origin, &["log", "--all", "--author=bob@example.com", "--format=%s"]);
         let untold = went.as_ref().err().and_then(|e| e.downcast_ref::<PutsBack>());
         let about: Vec<u64> =
             untold.iter().flat_map(|e| &e.0).map(|b| b.theirs.as_ref().unwrap().pr).collect();
@@ -488,15 +517,25 @@ fn syncs(c: Case, left_out: bool) -> Result<(), TestCaseError> {
         prop_assert!(known, "asked about another: {went:?}");
         prop_assert!(untold.is_none() || sent.is_empty(), "bob's commits went to origin: {sent}");
     }
-    Ok(())
+    Ok(found)
+}
+
+fn cases() -> BoxedStrategy<(Case, Cast)> {
+    (case(), cast()).boxed()
+}
+
+/// `just others`.
+#[test]
+fn others_around_a_sync() {
+    campaign(cases, |(c, others)| syncs(c, &others));
 }
 
 proptest! {
     #![proptest_config(proptest::test_runner::Config { cases: 48, ..oracle::config() })]
 
     #[test]
-    fn sync_retires_what_landed_and_nothing_else(c in case()) {
-        syncs(c, false)?;
+    fn sync_retires_what_landed_and_nothing_else((c, others) in cases()) {
+        holds(syncs(c, &others))?;
     }
 }
 
@@ -537,7 +576,7 @@ fn into_one_that_merged_after(squash: bool, deletes: bool, theirs: bool) {
         (c.squash, c.deletes, c.theirs, c.full) = (squash, [deletes; 2], theirs, theirs);
         c.late = Some(c.second.unwrap().1);
     });
-    syncs(c, true).unwrap();
+    holds(syncs(c, &Cast::default())).unwrap();
 }
 
 /// `b0 ← b1 ← b2`: `b0` merged into trunk, is gone from origin and has a commit since here, and then `b1` merged. One
@@ -545,17 +584,15 @@ fn into_one_that_merged_after(squash: bool, deletes: bool, theirs: bool) {
 #[test]
 fn one_yes_points_it_at_where_it_ends() {
     let c = one_case(3, (0, 1), |c| (c.later, c.fresh, c.theirs, c.full) = (true, true, true, true));
-    syncs(c, false).unwrap();
+    holds(syncs(c, &Cast::default())).unwrap();
 }
 
 #[test]
-#[ignore = "docs/oracle.md, Open: A branch that went into one that merged after it"]
 fn what_went_into_one_that_was_then_fast_forwarded_is_retired_at_once() {
     into_one_that_merged_after(false, true, false);
 }
 
 #[test]
-#[ignore = "docs/oracle.md, Open: A branch that went into one that merged after it"]
 fn a_yes_holds_where_the_host_kept_the_branch_of_one_that_merged_after() {
     into_one_that_merged_after(true, false, true);
 }

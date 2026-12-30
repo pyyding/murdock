@@ -20,21 +20,29 @@
 //! Law 3: the sync after a merge names, of what merged without being shown with it, exactly what is over or under
 //! something that was shown, and leaves all that was not shown as it is.
 //! Source: `docs/stack-merge.md`. Reference: the generated shape. Held apart: one whose commits a child took in.
+//! Around it: the cast of `world/cast.rs`, who push, delete, retarget and commit before and in the middle of it, and
+//! what lies in the clone from before; `world/judge.rs` holds what came of it and what is said.
 //! Prove it rejects: read after the bases were let go of, or without a parent that is not tracked, some go unnamed.
+//! A merged branch deleted with the only copy of its work, and git's own words for a deleted one, each fail the
+//! judges.
 
 mod oracle;
 mod support;
+mod world;
 
 use murdock_core::forge::fake::opens;
 use murdock_core::forge::{Forge, PrState, ProviderKind, fake::FakeForge};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::{
-    self, BranchInfo, BranchState, Page, Store, branch_states, in_flight, plan, track,
+    self, BranchInfo, BranchState, Page, Store, branch_states, deed::Deed, in_flight, plan, track,
 };
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use support::*;
+use world::campaign::{Judged, campaign, holds};
+use world::cast::When;
+use world::{Cast, cast};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Landed {
@@ -129,14 +137,14 @@ fn below(of: &[Made], n: usize) -> Vec<usize> {
     std::iter::successors(Some(n), next).skip(1).collect()
 }
 
-struct World {
+struct Built {
     _dir: tempfile::TempDir,
     work: PathBuf,
     git: Recording,
     forge: FakeForge,
 }
 
-fn world(of: &[Made]) -> World {
+fn built(of: &[Made]) -> Built {
     let (dir, work, git) = repo();
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     for (n, m) in of.iter().enumerate() {
@@ -196,14 +204,14 @@ fn world(of: &[Made]) -> World {
             forge.set_state(&name(n), PrState::Merged);
         }
     }
-    World { _dir: dir, work, git, forge }
+    Built { _dir: dir, work, git, forge }
 }
 
 fn titled(n: usize) -> String {
     format!("What {} is", name(n))
 }
 
-impl World {
+impl Built {
     /// Deletes what `of` says, as a person or the host does it: nothing here is told.
     fn deletes(&self, of: &[Made]) {
         for (n, m) in of.iter().enumerate() {
@@ -266,6 +274,75 @@ fn names(rows: &[BranchInfo]) -> BTreeSet<String> {
     rows.iter().map(|r| r.branch.clone()).collect()
 }
 
+/// What a merge finds, and whether the lowest is one that nobody tracked.
+type Merge = (Vec<Joins>, bool);
+
+fn merges() -> BoxedStrategy<(Merge, Cast)> {
+    ((prop::collection::vec(joins(), 2..6), any::<bool>()), cast()).boxed()
+}
+
+/// `just others`.
+#[test]
+fn others_around_what_a_merge_leaves() {
+    campaign(merges, |(c, others)| after_a_merge(c, &others));
+}
+
+fn after_a_merge((of, untracked): Merge, others: &Cast) -> Judged {
+    let w = world::World::new(ProviderKind::Bitbucket);
+    let (work, git, forge) = (&w.work, &w.git, &*w.forge);
+    let onto = |n: usize| match of[n].onto {
+        0 => "main".to_string(),
+        back => n.checked_sub(back).map_or("main".into(), name),
+    };
+    // A branch that nobody tracked and that has no pull request, as a release may be.
+    let tracked = |n: usize| n > 0 || !untracked;
+    for n in 0..of.len() {
+        sh(work, &["checkout", "-q", "-b", &name(n), &onto(n)]);
+        adds(work, &name(n));
+        sh(work, &["push", "-q", "origin", &name(n)]);
+        if tracked(n) {
+            track(git, &name(n), &onto(n)).unwrap();
+            let pr = forge.create_pr(&opens(&name(n), &onto(n))).unwrap();
+            forge.set_head(pr.id, &sh(work, &["rev-parse", &name(n)]));
+        }
+    }
+    sh(work, &["checkout", "-q", "main"]);
+    let bases: Vec<String> = (0..of.len()).filter(|n| of[*n].base).map(name).collect();
+    forge.set_shared(&bases.iter().map(String::as_str).collect::<Vec<_>>());
+    let all: Vec<String> = (0..of.len()).filter(|n| tracked(*n)).map(name).collect();
+    let scene = others.on(&w, &all);
+    let again = |agreed: &[Deed]| stack::sync_agreed(git, forge, agreed);
+    scene.half_done(|| again(&[]))?;
+    scene.now(When::BeforePlan);
+    let mut agreed = stack::effect::Agreed::standing(git, forge, None).unwrap();
+    agreed.tips.retain(|b, _| (0..of.len()).any(|n| of[n].shown && name(n) == *b));
+    for n in (0..of.len()).filter(|n| of[*n].merged && tracked(*n)) {
+        forge.set_state(&name(n), PrState::Merged);
+    }
+    let before = tips(work);
+    let below = |n: usize| {
+        let next = |n: &usize| (of[*n].onto > 0).then(|| n.checked_sub(of[*n].onto)).flatten();
+        std::iter::successors(next(&n), next).collect::<Vec<_>>()
+    };
+
+    scene.now(When::BeforePress);
+    scene.now(When::BeforeClean);
+    let start = scene.before();
+    let said = scene.during(|| stack::sync_after_merge(git, forge, &agreed, true)).unwrap();
+    let is_under =
+        |a: &str, b: &str| (0..of.len()).any(|n| name(n) == b && below(n).into_iter().any(|b| name(b) == a));
+    let (after, store) = (tips(work), Store::load(git).unwrap());
+    for n in (0..of.len()).filter(|n| !of[*n].shown && !scene.touched(&name(*n), is_under)) {
+        let kin = below(n).into_iter().any(|b| of[b].shown)
+            || (0..of.len()).any(|a| of[a].shown && below(a).contains(&n));
+        let named = said.left.iter().any(|l| l.branch == name(n) && l.cleans);
+        prop_assert_eq!(named, of[n].merged && tracked(n) && kin, "{}: {:?}", name(n), said.lines());
+        prop_assert_eq!(after.get(&name(n)), before.get(&name(n)), "{} moved", name(n));
+        prop_assert_eq!(store.is_tracked(&name(n)), tracked(n), "{}", name(n));
+    }
+    Ok(scene.judge(&start, (&said, false), &again))
+}
+
 #[test]
 fn a_list_that_drops_a_row_is_noticed() {
     let of: Vec<Made> = (0..3)
@@ -282,7 +359,7 @@ fn a_list_that_drops_a_row_is_noticed() {
             deleted: if n == 0 { Deleted::Both } else { Deleted::No },
         })
         .collect();
-    let w = world(&of);
+    let w = built(&of);
     let before = names(&w.rows().unwrap());
     w.deletes(&of);
     let mut after = w.rows().unwrap();
@@ -298,7 +375,7 @@ proptest! {
 
     #[test]
     fn the_list_reads_and_holds_every_other_row(of in prop::collection::vec(made(), 1..6)) {
-        let w = world(&of);
+        let w = built(&of);
         let before = w.rows().unwrap();
         w.deletes(&of);
         let after = w.rows();
@@ -342,7 +419,7 @@ proptest! {
     /// A sync deletes and moves nothing for it, and says each.
     #[test]
     fn a_sync_leaves_what_sat_on_it_where_it_is(of in prop::collection::vec(made(), 2..5)) {
-        let w = world(&of);
+        let w = built(&of);
         w.deletes(&of);
         let (rows, here) = (w.rows().unwrap(), w.here());
         // One whose parent landed is not decided.
@@ -363,7 +440,7 @@ proptest! {
     #[test]
     fn a_record_with_nothing_on_it_goes(mut of in prop::collection::vec(made(), 1..5), asked: bool) {
         of.iter_mut().for_each(|m| m.tracked = true);
-        let w = world(&of);
+        let w = built(&of);
         w.deletes(&of);
         let here = w.here();
         let merged = |n: usize| of[n].pushed && of[n].open && w.forge.pr(&name(n)).state == PrState::Merged;
@@ -380,58 +457,15 @@ proptest! {
     }
 
     #[test]
-    fn a_sync_after_a_merge_names_what_belongs_to_it(
-        of in prop::collection::vec(joins(), 2..6), untracked: bool,
-    ) {
-        let (_dir, work, git) = repo();
-        let forge = FakeForge::new(ProviderKind::Bitbucket);
-        let onto = |n: usize| match of[n].onto {
-            0 => "main".to_string(),
-            back => n.checked_sub(back).map_or("main".into(), name),
-        };
-        // A branch that nobody tracked and that has no pull request, as a release may be.
-        let tracked = |n: usize| n > 0 || !untracked;
-        for n in 0..of.len() {
-            sh(&work, &["checkout", "-q", "-b", &name(n), &onto(n)]);
-            adds(&work, &name(n));
-            sh(&work, &["push", "-q", "origin", &name(n)]);
-            if tracked(n) {
-                track(&git, &name(n), &onto(n)).unwrap();
-                let pr = forge.create_pr(&opens(&name(n), &onto(n))).unwrap();
-                forge.set_head(pr.id, &sh(&work, &["rev-parse", &name(n)]));
-            }
-        }
-        sh(&work, &["checkout", "-q", "main"]);
-        let bases: Vec<String> = (0..of.len()).filter(|n| of[*n].base).map(name).collect();
-        forge.set_shared(&bases.iter().map(String::as_str).collect::<Vec<_>>());
-        let mut agreed = stack::effect::Agreed::standing(&git, &forge, None).unwrap();
-        agreed.tips.retain(|b, _| (0..of.len()).any(|n| of[n].shown && name(n) == *b));
-        for n in (0..of.len()).filter(|n| of[*n].merged && tracked(*n)) {
-            forge.set_state(&name(n), PrState::Merged);
-        }
-        let before = tips(&work);
-        let below = |n: usize| {
-            let next = |n: &usize| (of[*n].onto > 0).then(|| n.checked_sub(of[*n].onto)).flatten();
-            std::iter::successors(next(&n), next).collect::<Vec<_>>()
-        };
-
-        let said = stack::sync_after_merge(&git, &forge, &agreed, true).unwrap();
-        let (after, store) = (tips(&work), Store::load(&git).unwrap());
-        for n in (0..of.len()).filter(|n| !of[*n].shown) {
-            let kin = below(n).into_iter().any(|b| of[b].shown)
-                || (0..of.len()).any(|a| of[a].shown && below(a).contains(&n));
-            let named = said.left.iter().any(|l| l.branch == name(n) && l.cleans);
-            prop_assert_eq!(named, of[n].merged && tracked(n) && kin, "{}: {:?}", name(n), said.lines());
-            prop_assert_eq!(after.get(&name(n)), before.get(&name(n)), "{} moved", name(n));
-            prop_assert_eq!(store.is_tracked(&name(n)), tracked(n), "{}", name(n));
-        }
+    fn a_sync_after_a_merge_names_what_belongs_to_it((c, others) in merges()) {
+        holds(after_a_merge(c, &others))?;
     }
 
     /// Open: one whose parent landed goes where that went, as it does while the parent is still here.
     #[test]
     #[ignore = "docs/oracle.md, Open: A sync past a branch whose parent landed and was deleted here"]
     fn a_sync_follows_a_parent_that_landed(of in prop::collection::vec(made(), 2..5)) {
-        let w = world(&of);
+        let w = built(&of);
         w.deletes(&of);
         let rows = w.rows().unwrap();
         stack::sync(&w.git, &w.forge).unwrap();
@@ -447,7 +481,7 @@ proptest! {
     /// What is put on another keeps its text and every file it had, and is put where its button and its plan said.
     #[test]
     fn put_on_another_it_loses_nothing(of in prop::collection::vec(made(), 2..5)) {
-        let w = world(&of);
+        let w = built(&of);
         w.deletes(&of);
         for _ in 0..of.len() {
             let rows = w.rows().unwrap();

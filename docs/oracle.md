@@ -53,6 +53,19 @@ input, and proptest writes its seed to
 `<file>.proptest-regressions` beside the test: commit that file, so the case replays first on
 every run from then on.
 
+## Other people and clutter
+
+`core/tests/world/` is what the laws of a clean-up share: origin, my clone, the host, and a *cast* that each case
+draws beside the law's own shape. Somebody pushes, takes a commit off, deletes, retargets, declines, commits in a
+worktree, or merges on the host's page (over a commit never fetched here, after mine was pushed away, a stack from the
+top, or one that is then taken off again): before the plan, before the press, in the middle of it, or after. Files, worktrees, old branches and
+a half-done rebase lie about. It is quiet in a quarter of the cases. The law holds what it says for the branches
+nobody touched, and two judges hold the rest: *outcome* (no work gone, nothing back that somebody took away, the
+clutter as it lay) and *said* (no words of git, each thing that stays said once and with a step, a second clean-up
+quiet, and the step a line names clears it: the judge does it). `just others 10m` draws for that long outside the
+check, counts what it finds by kind and gives a seed line for each; with `keep` those go into the law's
+`.proptest-regressions`.
+
 ## Laws
 
 A law is the card its file opens with: `rg -A8 '^//! Law:' crates` lists them. Here stands what no card says whole, and
@@ -88,7 +101,7 @@ the laws that live beside their code.
 | On each host a fold leaves the parent with the child's tree and the right commits and a stranger's pull request from a fork as it was, or, refused by the host, changes nothing | `core/tests/oracle_stack_fold.rs` | `stacking-model.md` 24 | review threads on the folded pull request |
 | What somebody took off a branch on origin, in however many pushes, is on no branch there after a fold unless its plan said so; every ref a fold moves, there or here, was named in its plan at the commit it was at; one that stops changes nothing and one that runs does not stop; what a person is told of it names no commit | `core/tests/oracle_stack_fold_origin.rs` | `stacking-model.md` 24 | a commit squashed into another here; a branch made again on origin after a teammate's commit on it was taken in here; a push while it runs (`oracle_stack_teammate`) |
 | A press of Fold, Rename or Sync changes on the host only the pull requests it named, each only while it is as it was named, and loses nobody's commit, whatever one thing a teammate or a commit here does before the press or before any of its reads; a fold or rename that changed before the press writes nothing | `core/tests/oracle_stack_press.rs` | `stacking-model.md` 32; decided 2026-12-18 | between a read and the write after it; a write the host refuses (`oracle_stack_fold`, `oracle_stack_rename`) |
-| On each host, after one merge or two there, which may keep the branch or delete it, sync and tidy, once told yes, decline exactly what the merge carried onto the base, lose nobody's work, point every pull request at what its branch sits on or say which does not, leave one where a person moved it, leave a stranger's from a fork's branch of the same name, leave a stranger's branch that is checked out here, and move nothing the second time; a refresh moves only a pull request that goes to a branch that landed | `core/tests/oracle_stack_sync.rs` | `stacking-model.md` 5, 6 | a restack that conflicts; a branch fast-forwarded into its parent by hand (then empty, and kept); a branch that went into one that was then fast-forwarded into an open one, or whose own branch the host kept (Open); one a person moved to where the host would have |
+| On each host, after one merge or two there, which may keep the branch or delete it, sync and tidy, once told yes, decline exactly what the merge carried onto the base, lose nobody's work, point every pull request at what its branch sits on or say which does not, leave one where a person moved it, leave a stranger's from a fork's branch of the same name, leave a stranger's branch that is checked out here, and move nothing the second time; a refresh moves only a pull request that goes to a branch that landed | `core/tests/oracle_stack_sync.rs` | `stacking-model.md` 5, 6 | a restack that conflicts; a branch fast-forwarded into its parent by hand (then empty, and kept); one a person moved to where the host would have |
 | After a merge into a base that is not trunk, that base is here where origin has it, or one line says why not and it stands where it stood; trunk here never moves and is not spoken of, and none of it is a failure | `core/tests/oracle_stack_merge_base.rs` | `stacking-model.md` 5 | a tracked base, a level of a stack (`oracle_stack_sync`); one with uncommitted edits (`oracle_stack_dirty`); one the host does not answer for |
 | A push of my own branch is never refused over a stranger's pull request from a repository of their own, and asks first exactly where that one is open and goes elsewhere, and has the name of a branch the push makes on origin or a commit that goes up; the plan names it and counts the commits by others; with no yes nothing changes, and it is not asked twice | `core/tests/oracle_stack_strangers.rs` | `stacking-model.md` 7 ("A stranger's work is asked about") | a commit of theirs that got another ID here; the project's remote under another name than `upstream`; a partial clone with a git too old to know `GIT_NO_LAZY_FETCH`, which fetches; a fold (`oracle_stack_fold`) |
 | A push never loses a commit a teammate pushed, and makes a branch they deleted there again only where the person was told | `core/tests/oracle_stack_push.rs` | `stacking-model.md` 7 | — |
@@ -240,19 +253,6 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
   shown go, though the added line is still there. For: to keep them, everything that came between would be shown too.
   Against: their hunk is not gone. About one case in 3,000 of `refresh_keeps.rs`, whose law leaves it out.
 
-- **A branch that went into one that merged after it** (2026-12-19) — `b` is merged into `a` on the host, then
-  `a` into trunk, and only then a sync runs, with `c` on `b`. The commit that `a` ended on was never here, so
-  `a` is kept, and `c` moves onto `a`, which merged, and not onto trunk. Its pull request goes there too where the host
-  still has `a`, and to trunk where `a` is gone (2026-12-23). If `a` has a commit `b` was cut without, `c` is restacked
-  there without `b`'s work, which trunk has. Nothing is lost. For moving `c` to trunk: `a` merged. Against: `a` may
-  have work here that its pull request never had. Found by `oracle_stack_sync`, which does not look at what `c` holds then.
-  Where `a` was fast-forwarded into a branch that is still open, one sync brings that branch up and with it the
-  commit `a` ended on, so only the next sync retires `a` and moves `c`. Smallest case: `b0 ← b1 ← b2 ← b3`, `b1`
-  has a commit `b2` was cut without, `b2` is squashed into `b1`, then `b1` goes into `b0`. That one the law leaves out
-  whole, as it failed now and then, with an ignored test of it (2026-12-20). The same comes of a merge that keeps
-  `a`'s branch on the host, squashed or not, and a yes to moving somebody else's `c` onto `a` then stops the sync,
-  which asks about trunk instead (2026-12-22). The law leaves that out too.
-
 - **A head left skipping CI outside a stack merge** (2026-12-15) — a run that did not finish, and one that
   stopped at a merge not known yet (on the branches above it too), can leave a pull request's head with
   `[skip ci]`. The next stack merge pushes it again, once the host has settled that merge; a single pull
@@ -345,6 +345,8 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
 
 One line for each decision that no other page holds. How each was found is in git.
 
+- A clean-up deletes a merged branch here only when its work is on a branch at origin as read then, or on one here that
+  stays, or it has none. Otherwise it keeps the branch and says why in one line (2026-12-30, `stacking-model.md` 37).
 - A restacked head is built when its tree is one a build passed on. Merge checks that could not be read carry
   nothing, and a status is posted only where they name builds (2026-12-15, `stack-merge.md`).
 - A refused status turns carrying off for the rest of the run, and that head is pushed again to build

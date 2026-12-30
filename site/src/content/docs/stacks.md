@@ -223,6 +223,8 @@ murdock sync
 
 Sync does the rest and lists what it skipped. It also leaves a branch and those above it alone if a teammate deleted it on origin or removed a commit you still have. Drop the commit here if it should stay out. To put it back, push that branch. Murdock shows what would come back and asks first.
 
+A merged branch also stays if a teammate took the merge back, or deleted the branch it went into, and nothing else has its work. Sync names it and says what to do.
+
 If the branch below one of yours was deleted, sync leaves yours where it is and names it. `murdock track main` puts it on `main` and keeps its title and description. `murdock untrack` removes the local pull request and keeps the branch.
 
 The open app does the safe part by itself when it refreshes: it drops the merged branch and points your own next pull request at `main`. If the next one is a teammate's, it offers to move it, with **Move it**. A branch that was deleted on origin leaves **Branches** then too, unless you have one of that name.

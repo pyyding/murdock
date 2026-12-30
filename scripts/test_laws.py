@@ -90,7 +90,8 @@ class Laws(unittest.TestCase):
             name = str(path.relative_to(ROOT))
             if "target" in path.parts or not re.search(r"^[^/\n]*(?:\bproptest!|\bTestRunner::)", text, re.M):
                 continue
-            if not laws.within(text):
+            # It draws for the laws of other files, and has none.
+            if not laws.within(text) and name != "crates/core/tests/world/campaign.rs":
                 unseen.append(name)
             first = text.split("\n")[: max(0, laws.tests_from(name, text) - 1)]
             before += [f"{name}: {law}" for law in laws.within("\n".join(first))]

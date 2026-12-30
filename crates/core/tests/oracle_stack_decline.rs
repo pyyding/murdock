@@ -695,7 +695,7 @@ fn a_clean_up_keeps_the_only_copy() {
     run(Some(&git), &forge, &plan(Some(&git), &forge, id, &[]).unwrap(), false, &[]).unwrap();
     let one = ["one".to_string()];
     let would = || plans::clean_up(&git, &forge, &one).unwrap();
-    assert_eq!(would().steps, ["Delete the branch one"], "origin has it");
+    assert_eq!(would().steps, ["Point #2 at main", "Delete the branch one"], "origin has it");
     sh(std::path::Path::new(&origin), &["update-ref", "-d", "refs/heads/one"]);
     let p = would();
     assert!(
@@ -703,7 +703,7 @@ fn a_clean_up_keeps_the_only_copy() {
         "{p:?}"
     );
     let ran = clean_up(&git, &forge, &one).unwrap();
-    assert!(ran.done.is_empty() && ran.left[0].says.contains("“better”"), "{ran:?}");
+    assert!(ran.done.is_empty() && ran.left[0].typed().contains("“better”"), "{ran:?}");
     assert!(git.branch_exists("one"));
 }
 

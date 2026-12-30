@@ -5,8 +5,6 @@ mod whole;
 
 use anyhow::{Context, Result, bail};
 
-use std::collections::{BTreeMap, BTreeSet};
-
 pub use self::whole::{One, Picks, Tick, goes_on};
 use self::whole::{Origin, Taken};
 use super::bases::{Keep, Stays};
@@ -448,7 +446,7 @@ impl Plan {
 }
 
 /// More of the commits that are nowhere else are counted.
-const NAMED: usize = 5;
+pub(super) const NAMED: usize = 5;
 
 /// The commits of the declined one, those that are only here too.
 struct Work<'a> {
@@ -585,7 +583,7 @@ fn left_over(git: &Git, pr: &PullRequest, open: &[PullRequest]) -> Vec<String> {
 }
 
 /// Commits as a sentence names them, oldest first.
-fn titled(git: &Git, commits: &[String]) -> Vec<String> {
+pub(super) fn titled(git: &Git, commits: &[String]) -> Vec<String> {
     let ids: Vec<String> = commits.iter().rev().cloned().collect();
     let known = git.read_commits(&ids[..ids.len().min(NAMED)]).unwrap_or_default();
     let title = |sha: &String| {
@@ -596,53 +594,6 @@ fn titled(git: &Git, commits: &[String]) -> Vec<String> {
         )
     };
     ids.iter().map(title).collect()
-}
-
-/// Why a clean-up of `branches` keeps some of them: each was declined, and has commits that no branch has which stays,
-/// here or on origin, asked now, and that trunk does not have as one of its own either.
-pub(super) fn kept_alone(
-    git: &Git,
-    forge: &dyn Forge,
-    branches: &[String],
-) -> Result<BTreeMap<String, String>> {
-    let names: Vec<&str> = branches.iter().map(String::as_str).collect();
-    let prs = forge.prs_for_branches(&names)?;
-    let ended = |b: &&String| {
-        prs.get(*b).is_some_and(|pr| matches!(pr.state, PrState::Declined | PrState::Superseded))
-    };
-    let declined: Vec<&String> = branches.iter().filter(ended).collect();
-    let mut kept = BTreeMap::new();
-    if declined.is_empty() {
-        return Ok(kept);
-    }
-    let there = git.all_remote_heads("origin").unwrap_or_else(|e| {
-        tracing::warn!(target: "murdock::stack", "origin's branches could not be read: {e:#}");
-        Default::default()
-    });
-    let here = git.refs()?.heads.into_values().filter(|t| !branches.contains(&t.branch)).map(|t| t.sha);
-    let mut held: BTreeSet<String> = here.collect();
-    held.extend(there.into_values().filter(|sha| git.has_commit(sha)));
-    let trunk = git.newest(&git.trunk()?);
-    // The highest first: one that is kept has the commits of those under it.
-    let mut declined =
-        declined.into_iter().map(|b| Ok((git.count_reachable(b)?, b))).collect::<Result<Vec<_>>>()?;
-    declined.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-    for (_, b) in declined {
-        let heads: Vec<&str> = held.iter().map(String::as_str).collect();
-        let left = git.only_in(&format!("refs/heads/{b}"), &heads, None)?;
-        if left.is_empty()
-            || git.squash_tree(&trunk, b)?.is_some_and(|t| git.tree_of(&trunk).is_ok_and(|n| n == t))
-        {
-            continue;
-        }
-        held.insert(git.rev_parse(b)?);
-        let left = titled(git, &left);
-        let (n, are) = (left.len(), if left.len() == 1 { "is" } else { "are" });
-        let why =
-            format!("{b} is kept: {n} commit{} on it {are} nowhere else: {}", plural(n), some(&left, NAMED));
-        kept.insert(b.clone(), why);
-    }
-    Ok(kept)
 }
 
 /// Where the work of `branch` begins in `tip`, where our record knows it better than git does: `onto` was rewritten since,

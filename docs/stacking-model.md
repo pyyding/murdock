@@ -77,7 +77,9 @@ The base is never worked out from history.
      a paired machine has nobody to ask, so it refuses and names the commit. `Look::refuse_untold` is the one place.
    - **A branch deleted on origin stays deleted there.** A sync or a restack leaves it, and what sits on it, and
      says so. Only a push of it, as above, makes it again. One whose pull request merged, or whose work landed, was
-     deleted by the merge, and is not this.
+     deleted by the merge, and is not this. That origin had it is known by a push from here, by an earlier fetch
+     or by its open pull request, whoever pushed it (2026-12-30). A sync says it in one line that is no failure, and
+     points no other pull request at such a branch.
    - **A host's rebase is Sync's to take.** GitHub rebases what sits on a stack it merges. A push over that
      stops and says so. Sync takes the host's commits where they are ours on another base, the whole stack
      of them, and writes that down before it restacks anything, so a conflict after it leaves them here.
@@ -265,7 +267,7 @@ The base is never worked out from history.
 26. **Delete branch and Clean up** are for what is merged, declined, diverged, gone from origin or held whole by
     trunk. Both delete only local branches. A pull request stacked on a deleted branch is retargeted on the host. An open pull request refuses. A linked worktree goes with its branch
     only when clean, what was stacked moves to the parent, and the tip is kept in the history. What is not
-    merged names the commits nobody else holds, first. Clean up goes on past a branch that refuses and names it,
+    merged names the commits nobody else holds, first. Clean up keeps the only copy of any work (37). It goes on past a branch that refuses and names it,
     and keeps one that somebody else's pull request goes to. The window, the phone and the command line offer the
     same ones (`stack::residue`), and a branch that has a row goes by what its row says.
 27. **No branch goes straight into trunk from here** (2026-12-29): `land` is gone from the command line, the window
@@ -422,8 +424,7 @@ The base is never worked out from history.
     - Stopped half way and run again, it names what the declined one got since and those that went do not have.
     - The declined one gets a note, "Declined. Its commits go on in #2.", if what went on has all of them. It is left
       once. Where the host does not take it, the decline stands and the answer says so.
-    - Clean up keeps a declined branch with a commit that no branch which stays has, and names it. Origin's branches
-      count by what origin says then. One whose work trunk has already goes, also where it landed with the next.
+    - Clean up keeps a declined branch with the only copy of its work, by the one rule in 37.
     - No branch moves and nothing is pushed, so they keep its commits: the question says how many. Their base is where
       they left the new parent, so a later restack keeps those commits too.
     - One of somebody else's goes only on a yes that names it: the tick is off, a command ends with 3. The same where
@@ -454,6 +455,23 @@ The base is never worked out from history.
     - A delete that origin refuses leaves the decline standing, and the answer says so. One that waited for an answer
       that did not come is offered by no later run. So the command gives the `git push` for it, leased, and so does the
       history of a run that changed a branch. No undo is offered: a push of the branch puts it back.
+37. **The only copy of any work stays** (2026-12-30, the one rule in `stack/alone.rs`). A sync, a refresh and Clean up
+    delete a branch here only where its work is on a branch that stays: one here, or one on origin as origin is read
+    then. Or where it has none. "Merged" on the host is not enough: a teammate may since have pushed the branch it
+    merged into back past the merge, or deleted it.
+    - Its work is there by its commits, by the commit the host made of them, or by the same change in trunk, in what
+      it sat on or in where it went.
+    - One that merged with a commit that is not here (a teammate pushed last, or the stack was merged from the top on
+      the host's page) has landed where its merge is on a branch that stays and what is here went into it: its change
+      is found there, or the host lists its commit in the pull request. A teammate may have pushed it away before the
+      merge, and then it is only here and stays. The host is asked for that list only where git finds neither, and
+      where it does not answer the branch stays. What of it origin never had from here is a new draft. The list reads
+      it as merged, and offers no pull request for it.
+    - One that is kept has one line that says why and names a step that clears it. The window says it in about two
+      lines, the command with every reason. What sits on it stays where it is, as a restack would take the work out
+      of that.
+    - Where only a branch on it still has the work, deleting it lets that one keep the commits as its own.
+    - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
 
 ### Branch states the UI must show
 

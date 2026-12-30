@@ -12,3 +12,4 @@ cc c959c0b8a615783fba1d6d6bbcf19d305c427a0c756082a5d8f0bbde161c322a # shrinks to
 cc 7b3948f4415c1a76b4334a5e88e77f27fdb3ad96ca040e24d5ea2a5d6a2e0f6a # shrinks to ahead = false, m = Rewinds, tap = Index(0), removed = true
 cc 849968aece1278b2b404f2c50c074834e7932766b2b40f87208d928c43da57f1 # shrinks to ahead = false, stacked = false, m = Rewinds, rewritten = false, read_again = false, drop_one = false, taps = [(Index(0), true, 0)]
 cc 4cfa9fc116963d773b763d425af56064faed4a3eede6acc4cc95a9d204f47410 # shrinks to way = "squash", above = "nothing", (top, beside, met, tree, dirty) = (false, false, false, false, false), into = "main", kind = Bitbucket, strangers = false
+cc 8f8130961344db1034537b43abf3c7b3d19f3051e6ef48f2b316490b5ec43ac4 # trunk had moved on, and the host put it back by a fast-forward

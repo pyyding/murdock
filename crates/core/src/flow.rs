@@ -26,11 +26,13 @@ pub struct Left {
     pub cleans: bool,
     /// The command that does it by hand, and when. Too long for a window.
     pub by_hand: Option<String>,
+    /// The same with every reason, where a window says less.
+    pub at_length: Option<String>,
 }
 
 impl Left {
     pub fn of(branch: impl Into<String>, says: impl Into<String>) -> Self {
-        Self { branch: branch.into(), says: says.into(), cleans: false, by_hand: None }
+        Self { branch: branch.into(), says: says.into(), cleans: false, by_hand: None, at_length: None }
     }
 
     /// The same where no button stands beside it.
@@ -38,7 +40,7 @@ impl Left {
         match &self.by_hand {
             _ if self.cleans => format!("{}. `{} sync` cleans it up", self.says, crate::brand::CLI),
             Some(by_hand) => format!("{}. {by_hand}", self.says),
-            None => self.says.clone(),
+            None => self.at_length.as_ref().unwrap_or(&self.says).clone(),
         }
     }
 }

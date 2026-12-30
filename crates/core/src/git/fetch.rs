@@ -37,6 +37,18 @@ fn overtaken(said: &str) -> bool {
         && (said.contains("but expected") || said.contains("reference already exists"))
 }
 
+/// The remote has no branch of the name that was asked for. In git's words.
+#[derive(Debug)]
+pub struct NotThere(String);
+
+impl std::fmt::Display for NotThere {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NotThere {}
+
 /// One side names its objects with SHA-1 and the other with SHA-256: what git says to a fetch, to one over its
 /// older protocol, and to a push.
 pub(super) fn formats_differ(said: &str) -> bool {
@@ -99,6 +111,9 @@ impl Git {
                 }
                 Err(e) if left > 0 && overtaken(&e.to_string()) => {
                     tracing::info!(target: "murdock::git", "somebody else moved a ref meanwhile; fetching again");
+                }
+                Err(e) if e.to_string().contains("couldn't find remote ref") => {
+                    return Err(NotThere(format!("{e:#}")).into());
                 }
                 out => return out.map(drop),
             }

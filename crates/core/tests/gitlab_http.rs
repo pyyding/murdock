@@ -1148,3 +1148,11 @@ fn a_filter_reads_the_answers_it_asks_about() {
     assert_eq!(ids("is:open reviewer:bob"), [3]);
     assert_eq!(ids("is:open"), [1, 2, 3]);
 }
+
+#[test]
+fn the_commits_of_a_merge_request_are_read_and_no_answer_is_an_error() {
+    let of = format!("{P}/merge_requests/7/commits?per_page=100&page=1");
+    let server = reads(vec![route("GET", of, 200, r#"[{"id":"aaaa"},{"id":"bbbb"}]"#)]);
+    assert_eq!(client(&server).commits_of(7).unwrap(), ["aaaa", "bbbb"]);
+    assert!(client(&server).commits_of(8).is_err());
+}

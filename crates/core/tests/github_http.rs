@@ -1700,3 +1700,11 @@ fn a_markdown_artifact_takes_its_pictures_along() {
     assert!(e.contains("a.png did not go up") && e.contains("write access"), "{e}");
     assert!(server.find_all("PUT", put).is_empty(), "no artifact with a hole in it");
 }
+
+#[test]
+fn the_commits_of_a_pull_request_are_read_and_no_answer_is_an_error() {
+    let of = "/repos/acme/widgets/pulls/7/commits?per_page=100&page=1";
+    let server = serve(move |_| vec![route("GET", of, 200, r#"[{"sha":"aaaa"},{"sha":"bbbb"}]"#)]);
+    assert_eq!(client(&server).commits_of(7).unwrap(), ["aaaa", "bbbb"]);
+    assert!(client(&server).commits_of(8).is_err());
+}

@@ -1202,7 +1202,8 @@ proptest! {
         kind in prop::sample::select(ProviderKind::ALL.to_vec()), strangers: bool, deletes: bool,
     ) {
         // Trunk has moved on by then, and `low` cannot be fast-forwarded into it.
-        let way = if before == "since" && way == MergeStrategy::FastForward { MergeStrategy::Squash } else { way };
+        let moved_on = matches!(before, "since" | "main");
+        let way = if moved_on && way == MergeStrategy::FastForward { MergeStrategy::Squash } else { way };
         let w = World::on(kind, false);
         let git = unkept(&w.work);
         w.forge.moves_refs(Path::new(&sh(&w.work, &["remote", "get-url", "origin"])));

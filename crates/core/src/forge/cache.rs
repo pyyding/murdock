@@ -1625,6 +1625,10 @@ impl Forge for Cached {
         self.host(Action::Builds, |f| f.built_before(id, sha))
     }
 
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        self.host(Action::ReadPrs, |f| f.commits_of(id))
+    }
+
     fn is_merge_of(&self, merged: &str, head: &str) -> Result<bool> {
         self.host(Action::Builds, |f| f.is_merge_of(merged, head))
     }

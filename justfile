@@ -17,6 +17,11 @@ test *args:
     @./scripts/worktree-setup.sh >/dev/null
     @./scripts/run-tests.py "$@"
 
+# other people and old clutter around a clean-up, drawn for that long and counted by kind: just others 10m [keep] [LAW…]
+others *args:
+    @./scripts/worktree-setup.sh >/dev/null
+    @./scripts/others.py "$@"
+
 # the macOS code, type-checked on Linux (nothing is linked or run): just mac-clippy
 mac-clippy *args:
     @./scripts/mac-clippy.sh "$@"

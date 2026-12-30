@@ -1430,6 +1430,9 @@ pub fn delete(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
         };
         let along = match left.filter(|gone| !super::gone::needs_none(git, Some(forge), gone, branch)) {
             Some(gone) => super::gone::along(git, &gone, branch)?,
+            None if super::alone::goes_along(git, forge, branch)? => {
+                git.subjects(&git.newest(&parent), branch)?
+            }
             None => Vec::new(),
         };
         let mut steps = Vec::new();
@@ -1464,7 +1467,10 @@ pub fn delete(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
                 && pr.state == PrState::Open
                 && pr.destination_branch == branch
             {
-                steps.push(title::retarget(pr.id, &parent));
+                match super::is_off_origin(git, &trunk, &parent) {
+                    true => notes.push(super::said::stays_onto(pr.id, branch, &parent)),
+                    false => steps.push(title::retarget(pr.id, &parent)),
+                }
             }
             notes.push(match along.len() {
                 0 => format!("{c} stacks on {parent} after"),
@@ -1484,15 +1490,18 @@ pub fn clean_up(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Pla
     let mut steps = Vec::new();
     let mut notes = Vec::new();
     let keep = super::bases::Keep::of(git, forge)?;
-    let alone = super::decline::kept_alone(git, forge, branches)?;
+    let cleans = super::alone::cleans(git, forge, branches)?;
     for b in branches {
         if keep.told(b) {
             notes.push(super::bases::Stays::Base.says(b));
             continue;
         }
-        if let Some(why) = alone.get(b) {
-            notes.push(why.clone());
+        if let Some(why) = cleans.kept.get(b) {
+            notes.push(why.typed());
             continue;
+        }
+        if let Some(on_it) = cleans.along.get(b) {
+            notes.extend(on_it.iter().map(|c| super::said::takes_along(c, b)));
         }
         match git.worktree_of(b)? {
             Some(path) => match Git::uncommitted_in(&path)? {
@@ -1509,8 +1518,49 @@ pub fn clean_up(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Pla
     if steps.is_empty() && notes.is_empty() {
         return Ok(Plan::blocked("nothing to clean up"));
     }
-    notes.push("Local only: the host and origin are not touched".into());
-    Ok(Plan { steps, notes, ..Plan::default() })
+    let goes = |b: &String| steps.contains(&title::delete_branch(b));
+    let going: Vec<String> = branches.iter().filter(|b| goes(b)).cloned().collect();
+    let moves = moves_as_they_go(git, forge, &going, &mut notes)?;
+    notes.push(match moves.is_empty() {
+        true => "Local only: the host and origin are not touched".into(),
+        false => "Origin is not touched".into(),
+    });
+    Ok(Plan { steps: [moves, steps].concat(), notes, ..Plan::default() })
+}
+
+/// The pull requests that go to one of `going` and are pointed past it as it is deleted. Where origin lacks that place
+/// they stay, which is in `notes`.
+fn moves_as_they_go(
+    git: &Git,
+    forge: &dyn Forge,
+    going: &[String],
+    notes: &mut Vec<String>,
+) -> Result<Vec<String>> {
+    let (store, trunk) = (Store::load(git)?, git.trunk()?);
+    let mut moves = Vec::new();
+    for b in going {
+        let children = store.children(b).into_iter().filter(|c| !going.contains(c));
+        let children: Vec<String> = children.collect();
+        if children.is_empty() {
+            continue;
+        }
+        let mut onto = store.get(b).map_or_else(|| trunk.clone(), |t| t.parent.clone());
+        while going.contains(&onto) {
+            onto = store.get(&onto).map_or_else(|| trunk.clone(), |t| t.parent.clone());
+        }
+        if let Some(gone) = super::parent_gone(git, Some(forge), &store, b)? {
+            onto = gone.onto;
+        }
+        for c in children {
+            let open = pr_of(git, forge, &c)?.filter(|p| p.state == PrState::Open);
+            let Some(pr) = open.filter(|p| going.contains(&p.destination_branch)) else { continue };
+            match super::is_off_origin(git, &trunk, &onto) {
+                true => notes.push(super::said::stays_onto(pr.id, b, &onto)),
+                false => moves.push(title::retarget(pr.id, &onto)),
+            }
+        }
+    }
+    Ok(moves)
 }
 
 pub fn cleanup(status: &BranchStatus) -> Plan {

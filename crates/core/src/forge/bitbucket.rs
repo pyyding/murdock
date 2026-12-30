@@ -839,6 +839,10 @@ impl Forge for Bitbucket {
         Ok(false)
     }
 
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        Ok(self.prs().commits(id)?.into_iter().map(|c| c.hash).collect())
+    }
+
     fn set_build_status(&self, _pr: u64, sha: &str, carried: &CarriedBuild) -> Result<()> {
         let passed = PassingBuild {
             key: carried.key.clone(),

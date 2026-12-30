@@ -287,14 +287,20 @@ impl Look {
                 bail!("{b} moved on origin while it was asked where it is; try again");
             }
         }
-        let (mut look, store) = (Self::default(), Store::load(git)?);
+        let (mut look, store, trunk) = (Self::default(), Store::load(git)?, git.trunk()?);
         for b in branches {
             let over = there.remove(b);
             // At a push address of its own it is not what a fetch from origin finds.
             if to == "origin" && over != known[b] {
                 look.news.push((b.to_string(), over.clone()));
             }
-            look.see(git, &store, b, over)?;
+            // A fetch had this one there, whoever pushed it and with what. One that trunk has may be another of that
+            // name, which merged long ago.
+            let ours = |at: &String| {
+                (git.is_ancestor(at, b) || git.was_at(b, at)) && !git.is_ancestor(at, &git.newest(&trunk))
+            };
+            let had = to == "origin" && over.is_none() && known[b].as_ref().is_some_and(ours);
+            look.see(git, &store, b, (over, had))?;
         }
         crate::git::fault::step(|| "looked".into())?;
         Ok(look)
@@ -305,7 +311,7 @@ impl Look {
         let mut look = Self { unasked: Some("it was not asked".into()), ..Self::default() };
         let store = Store::load(git)?;
         for b in branches.iter().filter(|b| git.branch_exists(b)) {
-            look.see(git, &store, b, git.remote_tip("origin", b))?;
+            look.see(git, &store, b, (git.remote_tip("origin", b), false))?;
             if look.is_gone(b) && !git.follows_on_origin(b) {
                 look.not_deleted(b);
             }
@@ -322,7 +328,14 @@ impl Look {
         asked.or_else(|e| Ok(Self { unasked: Some(format!("{e:#}")), ..Self::known(git, branches)? }))
     }
 
-    fn see(&mut self, git: &Git, store: &Store, branch: &str, over: Option<String>) -> Result<()> {
+    /// `over`: where origin has it, and whether it was known to have it.
+    fn see(
+        &mut self,
+        git: &Git,
+        store: &Store,
+        branch: &str,
+        (over, had): (Option<String>, bool),
+    ) -> Result<()> {
         let kept = store.get(branch);
         let sent = kept.and_then(|t| t.upstream.as_ref()).map(|u| &u.head);
         let commit = git.rev_parse(branch)?;
@@ -333,7 +346,7 @@ impl Look {
             news: subjects(&git.read_commits(&news)?),
             base: kept.and_then(|t| Id::of(&t.base).ok()),
             sent: sent.cloned(),
-            gone: over.is_none() && (sent.is_some() || git.follows_its_own(branch)),
+            gone: over.is_none() && (had || sent.is_some() || git.follows_its_own(branch)),
         };
         self.at.insert(branch.to_string(), seen);
         Ok(())

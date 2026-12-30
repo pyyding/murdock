@@ -544,6 +544,7 @@ fn a_merged_branch_that_got_a_commit_since_stays_on_origin_and_is_named() {
     let made = mates_commit(&origin, "b0", "a teammate's commit", &CARLA);
     let synced = sync_after(&git, &forge, &report, &after.agreed).unwrap();
     let says = format!("b0 stays on origin: it got commits after #1 merged, and is at {}", &made[..12]);
+    let says = format!("{says}. Delete it there if nobody needs them");
     assert!(synced.lines().contains(&says), "{:?}", synced.lines());
     assert_eq!(git_at(&origin, &["rev-parse", "b0"]), made);
 }

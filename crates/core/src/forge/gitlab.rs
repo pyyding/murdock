@@ -1211,6 +1211,11 @@ impl Forge for GitLab {
         Ok(false)
     }
 
+    fn commits_of(&self, id: u64) -> Result<Vec<String>> {
+        let all = self.pages(&format!("{}/commits", self.mr(id)))?;
+        Ok(all.iter().filter_map(|c| string(c, "id")).map(str::to_owned).collect())
+    }
+
     /// The target is the first parent.
     fn is_merge_of(&self, merged: &str, head: &str) -> Result<bool> {
         let kept = || self.parents.lock().unwrap_or_else(|e| e.into_inner());

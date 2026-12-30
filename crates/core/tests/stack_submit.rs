@@ -858,6 +858,23 @@ fn a_name_the_host_dropped_is_pushed_again_over_a_stale_tracking_ref() {
     assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), sh(&work, &["rev-parse", "feat-b"]));
 }
 
+/// The earlier life landed, so every new branch has its commit.
+#[test]
+fn a_name_that_merged_and_went_is_free_for_another_branch() {
+    let (_t, work, git) = repo();
+    sh(&work, &["checkout", "-q", "-b", "fix"]);
+    commit(&work, "one.txt", "one", "one");
+    sh(&work, &["push", "-q", "origin", "fix", "fix:main"]);
+    sh(&work, &["checkout", "-q", "main"]);
+    sh(&work, &["pull", "-q", "origin", "main"]);
+    sh(&work, &["branch", "-q", "-D", "fix"]);
+    sh(&work.parent().unwrap().join("origin.git"), &["branch", "-q", "-D", "fix"]);
+    sh(&work, &["checkout", "-q", "-b", "fix"]);
+    commit(&work, "two.txt", "two", "two");
+    track(&git, "fix", "main").unwrap();
+    push_branch(&git, "fix").unwrap();
+}
+
 #[test]
 fn a_branch_pushed_outside_murdock_after_a_rebase_is_pushed_not_pulled() {
     let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);

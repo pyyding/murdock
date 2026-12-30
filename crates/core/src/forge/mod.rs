@@ -1604,6 +1604,10 @@ pub trait Forge: Send + Sync {
     /// merge is stopped or let through on it.
     fn built_before(&self, id: u64, sha: &str) -> Result<bool>;
 
+    /// The commits of pull request `id` as it is, or as it merged. A long one may lack some. It has no default, as a
+    /// clean-up deletes a branch on this answer.
+    fn commits_of(&self, id: u64) -> Result<Vec<String>>;
+
     /// Whether commit `merged`, of a `RanOn::Merge`, is `head` merged into a target.
     fn is_merge_of(&self, _merged: &str, _head: &str) -> Result<bool> {
         Ok(false)
