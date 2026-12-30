@@ -28,9 +28,13 @@
 //! Reference: the trees of the commits the fake CI ran and passed on, and of the heads merged.
 //! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run`.
 //! Prove it rejects: `the_check_sees_a_tree_nobody_built`.
+//!
+//! And: a merge whose builds are carried or awaited, with the cast of `world/` about, passes both of its judges, and so does the
+//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
+mod world;
 
 use std::path::Path;
 
@@ -975,4 +979,41 @@ fn a_head_left_skipping_ci_by_a_kill_is_built_and_merged_by_the_next_press() {
     let ran = forge.ran();
     let landed = forge.pr("b1").source_commit.unwrap();
     assert!(landed != left && ran.contains(&landed), "b1 merged at a commit CI ran on: {ran:?}");
+}
+
+/// Whether the branch asks for builds, how many calls one takes, which edits the line of the one under it, and who is
+/// about.
+type AroundOne = (bool, u32, Option<usize>, world::Cast);
+
+fn around() -> BoxedStrategy<AroundOne> {
+    (any::<bool>(), 1..=3u32, prop::option::weighted(0.8, 1..3usize), world::cast()).boxed()
+}
+
+fn with_others((asks, takes, clash, others): AroundOne) -> world::campaign::Judged {
+    own_home_that_waits_for_no_build();
+    let w = world::World::new(ProviderKind::Bitbucket);
+    w.forge.set_strategies(&[MergeStrategy::Squash]);
+    w.forge.ci_per_commit(takes);
+    let names = w.line(&["b0", "b1", "b2"], clash.as_slice());
+    for b in &names {
+        (0..=takes).for_each(|_| drop(w.forge.builds(w.forge.pr(b).id).unwrap()));
+    }
+    w.forge.require(if asks { "builds" } else { "" });
+    world::press::merged(&w, &names, "b2", Commits::One, &others)
+}
+
+/// `just others`.
+#[test]
+fn others_around_a_carried_build() {
+    world::campaign::campaign(around, with_others);
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 12, ..oracle::config() })]
+
+    /// The same where the builds are carried.
+    #[test]
+    fn a_carried_merge_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
+        world::campaign::holds(with_others(c))?;
+    }
 }

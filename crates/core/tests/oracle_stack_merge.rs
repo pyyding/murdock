@@ -113,9 +113,13 @@
 //! Reference: the branches somebody else's goes to, read off the case.
 //! Production path: `plan`, `run`, `one` and the sync after it, on a host that closes what goes to a deleted branch.
 //! Prove it rejects: `a_delete_under_an_open_pull_request_closes_it`.
+//!
+//! And: a merge of one to four, on each host and by each way it merges, with the cast of `world/` about, passes both of its judges, and so does the
+//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
+mod world;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -1518,4 +1522,49 @@ fn the_reference_tells_a_taken_merge_from_a_refused_one() {
     assert!(may_say(false, false, Open, Open), "refused");
     assert!(may_say(false, true, Otherwise, Otherwise), "landed elsewhere");
     assert!(!may_say(true, true, Otherwise, Otherwise), "what landed elsewhere is known");
+}
+
+/// Which host, how it merges, how many stand in a line, which of them is asked to merge, and who is about.
+type Around = (ProviderKind, MergeStrategy, usize, prop::sample::Index, world::Cast);
+
+fn around() -> BoxedStrategy<Around> {
+    let host = prop::sample::select(ProviderKind::ALL.to_vec());
+    (host, way(), 1..=4usize, any::<prop::sample::Index>(), world::cast()).boxed()
+}
+
+fn with_others((host, way, n, top, others): Around) -> world::campaign::Judged {
+    own_home();
+    let w = world::World::new(host);
+    w.forge.set_strategies(&[way]);
+    let names = w.line(&["b0", "b1", "b2", "b3"][..n], &[]);
+    world::press::merged(&w, &names, &names[top.index(n)], Commits::Every, &others)
+}
+
+/// `just others`.
+#[test]
+fn others_around_a_merge() {
+    world::campaign::campaign(around, with_others);
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 20, ..oracle::config() })]
+
+    /// What others do around a merge of a stack, and what lies about, for the two judges of `world/judge.rs`.
+    #[test]
+    fn a_merge_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
+        world::campaign::holds(with_others(c))?;
+    }
+}
+
+#[test]
+#[ignore = "docs/oracle.md, Open: A teammate's pull request onto a branch that a merge deletes"]
+fn no_teammates_pull_request_is_left_on_a_branch_that_a_merge_deleted() {
+    own_home();
+    let w = world::World::new(ProviderKind::Bitbucket);
+    let names = w.line(&["b0"], &[]);
+    sh(&w.origin, &["branch", "carols", "b0"]);
+    let id = w.forge.open_as("carol", "carols", "b0");
+    world::press::merged(&w, &names, "b0", Commits::Every, &world::Cast::default()).unwrap();
+    let to = w.forge.get_pr(id).unwrap().destination_branch;
+    assert!(tips(&w.origin).contains_key(&to), "hers goes to {to}, which is gone");
 }

@@ -78,6 +78,30 @@ fn folding_squashes_into_a_one_commit_parent_moves_head_and_the_children_and_clo
     );
 }
 
+/// No host points a pull request at a branch it does not have. The step it names lets the fold go.
+#[test]
+fn a_fold_into_a_parent_that_is_not_on_origin_waits_for_it() {
+    let (t, work, git) = repo();
+    greek(&work, &git, true);
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    let origin = t.path().join("origin.git");
+    forge.moves_refs(&origin);
+    for (b, on) in [("feat-b", "feat-a"), ("feat-c", "feat-b")] {
+        sh(&work, &["push", "-q", "origin", b]);
+        forge.create_pr(&murdock_core::forge::fake::opens(b, on)).unwrap();
+    }
+    let (b, c) = (forge.pr("feat-b").id, forge.pr("feat-c").id);
+    let before = (heads(&work), heads(&origin));
+    let e = plan(&git, &forge, "feat-b").unwrap_err().to_string();
+    let why = format!("#{c} would go to feat-a, which is not on origin. Push feat-a first");
+    assert_eq!(e, format!("feat-b was not folded; nothing was changed: {why}"));
+    assert_eq!((heads(&work), heads(&origin)), before);
+    sh(&work, &["push", "-q", "origin", "feat-a"]);
+    let report = run(&git, &forge, &plan(&git, &forge, "feat-b").unwrap(), None).unwrap();
+    assert!(report.stopped.is_none(), "{report:?}");
+    assert_eq!((forge.pr("feat-c").destination_branch.as_str(), forge.declined()), ("feat-a", vec![b]));
+}
+
 #[test]
 fn a_parent_with_several_commits_keeps_them_and_gains_the_childs_as_they_are() {
     let (_t, work, git) = repo();
@@ -1126,6 +1150,8 @@ fn a_parent_that_has_the_fold_nowhere_closes_no_pull_request() {
         let w = world([1, 2, 2, 2, 2]);
         w.forge.set_state("alpha", PrState::Declined);
         if !on_origin {
+            // Those that go to beta would go to alpha, and no host takes that.
+            ["gamma", "sigma"].iter().for_each(|b| w.forge.set_state(b, PrState::Declined));
             sh(&w.origin, &["update-ref", "-d", "refs/heads/alpha"]);
             sh(&w.work, &["fetch", "-q", "--prune", "origin"]);
             sh(&w.work, &["branch", "-q", "--unset-upstream", "alpha"]);
@@ -1559,6 +1585,21 @@ fn a_fold_moves_no_head_to_a_parent_that_another_worktree_took_meanwhile() {
         assert_eq!(sh(at, &["status", "--porcelain"]), "");
     }
     assert_eq!(sh(&w.work, &["rev-parse", "alpha^{tree}"]), sh(&w.work, &["rev-parse", "beta^{tree}"]));
+}
+
+/// An agent took the folded branch up in a worktree of its own: it stays, and what is left of the fold is done.
+#[test]
+fn a_fold_keeps_a_branch_that_another_worktree_took_meanwhile() {
+    let w = world([1, 2, 2, 2, 2]);
+    let p = plan(&w.git, &w.forge, "beta").unwrap();
+    let (work, at) = (w.work.clone(), w.work.parent().unwrap().join("taken"));
+    let takes = move || drop(sh(&work, &["worktree", "add", "-q", at.to_str().unwrap(), "beta"]));
+    let r = run_and_meanwhile(&w, &p, takes).unwrap();
+    assert!(r.stopped.is_none(), "{:?}", r.stopped);
+    assert!(r.done.iter().any(|l| l.starts_with("beta kept: it was checked out at")), "{r:?}");
+    assert_ne!(w.forge.get_pr(p.pr.unwrap()).unwrap().state, PrState::Open, "{r:?}");
+    let kept = Store::load(&w.git).unwrap().get("beta").cloned().unwrap();
+    assert_eq!((kept.parent.as_str(), kept.base.as_str()), ("alpha", p.tip.as_str()));
 }
 
 /// It stands where it was, and git will not move the folder it is in.

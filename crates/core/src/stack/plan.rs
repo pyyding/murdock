@@ -421,7 +421,9 @@ pub(super) fn put_back_or_drop(branches: &[&str]) -> String {
 /// What to do about one that somebody deleted on origin.
 pub(super) fn send_again_or_delete(branches: &[&str]) -> String {
     let b = branches.join(", ");
-    format!("Push {b} to put it back there, which asks first, or delete it here")
+    format!(
+        "Push {b} to put it back there, which asks first, or delete it here once no pull request is open from it"
+    )
 }
 
 /// The same of what is dropped here as well, and is on what the branch goes onto.

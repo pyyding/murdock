@@ -505,6 +505,7 @@ pub fn in_flight_over(
         reach: Reach::default(),
         history: None,
         worktrees: Default::default(),
+        fetched: Default::default(),
         away: forge.is_away(),
         no_origin,
         unplaced: Vec::new(),
@@ -836,6 +837,7 @@ pub fn pushed(info: &mut BranchInfo, pr: &PullRequest) {
 
 pub fn uploaded(info: &mut BranchInfo) {
     info.facts.on_origin = true;
+    info.facts.gone = false;
     info.facts.unpushed = false;
     info.facts.rewrites = false;
     info.facts.new.clear();
@@ -890,6 +892,9 @@ pub fn state_of(facts: &Facts, pr: Option<&PullRequest>) -> BranchState {
         BranchState::RemoteChanged
     } else if let Some(gone) = &facts.parent_gone {
         BranchState::ParentGone { parent: gone.parent.clone(), onto: gone.onto.clone() }
+    } else if open.is_some_and(|p| facts.gone && (!facts.placed || facts.commits > 0) && !p.from_fork) {
+        // Somebody deleted it on origin: nothing but a push or a decline goes on from there.
+        BranchState::Unpushed { ahead: facts.commits }
     } else if facts.needs_update {
         BranchState::NeedsUpdate
     } else if let Some(p) = open.filter(|_| facts.conflicts) {
@@ -991,9 +996,21 @@ struct Walk<'a> {
     /// Of the places the rows may go, and of what they hold.
     tips: std::cell::OnceCell<std::rc::Rc<super::Tips<'a>>>,
     worktrees: std::cell::OnceCell<std::collections::HashMap<String, std::path::PathBuf>>,
+    /// What a fetch brings here, by pattern.
+    fetched: std::cell::OnceCell<Vec<String>>,
 }
 
 impl Walk<'_> {
+    fn is_fetched(&self, branch: &str) -> bool {
+        let is_in = |p: &str| match p.split_once('*') {
+            Some((from, to)) => branch.starts_with(from) && branch.ends_with(to),
+            None => p == branch,
+        };
+        let all = self.fetched.get_or_init(|| self.git.fetches("origin"));
+        let not = all.iter().filter_map(|p| p.strip_prefix('^')).any(is_in);
+        !not && all.iter().any(|p| is_in(p))
+    }
+
     fn is_ancestor(&self, ancestor: &str, descendant: &str) -> bool {
         match self.history.as_ref().and_then(|h| h.is_ancestor(ancestor, descendant)) {
             Some(known) => known,
@@ -1200,7 +1217,9 @@ fn describe(
         tracked: store.is_tracked(branch),
         parent_only_here: parent.is_some_and(|p| refs.exists(p) && refs.origin_tip(p).is_none()),
         local: refs.exists(branch),
-        gone: refs.head(branch).is_some_and(|t| t.gone) || (pushed_once && refs.origin_tip(branch).is_none()),
+        gone: (refs.head(branch).is_some_and(|t| t.gone)
+            || (pushed_once && refs.origin_tip(branch).is_none()))
+            && w.is_fetched(branch),
         head: refs.head(branch).map(|t| t.sha.clone()),
         behind_origin: w.behind_origin(branch),
         in_conflict: w.rebased.iter().any(|b| b == branch),
@@ -1217,6 +1236,7 @@ fn describe(
         || matches!(
             uncounted,
             BranchState::Open { .. }
+                | BranchState::Unpushed { .. }
                 | BranchState::Outdated { .. }
                 | BranchState::Local { .. }
                 | BranchState::ParentGone { .. }

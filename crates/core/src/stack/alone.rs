@@ -96,7 +96,31 @@ impl<'a> Branches<'a> {
         }
         let has = |a: &&String| self.here.get(*a).is_some_and(|at| self.git.is_ancestor(tip, at));
         let on_it: Vec<String> = above.iter().filter(has).cloned().collect();
-        Ok(if on_it.is_empty() { Work::Alone(left) } else { Work::Above(on_it) })
+        Ok(if on_it.is_empty() {
+            Work::Alone(self.its_own(b, base.as_deref(), left)?)
+        } else {
+            Work::Above(on_it)
+        })
+    }
+
+    /// `left` without what it was cut from, where that is in trunk or in what it sits on by now.
+    fn its_own(&self, b: &str, base: Option<&str>, left: Vec<String>) -> Result<Vec<String>> {
+        let Some(base) = base else { return Ok(left) };
+        let under = self.lacked(base, &self.trunk)?;
+        let own: Vec<String> = left.iter().filter(|c| !under.contains(c)).cloned().collect();
+        if own.is_empty() || own.len() == left.len() {
+            return Ok(left);
+        }
+        let there = self.there.as_ref();
+        let ancestors = self.store.ancestors(b);
+        let tips = ancestors.iter().flat_map(|a| [self.here.get(a), there.and_then(|t| t.get(a))]).flatten();
+        let mut tips = tips.chain(&self.trunk).filter(|at| self.git.has_commit(at));
+        // Where git cannot say, all of them count.
+        let has_it = |at: &String| {
+            let whole = self.git.squash_tree(at, base).unwrap_or_else(|e| unread(b, &e));
+            whole.is_some_and(|tree| self.git.tree_of(at).is_ok_and(|now| now == tree))
+        };
+        Ok(if tips.any(has_it) { own } else { left })
     }
 
     /// The commits that stay whatever becomes of `b`. What sits on it here is restacked, on origin too.
@@ -196,9 +220,9 @@ impl<'a> Branches<'a> {
     fn is_in_one(&self, b: &str, tip: &str, base: Option<&str>) -> Result<bool> {
         // What it sat on may go as well, into what that sits on.
         let mut places = self.store.ancestors(b);
-        let mut made = Vec::new();
+        let (mut made, mut seen) = (Vec::new(), BTreeSet::new());
         let mut at = self.pr(b)?;
-        while let Some(p) = at.take().filter(|p| p.state == PrState::Merged) {
+        while let Some(p) = at.take().filter(|p| p.state == PrState::Merged && seen.insert(p.id)) {
             let to = p.lands_on().to_string();
             made.extend(p.merge_commit.filter(|_| p.source_branch != b));
             if !places.contains(&to) {

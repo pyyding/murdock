@@ -127,6 +127,9 @@ passed stops it, and so does one that cannot be read, where that is not what the
 for its build as ever. The host merges what it was told to merge once the builds pass, or was asked for before ("Ask
 again"), without this.
 
+The wait ends at once where the pull request is declined or merged meanwhile, or its branch is deleted on origin before
+the host shows the commit that was pushed. The stop says which.
+
 The page of a pull request says the same words, in the window where nothing else holds the merge and on the phone
 beside what else does, and lists the builds of the newest commit alone: none, where it has none. A failed build of an earlier commit marks no
 stack in the home list either, but for one of a merged results pipeline, as whose it is costs a request. The host's list says which commit each build ran on, so the page of a commit that was

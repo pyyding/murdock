@@ -392,6 +392,17 @@ proptest! {
                 (said, rename::run(&git, Some(&forge), &planned, true).unwrap())
             }
             Asked::Fold => {
+                // No host points one at a branch that origin does not have.
+                let j = from + 1;
+                if at[from - 1] == At::Here && at.get(j) == Some(&At::Pr) {
+                    let (all, id) = (heads(&work), forge.pr(&branches[j]).id);
+                    let e = fold::plan(&git, &forge, branch).unwrap_err().to_string();
+                    let under = &branches[from - 1];
+                    let says = format!("#{id} would go to {under}, which is not on origin. Push {under} first");
+                    prop_assert!(e.ends_with(&says), "{}", e);
+                    prop_assert_eq!((heads(&work), adds(&origin)), (all, before), "refused, and something moved");
+                    return Ok(());
+                }
                 let planned = fold::plan(&git, &forge, branch).unwrap();
                 let said = vec![planned.plain(), planned.costs()];
                 (said, fold::run(&git, &forge, &planned, None).unwrap())

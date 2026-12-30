@@ -1701,6 +1701,30 @@ fn a_markdown_artifact_takes_its_pictures_along() {
     assert!(server.find_all("PUT", put).is_empty(), "no artifact with a hole in it");
 }
 
+/// Only what was closed unmerged from the branch of this repository, by one question.
+#[test]
+fn the_declined_ones_of_a_branch_are_asked_for_by_the_branch() {
+    let row = |id: u64, merged: &str, from: &str| {
+        PR.replace("contributor/widgets", from)
+            .replace("\"number\":7", &format!("\"number\":{id}"))
+            .replace("\"state\":\"open\"", &format!("\"state\":\"closed\",\"merged_at\":{merged}"))
+    };
+    let rows = [
+        row(1, "null", "acme/widgets"),
+        row(2, "\"2026-01-03T00:00:00Z\"", "acme/widgets"),
+        row(3, "null", "acme/widgets-too"),
+    ];
+    let of = "/repos/acme/widgets/pulls?state=closed&head=acme%3Afeature&sort=updated&direction=desc&per_page=100&page=1";
+    let server = serve(move |_| {
+        vec![
+            route("GET", "/user", 200, r#"{"login":"alice"}"#),
+            route("GET", of, 200, format!("[{}]", rows.join(","))),
+        ]
+    });
+    let ids = client(&server).declined_from("feature").unwrap().iter().map(|p| p.id).collect::<Vec<_>>();
+    assert_eq!(ids, [1]);
+}
+
 #[test]
 fn the_commits_of_a_pull_request_are_read_and_no_answer_is_an_error() {
     let of = "/repos/acme/widgets/pulls/7/commits?per_page=100&page=1";

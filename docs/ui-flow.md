@@ -14,7 +14,7 @@ A branch is in exactly one state, with at most one primary action. Core decides
 
 - **Order when several hold:** conflict, merged, a fast-forward commit to push on an open pull request or a rewrite
   that conflicts with trunk, somebody else's, diverged, declined, behind origin, changed on origin, parent gone,
-  needs restack, cannot merge, outdated with commits to push, unpushed, approved, outdated, open, local, branch.
+  deleted on origin with its pull request open (then unpushed), needs restack, cannot merge, outdated with commits to push, unpushed, approved, outdated, open, local, branch.
   Where the parent is gone, that comes before commits to push and before diverged: a push would go to what is gone.
 - **One branch never costs the list.** Where a branch cannot be read, or what it sat on was deleted, its own row
   says so and every other row reads as usual (2026-12-26).

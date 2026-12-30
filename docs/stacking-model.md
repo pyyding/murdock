@@ -148,8 +148,8 @@ The base is never worked out from history.
       on absence), the open pull request is opened again from it with the same title, description,
       destination, draft flag and reviewers, every open pull request onto the old name is pointed at
       the new one, the old one gets a note where it went and is declined (closed), the old name is
-      deleted on origin, leased on the commit origin had, then the branch is renamed here and pulls
-      from origin's new name (`branch --set-upstream-to`). Deleting last keeps a host from closing
+      deleted on origin, leased on the commit origin had (gone already is done; pushed to since stops it),
+      then the branch is renamed here and pulls from origin's new name (`branch --set-upstream-to`). Deleting last keeps a host from closing
       anything by itself: GitHub closes a pull request whose head or base branch is deleted.
     - **Finished by running it again.** Origin is asked what it has, not the last fetch, when the
       plan is made and again before the first write; a branch ever pushed is not renamed while it
@@ -227,6 +227,8 @@ The base is never worked out from history.
     - Refused, or an origin that takes no atomic push: nothing moved, here or there, and the fold says so.
     - Not known, the fold is kept here and says what was not done and how to go on: what brings a branch here
       level first, then the push. It never guesses.
+    - The folded branch got a commit, or another worktree took it up, as it was to be deleted: it stays, on the parent,
+      and the rest of the fold is done.
     - Gone, but a branch here has a commit made meanwhile, or is in a folder git cannot move: that one stays where it
       is. The fold says what is on origin, what is here and the command that brings it level, with the folder if the
       branch is checked out in another one, and ends with 1. Where it is the parent, the child stays too.
@@ -255,6 +257,8 @@ The base is never worked out from history.
       stops). Every step on origin since the last push from here counts, or since the clone. What trunk or a branch
       under it has on origin is taken off nowhere. A commit is known by its change, and one amended or restacked
       by who wrote it and when, with its subject or a file. **Not seen:** one squashed into another here;
+    - a pull request would go to the parent, which is not on origin and has none of its own to be pushed for: no host
+      takes that. It names the parent to push first (2026-12-30);
     - one of them does not go onto the folded parent, or is checked out with something in the way;
     - the branch is checked out here and its parent in another worktree (2026-12-25): both would be on the parent
       after it, and a commit in one would take back, unsaid, what was committed in the other. One that takes the
@@ -449,8 +453,8 @@ The base is never worked out from history.
       right after its decline, leased on the commit that was shown. No branch here goes, and the answer says so.
     - A branch stays on origin, named with why, where: the branch of that name here lacks a commit it has there, or is
       not here; it is trunk or a base, or the host cannot say; another open pull request goes to it or comes from it; a
-      branch here with no pull request yet sits on it; it is somebody else's in the stack; origin or the host does not
-      answer. A fork's is never touched. What it rests on is asked again right before the delete.
+      branch here with no pull request yet sits on it; it is somebody else's in the stack, or a declined one of theirs came
+      from it (a run that stopped may have declined it); origin or the host does not answer. A fork's is never touched. What it rests on is asked again right before the delete.
     - With no checkout nobody knows what is only there, so nothing is offered.
     - A delete that origin refuses leaves the decline standing, and the answer says so. One that waited for an answer
       that did not come is offered by no later run. So the command gives the `git push` for it, leased, and so does the

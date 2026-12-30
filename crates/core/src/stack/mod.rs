@@ -676,6 +676,20 @@ impl RestackConflict {
 }
 
 impl Restacked {
+    /// Takes out those that somebody deleted on origin, which is no failure of this.
+    fn deleted(&mut self, of: impl Fn(&Leaving) -> bool) -> Vec<Leaving> {
+        let Self::Left { done, left } = self else { return Vec::new() };
+        let gone = left.extract_if(.., |l| l.why == Stays::Deleted && of(l)).collect();
+        if left.is_empty() {
+            *self = Self::Done(std::mem::take(done));
+        }
+        gone
+    }
+
+    /// The same for a restack of `from`, which has failed where that one stays itself.
+    pub fn deleted_above(&mut self, from: &str) -> Vec<Leaving> {
+        self.deleted(|l| l.branch != from)
+    }
     pub fn split(self, again: &str) -> (Vec<String>, Option<Stopped>) {
         match self {
             Restacked::Done(done) => (done, None),
@@ -1813,13 +1827,20 @@ fn update_if(
 ) -> Result<Report> {
     guard_rebase(git)?;
     adopt_open_pr(git, forge, branch)?;
-    let (restacked, mut look) = restack_if(git, Some(forge), branch, may, marks, shown)?;
+    let (mut restacked, mut look) = restack_if(git, Some(forge), branch, may, marks, shown)?;
+    let deleted = if shown.is_some() { Vec::new() } else { restacked.deleted_above(branch) };
     let (mut done, stop) = restacked.split(if shown.is_some() { "Merge" } else { "Restack" });
     // One that was on it already and is on origin as it is.
     done.retain(|b| look.sends(b));
     let along = if shown.is_some() { Words::Stay } else { Words::Go };
     let mut report = push_restacked(git, forge, &mut look, &done, along);
     report.stopped = report.stopped.into_iter().chain(stop).reduce(Stopped::and);
+    for l in deleted {
+        // What went is told, also where the host does not answer this.
+        let pr = pr_of(git, forge, &l.branch).ok().flatten();
+        let open = pr.filter(|p| p.state == PrState::Open).map(|p| p.id);
+        report.left.push(said::deleted_there(&l.branch, &l.with, open));
+    }
     Ok(report)
 }
 
@@ -1865,8 +1886,16 @@ fn merge_parent_in(git: &Recording, forge: &dyn Forge, branch: &str, may: &mut M
             None => {
                 guard_worktree(git)?;
                 let original = git.current_branch()?;
-                if original != branch {
-                    git.checkout(branch)?;
+                if original != branch
+                    && let Err(e) = git.checkout(branch)
+                {
+                    match git.worktree_of(branch)? {
+                        Some(path) => bail!(
+                            "{branch} was checked out at {} meanwhile, so nothing was changed; try again",
+                            path.display()
+                        ),
+                        None => return Err(e),
+                    }
                 }
                 let merged = git.merge_in(&parent_tip);
                 if original != branch {
@@ -4402,13 +4431,7 @@ impl Syncing<'_> {
             }
             let mut may = |_: &[crate::git::Move]| Ok(());
             let mut went = restack_branches(git, store, order, look, &mut may, &no_marks, shown.as_ref())?;
-            // What somebody deleted there is no failure of this.
-            if let Restacked::Left { done, left } = &mut went {
-                deleted.extend(left.extract_if(.., |l| l.why == Stays::Deleted));
-                if left.is_empty() {
-                    went = Restacked::Done(std::mem::take(done));
-                }
-            }
+            deleted.extend(went.deleted(|_| true));
             let (done, stopped) = went.split(AFTER_MERGE);
             stops.extend(stopped);
             if let Some(shown) = &mut shown {

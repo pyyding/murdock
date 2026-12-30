@@ -112,7 +112,6 @@ struct State {
     merge_words: Vec<Option<String>>,
     merge_heads: Vec<Option<String>>,
     origin: Option<std::path::PathBuf>,
-    knows_branches: bool,
     headless: bool,
     strategies: Option<Vec<MergeStrategy>>,
     calls: BTreeMap<&'static str, usize>,
@@ -1654,11 +1653,6 @@ impl FakeForge {
         self.state.lock().unwrap().origin = Some(origin.to_path_buf());
     }
 
-    /// From now on no pull request can be pointed at a branch that origin does not have, as on every host.
-    pub fn knows_its_branches(&self) {
-        self.state.lock().unwrap().knows_branches = true;
-    }
-
     pub fn merge_heads(&self) -> Vec<Option<String>> {
         self.state.lock().unwrap().merge_heads.clone()
     }
@@ -2336,7 +2330,8 @@ impl Forge for FakeForge {
         if s.prs.iter().any(|p| p.id == id && p.state != PrState::Open && p.destination_branch != branch) {
             bail!("422 #{id} is not open, so its destination stays");
         }
-        if let Some(origin) = s.origin.as_ref().filter(|_| s.knows_branches)
+        // As on every host.
+        if let Some(origin) = &s.origin
             && tip_there(origin, branch).is_none()
         {
             bail!("422 there is no branch {branch}");

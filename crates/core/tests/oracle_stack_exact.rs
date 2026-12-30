@@ -21,9 +21,13 @@
 //! Prove it rejects: `each_way_a_race_goes_comes_up`, and `main` of 2026-12-19, which fails it each way. It
 //! fails with the guard gone, with the guard asking a branch by its name, with a restack that does not look,
 //! with a fold that looks at the parent alone, and with a lost answer read as a refusal.
+//!
+//! And: a push of one branch, or a restack that stays here, with the cast of `world/` about, passes both of its judges, and so does the
+//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
+mod world;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -529,4 +533,52 @@ fn each_way_a_race_goes_comes_up() {
 #[test]
 fn each_way_a_race_goes_comes_up_on_the_branch_above() {
     each_way(1);
+}
+
+fn around() -> BoxedStrategy<(ProviderKind, bool, world::Cast)> {
+    (prop::sample::select(ProviderKind::ALL.to_vec()), any::<bool>(), world::cast()).boxed()
+}
+
+/// A push of one branch, or a restack that sends nothing.
+fn with_others((host, pushes, others): (ProviderKind, bool, world::Cast)) -> world::campaign::Judged {
+    let w = world::World::new(host);
+    let names = w.line(&["a", "b", "c"], &[]);
+    let (work, git, forge) = (&w.work, &w.git, &*w.forge);
+    let on = if pushes { "b" } else { "main" };
+    sh(work, &["checkout", "-q", on]);
+    adds(work, "more");
+    sh(work, &["checkout", "-q", "main"]);
+    world::press::pressed(
+        &w,
+        &names,
+        &others,
+        || Ok(()),
+        |()| {
+            if pushes {
+                return stack::push_branch(git, "b").map(|said| murdock_core::flow::Report::ok(vec![said]));
+            }
+            let (went, _) = stack::restack_seen(git, Some(forge), "a", &Pin::of(git, "a", None)?)?;
+            let said = match went {
+                Restacked::Left { left, .. } => left_reason(&left, "restack"),
+                other => format!("{other:?}"),
+            };
+            Ok(murdock_core::flow::Report::ok(vec![said]))
+        },
+    )
+}
+
+/// `just others`.
+#[test]
+fn others_around_an_exact_push() {
+    world::campaign::campaign(around, with_others);
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 12, ..oracle::config() })]
+
+    /// Any of the shared cast around a push of one branch or a restack here, for the two judges of `world/judge.rs`.
+    #[test]
+    fn an_exact_push_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
+        world::campaign::holds(with_others(c))?;
+    }
 }

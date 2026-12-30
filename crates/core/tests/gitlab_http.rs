@@ -1150,6 +1150,15 @@ fn a_filter_reads_the_answers_it_asks_about() {
 }
 
 #[test]
+fn the_declined_ones_of_a_branch_are_asked_for_by_the_branch() {
+    let of = format!(
+        "{P}/merge_requests?state=closed&source_branch=feature&order_by=updated_at&sort=desc&per_page=100&page=1"
+    );
+    let server = reads(vec![route("GET", of, 200, "[]")]);
+    assert!(client(&server).declined_from("feature").unwrap().is_empty());
+}
+
+#[test]
 fn the_commits_of_a_merge_request_are_read_and_no_answer_is_an_error() {
     let of = format!("{P}/merge_requests/7/commits?per_page=100&page=1");
     let server = reads(vec![route("GET", of, 200, r#"[{"id":"aaaa"},{"id":"bbbb"}]"#)]);

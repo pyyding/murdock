@@ -434,6 +434,16 @@ fn table() -> Vec<Case> {
             Some(Op::PutOn { branch: "feat".into(), onto: "main".into() }),
         ),
         case(
+            "somebody deleted it on origin with its pull request open, and what it sits on moved: a restack would be refused",
+            Facts { gone: true, needs_update: true, ..placed(3) },
+            Some(mine_open()),
+            Some("under"),
+            BranchState::Unpushed { ahead: 3 },
+            "3 commits not pushed",
+            Some("Push"),
+            Some(Op::Push { branch: "feat".into() }),
+        ),
+        case(
             "behind origin with its parent gone: pulled first, as a push would be refused",
             Facts { parent_gone: Some(gone()), behind_origin: 1, ..placed(3) },
             None,

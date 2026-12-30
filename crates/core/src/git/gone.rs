@@ -141,6 +141,21 @@ impl Git {
         Ok(old.len())
     }
 
+    /// Which branches of the remote a plain fetch brings here, as patterns, one it leaves out with `^` before it. A
+    /// clone of one branch has that one alone, and no `origin/x` says nothing of any other.
+    pub fn fetches(&self, remote: &str) -> Vec<String> {
+        let key = format!("remote.{remote}.fetch");
+        let told = self.run(&args!["config", "--get-all", not_a_rev(key)]).unwrap_or_default();
+        let branch = |spec: &str| {
+            if let Some(not) = spec.strip_prefix('^') {
+                return Some(format!("^{}", not.strip_prefix("refs/heads/")?));
+            }
+            let (from, _) = spec.trim_start_matches('+').split_once(':')?;
+            from.strip_prefix("refs/heads/").map(str::to_string)
+        };
+        told.lines().filter_map(branch).collect()
+    }
+
     /// Whether every name under `refs/remotes/<remote>/` is that of a branch there: a fetch may be set up to put pull
     /// requests, or another remote's branches, there too.
     fn names_match(&self, remote: &str) -> Result<bool> {

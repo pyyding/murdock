@@ -30,15 +30,19 @@
 //! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run`, what
 //! Merge stack and `murdock merge --one-commit --yes` do.
 //! Prove it rejects: `the_check_sees_a_lost_tree`.
+//!
+//! And: a merge with one commit for each pull request, where some clash, with the cast of `world/` about, passes both of its judges, and so does the
+//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
+mod world;
 
 use std::path::{Path, PathBuf};
 
 use murdock_core::config::Commits;
 use murdock_core::forge::fake::FakeForge;
-use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, ProviderKind};
+use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::git::Git;
 use murdock_core::git::journal::Recording;
 use murdock_core::progress::Progress;
@@ -689,6 +693,8 @@ enum Event {
     /// Somebody takes the branch's last commit off it on origin.
     TakenOff(usize),
     BuildFails(usize),
+    /// Its pull request is declined, so that nothing it waits for comes.
+    Declined(usize),
     IStopIt,
     /// The host does not answer the call it came with.
     HostAway,
@@ -774,8 +780,12 @@ fn no_pull_request_goes_to_what_merged(
                         murdock_core::forge::Build::new("check", murdock_core::forge::BuildState::Failed);
                     host.set_builds(host.pr(names[b]).id, vec![failed]);
                 }
+                Event::Declined(b) if host.pr(names[b]).state == PrState::Open => {
+                    host.set_state(names[b], PrState::Declined);
+                }
                 Event::IStopIt => progress.ask_stop(),
-                Event::MyCommit(_) | Event::TheirPush(_) | Event::TakenOff(_) | Event::HostAway => {}
+                Event::MyCommit(_) | Event::TheirPush(_) | Event::TakenOff(_) => {}
+                Event::Declined(_) | Event::HostAway => {}
             }
         };
         match event {
@@ -795,8 +805,7 @@ fn no_pull_request_goes_to_what_merged(
     for pr in forge.list_open_prs().unwrap() {
         let to = &pr.destination_branch;
         let there = !git_at(&origin, &["rev-parse", "--verify", "-q", to]).is_empty();
-        let merged =
-            names.contains(&to.as_str()) && forge.pr(to).state == murdock_core::forge::PrState::Merged;
+        let merged = names.contains(&to.as_str()) && forge.pr(to).state == PrState::Merged;
         prop_assert!(there && !merged, "#{} goes to {}\n{:?}\n{:?}", pr.id, to, ran.lines(), synced.lines());
     }
     Ok(())
@@ -824,6 +833,39 @@ after_a_stop! {
     no_pull_request_is_left_after_a_teammates_push:
         prop_oneof![2 => (0usize..3).prop_map(Event::TheirPush), 1 => (0usize..3).prop_map(Event::TakenOff)];
     no_pull_request_is_left_after_a_failed_build: (0usize..3).prop_map(Event::BuildFails);
+    no_pull_request_is_left_after_a_decline: (0usize..3).prop_map(Event::Declined);
     no_pull_request_is_left_after_i_stop_it: Just(Event::IStopIt);
     no_pull_request_is_left_with_the_host_away: Just(Event::HostAway);
+}
+
+/// How many stand in a line, which edits the line of the one under it, which is asked to merge, and who is about.
+type Around = (usize, Option<usize>, prop::sample::Index, world::Cast);
+
+fn around() -> BoxedStrategy<Around> {
+    let clash = prop::option::weighted(0.7, 1..3usize);
+    (2..=3usize, clash, any::<prop::sample::Index>(), world::cast()).boxed()
+}
+
+fn with_others((n, clash, top, others): Around) -> world::campaign::Judged {
+    own_home_that_waits_for_no_build();
+    let w = world::World::new(ProviderKind::Bitbucket);
+    w.forge.set_strategies(&[MergeStrategy::Squash]);
+    let names = w.line(&["b0", "b1", "b2"][..n], clash.as_slice());
+    world::press::merged(&w, &names, &names[top.index(n)], Commits::One, &others)
+}
+
+/// `just others`.
+#[test]
+fn others_around_a_squash() {
+    world::campaign::campaign(around, with_others);
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 16, ..oracle::config() })]
+
+    /// The same with one commit for each pull request, where some are restacked on the way.
+    #[test]
+    fn a_squash_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
+        world::campaign::holds(with_others(c))?;
+    }
 }

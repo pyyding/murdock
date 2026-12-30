@@ -527,3 +527,17 @@ proptest! {
         }
     }
 }
+
+#[test]
+#[ignore = "docs/oracle.md, Open: A clean-up over a base that others build on"]
+fn one_clean_up_is_enough_over_a_base_that_others_build_on() {
+    let w = world::World::new(ProviderKind::Bitbucket);
+    w.line(&["b0", "b1", "b2", "b3"], &[]);
+    w.forge.set_destination("b3", "main");
+    w.forge.set_shared(&["b2", "b3"]);
+    ["b1", "b2", "b3"].iter().for_each(|b| w.forge.set_state(b, PrState::Merged));
+    stack::sync(&w.git, &*w.forge).unwrap();
+    let was = tips(&w.work);
+    stack::sync(&w.git, &*w.forge).unwrap();
+    assert_eq!(tips(&w.work), was);
+}

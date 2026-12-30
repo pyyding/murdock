@@ -439,6 +439,17 @@ fn index_locked(message: &str) -> bool {
     message.contains("index.lock") && message.contains("File exists")
 }
 
+/// What became of a branch that the remote was to delete.
+#[derive(Debug)]
+pub enum TakenOff {
+    Gone,
+    /// Somebody pushed to it since.
+    Moved,
+    Refused(anyhow::Error),
+    /// The remote did not answer.
+    NotKnown(anyhow::Error),
+}
+
 impl Git {
     /// A repository of the files in `root`, a folder that this app made. None of the person's hooks, filters and templates
     /// run in it, nor any that the files name.
@@ -2436,6 +2447,20 @@ impl Git {
     pub fn is_branch_name(&self, name: &str) -> bool {
         !name.starts_with('-')
             && self.run(&args!["check-ref-format", "--branch", not_a_rev(name)]).is_ok_and(|out| out == name)
+    }
+
+    /// What became of `branch` where `delete_remote_branch` failed with `e`: the remote is asked again.
+    pub fn became_of(&self, e: anyhow::Error, (remote, branch, at): (&str, &str, &str)) -> TakenOff {
+        match self.remote_heads(remote, &[branch]).map(|mut there| there.remove(branch)) {
+            // Only the answer was lost, or somebody else did it.
+            Ok(None) => {
+                self.forget_remote_branch(remote, branch);
+                TakenOff::Gone
+            }
+            Ok(Some(now)) if now != at => TakenOff::Moved,
+            Ok(Some(_)) => TakenOff::Refused(e),
+            Err(_) => TakenOff::NotKnown(e),
+        }
     }
 
     /// Delete `branch` on the remote, provided it is still at `at`, and forget its tracking ref.

@@ -176,21 +176,27 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         None => git.branch_here()?,
     };
     if explain {
-        return match restack_explain(git, Some(s.forge.as_ref()), &branch)? {
+        let mut would = restack_explain(git, Some(s.forge.as_ref()), &branch)?;
+        let stays = matches!(would, Restacked::Left { .. });
+        if stays {
+            print_restacked(&would);
+        }
+        would.deleted_above(&branch);
+        return match would {
             Restacked::Done(_) => {
-                println!("{branch}: applies cleanly");
+                if !stays {
+                    println!("{branch}: applies cleanly");
+                }
                 for line in ahead_of_parent(git, &branch)? {
                     println!("{line}");
                 }
                 say_stale_below(git, &branch);
                 Ok(())
             }
+            Restacked::Left { .. } => anyhow::bail!("not all of it would be restacked; see above"),
             other => {
                 print_restacked(&other);
-                match other {
-                    Restacked::Left { .. } => anyhow::bail!("not all of it would be restacked; see above"),
-                    _ => anyhow::bail!("{branch} does not apply cleanly yet"),
-                }
+                anyhow::bail!("{branch} does not apply cleanly yet")
             }
         };
     }
@@ -208,7 +214,7 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     // What it says came under the branch is what was there when it ran, or it does not run.
     let seen = Pin::of(git, &branch, None)?;
     let under = ahead_of_parent(git, &branch).unwrap_or_default();
-    let (r, unasked) = match restack_seen(git, Some(s.forge.as_ref()), &branch, &seen) {
+    let (mut r, unasked) = match restack_seen(git, Some(s.forge.as_ref()), &branch, &seen) {
         Err(e) if e.is::<Moved>() => {
             ahead_of_parent(git, &branch).unwrap_or_default().iter().for_each(|line| println!("{line}"));
             return Err(e);
@@ -220,6 +226,8 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         under.iter().for_each(|line| println!("{line}"));
         unasked.iter().for_each(|why| println!("{}", unasked_note(why)));
     }
+    // Said above, and no failure.
+    r.deleted_above(&branch);
     match r {
         Restacked::Done(_) => {
             say_stale_below(git, &branch);

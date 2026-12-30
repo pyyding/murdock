@@ -24,7 +24,7 @@ use super::{Store, shared_branches};
 use crate::flow::{Next, Report, Stopped};
 use crate::forge::{CreatePr, Forge, PrState, ProviderKind, PullRequest};
 use crate::git::journal::{self, Recording};
-use crate::git::{Git, twelve};
+use crate::git::{Git, TakenOff, twelve};
 use crate::progress;
 use crate::review::words::{self, Unsent};
 
@@ -647,6 +647,12 @@ fn on_host(
 ) -> std::result::Result<Option<u64>, Stopped> {
     let (from, to) = (plan.from.as_str(), plan.to.as_str());
     let left = |what: &str, e: anyhow::Error| Stopped::at(to, format!("{what}: {e:#}"), Next::Again);
+    let pushed_to = || {
+        let why = format!(
+            "someone pushed to {from} on origin since the rename was planned; `pull {from}`, then rename it again"
+        );
+        Stopped::at(from, why, Next::Again)
+    };
     if plan.origin_to.as_deref() != Some(plan.tip.as_str()) {
         let was = plan.origin_to.as_deref();
         progress::run(title::upload(&[to]), || git.put_remote_branch("origin", &plan.tip, to, was))
@@ -720,14 +726,9 @@ fn on_host(
     if let (Some(pr), Some(new)) = (&plan.pr, &opened) {
         let now =
             git.remote_heads("origin", &[from]).map_err(|e| left(&format!("asking origin for {from}"), e))?;
-        if now.get(from) != plan.origin_from.as_ref() {
-            return Err(Stopped::at(
-                from,
-                format!(
-                    "someone pushed to {from} on origin since the rename was planned; `pull {from}`, then rename it again"
-                ),
-                Next::Again,
-            ));
+        // One that somebody deleted since is what this does too.
+        if now.get(from).is_some_and(|at| Some(at) != plan.origin_from.as_ref()) {
+            return Err(pushed_to());
         }
         let body = note(to, new.id);
         let said = |forge: &dyn Forge| -> Result<bool> {
@@ -760,8 +761,15 @@ fn on_host(
                 Next::Again,
             ));
         }
-        progress::run(title::delete_on_origin(from), || git.delete_remote_branch("origin", from, at))
-            .map_err(|e| left(&format!("deleting {from} on origin"), e))?;
+        let went =
+            progress::run(title::delete_on_origin(from), || git.delete_remote_branch("origin", from, at));
+        match went.err().map(|e| git.became_of(e, ("origin", from, at))) {
+            None | Some(TakenOff::Gone) => {}
+            Some(TakenOff::Moved) => return Err(pushed_to()),
+            Some(TakenOff::Refused(e) | TakenOff::NotKnown(e)) => {
+                return Err(left(&format!("deleting {from} on origin"), e));
+            }
+        }
         log.push(deleted(from));
     }
     Ok(opened.map(|p| p.id))

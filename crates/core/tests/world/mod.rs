@@ -8,6 +8,7 @@
 pub mod campaign;
 pub mod cast;
 pub mod judge;
+pub mod press;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -34,7 +35,6 @@ impl World {
         let (dir, work, git) = repo();
         let (origin, forge) = (dir.path().join("origin.git"), Arc::new(FakeForge::new(host)));
         forge.moves_refs(&origin);
-        forge.knows_its_branches();
         Self { dir, work, origin, git, forge }
     }
 }

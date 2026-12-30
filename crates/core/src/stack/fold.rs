@@ -551,6 +551,13 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
     if let Some(why) = look.unasked().filter(|_| plan.asks()) {
         bail!("{branch} was not folded; nothing was changed: {why}");
     }
+    let to_parent = plan.deeds.iter().find(|d| matches!(d.act, Act::Move { .. }));
+    if let Some(d) = to_parent.filter(|_| !plan.moves[0].pushed && plan.moves[0].over.is_none()) {
+        bail!(
+            "{branch} was not folded; nothing was changed: #{} would go to {parent}, which is not on origin. Push {parent} first",
+            d.pr
+        );
+    }
     Ok((plan, Ready { look, store, folded, moves, bases }))
 }
 
@@ -564,6 +571,7 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
     }
     let Ready { mut look, mut store, folded: new_tip, moves, bases } = ready;
     let before = Store::load(git)?.get(branch).cloned();
+    let kept_as = before.clone().map(|t| Tracked { base: plan.tip.clone(), ..t });
     look.note(git);
     let folded = Move { branch: parent.to_string(), from: plan.parent_tip.clone(), to: new_tip.clone() };
     let moves: Vec<Move> = [folded].into_iter().chain(moves).collect();
@@ -706,10 +714,30 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
     } else if kept {
         log.push(format!("{branch} kept"));
     } else {
-        if let Err(e) = progress::run(title::delete_branch(branch), || git.delete_branch(branch, &plan.tip)) {
-            return by_hand(log, &format!("deleting {branch}"), e, &plan.deeds);
+        let deleted = progress::run(title::delete_branch(branch), || git.delete_branch(branch, &plan.tip));
+        // Somebody took it up in the moment since that was asked.
+        let taken_up = || match since(git, branch, &plan.tip) {
+            Some(_) if git.branch_exists(branch) => {
+                Some(format!(", on {parent}: it has a commit since. Restack it"))
+            }
+            _ => {
+                let path = git.checkouts().ok()?.remove(branch)?;
+                Some(format!(": it was checked out at {} meanwhile", path.display()))
+            }
+        };
+        match deleted {
+            Ok(()) => log.push(format!("{branch} deleted (was {})", twelve(&plan.tip))),
+            Err(e) => {
+                let Some(why) = taken_up() else {
+                    return by_hand(log, &format!("deleting {branch}"), e, &plan.deeds);
+                };
+                store.branches.extend(kept_as.map(|t| (branch.to_string(), t)));
+                if let Err(e) = store.save(git, &format!("keep {branch}")) {
+                    return by_hand(log, "recording the fold in the stack store", e, &plan.deeds);
+                }
+                log.push(format!("{branch} kept{why}"));
+            }
         }
-        log.push(format!("{branch} deleted (was {})", twelve(&plan.tip)));
     }
     let stops = |mut why: Vec<String>, wrong: Vec<String>| {
         why.extend(wrong);

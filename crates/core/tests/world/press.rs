@@ -1,0 +1,142 @@
+//! What a law of one press, a merge, a fold, a push, takes the cast with: others act around it, a clean-up follows, and
+//! both judges look at the two as one.
+
+use murdock_core::flow::Report;
+use murdock_core::forge::PrState;
+use murdock_core::stack::deed::Deed;
+use murdock_core::stack::effect::after_plan;
+use murdock_core::stack::{merge, sync_agreed, track};
+use proptest::prelude::*;
+
+use super::super::support::*;
+use super::World;
+use super::campaign::Judged;
+use super::cast::{Cast, When};
+use super::judge::{Found, plain, words};
+
+impl World {
+    /// `names` in a line on trunk, each with a file of its own, on origin and with a pull request. One of `clash` also
+    /// edits the line that the one under it edited.
+    pub fn line(&self, names: &[&str], clash: &[usize]) -> Vec<String> {
+        let Self { work, git, forge, .. } = self;
+        for (j, b) in names.iter().enumerate() {
+            let on = if j == 0 { "main" } else { names[j - 1] };
+            sh(work, &["checkout", "-q", "-b", b, on]);
+            adds(work, &format!("{b}-1"));
+            if clash.contains(&j) || clash.contains(&(j + 1)) {
+                commit(work, "same.txt", &format!("{b}\n"), &format!("{b}: the shared line"));
+            }
+            track(git, b, on).unwrap();
+        }
+        sh(work, &["checkout", "-q", "main"]);
+        murdock_core::stack::submit_all(git, &**forge, &asks_nobody(git)).unwrap();
+        for b in names {
+            forge.set_source_commit(b, &sh(work, &["rev-parse", b]));
+        }
+        names.iter().map(|b| b.to_string()).collect()
+    }
+
+    fn all(&self) -> (String, String, usize) {
+        (heads(&self.work), heads(&self.origin), self.forge.writes().len())
+    }
+}
+
+/// `plan` is read and `press` is made with `others` about, who act on `names`, and a sync comes after it. A press that is
+/// refused changes nothing, and with nobody about none is.
+pub fn pressed<P>(
+    w: &World,
+    names: &[String],
+    others: &Cast,
+    plan: impl Fn() -> anyhow::Result<P>,
+    press: impl FnOnce(&P) -> anyhow::Result<Report>,
+) -> Judged {
+    let scene = others.on(w, names);
+    let again = |agreed: &[Deed]| sync_agreed(&w.git, &*w.forge, agreed);
+    scene.half_done(|| again(&[]))?;
+    scene.now(When::BeforePlan);
+    let refused = |e: anyhow::Error| Report::ok(vec![format!("refused: {e:#}")]);
+    let was = w.all();
+    let plan = match plan() {
+        Ok(plan) => plan,
+        Err(e) => {
+            prop_assert!(!scene.is_calm() || !others.clutter.is_empty(), "refused with nobody about: {e:#}");
+            prop_assert_eq!(w.all(), was, "a plan changed something");
+            return Ok(words(&refused(e)));
+        }
+    };
+    prop_assert_eq!(w.all(), was, "a plan changed something");
+    scene.now(When::BeforePress);
+    let (before, was) = (scene.before(), w.all());
+    let ran = scene.during(|| press(&plan));
+    let late = scene.acts().late;
+    let report = match ran {
+        Ok(report) => report,
+        Err(e) => {
+            prop_assert!(!scene.is_calm() || !others.clutter.is_empty(), "refused with nobody about: {e:#}");
+            prop_assert!(late || w.all() == was, "it was refused and changed something: {e:#}");
+            refused(e)
+        }
+    };
+    scene.now(When::BeforeClean);
+    let mut found = scene.judge(&before, (&report, false), &again);
+    found.extend(goes_nowhere(w, &report));
+    Ok(found)
+}
+
+/// The stack up to `top` merges as `way` says, and what follows on a merge runs.
+pub fn merged(
+    w: &World,
+    names: &[String],
+    top: &str,
+    way: murdock_core::config::Commits,
+    others: &Cast,
+) -> Judged {
+    let (git, forge) = (&w.git, &*w.forge);
+    let plan = || {
+        let rows = infos(git, forge);
+        let plan = merge::plan_as(git, forge, &rows, top, way)?;
+        let after = after_plan(git, forge, &rows, &plan)?;
+        Ok((plan, after))
+    };
+    let landed = std::cell::RefCell::new(None);
+    let found = pressed(w, names, others, plan, |(plan, after)| {
+        let head = |id: u64| forge.all_now().into_iter().find(|p| p.id == id).unwrap();
+        let mut ran = merge::run(git, forge, plan)?;
+        let merged: Vec<u64> = plan.steps.iter().take(plan.landed(&ran)).map(|s| s.pr).collect();
+        let untrue: Vec<u64> =
+            merged.iter().copied().filter(|id| head(*id).state != PrState::Merged).collect();
+        *landed.borrow_mut() = Some((merged, untrue, ran.is_partial(), plan.steps.len()));
+        ran.extend(merge::sync_after(git, forge, &ran, &after.agreed)?);
+        Ok(ran)
+    })?;
+    if let Some((merged, untrue, partial, all)) = landed.into_inner() {
+        prop_assert!(untrue.is_empty(), "said to have merged, and the host has them open: {untrue:?}");
+        prop_assert!(partial || merged.len() == all, "{merged:?} of {all} with no word");
+    }
+    Ok(found)
+}
+
+/// One of my open pull requests that goes to a branch origin lacks, once every clean-up is done, with no word. A
+/// teammate's own is under **Open** in `docs/oracle.md`.
+fn goes_nowhere(w: &World, report: &Report) -> Vec<Found> {
+    let there = tips(&w.origin);
+    let said = sync_agreed(&w.git, &*w.forge, &[]).map(|r| {
+        let asks = r.asks.iter().map(Deed::says);
+        r.lines().into_iter().chain(asks).collect::<Vec<_>>().join("\n")
+    });
+    let said = report.lines().join("\n") + "\n" + &said.unwrap_or_default();
+    let open = w.forge.all_now().into_iter().filter(|p| p.state == PrState::Open && p.author_is_me);
+    let lost = open.filter(|p| !there.contains_key(&p.destination_branch));
+    // Where it goes is said for as long as that is so, by its number or the name of either branch.
+    let quiet = lost.filter(|p| {
+        ![format!("#{}", p.id), p.source_branch.clone(), p.destination_branch.clone()]
+            .iter()
+            .any(|n| said.contains(n))
+    });
+    quiet
+        .map(|p| Found {
+            kind: plain(&format!("#{} goes to a branch that is gone, and nothing says so", p.id)),
+            detail: format!("{} goes to {}\n{said}", p.source_branch, p.destination_branch),
+        })
+        .collect()
+}

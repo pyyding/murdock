@@ -6,3 +6,5 @@
 # everyone who runs the test benefits from these saved cases.
 cc 6d2da653f571cfd1340e22db36a9d3e0b7122a9774cc1fd5babb1cb94603007c # shrinks to sizes = [1, 1], edit = Some((1, true)), moved = false, dirty = false, side = false, narrow = true
 cc f075112227c1265283070e710f960fac9e1aa89bd65e1ac3036bfe85a10a140c # shrinks to sizes = [1, 1], edit = None, moved = false, dirty = true, side = false, narrow = false, above = false
+cc f18c1c1faed8985ef2e64098945a229562be0acd8fde98c21d5bd1f72857f157 # a pull request declined while its builds were waited for, which it did for half an hour
+cc 6fdae1106ad016af42f524469f3ebc172ddd5f2e25f235bab4fe3facae522ff4 # a commit made right after a restack read as a conflict, over a stack that was pushed

@@ -388,7 +388,9 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         return Ok(scene.judge(&before, (&report, true), &run));
     }
 
-    prop_assert!(report.asks.is_empty() || !scene.is_calm(), "it was told yes, and asks again: {:?}", report);
+    // One that somebody merged after that was shown is asked about for the first time.
+    let twice = report.asks.iter().any(|deed| scene.is_calm() || asked.asks.contains(deed));
+    prop_assert!(!twice || !scene.is_settled(&report), "it was told yes, and asks again: {:?}", report);
 
     prop_assert_eq!(strangers(), as_opened, "a stranger's pull request changed; {:?}", report);
 
@@ -483,16 +485,17 @@ fn syncs(c: Case, others: &Cast) -> Judged {
     }
 
     // Run again, it may note that a branch already holds its new parent (`heal`) or is kept, and no more.
-    if scene.is_calm() {
+    if scene.is_settled(&report) {
         let refs = || sh(work, &["for-each-ref", "refs/heads", "refs/remotes"]);
         let (before, calls) = (refs(), (forge.calls("decline"), forge.calls("update_pr_destination")));
         let again = run(&[]).unwrap();
         prop_assert!(again.stopped.is_none(), "{again:?}");
         let notes = |l: &String| {
-            // It says so again of one merged with a commit since, and moves nothing.
-            let since = fresh
-                && l.starts_with(&names[k])
-                && (l.ends_with("a new draft") || l.ends_with(": restacked"));
+            // It says so again of one that is closed with a commit since, and moves nothing.
+            let draft = |b: &str| {
+                again.done.iter().any(|d| d.starts_with(&format!("{b}: ")) && d.ends_with("a new draft"))
+            };
+            let since = l.ends_with("a new draft") || l.strip_suffix(": restacked").is_some_and(draft);
             let astray = l.starts_with('#') && l.contains(" goes to ");
             since || astray || l.ends_with("base updated")
         };
@@ -501,17 +504,19 @@ fn syncs(c: Case, others: &Cast) -> Judged {
             again.left.iter().all(|l| report.left.contains(l)),
             "it left more: {again:?}; {report:?}"
         );
-        prop_assert_eq!(refs(), before);
+        // Commits made by somebody on what had merged are put on its base by this one.
+        let puts_on = !scene.is_calm() && again.done.iter().any(|l| l.ends_with("a new draft"));
+        prop_assert!(puts_on || refs() == before, "it moved something: {again:?}; the first: {report:?}");
         prop_assert_eq!((forge.calls("decline"), forge.calls("update_pr_destination")), calls);
     }
     let found = scene.judge(&before, (&report, true), &run);
 
-    if let Some((his, state)) = his.filter(|_| scene.is_calm()) {
+    if let Some((his, state)) = his.filter(|_| scene.is_settled(&report)) {
         let went = submit_all(git, forge, &asks_nobody(git));
         let sent = sh(origin, &["log", "--all", "--author=bob@example.com", "--format=%s"]);
         let untold = went.as_ref().err().and_then(|e| e.downcast_ref::<PutsBack>());
         let about: Vec<u64> =
-            untold.iter().flat_map(|e| &e.0).map(|b| b.theirs.as_ref().unwrap().pr).collect();
+            untold.iter().flat_map(|e| &e.0).filter_map(|b| Some(b.theirs.as_ref()?.pr)).collect();
         prop_assert_eq!(about.contains(&his), state == PrState::Open, "{:?}", went);
         let known = about.iter().all(|id| *id == his || Some(*id) == stranger);
         prop_assert!(known, "asked about another: {went:?}");

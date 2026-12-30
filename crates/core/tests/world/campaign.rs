@@ -28,7 +28,12 @@ struct Count {
     not_drawn: usize,
     /// Each kind with how often, and the first of it: its seed line, the case, and what it was.
     kinds: BTreeMap<String, (usize, String, String)>,
+    /// The case each thread is at: its seed line and what was drawn.
+    at: BTreeMap<u64, (String, String)>,
 }
+
+/// How long a case may still take once the time is up. One that has not ended by then is counted as never ending.
+const GRACE: Duration = Duration::from_secs(30);
 
 /// Draws from `cases` for as long as `MURDOCK_OTHERS` says, "SECONDS THREADS FOLDER", and writes what was found there.
 /// Each case has a seed of its own, which is one line of the law's `.proptest-regressions`.
@@ -41,10 +46,10 @@ pub fn campaign<C: std::fmt::Debug + 'static>(cases: fn() -> BoxedStrategy<C>, l
     let from = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64;
     std::panic::set_hook(Box::new(|_| {}));
     let all: Arc<Mutex<Count>> = Arc::default();
-    std::thread::scope(|s| {
-        for t in 0..threads {
+    let run: Vec<_> = (0..threads)
+        .map(|t| {
             let all = all.clone();
-            murdock_core::work::spawn_scoped(s, "others", move || {
+            murdock_core::work::spawn("others", move || {
                 let mut own = [0u8; 32];
                 own[..8].copy_from_slice(&from.to_le_bytes());
                 own[8..16].copy_from_slice(&t.to_le_bytes());
@@ -57,6 +62,8 @@ pub fn campaign<C: std::fmt::Debug + 'static>(cases: fn() -> BoxedStrategy<C>, l
                     let mut runner = TestRunner::new_with_rng(Config::default(), rng);
                     let case = cases.new_tree(&mut runner).unwrap().current();
                     let drawn = format!("{case:?}");
+                    let hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
+                    all.lock().unwrap().at.insert(t, (format!("cc {hex}"), drawn.clone()));
                     let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| law(case)));
                     let found: Vec<(String, String)> = match went {
                         Ok(Ok(found)) => found.into_iter().map(|f| (f.kind, f.detail)).collect(),
@@ -74,7 +81,6 @@ pub fn campaign<C: std::fmt::Debug + 'static>(cases: fn() -> BoxedStrategy<C>, l
                             vec![(format!("panic: {}", plain(&said)), said)]
                         }
                     };
-                    let hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
                     let mut all = all.lock().unwrap();
                     all.cases += 1;
                     all.hit += usize::from(!found.is_empty());
@@ -84,10 +90,19 @@ pub fn campaign<C: std::fmt::Debug + 'static>(cases: fn() -> BoxedStrategy<C>, l
                         all.kinds.entry(kind).or_insert_with(first).0 += 1;
                     }
                 }
-            });
-        }
-    });
-    let all = all.lock().unwrap();
+                all.lock().unwrap().at.remove(&t);
+            })
+        })
+        .collect();
+    while run.iter().any(|r| !r.is_finished()) && Instant::now() < until + GRACE {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut all = all.lock().unwrap();
+    for (seed, drawn) in std::mem::take(&mut all.at).into_values() {
+        all.cases += 1;
+        all.hit += 1;
+        all.kinds.entry("it never ends".into()).or_insert((0, seed, drawn)).0 += 1;
+    }
     let mut out = format!(
         "{} cases in {seconds} s on {threads} threads, {} with something found, {} not drawn, {} acts, {} kinds\n",
         all.cases,

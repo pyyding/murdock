@@ -125,7 +125,7 @@ murdock branches
 | `draft` | the host holds it as a draft | |
 | `review requested` | a teammate's, waiting for you | Review |
 | `approved` | ready | Merge |
-| `1 commit not pushed` | you have commits the host does not | Push |
+| `1 commit not pushed` | you have commits the host does not, also when somebody deleted the branch there | Push |
 | `rewritten, not pushed` | you amended or rebased commits the host already has | Force push |
 | `1 commit not pushed · main has 3 new commits` | both. The push sends your commits as they are | Push. Preview rebase stands beside the news |
 | `needs restack` | the branch below moved | Restack |
@@ -183,7 +183,7 @@ If one of the pull requests on top is somebody else's, it moves only when you sa
 
 To give up all of it, pick **The whole stack** in the app, or add `--stack`. Every open pull request of the stack is declined, from the top down, and nothing changes its target. The work is then in no open pull request. If it stops halfway, run the same command again. Somebody else's in the stack stays open unless you tick it, or add `--theirs`.
 
-**Also delete … on origin** in the app, or `--delete-branches`, deletes the branches of what is declined. It is off until you pick it. The branches on your computer stay, so `git push origin BRANCH` brings one back. A branch stays on origin if it has a commit that yours lacks, if another open pull request needs it, or if others build on it. Murdock says which and why. If the host gave no answer, the command prints the `git push` that deletes it.
+**Also delete … on origin** in the app, or `--delete-branches`, deletes the branches of what is declined. It is off until you pick it. The branches on your computer stay, so `git push origin BRANCH` brings one back. A branch stays on origin if it has a commit that yours lacks, if another open pull request needs it, if others build on it, or if a teammate once had a pull request from it that was declined. Murdock says which and why. If the host gave no answer, the command prints the `git push` that deletes it.
 
 ## Sync
 
@@ -252,7 +252,7 @@ murdock fold
     <li><div><strong>Check the pair.</strong> Both pull requests must be yours. If #1 has merged, sync first. Check origin with <code>git ls-remote</code>.</div>
       <span><b>Stop</b> If a teammate removed a commit you still have, fold names it. The same goes for a commit you haven’t pulled.</span></li>
     <li><div><strong>Try the new stack.</strong> Check that #2 includes the latest #1. Use <code>git commit-tree</code> to join the changes, then try replaying #3.</div>
-      <span><b>Stop</b> If #2 needs a restack or #3 conflicts, no branch moves.</span></li>
+      <span><b>Stop</b> If #2 needs a restack, #3 conflicts, or a pull request would go to a branch that is not on origin, no branch moves.</span></li>
     <li><div><strong>Show the plan.</strong> It lists the branches that move and the pull requests that change. Comments and approvals on #2 stay there.</div>
       <span><b>Ask</b> After your yes, fold checks again. If the plan changed, it stops for another look.</span></li>
     <li><div><strong>Push first.</strong> Send #1 and the rebased #3 together with <code>git push --atomic</code>. A lease protects each branch.</div>

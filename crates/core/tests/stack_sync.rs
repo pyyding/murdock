@@ -916,7 +916,6 @@ fn pushed_plainly() -> Merged {
     family(&work, &git, [1; 5]);
     let (forge, origin) = (FakeForge::new(ProviderKind::Bitbucket), _t.path().join("origin.git"));
     forge.moves_refs(&origin);
-    forge.knows_its_branches();
     for (b, on) in &FAMILY[..3] {
         sh(&work, &["push", "-q", "origin", b]);
         forge.create_pr(&opens(b, on)).unwrap();
@@ -1048,7 +1047,6 @@ fn pushed_alone() -> Merged {
     let (_t, work, git) = repo();
     let (forge, origin) = (FakeForge::new(ProviderKind::Bitbucket), _t.path().join("origin.git"));
     forge.moves_refs(&origin);
-    forge.knows_its_branches();
     sh(&work, &["checkout", "-q", "-b", "alpha"]);
     adds(&work, "alpha-1");
     track(&git, "alpha", "main").unwrap();
@@ -1743,4 +1741,71 @@ fn a_base_that_a_merge_brings_up_is_said_to_stay_or_to_move_and_never_both() {
             assert!(stays[0].contains("you have uncommitted changes in mid.txt, in "), "{stays:?}");
         }
     }
+}
+
+/// Somebody deleted a branch in the middle on origin. The list offers a push of it and no restack, a restack of what is
+/// under it goes and says that it stays, and the step it names is one that goes.
+#[test]
+fn a_branch_deleted_on_origin_is_offered_nothing_that_is_refused() {
+    let m = pushed_plainly();
+    for b in ["alpha", "beta", "gamma"] {
+        push_branch(&m.git, b).unwrap();
+    }
+    sh(&m.origin, &["update-ref", "-d", "refs/heads/beta"]);
+    sh(&m.work, &["fetch", "-q", "--prune"]);
+    sh(&m.work, &["checkout", "-q", "alpha"]);
+    adds(&m.work, "more");
+    sh(&m.work, &["checkout", "-q", "main"]);
+    let row = row(&m.git, &m.forge, "beta").unwrap();
+    assert_eq!((row.says(), row.action()), ("1 commit not pushed".into(), Some(Action::Push)), "{row:?}");
+    let was = sh(&m.work, &["rev-parse", "beta"]);
+    let report = update(&m.git, &m.forge, "alpha").unwrap();
+    let line = "beta stays as it is here with gamma and delta: somebody deleted it on origin. Push beta to put it back there, \
+                which asks first, or decline #2";
+    assert_eq!(says(&report), [line]);
+    assert_eq!(sh(&m.work, &["rev-parse", "beta"]), was);
+    let why = update(&m.git, &m.forge, "beta").unwrap().stopped.unwrap().reason;
+    assert!(why.contains("or delete it here once no pull request is open from it"), "{why}");
+    m.forge.set_state("beta", PrState::Declined);
+    murdock_core::stack::delete_branch(&m.git, &m.forge, "beta").unwrap();
+}
+
+/// A clone that fetches trunk alone keeps no `origin/x` of what it pushed, which is no sign that somebody deleted it.
+#[test]
+fn a_clone_that_fetches_trunk_alone_calls_nothing_deleted() {
+    let m = pushed_plainly();
+    push_branch(&m.git, "beta").unwrap();
+    let gone = || row(&m.git, &m.forge, "beta").unwrap().facts.gone;
+    sh(&m.work, &["update-ref", "-d", "refs/remotes/origin/beta"]);
+    assert!(gone());
+    sh(&m.work, &["config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"]);
+    assert!(!gone());
+    sh(&m.work, &["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]);
+    assert!(gone());
+    sh(&m.work, &["config", "--add", "remote.origin.fetch", "^refs/heads/be*"]);
+    assert!(!gone());
+}
+
+/// What it was cut from is on trunk and in what it sits on by now, so only its own commit counts.
+#[test]
+fn a_clean_up_counts_only_what_is_nowhere_else() {
+    let m = pushed_plainly();
+    sh(&m.work, &["checkout", "-q", "gamma"]);
+    host_merges(&m, "alpha");
+    sync(&m.git, &m.forge).unwrap();
+    sh(&m.work, &["checkout", "-q", "main"]);
+    let store = Store::load(&m.git).unwrap();
+    assert_eq!(store.get("gamma").unwrap().parent, "beta");
+    // As it was before the sync, on what beta and alpha had then.
+    let mut store = store;
+    let old = sh(&m.work, &["rev-parse", "gamma@{1}"]);
+    sh(&m.work, &["update-ref", "refs/heads/gamma", &old]);
+    store.branches.get_mut("gamma").unwrap().base = sh(&m.work, &["rev-parse", "gamma~1"]);
+    store.save(&m.git, "as it was").unwrap();
+    sh(&m.work, &["branch", "-q", "-D", "delta"]);
+    sh(&m.origin, &["update-ref", "-d", "refs/heads/gamma"]);
+    m.forge.set_state("gamma", PrState::Declined);
+    let report = murdock_core::stack::clean_up(&m.git, &m.forge, &["gamma".into()]).unwrap();
+    let said = says(&report);
+    assert!(said.len() == 1 && said[0].contains("1 commit on it is nowhere else: "), "{said:?}");
 }

@@ -25,9 +25,13 @@
 //! where a push goes over what is there by then; where a fold moves here before its push, sends its parent first,
 //! does not mind what became of the folded one, or does not ask after it. That it reads the branches here again
 //! is held by `oracle_stack_exact`.
+//!
+//! And: a restack, a merge of trunk into a branch, or a push of all or of what is under one, with the cast of `world/` about, passes both of its judges, and so does the
+//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
+mod world;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -517,7 +521,7 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
         }
         prop_assert!(same || said.contains(b) || mate.late.contains(*b), "{b} is not named: {said}");
         // One that they deleted is no failure, and it is said with what sits on it.
-        let is_told = report.stopped.is_some() || report.left.iter().any(|l| l.says.contains(b));
+        let is_told = report.stopped.is_some() || report.left.iter().any(|l| l.typed().contains(b));
         prop_assert!(same || is_told || mate.late.contains(*b), "{b}: {said}");
     }
     Ok(())
@@ -530,4 +534,80 @@ proptest! {
     fn what_somebody_else_does_there_is_neither_undone_nor_lost(c in case()) {
         presses(&c)?;
     }
+}
+
+fn around() -> BoxedStrategy<(ProviderKind, Press, world::Cast)> {
+    let press = vec![
+        Press::Restack,
+        Press::MergeIn,
+        Press::Push(Push::All, false),
+        Press::Push(Push::UpToDelta, false),
+    ];
+    (prop::sample::select(ProviderKind::ALL.to_vec()), prop::sample::select(press), world::cast()).boxed()
+}
+
+fn with_others((host, press, others): (ProviderKind, Press, world::Cast)) -> world::campaign::Judged {
+    let w = world::World::new(host);
+    let names = w.line(&["alpha", "beta", "gamma"], &[]);
+    let (git, forge) = (&w.git, &*w.forge);
+    match press {
+        Press::Push(..) => {
+            sh(&w.work, &["checkout", "-q", "gamma"]);
+            adds(&w.work, "here-gamma");
+            sh(&w.work, &["checkout", "-q", "main"]);
+        }
+        _ => {
+            puts_on(&w.origin, "main", "trunk");
+            sh(&w.work, &["fetch", "-q", "origin"]);
+        }
+    }
+    let lines = |r: Report<murdock_core::stack::Submitted>| Report {
+        stopped: r.stopped,
+        ..Report::ok(murdock_core::stack::said::push_lines(&r.done))
+    };
+    world::press::pressed(
+        &w,
+        &names,
+        &others,
+        || Ok(()),
+        |()| match press {
+            Press::Restack => update(git, forge, "alpha"),
+            Press::MergeIn => sync_pr(git, forge, "alpha", SyncHow::Merge, None),
+            Press::Push(Push::All, _) => submit_all(git, forge, &asks_nobody(git)).map(lines),
+            _ => submit_up_to(git, forge, "gamma", false, &asks_nobody(git)).map(lines),
+        },
+    )
+}
+
+/// `just others`.
+#[test]
+fn others_around_a_restack_or_a_push() {
+    world::campaign::campaign(around, with_others);
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 16, ..oracle::config() })]
+
+    /// Any of the shared cast around a restack, a merge of trunk or a push, for the two judges of `world/judge.rs`.
+    #[test]
+    fn a_restack_or_a_push_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
+        world::campaign::holds(with_others(c))?;
+    }
+}
+
+#[test]
+#[ignore = "docs/oracle.md, Open: Taken off, merged, deleted, and pushed again"]
+fn a_push_after_the_merge_asks_about_what_was_taken_off_before_it() {
+    let w = world::World::new(ProviderKind::Bitbucket);
+    w.line(&["alpha"], &[]);
+    sh(&w.work, &["checkout", "-q", "alpha"]);
+    adds(&w.work, "mine");
+    sh(&w.work, &["checkout", "-q", "main"]);
+    submit_all(&w.git, &*w.forge, &asks_nobody(&w.git)).unwrap();
+    sh(&w.origin, &["update-ref", "refs/heads/alpha", "alpha~1"]);
+    w.forge.set_source_commit("alpha", &sh(&w.origin, &["rev-parse", "alpha"]));
+    merges(&w.origin, &w.forge, "alpha");
+    sh(&w.origin, &["update-ref", "-d", "refs/heads/alpha"]);
+    let went = submit_all(&w.git, &*w.forge, &asks_nobody(&w.git));
+    assert!(went.unwrap_err().is::<PutsBack>());
 }

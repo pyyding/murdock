@@ -1096,10 +1096,12 @@ impl Forge for GitLab {
             ..filter.clone()
         };
         let asks = but_answers != *filter;
+        let head =
+            filter.head.as_ref().map(|b| format!("&source_branch={}", urlencode(b))).unwrap_or_default();
         let (mut out, mut unasked) = (Vec::new(), Vec::new());
         for page in 1..=MAX_PAGES {
             let value = self.get(&format!(
-                "{}/merge_requests?state={state}&order_by=updated_at&sort=desc&per_page=100&page={page}",
+                "{}/merge_requests?state={state}{head}&order_by=updated_at&sort=desc&per_page=100&page={page}",
                 self.project()
             ))?;
             let items = value.as_array().context("GitLab list was not an array")?;

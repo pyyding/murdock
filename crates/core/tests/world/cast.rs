@@ -152,6 +152,7 @@ pub(super) struct Acts {
     pub about: BTreeSet<String>,
     pub trunk: bool,
     pub retargeted: bool,
+    pub declined: bool,
     /// The files somebody put on a branch at origin, or took off it.
     pub on: Vec<(String, String)>,
     pub off: Vec<(String, String)>,
@@ -233,6 +234,7 @@ impl Actor {
                     return;
                 }
                 self.forge.set_state(&b, PrState::Declined);
+                self.acts.lock().unwrap().declined = true;
             }
             Does::OpensOnto => {
                 let name = format!("carols-{n}");
@@ -459,6 +461,8 @@ impl Scene<'_> {
                 }
                 sh(work, &["checkout", "-q", &was]);
                 let head = Some(sh(origin, &["rev-parse", "old"]));
+                // Where a build has to be done first, it was.
+                (0..5).for_each(|_| drop(forge.builds(forge.pr("old").id)));
                 let how = MergeRequest { strategy: MergeStrategy::Squash, head, ..Default::default() };
                 forge.merge(forge.pr("old").id, &how).unwrap();
             }

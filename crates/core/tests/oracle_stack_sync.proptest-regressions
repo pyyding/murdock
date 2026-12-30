@@ -16,3 +16,10 @@ cc a2b785ba1153a12e0d3a231c2d984fb2dce07eab790124f37d2b623d96fd2935 # somebody d
 cc 693ccae33bd55c754da5d47d94981cdd57e87611cd723866a0d82d3abb161408 # somebody declined in the middle, so it stopped before the rest
 cc 2ec37fa94299565576459d6c47036676de0a1b739339c04849a9e53c710dff62 # two that stopped by themselves, said in one stop by the next
 cc 8c3a2570d0f2161cb11b99ac36dd3e82507622b0788153503506deb601587be6 # my commit was pushed away before the merge, and its only copy would go with its branch
+cc c51966e9ce300a446413c432b0d10fad687be076cfd79db2f409ad35819e3581 # a push would put back a branch somebody deleted, which is no pull request of a teammate
+cc 8d345bcfc187bfdefd60c61d579452cc75f5215843108d8c8372b07e3802ffdd # one declined with a commit since is said again
+cc b04a84d2b95022457e8385374c05b40610aa7ea3566e329b3f76a35f744e0e83 # restacked twice, as its draft is said by the second alone
+cc c724f062a5599d7b8c5c4e3a20b7bac6c015d7e2005e0a48112a0c648c2ee571 # a commit made on what had merged is put on its base by the next
+cc c0bc69cd7445e03e9763e5a884565fc9f78432bfa6a2f71c4c3639aa55d783f5 # one merged after the plan is asked about for the first time
+cc b4f029b9fdfb3e28cc5ac4fb7a9bffd698efc9180338c4a41e47a75735584e2e # deleted on origin, and landed once what it sat on went
+cc 16b3593f9992184f8929554479ae4ec2f9317d497e6e788cfdeede9ba4132e0d # one declined elsewhere is looked at once what it sat on went

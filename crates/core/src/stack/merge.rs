@@ -2128,8 +2128,8 @@ impl Run<'_> {
             marks,
             Some(&shown),
         );
-        // Git may have refused a move that was to be made.
-        going.retain(|m| self.git.rev_parse(&m.branch).is_ok_and(|now| now == m.to));
+        // Git may have refused a move that was to be made. One with a commit since did move.
+        going.retain(|m| self.git.is_ancestor(&m.to, &m.branch));
         stands.extend(going.into_iter().map(|m| (m.branch, m.to)));
         let restacked = restacked.map_err(|e| format!("{e:#}"))?;
         if let Some(why) = asked {
@@ -2415,6 +2415,20 @@ impl Ready {
                         BUILDS_START.as_secs() / 60
                     ),
                     _ => {}
+                }
+            }
+            // Its head moves no more, and no build of it lets anything merge.
+            match pr.as_ref().map(|p| p.state) {
+                Ok(PrState::Declined | PrState::Superseded) => anyhow::bail!("it was declined meanwhile"),
+                Ok(PrState::Merged) => anyhow::bail!("it merged meanwhile; look at it and Merge again"),
+                _ => {}
+            }
+            // The host never shows a commit of a branch that is gone. Right after a push it is only late.
+            let ours = pr.as_ref().is_ok_and(|p| !p.from_fork);
+            if !at && ours && start.elapsed() >= builds_poll() {
+                let there = git.remote_heads("origin", &[&step.branch]);
+                if there.is_ok_and(|there| !there.contains_key(&step.branch)) {
+                    anyhow::bail!("somebody deleted {} on origin meanwhile", step.branch);
                 }
             }
             if start.elapsed() > BUILDS_TIMEOUT {

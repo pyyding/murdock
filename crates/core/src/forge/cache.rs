@@ -1625,6 +1625,10 @@ impl Forge for Cached {
         self.host(Action::Builds, |f| f.built_before(id, sha))
     }
 
+    fn declined_from(&self, branch: &str) -> Result<Vec<PullRequest>> {
+        self.host(Action::ReadPrs, |f| f.declined_from(branch))
+    }
+
     fn commits_of(&self, id: u64) -> Result<Vec<String>> {
         self.host(Action::ReadPrs, |f| f.commits_of(id))
     }

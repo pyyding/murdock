@@ -1570,6 +1570,12 @@ pub trait Forge: Send + Sync {
         prs.truncate(limit);
         Ok(prs)
     }
+    /// The declined ones from `branch` of this repository. A decline deletes a branch on this answer.
+    fn declined_from(&self, branch: &str) -> Result<Vec<PullRequest>> {
+        let declined = filter::Filter::of_states(&[filter::Status::Declined]);
+        let filter = filter::Filter { head: Some(branch.to_string()), ..declined };
+        Ok(self.list_prs(&filter, 50)?.into_iter().filter(|p| !p.from_fork).collect())
+    }
     /// In any state: an open one first, else the most recently updated.
     fn pr_for_branch(&self, branch: &str) -> Result<Option<PullRequest>>;
     fn prs_for_branches(&self, branches: &[&str]) -> Result<HashMap<String, PullRequest>> {

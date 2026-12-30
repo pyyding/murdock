@@ -6,10 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use super::{NotDone, Plan, declined, still_open, stopped, unanswered};
 use crate::brand::CLI;
 use crate::flow::{Left, Report};
-use crate::forge::filter::{Filter, Status};
 use crate::forge::{Forge, PrState, ProviderKind, PullRequest};
 use crate::git::journal::{self, Told};
-use crate::git::{Git, twelve};
+use crate::git::{Git, TakenOff, twelve};
 use crate::progress;
 use crate::stack::bases::{Keep, Stays};
 use crate::stack::plan::title;
@@ -187,9 +186,13 @@ pub(super) fn on_origin(
             }
             None => {}
         }
-        match holds(git, &one.branch, at) {
-            Ok(()) => There::At(at.clone()),
-            Err(why) => There::Stays(why.into()),
+        if let Err(why) = holds(git, &one.branch, at) {
+            return There::Stays(why.into());
+        }
+        match was_theirs(forge, one) {
+            Ok(None) => There::At(at.clone()),
+            Ok(Some(was)) => There::Stays(format!("{} was from it", One::of(&was).named())),
+            Err(_) => There::Stays(format!("{} could not say whose it is", forge.kind().label())),
         }
     };
     // Each may ask the host.
@@ -205,6 +208,15 @@ pub(super) fn on_origin(
         }
     }
     Origin::Read(read)
+}
+
+/// Somebody else's declined one from the branch of one of mine. A run that stopped half way may have declined it, and
+/// said that the branch stays as theirs.
+fn was_theirs(forge: &dyn Forge, one: &One) -> Result<Option<PullRequest>> {
+    if one.theirs.is_some() {
+        return Ok(None);
+    }
+    Ok(forge.declined_from(&one.branch)?.into_iter().find(|p| !p.author_is_me))
 }
 
 /// Whether the branch here has all that origin has of it at `at`, so that nothing is lost there.
@@ -518,18 +530,13 @@ fn take_off(
     holds(git, branch, at).map_err(|why| kept(why.into()))?;
     let went =
         progress::run(title::delete_on_origin(branch), || git.delete_remote_branch("origin", branch, at));
-    let Err(e) = went else { return Ok(()) };
-    match git.remote_heads("origin", &[branch]) {
-        Ok(there) => match there.get(branch) {
-            // Only the answer was lost.
-            None => {
-                git.forget_remote_branch("origin", branch);
-                Ok(())
-            }
-            Some(now) if now != at => Err(kept("somebody pushed to it since".into())),
-            Some(_) => Err(kept(format!("origin did not take it: {e:#}"))),
-        },
-        Err(_) => Err(unanswered(format!("origin gave no answer, and it may be gone by now: {e:#}"))),
+    match went.err().map(|e| git.became_of(e, ("origin", branch, at))) {
+        None | Some(TakenOff::Gone) => Ok(()),
+        Some(TakenOff::Moved) => Err(kept("somebody pushed to it since".into())),
+        Some(TakenOff::Refused(e)) => Err(kept(format!("origin did not take it: {e:#}"))),
+        Some(TakenOff::NotKnown(e)) => {
+            Err(unanswered(format!("origin gave no answer, and it may be gone by now: {e:#}")))
+        }
     }
 }
 
@@ -580,16 +587,14 @@ pub fn goes_on(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) 
             }
             [] => {
                 // The run declined that one too.
-                let filter = Filter { head: Some(at.clone()), ..Filter::of_states(&[Status::Declined]) };
-                let declined = forge.list_prs(&filter, 10);
+                let declined = forge.declined_from(&at);
                 sure &= declined.is_ok();
                 let declined = declined.unwrap_or_default();
-                let declined = || declined.iter().filter(|p| !p.from_fork && p.source_branch == at);
-                let why = declined().next().and_then(|one| ends(one.id));
+                let why = declined.first().and_then(|one| ends(one.id));
                 sure &= !matches!(why, Some(Stays::NotKnown(_)));
-                if why != Some(Stays::Base) && declined().next().is_some() {
+                if why != Some(Stays::Base) && !declined.is_empty() {
                     others.extend(on(&at));
-                    ways.extend(declined().map(|p| p.destination_branch.clone()));
+                    ways.extend(declined.iter().map(|p| p.destination_branch.clone()));
                     ways.sort();
                     ways.dedup();
                     sure &= ways.len() == 1;

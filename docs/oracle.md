@@ -64,7 +64,11 @@ nobody touched, and two judges hold the rest: *outcome* (no work gone, nothing b
 clutter as it lay) and *said* (no words of git, each thing that stays said once and with a step, a second clean-up
 quiet, and the step a line names clears it: the judge does it). `just others 10m` draws for that long outside the
 check, counts what it finds by kind and gives a seed line for each; with `keep` those go into the law's
-`.proptest-regressions`.
+`.proptest-regressions`. A case that has not ended half a minute after the time is up is counted as one that never ends.
+
+A merge, a fold, a rename, a restack and a push take the cast through `world/press.rs`: the plan writes nothing, a press
+that is refused changed nothing, a merge calls merged what the host merged, and a clean-up follows, which the judges
+take with it.
 
 ## Laws
 
@@ -204,6 +208,23 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
   rewrite oracle's, to hold.
 
 ## Open
+
+- **A teammate's pull request onto a branch that a merge deletes** (2026-12-30): theirs goes to `b0`, and `b0` merges on
+  Bitbucket, which deletes it with the merge and moves nobody's. Theirs then goes to a branch that is not there, and
+  nothing says so. By `stack-merge.md` no merged branch goes under an open pull request, which only GitHub's way keeps.
+  For keeping `b0`: that rule, everywhere. Against: the window says "Delete" of it. The laws look at mine alone.
+  `core/tests/oracle_stack_merge.rs`, `no_teammates_pull_request_is_left_on_a_branch_that_a_merge_deleted` (ignored).
+
+- **Taken off, merged, deleted, and pushed again** (2026-12-30): a teammate took my commit off a branch on origin, it
+  merged without that and was deleted there. A push of it here opens a new pull request with that commit and does not
+  ask. For asking: what somebody took off never goes back unasked. Against: the branch has merged, and the push is a new
+  start. The laws take the new pull request as the word for it. `core/tests/oracle_stack_teammate.rs`,
+  `a_push_after_the_merge_asks_about_what_was_taken_off_before_it` (ignored).
+
+- **A clean-up over a base that others build on** (2026-12-30): it lets go of the base's record, so that what sat under
+  it is only looked at by the next one, and an offer to close one that went in with that base is not made again. Nothing
+  is lost. The judge gives it that second run. `core/tests/oracle_stack_gone.rs`,
+  `one_clean_up_is_enough_over_a_base_that_others_build_on` (ignored).
 
 - **A base that was tracked by hand** (2026-12-27): somebody ran `track develop main`, `develop` merged before, and it
   merges again. By `stacking-model.md` 17 the store's own link comes first, so it goes as a parent in a stack does,

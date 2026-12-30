@@ -93,6 +93,15 @@ impl Scene<'_> {
         found
     }
 
+    /// Nobody acted since the press began and it did the whole of it, so another one right after does nothing. The
+    /// ones excused are those of [`Self::said`], where the next one does the rest.
+    pub fn is_settled(&self, report: &Report) -> bool {
+        let acts = self.acts();
+        let more = |l: &String| l.contains("brought up to origin") || l.ends_with("done already");
+        let took_off = !acts.off.is_empty() || acts.retargeted || acts.declined;
+        !acts.late && !took_off && report.stopped.is_none() && !report.done.iter().any(more)
+    }
+
     fn outcome(&self, before: &Before, report: &Report) -> Vec<Found> {
         let mut out = Vec::new();
         let told = report.lines().join("\n");
@@ -119,21 +128,29 @@ impl Scene<'_> {
             }
         }
         let store = self.store();
+        // One that merged and is sent again on purpose gets a pull request of its own.
+        let opened = |b: &String| {
+            let last = self.w.forge.all_now().into_iter().rfind(|p| p.source_branch == *b && !p.from_fork);
+            acts.deleted.contains(b) && last.is_some_and(|p| told.contains(&format!("Opened #{} ", p.id)))
+        };
         for (b, f) in &acts.off {
             let under = store.ancestors(b).into_iter().chain(["main".to_string()]);
             let has = |b: &String| there_has.get(b).is_some_and(|all| all.contains(f));
-            if has(b) && !under.into_iter().any(|u| has(&u)) {
+            if has(b) && !opened(b) && !under.into_iter().any(|u| has(&u)) {
                 hold("what somebody took off is back on origin", format!("{f} on {b}"));
             }
         }
-        for b in acts.deleted.iter().filter(|b| there.contains_key(*b)) {
+        for b in acts.deleted.iter().filter(|b| there.contains_key(*b) && !opened(b)) {
             hold("a branch that somebody deleted is on origin again", b.clone());
         }
         for (b, at) in &there {
             let ours = before.origin.get(b) != Some(at) && acts.left.get(b) != Some(at);
-            let id =
-                self.w.forge.all_now().iter().rfind(|p| p.source_branch == *b).map(|p| format!("#{} ", p.id));
-            if ours && b != "main" && !told.contains(b.as_str()) && !id.is_some_and(|id| told.contains(&id)) {
+            let named = self.w.forge.all_now().iter().rfind(|p| p.source_branch == *b).is_some_and(|p| {
+                let of = format!("#{}", p.id);
+                told.match_indices(&of)
+                    .any(|(at, _)| !told[at + of.len()..].starts_with(|c: char| c.is_numeric()))
+            });
+            if ours && b != "main" && !told.contains(b.as_str()) && !named {
                 hold("a branch of origin moved with no word", b.clone());
             }
         }
@@ -209,16 +226,24 @@ impl Scene<'_> {
         }
         // One that stopped is followed by one that does the rest. The commits a merge put on a base here, or somebody on what had merged, are looked at by the next one. So is
         // what somebody took off a branch under one that went, what they declined before this could, and one that a
-        // child took along while its own pull request goes elsewhere.
-        let took_off = !self.acts().off.is_empty() || self.acts().retargeted;
+        // child took along while its own pull request goes elsewhere. What sat under a base is looked at once that has no
+        // record any more.
+        let acts = self.acts();
+        let took_off = !acts.off.is_empty() || acts.retargeted || acts.declined;
+        drop(acts);
+        // One deleted on origin may read as landed once what it sat on went.
+        let deleted = |r: &Report| r.left.iter().any(|l| l.says.starts_with("Somebody deleted "));
+        let went = |l: &str| l.ends_with("merged, branch deleted");
         let (mut was, mut quiet) = (all(), None);
         for _ in 0..3 {
             let Some(next) = run("a second clean-up", &mut out) else { return out };
             let more =
                 last.done.iter().any(|l| l.contains("brought up to origin") || l.ends_with("done already"))
                     || (all() != was
-                        && (last.stopped.is_some() || next.done.iter().any(|l| l.contains("a new draft"))))
-                    || (took_off && last.done.iter().any(|l| l.ends_with("merged, branch deleted")));
+                        && (last.stopped.is_some()
+                            || last.left.iter().any(|l| l.says.contains("others build on it"))
+                            || next.done.iter().any(|l| l.contains("a new draft"))))
+                    || ((took_off || (all() != was && deleted(&last))) && last.done.iter().any(|l| went(l)));
             if !more {
                 quiet = Some(next);
                 break;
@@ -242,11 +267,21 @@ impl Scene<'_> {
             l.starts_with('#') && l.contains(" goes to ")
                 || l.ends_with("base updated")
                 || l.contains("a new draft")
+                || l.strip_suffix(": restacked").is_some_and(|b| {
+                    let mut all = last.done.iter().chain(&quiet.done);
+                    all.any(|d| d.starts_with(&format!("{b}: ")) && d.contains("a new draft"))
+                })
+                || l.contains(", which is gone. With ")
         };
+        for l in quiet.done.iter().filter(|l| last.done.contains(l) && !still(l)) {
+            out.push(Found { kind: format!("a second clean-up does again: {}", plain(l)), detail: both() });
+        }
         // One that stays may do so for another reason by now.
         let stays = |l: &String| {
             let mut of = quiet.left.iter().filter(|q| q.typed() == *l);
-            of.any(|q| last.left.iter().any(|was| was.branch == q.branch))
+            // Nor is it where origin has it once the last one restacked it here.
+            let moved = |b: &str| last.done.contains(&format!("{b}: restacked"));
+            of.any(|q| moved(&q.branch) || last.left.iter().any(|was| was.branch == q.branch))
         };
         // Two that stopped by themselves may stop in one by now: each is not restacked for the same reason.
         let was_stopped = last.stopped.as_ref().map(|s| s.reason.replace('\n', ". ")).unwrap_or_default();
@@ -317,7 +352,7 @@ fn names_a_step(line: &str) -> bool {
 }
 
 /// What is wrong with the words of one report by themselves.
-fn words(report: &Report) -> Vec<Found> {
+pub(super) fn words(report: &Report) -> Vec<Found> {
     let mut out = Vec::new();
     for l in report.lines().iter().filter(|l| GITS_WORDS.iter().any(|w| l.contains(w))) {
         out.push(Found { kind: format!("git's own words: {}", plain(l)), detail: l.clone() });

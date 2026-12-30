@@ -655,14 +655,15 @@ impl GitHub {
         Ok(out)
     }
 
-    /// Every one there is from `branch` of this repository.
-    fn of_branch(&self, branch: &str, state: &str) -> Result<Option<PullRequest>> {
+    fn all_of_branch(&self, branch: &str, state: &str) -> Result<Vec<Value>> {
         let head = format!("{}:{branch}", self.repo.workspace);
         let encoded = head.replace(':', "%3A").replace('/', "%2F");
-        let list = self.pages(&format!(
-            "{}/pulls?state={state}&head={encoded}&sort=updated&direction=desc",
-            self.root()
-        ))?;
+        self.pages(&format!("{}/pulls?state={state}&head={encoded}&sort=updated&direction=desc", self.root()))
+    }
+
+    /// Every one there is from `branch` of this repository.
+    fn of_branch(&self, branch: &str, state: &str) -> Result<Option<PullRequest>> {
+        let list = self.all_of_branch(branch, state)?;
         let Some(raw) = list.into_iter().find(|v| self.parse_pr(v, &[]).is_of(branch)) else {
             return Ok(None);
         };
@@ -1444,6 +1445,15 @@ impl Forge for GitHub {
         };
         let mut all = of("/commits/nodes", "commit").chain(of("/timelineItems/nodes", "beforeCommit"));
         Ok(all.any(|c| c.get("statusCheckRollup").is_some_and(Value::is_object)))
+    }
+
+    /// Its list of all closed ones has no end.
+    fn declined_from(&self, branch: &str) -> Result<Vec<PullRequest>> {
+        let all = self.all_of_branch(branch, "closed")?;
+        let all = all.iter().map(|v| self.parse_pr(v, &[]));
+        Ok(all
+            .filter(|p| p.state == PrState::Declined && p.source_branch == branch && !p.from_fork)
+            .collect())
     }
 
     fn commits_of(&self, id: u64) -> Result<Vec<String>> {
