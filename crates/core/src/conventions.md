@@ -15,8 +15,12 @@ and 6, a line each.
    buildContextualThreadOptions and the sidebar's seed-context machinery."
    But: "My 'new worktree' default was ignored when starting a thread on an existing worktree.
    Now the configured defaults always apply."
-2. **A before/after table**, when two or more cases changed: a row for each case someone can see, eight
-   at most. For a change no user sees, what a developer or the log sees, or no table.
+2. **Before and after, shown the way it is seen.**
+   - Something on a screen: pictures, or a short recording where it moves. Add them to the pull request
+     as artifacts, not as links in the text, and look at each one first. No table that describes a screen.
+   - An API, a command, a log or a rule, when two or more cases changed: a table, a row for each case,
+     eight at most.
+   - Neither, when the sentences above already say it.
 3. **Cause.** For a bug: why it happened, in two to four sentences. Say so if it is a guess.
 4. **For the reviewer.** Only if something is risky, surprising or left out on purpose.
 5. **`## Verification`.** One to three bullets: what was really run on this change, against what, and
@@ -30,9 +34,11 @@ When <situation>, <what went wrong for the user>.
 
 Now <what happens instead>.
 
+<for an API, a command or a rule with several cases; a screen has pictures instead>
+
 | Case | Before | After |
 |---|---|---|
-| <what someone does> | <what they got> | <what they get> |
+| <what is asked> | <what came back> | <what comes back> |
 
 **Cause.** <why it happened, and what the change does about it>
 
@@ -52,6 +58,3 @@ Now <what happens instead>.
 - the history of the branch: rebases, review rounds, earlier attempts;
 - that the test suite, lint, type checks or builds pass: that is CI's to say;
 - secrets, private links and addresses, and the names of customers or users.
-
-Before and after pictures go with the pull request as artifacts, not as links in the text. Look at
-each one first.
