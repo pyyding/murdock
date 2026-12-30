@@ -1,20 +1,22 @@
 //! Law: a row is marked as a base where another row lands on it and it has more than `MAX_STACK_RUN` commits that
-//! no other branch has, and nowhere else.
+//! no other branch has, unless it was tracked by hand and has one stacked on it, and
+//! nowhere else.
 //!
 //! Source: `docs/stacking-model.md` 21.
 //! Domain: up to five branches, each cut from trunk or from any before it, of a few commits or about the limit, some
 //! with another merged in, pushed or not, landed on trunk here, on origin or on neither; tracked or with an open
-//! pull request.
+//! pull request, which a sync took into the record or not yet.
 //! Reference: git asked for each branch alone (`Git::holds`).
 //! Production path: the list (`stack::branch_states`), which does not ask where commits over trunk settle it.
-//! Prove it rejects: it fails when a branch that trunk holds is not asked for either, and when the limit is one off.
+//! Prove it rejects: it fails when a branch that trunk holds is not asked for either, when the limit is one off, and when
+//! what is stacked here is not looked at.
 
 mod oracle;
 mod support;
 
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, ProviderKind};
-use murdock_core::stack::{Store, branch_states, state::MAX_STACK_RUN, track};
+use murdock_core::stack::{Store, adopt, branch_states, state::MAX_STACK_RUN, track};
 use proptest::prelude::*;
 use std::fmt::Write as _;
 use support::*;
@@ -117,12 +119,18 @@ proptest! {
                 forge.create_pr(&opens(&name, &parent)).unwrap();
             }
         }
-        let rows = branch_states(&git, &forge, &Store::load(&git).unwrap(), &[]).unwrap();
+        if of[0].pushed {
+            adopt(&git, &forge).unwrap();
+        }
+        let store = Store::load(&git).unwrap();
+        let rows = branch_states(&git, &forge, &store, &[]).unwrap();
         prop_assert!(rows.len() >= of.len(), "{rows:?}");
         for row in &rows {
             let landed_on = rows.iter().any(|r| r.parent.as_ref() == Some(&row.branch));
             let own = git.holds(&row.branch).unwrap().own;
-            prop_assert_eq!(row.base, landed_on && own > MAX_STACK_RUN, "{} has {} of its own", &row.branch, own);
+            let by_hand = |b: &String| store.get(b).is_some_and(|t| !t.adopted);
+            let linked = by_hand(&row.branch) && store.branches.values().any(|t| t.parent == row.branch);
+            prop_assert_eq!(row.base, landed_on && !linked && own > MAX_STACK_RUN, "{} has {} of its own", &row.branch, own);
         }
     }
 }

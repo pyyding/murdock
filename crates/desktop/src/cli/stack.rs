@@ -150,6 +150,7 @@ pub(super) fn stack_cmd(args: &Args) -> Result<()> {
     let of_root = match *root == git.trunk()? {
         _ if entries[0].parent_gone => "  (gone)",
         true => "",
+        false if store.is_tracked(root) => "  (a base: a stack ends here)",
         false => "  (not tracked)",
     };
     println!("{root}{of_root}");

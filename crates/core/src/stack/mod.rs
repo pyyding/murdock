@@ -567,12 +567,13 @@ pub fn stack_of(git: &Git, store: &Store, branch: &str) -> Result<Vec<StackEntry
     let current = git.current_branch().unwrap_or_default();
     let mut names = store.ancestors(branch);
     // One that is gone, and what it sat on, is no part of the stack any more.
-    let left = names.iter().rposition(|b| !gone::there(git, b)).map_or(0, |at| at + 1);
+    let ends = |b: &str| state::ends_by_length(git, store, b);
+    let left = names.iter().rposition(|b| !gone::there(git, b) || ends(b)).map_or(0, |at| at + 1);
     names.drain(..left);
     names.push(branch.to_string());
     for b in store.descendants(branch).into_iter().filter(|b| gone::there(git, b)) {
-        // What sat on one that is gone is a stack of its own.
-        if store.get(&b).is_some_and(|t| names.contains(&t.parent)) {
+        // What sat on one that is gone is a stack of its own, and so is what sits on a base.
+        if store.get(&b).is_some_and(|t| names.contains(&t.parent) && !ends(&t.parent)) {
             names.push(b);
         }
     }
@@ -1620,6 +1621,9 @@ impl Stackable for LocalPr {
     }
     fn updated_sort_key(&self) -> &str {
         &self.updated
+    }
+    fn is_linked(&self) -> bool {
+        self.parent.is_some()
     }
 }
 

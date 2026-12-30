@@ -109,15 +109,22 @@ impl Session {
         self.dirs.as_ref().and_then(|d| crate::git::worked_at(&d.git_dir, &d.common_dir))
     }
 
-    /// One number for where everything is that the rows go by, here and on origin.
+    /// One number for where everything is that the rows go by, here, on origin and in the record.
     pub fn tips(&self) -> Option<u64> {
-        self.tips_over(&self.git.as_ref()?.refs().ok()?)
+        let record = self.record_tip();
+        self.tips_over(&self.git.as_ref()?.refs().ok()?, record)
     }
 
-    pub fn tips_over(&self, refs: &crate::git::Refs) -> Option<u64> {
+    pub fn record_tip(&self) -> Option<String> {
+        self.git.as_ref()?.data_ref_tip(crate::brand::DATA_REF)
+    }
+
+    /// `record`: its `record_tip` before what goes by it was read, so that one written meanwhile is news.
+    pub fn tips_over(&self, refs: &crate::git::Refs, record: Option<String>) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let told = std::collections::BTreeSet::from_iter(self.told_by_origin(self.git.as_ref()?).ok()?);
         let mut all = std::hash::DefaultHasher::new();
+        record.hash(&mut all);
         for b in &told {
             (b, refs.head(b).map(|tip| &tip.sha), refs.origin.get(b)).hash(&mut all);
         }

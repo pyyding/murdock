@@ -139,11 +139,13 @@ fn the_open_pull_requests_have_the_bases_the_rows_have() {
         };
         let (rows, down) = session().branch_states().unwrap();
         assert_eq!(down, None);
+        let stacked = rows.iter().any(|r| r.stacked && r.parent.as_deref() == Some("under"));
         let rows: std::collections::HashSet<String> =
             rows.into_iter().filter(|r| r.base).map(|r| r.branch).collect();
         let prs = fake.list_open_prs().unwrap();
         let before = fake.calls("list_prs");
-        let found = session().bases_of(&prs, true);
+        let (found, linked) = session().bases_of(&prs, true);
+        assert_eq!(linked.contains("under"), stacked, "the list of pull requests parts what the rows do");
         (found, rows, fake.calls("list_prs") - before)
     };
     let nothing = |_: &std::path::Path, _: &FakeForge| {};

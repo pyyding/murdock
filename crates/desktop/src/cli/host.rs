@@ -69,9 +69,16 @@ pub(super) fn prs(args: &Args) -> Result<()> {
         return print_json(&prs.iter().map(|pr| pr_json(&s, pr)).collect::<Vec<_>>());
     }
     println!("{} — {} open", s.repo.full_name(), prs.len());
-    let found = s.bases_of(&prs, online);
-    let prs: Vec<Based> = prs.iter().map(|p| Based(p, found.contains(&p.source_branch))).collect();
-    for (depth, Based(pr, base)) in stack_order(&prs) {
+    let (bases, linked) = s.bases_of(&prs, online);
+    let prs: Vec<Based> = prs
+        .iter()
+        .map(|pr| Based {
+            pr,
+            base: bases.contains(&pr.source_branch),
+            linked: linked.contains(&pr.destination_branch),
+        })
+        .collect();
+    for (depth, Based { pr, base, .. }) in stack_order(&prs) {
         println!(
             "{}#{:<5} {:<60} {} → {}  [{}]{}",
             "  ".repeat(depth),
@@ -109,20 +116,27 @@ fn pr_json(s: &Session, pr: &PullRequest) -> serde_json::Value {
     })
 }
 
-struct Based<'a>(&'a PullRequest, bool);
+struct Based<'a> {
+    pr: &'a PullRequest,
+    base: bool,
+    linked: bool,
+}
 
 impl murdock_core::forge::Stackable for Based<'_> {
     fn source(&self) -> &str {
-        self.0.source()
+        self.pr.source()
     }
     fn destination(&self) -> &str {
-        self.0.destination()
+        self.pr.destination()
     }
     fn updated_sort_key(&self) -> &str {
-        self.0.updated_sort_key()
+        self.pr.updated_sort_key()
     }
     fn is_base(&self) -> bool {
-        self.1
+        self.base
+    }
+    fn is_linked(&self) -> bool {
+        self.linked
     }
 }
 

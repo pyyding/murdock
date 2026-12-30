@@ -9,6 +9,7 @@ use murdock_core::forge::cache::Cached;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Build, BuildState, Forge as _};
 use murdock_core::git::Git;
+use murdock_core::git::journal::{self, recorded};
 use murdock_core::link::By;
 use murdock_core::session::Session;
 use murdock_core::stack::BranchState;
@@ -375,4 +376,33 @@ fn a_page_read_ahead_while_origin_is_away_reads_no_rows_again(cx: &mut TestAppCo
     assert!(asked.exists(), "origin was asked");
     desk.watch(10);
     assert!(begun(&mut desk) == before, "its rows were read again");
+}
+
+/// A page that was opened fetches, and in the same moment an agent puts a branch on another parent.
+#[gpui::test]
+fn a_new_parent_is_seen_while_a_page_fetches(cx: &mut TestAppContext) {
+    let mut desk = desk(cx);
+    desk.active(true);
+    let track = |desk: &Desk, on: &str| {
+        let git = Git::open(desk.dir.path()).unwrap();
+        recorded(&git, journal::By::Command, "track", |git| murdock_core::stack::track(git, "work", on))
+            .unwrap()
+            .0
+            .unwrap();
+    };
+    git(desk.dir.path(), &["branch", "under", "work^"], "");
+    track(&desk, "main");
+    desk.watch(10);
+    assert!(desk.has(|r| r.branch == "work" && r.parent.as_deref() == Some("main")));
+    desk.main.update(desk.cx, |m, _| {
+        m.repos[0].outside.rested();
+        m.repos[0].outside.own_read()
+    });
+    // Two writes within one tick of the file system's clock are one to the watch.
+    std::thread::sleep(Duration::from_millis(20));
+    track(&desk, "under");
+    let probe = desk.main.read_with(desk.cx, |m, _| m.watch_probe());
+    desk.main.update(desk.cx, |m, cx| m.watched(probe.look(), cx));
+    desk.watch(10);
+    assert!(desk.has(|r| r.branch == "work" && r.parent.as_deref() == Some("under")));
 }

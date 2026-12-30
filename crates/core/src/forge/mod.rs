@@ -1921,6 +1921,10 @@ pub trait Stackable {
     fn is_base(&self) -> bool {
         false
     }
+    /// Whether the record here has it on a branch that it has too: then it is stacked, whatever that one looks like.
+    fn is_linked(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2034,8 +2038,11 @@ pub fn stack_order<T: Stackable>(items: &[T]) -> Vec<(usize, &T)> {
     let mut sorted: Vec<&T> = items.iter().collect();
     sorted.sort_by(|a, b| b.updated_sort_key().cmp(a.updated_sort_key()));
 
-    let lands_on = |branch: &str| sorted.iter().filter(|p| p.destination() == branch).count();
-    let base: Vec<bool> = sorted.iter().map(|p| p.is_base() || lands_on(p.source()) > 1).collect();
+    let shared = |branch: &str| {
+        let on_it = || sorted.iter().filter(|p| p.destination() == branch);
+        on_it().count() > 1 && !on_it().any(|p| p.is_linked())
+    };
+    let base: Vec<bool> = sorted.iter().map(|p| p.is_base() || shared(p.source())).collect();
     let under = |branch: &str| (0..sorted.len()).any(|i| sorted[i].source() == branch && !base[i]);
     let mut out = Vec::with_capacity(items.len());
     let mut emitted = vec![false; sorted.len()];

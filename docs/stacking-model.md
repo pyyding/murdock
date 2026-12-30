@@ -199,8 +199,10 @@ The base is never worked out from history.
 20. **A stack merges bottom first in one go** (`stack-merge.md`). Where one branch name has several pull
     requests, the open one speaks.
 21. **A base ends a stack; only a link passes work up.** A list reads a branch as a base also when two or more
-    items land on it, or it holds more than `MAX_STACK_RUN` commits of its own. Being wrong costs only the
-    grouping. A link the user made is kept.
+    items land on it, or it holds more than `MAX_STACK_RUN` commits of its own. Both only guess
+    (2026-12-30): one tracked by hand with something stacked on it is a link however long it is, and a second item on a
+    branch parts nothing that the store has stacked on it. One adopted from its pull request still ends by its length,
+    or a merge of what is on `develop` would land `develop` too. The window and `stack` go by the same.
 22. **A branch is measured against its parent's newest tip**: origin's copy when that is strictly ahead of the
     local one, else the local one (`Git::newest`). Restack goes onto that same tip and leaves the local parent
     where it is, so what needs a restack can be given one before the parent is pulled. The plan, a conflict's

@@ -242,16 +242,18 @@ impl Session {
         timed("bases", || bases::bases(online.then_some(self.forge.as_ref()), &mine, self.memo(), items))
     }
 
-    /// The branches of the open `prs` that are bases, as the window's rows have them. A pull request is where it
-    /// goes, though its branch is tracked elsewhere, as a list of pull requests shows it there.
-    pub fn bases_of(&self, prs: &[PullRequest], online: bool) -> std::collections::HashSet<String> {
+    /// Of the open `prs`, the branches that are bases, and those that something is stacked on here, as the window's rows
+    /// have them. A pull request is where it goes, though its branch is tracked elsewhere, as a list of pull requests
+    /// shows it there.
+    pub fn bases_of(&self, prs: &[PullRequest], online: bool) -> (HashSet<String>, HashSet<String>) {
         let read = |git: &Git| anyhow::Ok((Store::load(git)?, git.refs()?));
         let (store, refs) = self.git.as_ref().map(read).transpose().unwrap_or_else(|e| {
             tracing::warn!(target: "murdock::stack", "which stacks are built here could not be read: {e:#}");
             None
         }).unwrap_or_default();
         let items: Vec<_> = prs.iter().map(|pr| bases::Item::of(pr, &store, &refs)).collect();
-        self.bases_among(&items, online)
+        let linked = items.iter().filter(|i| i.stacked).map(|i| i.destination.to_string()).collect();
+        (self.bases_among(&items, online), linked)
     }
 
     pub fn in_flight_left(&self) -> usize {

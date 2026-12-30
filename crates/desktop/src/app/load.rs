@@ -173,6 +173,7 @@ pub(super) fn read_rows(session: &Arc<Session>, since: std::time::Instant, origi
         unsent: session.pending().map(|lib| lib.waiting()).unwrap_or_default(),
     };
     let refs = session.git.as_ref().map(|_| session.refs());
+    let record = session.record_tip();
     let list = timed(format!("branch_states {name}"), || match &refs {
         Some(Ok(refs)) => session.branch_states_over(Some(refs)),
         Some(Err(e)) => Err(anyhow::anyhow!("{e:#}")),
@@ -180,7 +181,7 @@ pub(super) fn read_rows(session: &Arc<Session>, since: std::time::Instant, origi
     })
     .map_err(|e| (format!("{e:#}"), ErrorKind::of(&e)));
     let hop = session.hop();
-    at.tips = refs.as_ref().and_then(|r| session.tips_over(r.as_ref().ok()?));
+    at.tips = refs.as_ref().and_then(|r| session.tips_over(r.as_ref().ok()?, record));
     let branch =
         refs.map(|refs| timed(format!("branch_status {name}"), || session.branch_status_over(&refs?)));
     flow.set_steps(list.as_ref().map(|(l, _)| l.len()).unwrap_or(0), 0);

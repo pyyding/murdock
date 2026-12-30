@@ -255,6 +255,9 @@ impl Stackable for BranchInfo {
     fn is_base(&self) -> bool {
         self.base
     }
+    fn is_linked(&self) -> bool {
+        self.stacked
+    }
 }
 
 impl BranchInfo {
@@ -671,8 +674,14 @@ fn offer_none_merged(w: &Walk<'_>, forge: &dyn Forge, open: &[PullRequest], out:
 pub const MAX_STACK_RUN: usize = 20;
 
 fn mark_bases(w: &Walk<'_>, out: &mut [BranchInfo]) {
-    let landed_on: std::collections::BTreeSet<String> =
+    let mut landed_on: std::collections::BTreeSet<String> =
         out.iter().filter_map(|i| i.parent.clone()).filter(|p| out.iter().any(|i| i.branch == *p)).collect();
+    // How long it is only guesses, and who put it there by hand knows.
+    out.iter().filter(|i| i.stacked).filter_map(|i| i.parent.as_ref()).for_each(|parent| {
+        if w.store.is_by_hand(parent) {
+            landed_on.remove(parent);
+        }
+    });
     // Its own are among those over trunk, but where trunk holds it: that is 0, and it may still have many.
     let few = |b: &String| w.refs.ahead.get(b).is_some_and(|ahead| (1..=MAX_STACK_RUN).contains(ahead));
     let asked: Vec<String> = landed_on.into_iter().filter(|b| !few(b)).collect();
@@ -680,8 +689,17 @@ fn mark_bases(w: &Walk<'_>, out: &mut [BranchInfo]) {
     let here: Vec<String> = asked.iter().filter(|b| w.refs.exists(b)).cloned().collect();
     w.held.ask_all(w.git, &here);
     for info in out.iter_mut().filter(|i| asked.contains(&i.branch)) {
-        info.base = w.held.of(w.git, &info.branch).is_ok_and(|h| h.own > MAX_STACK_RUN);
+        info.base = w.held.of(w.git, &info.branch).is_ok_and(runs_long);
     }
+}
+
+fn runs_long(holds: crate::git::Holds) -> bool {
+    holds.own > MAX_STACK_RUN
+}
+
+/// Whether what the store has stacked on `branch` starts a stack of its own, as its row says (`mark_bases`).
+pub(super) fn ends_by_length(git: &Git, store: &Store, branch: &str) -> bool {
+    store.is_tracked(branch) && !store.is_by_hand(branch) && git.holds(branch).is_ok_and(runs_long)
 }
 
 pub const OFFER_WINDOW: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 60 * 60);

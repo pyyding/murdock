@@ -319,6 +319,11 @@ impl Store {
         self.branches.contains_key(branch)
     }
 
+    /// A person put it on its parent, and not its pull request.
+    pub fn is_by_hand(&self, branch: &str) -> bool {
+        self.get(branch).is_some_and(|t| !t.adopted)
+    }
+
     /// What `branch` sits on, if that is known of it as it was sent at `head` and says it has something of its own.
     pub(crate) fn sat_on(&self, git: &Git, branch: &str, head: &str) -> Option<String> {
         let of = self.get(branch)?;
