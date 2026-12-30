@@ -154,7 +154,12 @@ fn at() -> impl Strategy<Value = At> {
 
 fn copy_under(from: &Path, to: &Path) {
     let all = format!("{}/.", from.display());
-    assert!(Command::new("cp").args(["-a", "--reflink=auto", &all]).arg(to).status().unwrap().success());
+    let mut cp = Command::new("cp");
+    cp.arg("-a");
+    if cfg!(target_os = "linux") {
+        cp.arg("--reflink=auto");
+    }
+    assert!(cp.arg(&all).arg(to).status().unwrap().success());
 }
 
 struct World {

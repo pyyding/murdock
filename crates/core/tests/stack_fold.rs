@@ -244,7 +244,7 @@ fn a_branch_in_the_middle_of_a_rebase_is_not_folded() {
     sh(&work, &["worktree", "add", "-q", "--detach", other.to_str().unwrap(), "main"]);
     for at in [&work, &other] {
         sh(at, &["checkout", "-q", "feat-b"]);
-        let todo = ["-c", "sequence.editor=sed -i 1ibreak", "rebase", "-i", "HEAD~1"];
+        let todo = ["-c", "sequence.editor=echo break >", "rebase", "-i", "HEAD~1"];
         sh(at, &todo);
         for e in [plan(&git, &forge, "feat-b").unwrap_err(), run(&git, &forge, &p, None).unwrap_err()] {
             let e = e.to_string();

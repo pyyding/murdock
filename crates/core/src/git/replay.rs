@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::atomic::Ordering;
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -132,11 +133,14 @@ impl Git {
             all.extend(says.iter().chain(more).cloned());
             self.output(&all)
         };
-        let named = format!("--merge-base={base}");
-        let out = merge(&args![not_a_rev(named), not_a_rev(ours), not_a_rev(theirs)])?;
-        // How git says that it does not know an option: this one came with 2.40, and many a Mac has 2.39.
-        if out.status.code() != Some(129) {
-            return Ok(out);
+        if !self.takes_no_base.load(Ordering::Relaxed) {
+            let named = format!("--merge-base={base}");
+            let out = merge(&args![not_a_rev(named), not_a_rev(ours), not_a_rev(theirs)])?;
+            // How git says that it does not know an option: this one came with 2.40, and many a Mac has 2.39.
+            if out.status.code() != Some(129) {
+                return Ok(out);
+            }
+            self.takes_no_base.store(true, Ordering::Relaxed);
         }
         let (ours, theirs) = self.forked(base, ours, theirs)?;
         merge(&args![not_a_rev(ours), not_a_rev(theirs)])
@@ -144,7 +148,7 @@ impl Git {
 
     /// The files of `ours` and `theirs` as commits that no ref keeps, which have the files of `base` in common.
     fn forked(&self, base: &str, ours: &str, theirs: &str) -> Result<(String, String)> {
-        let commit = |of: &str, on: &[Arg]| self.probe(not_a_rev(self.tree_of(of)?), on);
+        let commit = |of: &str, on: &[Arg]| self.probe(self.rev(&format!("{of}^{{tree}}"))?.into(), on);
         let base = commit(base, &[])?;
         let on = args!["-p", not_a_rev(&*base)];
         Ok((commit(ours, &on)?, commit(theirs, &on)?))

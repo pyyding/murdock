@@ -1062,7 +1062,7 @@ impl Walk<'_> {
             let places = near.flat_map(|places| places.iter().take(PLACES_READ)).map(String::as_str);
             let held: std::collections::HashSet<&str> =
                 inside.values().flatten().map(String::as_str).collect();
-            // Git before 2.41 did not say what is inside, so it is all of the tracked in all of the others.
+            // Where git did not say what is inside, it is all of the tracked in all of the others.
             let others = self.unplaced.iter().filter(|_| inside.is_empty()).map(String::as_str);
             let held = self.store.branches.keys().filter(|b| inside.is_empty() || held.contains(&***b));
             let leads = [Some(self.trunk), self.store.opens_onto.as_deref()].into_iter().flatten();

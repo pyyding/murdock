@@ -3,7 +3,10 @@
 
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, ProviderKind};
-use murdock_core::stack::{Store, branch_states, plan, restack, swallowed, tidy, track};
+use murdock_core::git::Git;
+use murdock_core::stack::{
+    Store, branch_states, branch_status, branches as all_branches, plan, restack, swallowed, tidy, track,
+};
 use murdock_core::trace::{Flow, Outcome};
 
 mod support;
@@ -13,28 +16,36 @@ use support::*;
 /// every commit of the range would make a restack of a long branch read as hung.
 #[test]
 fn the_landed_prefix_of_a_long_branch_costs_a_fixed_handful_of_processes() {
-    let (_t, work, git) = repo();
-    sh(&work, &["checkout", "-q", "-b", "feat"]);
-    for i in 0..30 {
-        commit(&work, &format!("f{i}.txt"), "x\n", &format!("feat: {i}"));
+    let cost = |commits: usize, old: bool| {
+        let (_t, work, git) = repo();
+        sh(&work, &["checkout", "-q", "-b", "feat"]);
+        for i in 0..commits {
+            commit(&work, &format!("f{i}.txt"), "x\n", &format!("feat: {i}"));
+        }
+        track(&git, "feat", "main").unwrap();
+        // The parent moves on, so the restack has a prefix question to ask.
+        sh(&work, &["checkout", "-q", "main"]);
+        commit(&work, "m.txt", "m\n", "main: moves on");
+        sh(&work, &["checkout", "-q", "feat"]);
+        let base = Store::load(&git).unwrap().get("feat").unwrap().base.clone();
+        let asked = Git::open(git.root()).unwrap();
+        let asked = if old { asked.as_old(None) } else { asked };
+
+        let flow = Flow::start("test", "landed_prefix");
+        let landed = asked.landed_prefix("feat", "main", &base).unwrap();
+        let cost = flow.cost();
+        flow.end(Outcome::Ok);
+        assert_eq!(landed, None, "nothing of feat is in main");
+        assert!(
+            matches!(restack(&git, "feat").unwrap(), murdock_core::stack::Restacked::Done(d) if d == ["feat"])
+        );
+        cost.git()
+    };
+    // A git before 2.40 has no word for the base of a merge, and is given commits that have it in common.
+    for (old, most) in [(false, 9), (true, 8)] {
+        let few = cost(5, old);
+        assert!(few <= most && few == cost(30, old), "{few}");
     }
-    track(&git, "feat", "main").unwrap();
-    // The parent moves on, so the restack has a prefix question to ask.
-    sh(&work, &["checkout", "-q", "main"]);
-    commit(&work, "m.txt", "m\n", "main: moves on");
-    sh(&work, &["checkout", "-q", "feat"]);
-    let base = Store::load(&git).unwrap().get("feat").unwrap().base.clone();
-
-    let flow = Flow::start("test", "landed_prefix");
-    let landed = git.landed_prefix("feat", "main", &base).unwrap();
-    let cost = flow.cost();
-    flow.end(Outcome::Ok);
-    assert_eq!(landed, None, "nothing of feat is in main");
-    assert!(cost.git() <= 6, "landed_prefix cost {} git processes for 30 commits", cost.git());
-
-    assert!(
-        matches!(restack(&git, "feat").unwrap(), murdock_core::stack::Restacked::Done(d) if d == ["feat"])
-    );
 }
 
 /// The in-memory merge that decides `conflicts with main` is asked on every list load for
@@ -130,6 +141,33 @@ fn the_list_costs_the_same_however_many_short_branches_others_land_on() {
         one <= 3,
         "a branch that is not here cost {one}: a remote, a tag and a commit of its name are looked for"
     );
+}
+
+/// A Mac's git cannot count for each branch, and was started for each: 1,095 times for a list of 300.
+#[test]
+fn an_old_git_is_started_no_more_often_for_more_branches() {
+    let cost = |branches: usize| {
+        let (_t, work, git) = repo();
+        for n in 0..branches {
+            sh(&work, &["checkout", "-q", "-b", &format!("own-{n}"), "main"]);
+            adds(&work, &format!("own-{n}"));
+        }
+        sh(&work, &["push", "-q", "origin", "--all"]);
+        let git = Git::open(git.root()).unwrap().as_old(None);
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        let store = Store::load(&git).unwrap();
+        let flow = Flow::start("test", "list");
+        let rows = branch_states(&git, &forge, &store, &[]).unwrap();
+        let list = flow.cost().git();
+        assert_eq!(branch_status(&git, &forge).unwrap().merged_away, Vec::<String>::new());
+        let status = flow.cost().git() - list;
+        assert_eq!(all_branches(&git, &store).unwrap().len(), branches);
+        let cost = (list, status, flow.cost().git() - list - status);
+        flow.end(Outcome::Ok);
+        assert!(rows.len() == branches && rows.iter().all(|r| r.destinations.contains(&"main".into())));
+        cost
+    };
+    assert_eq!(cost(4), cost(25));
 }
 
 /// Branches that landed and stay, as a worktree holds them, were asked of every place of every untracked one: 3,610

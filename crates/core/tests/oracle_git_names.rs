@@ -286,9 +286,10 @@ fn run(names: &[String; 2], files: &[(String, There)], tags: &[String]) -> Seen<
     seen.note("is_ancestor", (git.is_ancestor(a, b), git.is_ancestor(b, a)));
     seen.named("containing_each", git.containing_each(&[&a_tip]).map(|mut v| v.remove(0)));
     seen.named("branches_holding", git.branches_holding(&a_tip).map(|s| s.into_iter().collect()));
-    for (what, got) in
-        [("ahead_of_all", git.ahead_of_all("main")), ("ahead_of_each", git.ahead_of_each("main"))]
-    {
+    for (what, got) in [
+        ("ahead_of_all", git.ahead_of_all("main")),
+        ("one by one", git.clone().as_old(Some(0)).ahead_of_all("main")),
+    ] {
         let got =
             got.map(|m| m.iter().map(|(n, c)| format!("{}={c}", seen.plain(n))).collect::<BTreeSet<_>>());
         seen.got(what, got);

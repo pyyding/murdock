@@ -138,21 +138,6 @@ fn hundreds_of_branches_cost_the_same_few_git_processes() {
 }
 
 #[test]
-fn the_per_branch_count_an_older_git_falls_back_to_agrees_with_the_one_shot_read() {
-    let (_t, work, git) = repo();
-    sh(&work, &["checkout", "-q", "-b", "two"]);
-    commit_dated(&work, "a.txt", "a\n", "a", "2026-01-01T00:00:00Z");
-    commit_dated(&work, "a.txt", "a\nb\n", "b", "2026-01-02T00:00:00Z");
-    sh(&work, &["checkout", "-q", "main"]);
-    sh(&work, &["branch", "none"]);
-    let fast = git.ahead_of_all("main").unwrap();
-    let slow = git.ahead_of_each("main").unwrap();
-    assert_eq!(fast, slow);
-    assert_eq!(slow.get("two"), Some(&2));
-    assert_eq!(slow.get("none"), Some(&0));
-}
-
-#[test]
 fn origin_s_branches_are_listed_after_the_local_ones_and_say_they_are_not_here() {
     let (_t, work, git) = repo();
     sh(&work, &["checkout", "-q", "-b", "teammate"]);

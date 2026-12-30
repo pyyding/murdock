@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -12,6 +13,7 @@ use crate::intel::deps::plain;
 use crate::review::{self, Diff, Scope};
 
 mod apart;
+mod between;
 mod brought;
 pub mod copy;
 pub mod fault;
@@ -34,6 +36,7 @@ pub mod undo;
 pub(crate) use replay::not_in_git;
 pub use replay::{Clash, InTheWay, Move, NotUpdated, Replay};
 pub mod scan;
+use between::{Listing, Want};
 use plumbing::literal;
 pub use rev::on_origin;
 pub(crate) use rev::{Arg, args, not_a_rev};
@@ -47,6 +50,14 @@ pub struct Git {
     /// Made by `object_store`, of what was fetched and nothing else.
     is_store: bool,
     conflicts: Arc<Mutex<HashMap<(String, String), bool>>>,
+    /// How many commits one listing takes (`between`).
+    reads: usize,
+    /// As a git before 2.41, which does not know `%(ahead-behind)`.
+    is_old: bool,
+    /// More lay between the refs here than one listing takes, and `%(ahead-behind)` answered.
+    unread: Arc<AtomicBool>,
+    /// This git said that it knows no `merge-tree --merge-base`.
+    takes_no_base: Arc<AtomicBool>,
 }
 
 const SQUASH_PROBES: usize = 50;
@@ -220,6 +231,8 @@ static SNAPSHOTS: std::sync::LazyLock<
 #[derive(Debug, Default)]
 struct Snapshot {
     ids: HashMap<String, String>,
+    /// Whether each of `ids` is one, as those of branches are but for what a person's own fetch puts there.
+    all_commits: bool,
     refs: Refs,
 }
 
@@ -228,8 +241,7 @@ static DATA: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, String), Stri
 
 #[derive(Debug, Default)]
 pub struct History {
-    at: HashMap<String, usize>,
-    parents: Vec<Vec<usize>>,
+    listing: Listing,
     tips: std::collections::HashSet<String>,
     /// What the last one asked about has, as one is asked about many others in a row.
     last: Mutex<Option<(usize, Vec<bool>)>>,
@@ -239,27 +251,16 @@ impl History {
     const CAP: usize = 20_000;
 
     fn read(listed: &str, tips: Vec<String>) -> Self {
-        let lines: Vec<Vec<&str>> = listed.lines().map(|l| l.split(' ').collect()).collect();
-        let at: HashMap<String, usize> =
-            lines.iter().enumerate().filter_map(|(ix, l)| Some((l.first()?.to_string(), ix))).collect();
-        let parents =
-            lines.iter().map(|l| l.iter().skip(1).filter_map(|p| at.get(*p).copied()).collect()).collect();
-        Self { at, parents, tips: tips.into_iter().collect(), last: Default::default() }
+        let listing = Listing::read(listed, None);
+        Self { listing, tips: tips.into_iter().collect(), last: Default::default() }
     }
 
     fn place(&self, id: &str) -> Place {
-        self.at.get(id).map_or(Place::Under, |ix| Place::Read(*ix))
+        self.listing.at.get(id).map_or(Place::Under, |ix| Place::Read(*ix))
     }
 
     fn reached(&self, from: usize) -> Vec<bool> {
-        let mut seen = vec![false; self.parents.len()];
-        let mut todo = vec![from];
-        while let Some(c) = todo.pop() {
-            if !std::mem::replace(&mut seen[c], true) {
-                todo.extend(&self.parents[c]);
-            }
-        }
-        seen
+        self.listing.reached_from(vec![from])
     }
 
     fn has(&self, from: usize, commit: usize) -> bool {
@@ -319,11 +320,6 @@ static ANCESTRY: std::sync::LazyLock<
 static LANDED: std::sync::LazyLock<
     std::sync::Mutex<HashMap<(PathBuf, [String; 3]), Arc<Mutex<Option<bool>>>>>,
 > = std::sync::LazyLock::new(Default::default);
-
-/// `%(ahead-behind)` is git 2.41; each caller falls back for the older git macOS ships.
-fn ahead_behind(of: &rev::Rev) -> String {
-    format!("%(ahead-behind:{of})")
-}
 
 /// As much of a commit's name as a sentence takes.
 pub fn twelve(commit: &str) -> &str {
@@ -514,6 +510,10 @@ impl Git {
             common_dir,
             is_store: false,
             conflicts: Arc::default(),
+            reads: between::READ_AT_MOST,
+            is_old: false,
+            unread: Arc::default(),
+            takes_no_base: Arc::default(),
         })
     }
 
@@ -540,7 +540,17 @@ impl Git {
         let (Some(root), Some(git_dir), Some(common_dir)) = (lines.next(), lines.next(), lines.next()) else {
             bail!("{} is not inside a git repository", path.display());
         };
-        Ok(Self { root, git_dir, common_dir, is_store: false, conflicts: Arc::default() })
+        Ok(Self {
+            root,
+            git_dir,
+            common_dir,
+            is_store: false,
+            conflicts: Arc::default(),
+            reads: between::READ_AT_MOST,
+            is_old: false,
+            unread: Arc::default(),
+            takes_no_base: Arc::default(),
+        })
     }
 
     /// What names an object here: `sha1` or `sha256`.
@@ -820,11 +830,13 @@ impl Git {
         ])?;
         let mut ids = HashMap::new();
         let mut refs = Refs::default();
+        let mut all_commits = true;
         for line in out.lines() {
             let mut parts = line.split('\0');
             let (Some(name), Some(sha), Some(when)) = (parts.next(), parts.next(), parts.next()) else {
                 continue;
             };
+            all_commits &= !when.is_empty() || !name.starts_with("refs/remotes/");
             let date = parts.next().unwrap_or_default().to_string();
             let gone = parts.next().unwrap_or_default() == "[gone]";
             let upstream = parts.next().unwrap_or_default();
@@ -855,53 +867,74 @@ impl Git {
             }
         }
         crate::notice::knows_branches(refs.heads.keys().chain(refs.origin.keys()).map(String::as_str));
-        Ok(Snapshot { ids, refs })
+        Ok(Snapshot { ids, all_commits, refs })
     }
 
-    pub fn ahead_of_all(&self, rev: &str) -> Result<std::collections::HashMap<String, usize>> {
-        let name = self.rev(rev)?;
-        let out = match self.run(&args![
-            "for-each-ref",
-            not_a_rev(format!("--format=%(refname)%00{}", ahead_behind(&name))),
-            "refs/heads",
-        ]) {
-            Ok(out) => out,
-            Err(e) => {
-                tracing::debug!(target: "murdock::git", "for-each-ref ahead-behind unavailable ({e:#}); counting per branch");
-                return self.ahead_of_each(rev);
-            }
+    /// `%(ahead-behind)` came with git 2.41, and many a Mac has an older one.
+    fn ahead_behind(&self, of: &rev::Rev) -> Result<String> {
+        ensure!(!self.is_old, "this git does not count for each ref");
+        Ok(format!("%(ahead-behind:{of})"))
+    }
+
+    /// For a test, which has the git that is here: as one before 2.40, of whose history this many commits are read
+    /// in one go.
+    #[doc(hidden)]
+    pub fn as_old(self, reads: Option<usize>) -> Self {
+        Self {
+            is_old: true,
+            reads: reads.unwrap_or(self.reads),
+            takes_no_base: Arc::new(AtomicBool::new(true)),
+            ..self
+        }
+    }
+
+    /// By how many commits each ref under `glob` is ahead of `rev`, by its whole name. One that cannot be counted is
+    /// left out.
+    fn ahead_under(&self, rev: &str, glob: &str) -> Result<HashMap<String, usize>> {
+        let e = match self.ahead_by_listing(rev, glob) {
+            Ok(ahead) => return Ok(ahead),
+            Err(e) => e,
         };
-        Ok(out
-            .lines()
-            .filter_map(|line| {
+        tracing::debug!(target: "murdock::git", "the refs over {rev} are not counted in one go ({e:#})");
+        let over = self.rev(rev)?;
+        let asked = self.ahead_behind(&over).and_then(|counts| {
+            self.run(&args![
+                "for-each-ref",
+                not_a_rev(format!("--format=%(refname)%00{counts}")),
+                not_a_rev(glob)
+            ])
+        });
+        if let Ok(out) = asked {
+            let counted = out.lines().filter_map(|line| {
                 let (name, counts) = line.split_once('\0')?;
-                let ahead = counts.split_whitespace().next()?.parse().ok()?;
-                Some((name.strip_prefix("refs/heads/")?.to_string(), ahead))
-            })
+                Some((name.to_string(), counts.split_whitespace().next()?.parse().ok()?))
+            });
+            self.unread.store(true, Ordering::Relaxed);
+            return Ok(counted.collect());
+        }
+        let names = self.run(&args!["for-each-ref", "--format=%(refname)", not_a_rev(glob)])?;
+        let counted = names.lines().filter_map(|full| {
+            let n = self.run(&args!["rev-list", "--count", self.range(rev, full).ok()?]).ok()?;
+            Some((full.to_string(), n.trim().parse().ok()?))
+        });
+        Ok(counted.collect())
+    }
+
+    pub fn ahead_of_all(&self, rev: &str) -> Result<HashMap<String, usize>> {
+        let ahead = self.ahead_under(rev, "refs/heads")?;
+        Ok(ahead
+            .into_iter()
+            .filter_map(|(name, n)| Some((name.strip_prefix("refs/heads/")?.to_string(), n)))
             .collect())
     }
 
     pub fn remote_tips(&self, rev: &str) -> Result<Vec<(BranchTip, usize)>> {
-        let base = "%(refname)%00%(objectname)%00%(committerdate:unix)%00%(committerdate:iso-strict)%00%(contents:subject)";
-        let over = self.rev(rev)?;
-        let (out, counted) = match self.run(&args![
+        let ahead = self.ahead_under(rev, "refs/remotes/origin")?;
+        let out = self.run(&args![
             "for-each-ref",
-            not_a_rev(format!("--format={base}%00{}", ahead_behind(&over))),
+            "--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(committerdate:iso-strict)%00%(contents:subject)",
             "refs/remotes/origin",
-        ]) {
-            Ok(out) => (out, true),
-            Err(e) => {
-                tracing::debug!(target: "murdock::git", "for-each-ref ahead-behind unavailable ({e:#}); counting per branch");
-                (
-                    self.run(&args![
-                        "for-each-ref",
-                        not_a_rev(format!("--format={base}")),
-                        "refs/remotes/origin"
-                    ])?,
-                    false,
-                )
-            }
-        };
+        ])?;
         Ok(out
             .lines()
             .filter_map(|line| {
@@ -912,15 +945,7 @@ impl Git {
                 let committed = parts.next()?.parse().unwrap_or_default();
                 let date = parts.next().unwrap_or_default().to_string();
                 let subject = parts.next().unwrap_or_default().to_string();
-                let ahead = if counted {
-                    parts.next()?.split_whitespace().next()?.parse().ok()?
-                } else {
-                    self.run(&args!["rev-list", "--count", self.range(rev, name).ok()?])
-                        .ok()?
-                        .trim()
-                        .parse()
-                        .ok()?
-                };
+                let ahead = *ahead.get(name)?;
                 let tip = BranchTip {
                     branch: branch.to_string(),
                     sha,
@@ -931,17 +956,6 @@ impl Git {
                     upstream: String::new(),
                 };
                 Some((tip, ahead))
-            })
-            .collect())
-    }
-
-    pub fn ahead_of_each(&self, rev: &str) -> Result<std::collections::HashMap<String, usize>> {
-        let names = self.run(&args!["for-each-ref", "--format=%(refname)", "refs/heads"])?;
-        Ok(names
-            .lines()
-            .filter_map(|full| {
-                let n = self.run(&args!["rev-list", "--count", self.range(rev, full).ok()?]).ok()?;
-                Some((full.strip_prefix("refs/heads/")?.to_string(), n.trim().parse().ok()?))
             })
             .collect())
     }
@@ -960,27 +974,45 @@ impl Git {
     }
 
     fn holding_each(&self, shas: &[&str], globs: &[&str]) -> Result<Vec<Vec<(String, usize)>>> {
-        self.each_against(shas, globs, |ahead, behind| (behind == 0).then_some(ahead))
+        self.each_against(shas, globs, Want::Over)
     }
 
     /// The branches here whose commits each of `shas` has all of.
     pub fn inside_each(&self, shas: &[&str]) -> Result<Vec<Vec<String>>> {
-        let inside =
-            self.each_against(shas, &["refs/heads"], |ahead, behind| (ahead == 0).then_some(behind))?;
+        let inside = self.each_against(shas, &["refs/heads"], Want::Inside)?;
         let name = |(full, _): (String, usize)| Some(full.strip_prefix("refs/heads/")?.to_string());
         Ok(inside.into_iter().map(|refs| refs.into_iter().filter_map(name).collect()).collect())
     }
 
-    /// The refs that `pick` takes by how far each is ahead of and behind each of `shas`.
-    fn each_against(
-        &self,
-        shas: &[&str],
-        globs: &[&str],
-        pick: impl Fn(usize, usize) -> Option<usize>,
-    ) -> Result<Vec<Vec<(String, usize)>>> {
+    /// The refs that are as wanted against each of `shas`.
+    fn each_against(&self, shas: &[&str], globs: &[&str], want: Want) -> Result<Vec<Vec<(String, usize)>>> {
+        let Ok(groups) = self.between(shas, globs, false) else { return self.each_by_ref(shas, globs, want) };
+        let mut out = vec![Vec::new(); shas.len()];
+        let whole = groups.len() == 1;
+        for (places, read) in groups {
+            let found = match read {
+                Ok(read) => read.each(want),
+                Err(e) => {
+                    tracing::debug!(target: "murdock::git", "{} commits are not read in one go ({e:#})", places.len());
+                    let these: Vec<&str> = places.iter().map(|ix| shas[*ix]).collect();
+                    let found = self.each_by_ref(&these, globs, want)?;
+                    self.unread.fetch_or(whole, Ordering::Relaxed);
+                    found
+                }
+            };
+            places.into_iter().zip(found).for_each(|(ix, found)| out[ix] = found);
+        }
+        Ok(out)
+    }
+
+    fn each_by_ref(&self, shas: &[&str], globs: &[&str], want: Want) -> Result<Vec<Vec<(String, usize)>>> {
+        let pick = |ahead: usize, behind: usize| match want {
+            Want::Over => (behind == 0).then_some(ahead),
+            Want::Inside => (ahead == 0).then_some(0),
+        };
         let mut format = String::from("--format=%(refname)");
         for sha in shas {
-            format.push_str(&format!("%00{}", ahead_behind(&self.rev(sha)?)));
+            format.push_str(&format!("%00{}", self.ahead_behind(&self.rev(sha)?)?));
         }
         let mut args = args!["for-each-ref", not_a_rev(format)].to_vec();
         args.extend(globs.iter().map(|g| not_a_rev(*g)));
@@ -1000,34 +1032,52 @@ impl Git {
     }
 
     pub fn holds_each(&self, branches: &[&str]) -> Result<Vec<Result<Holds>>> {
+        const HOLDS: [&str; 2] = ["refs/heads", "refs/remotes"];
+        let mut out: Vec<Option<Result<Holds>>> = branches.iter().map(|_| None).collect();
+        let Ok(groups) = self.between(branches, &HOLDS, false) else {
+            return self.holds_by_ref(branches, &HOLDS);
+        };
+        for (places, read) in groups {
+            let these: Vec<&str> = places.iter().map(|ix| branches[*ix]).collect();
+            let held = match read {
+                Ok(read) => self.holds_between(&read, &these),
+                Err(_) => self.holds_by_ref(&these, &HOLDS)?,
+            };
+            places.into_iter().zip(held).for_each(|(ix, held)| out[ix] = Some(held));
+        }
+        Ok(out.into_iter().flatten().collect())
+    }
+
+    fn holds_by_ref(&self, branches: &[&str], globs: &[&str]) -> Result<Vec<Result<Holds>>> {
         let tips: Vec<String> = branches.iter().map(|b| self.rev_parse(b)).collect::<Result<_>>()?;
-        let above = self.holding_each(
-            &tips.iter().map(String::as_str).collect::<Vec<_>>(),
-            &["refs/heads", "refs/remotes"],
-        )?;
-        let asked: Vec<(&str, &String, String)> = branches
-            .iter()
-            .zip(&tips)
-            .zip(above)
-            .map(|((b, tip), above)| {
-                (*b, tip, above.into_iter().map(|(r, _)| r).collect::<Vec<_>>().join("\n"))
-            })
-            .collect();
-        let held = crate::work::each("git", HOLDS_AT_ONCE, &asked, |(branch, tip, above)| {
-            self.holds_under(branch, tip, above)
-        });
-        Ok(held.into_iter().map(|h| h.expect("holds does not panic")).collect())
+        let shas: Vec<&str> = tips.iter().map(String::as_str).collect();
+        let Ok(above) = self.each_by_ref(&shas, globs, Want::Over) else {
+            let alone = crate::work::each("git", HOLDS_AT_ONCE, branches, |b| self.holds(b));
+            return Ok(alone.into_iter().map(|h| h.expect("holds does not panic")).collect());
+        };
+        Ok(self
+            .holds_above(branches, &tips, above, |branch, tip, above| self.holds_under(branch, tip, above)))
+    }
+
+    /// `ask` of each branch, its tip and the refs that have it, some at a time.
+    fn holds_above(
+        &self,
+        branches: &[&str],
+        tips: &[String],
+        above: Vec<Vec<(String, usize)>>,
+        ask: impl Fn(&str, &str, &str) -> Result<Holds> + Sync,
+    ) -> Vec<Result<Holds>> {
+        let names = |above: Vec<(String, usize)>| {
+            above.into_iter().map(|(name, _)| name).collect::<Vec<_>>().join("\n")
+        };
+        let asked: Vec<(&&str, &String, String)> =
+            branches.iter().zip(tips).zip(above).map(|((b, tip), above)| (b, tip, names(above))).collect();
+        let held = crate::work::each("git", HOLDS_AT_ONCE, &asked, |(b, tip, above)| ask(b, tip, above));
+        held.into_iter().map(|h| h.expect("holds does not panic")).collect()
     }
 
     fn holds_under(&self, branch: &str, tip: &str, above: &str) -> Result<Holds> {
-        let mine = on_origin(branch);
-        let stale =
-            above.lines().any(|r| r == mine) && self.remote_tip("origin", branch).as_deref() != Some(tip);
-        let landed = stale
-            || above.lines().any(|r| {
-                r.starts_with("refs/remotes/origin/") && r != mine && r != "refs/remotes/origin/HEAD"
-            });
-
+        let (mine, landed) = (on_origin(branch), self.landed_under(branch, tip, above));
         let mut args = args!["rev-list", "--count", self.rev(branch)?, "--not"].to_vec();
         let own = format!("refs/heads/{branch}");
         for (glob, kind, itself) in
@@ -1039,6 +1089,17 @@ impl Git {
         }
         let own = self.run(&args)?;
         Ok(Holds { own: own.trim().parse().unwrap_or(0), landed })
+    }
+
+    /// Whether another branch on origin has all of `branch`, or its own there has that and more.
+    fn landed_under(&self, branch: &str, tip: &str, above: &str) -> bool {
+        let mine = on_origin(branch);
+        let stale =
+            above.lines().any(|r| r == mine) && self.remote_tip("origin", branch).as_deref() != Some(tip);
+        stale
+            || above.lines().any(|r| {
+                r.starts_with("refs/remotes/origin/") && r != mine && r != "refs/remotes/origin/HEAD"
+            })
     }
 
     pub fn fork_point(&self, branch: &str) -> Result<Option<String>> {
@@ -1057,23 +1118,10 @@ impl Git {
     }
 
     pub fn containing_ranked(&self, sha: &str, reach: &Reach) -> Result<Vec<String>> {
+        const PLACES: [&str; 2] = ["refs/heads", "refs/remotes/origin"];
         let at = self.rev(sha)?;
-        let ranked = self.run(&args![
-            "for-each-ref",
-            "--contains",
-            &at,
-            not_a_rev(format!("--format=%(refname)%00{}", ahead_behind(&at))),
-            "refs/heads",
-            "refs/remotes/origin",
-        ]);
-        let lines: Vec<(String, Option<usize>)> = match &ranked {
-            Ok(out) => out
-                .lines()
-                .filter_map(|l| {
-                    let (r, counts) = l.split_once('\0')?;
-                    Some((r.to_string(), counts.split_whitespace().next().and_then(|n| n.parse().ok())))
-                })
-                .collect(),
+        let lines: Vec<(String, Option<usize>)> = match self.holding_each(&[sha], &PLACES) {
+            Ok(mut held) => held.remove(0).into_iter().map(|(name, ahead)| (name, Some(ahead))).collect(),
             Err(_) => self
                 .run(&args![
                     "for-each-ref",
