@@ -1,6 +1,5 @@
 use super::{
     Load, Main, Resume,
-    flowcard::FlowCard,
     mergeasked::{AskedMerge, Landing, MergeSaid, Then},
     runner::STUCK_AFTER,
     tabs::DetailKey,
@@ -42,7 +41,6 @@ pub(super) struct StackRun {
     /// What the card showed of what follows.
     agreed: Agreed,
     on: Pressed,
-    pub(super) card: Option<FlowCard>,
     /// How what it stopped at stood once the sync after it was through.
     stood: Option<Stood>,
     /// What it stopped at was dealt with since, so its line goes.
@@ -229,6 +227,11 @@ impl super::state::Cards {
         })
     }
 
+    /// How many of the run whose card is `id` have merged.
+    pub(super) fn merged_in(&self, id: u64) -> Option<Vec<u64>> {
+        self.runs.iter().find(|r| r.id == id).map(StackRun::merged)
+    }
+
     pub(super) fn stop_of(&self, repo: usize, id: u64) -> Option<String> {
         let run = self.runs.iter().find(|r| r.repo == repo && r.id == id)?;
         Some(run.report.as_ref()?.stopped.as_ref()?.describe())
@@ -284,7 +287,6 @@ impl Main {
             moving,
             agreed,
             on,
-            card: None,
             stood: None,
             dealt: false,
         });
@@ -348,6 +350,8 @@ impl Main {
         run.report = Some(report.clone());
         let (plan, merged, moving, on) = (run.plan.clone(), run.merged(), run.moving.take(), run.on);
         let agreed = std::mem::take(&mut run.agreed);
+        let card = run.id;
+        self.cards.merged_so_far(card, merged.clone());
         self.running.merge = None;
         self.running.nothing_merged = None;
         self.cards.leaving = false;
@@ -381,7 +385,7 @@ impl Main {
             }
             (stop, _) => {
                 let again = stop.is_some().then_some(top.pr);
-                after = Some(MergeSaid { landed: Landed::of(&plan, merged, &report), again });
+                after = Some(MergeSaid { landed: Landed::of(&plan, merged, &report), again, on: on.pr });
             }
         }
         // After a merge that is not known yet the list is read again and nothing is synced.
@@ -510,6 +514,7 @@ impl Main {
         let run = self.cards.run_on(repo, branch)?;
         let says = self.cards.stop_line(repo, branch)?;
         let top = run.plan.steps.last()?.pr;
+        let on = run.on.pr;
         let onward =
             matches!(&self.reading.detail_key, Some(DetailKey::Pr { id, .. }) if run.merged().contains(id));
         Some(
@@ -544,15 +549,13 @@ impl Main {
                                     })),
                             )
                         })
-                        .when(run.card.is_some(), |d| {
+                        .when(self.cards.has_stopped(repo, on), |d| {
                             d.child(
-                                button("run-steps", "Steps")
+                                button("run-open", "Open")
                                     .small()
                                     .tooltip("What ran, and where it stopped")
-                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                        let card = this.cards.run_in(repo).and_then(|r| r.card.clone());
-                                        this.cards.flow_card = card;
-                                        crate::frames::notify(cx);
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                        this.open_merge_of(repo, on, window, cx)
                                     })),
                             )
                         }),

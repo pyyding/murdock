@@ -10,9 +10,15 @@ use crate::off::Off;
 use gpui::Context;
 use murdock_core::{
     flow::{Asked, Next, Report},
-    forge::rules::{self, Merge},
+    forge::{
+        ErrorKind,
+        rules::{self, Merge},
+    },
     notice::{Said, Tone},
-    stack::{effect::Agreed, said::Landed},
+    stack::{
+        effect::Agreed,
+        said::{Landed, Told},
+    },
     text,
     usage::Event,
 };
@@ -54,6 +60,8 @@ pub(super) struct MergeSaid {
     pub(super) landed: Landed,
     /// The top one of a stack that stopped, whose Merge goes on.
     pub(super) again: Option<u64>,
+    /// The pull request it was started on.
+    pub(super) on: u64,
 }
 
 impl MergeSaid {
@@ -96,7 +104,28 @@ impl AskedMerge {
     }
 }
 
+/// One pull request that did not merge, in the words of a stack's.
+fn no_merge(id: u64, why: &str) -> Told {
+    let wrong = Some(murdock_core::notice::plain_sentence(why));
+    Told { title: format!("#{id} did not merge"), wrong, did: Vec::new() }
+}
+
 impl Main {
+    /// The merge of one pull request was refused.
+    pub(super) fn did_not_merge(&mut self, repo: usize, id: u64, e: &anyhow::Error) {
+        self.cards.merge_told((repo, id), &[], no_merge(id, &format!("{e:#}")), None);
+        self.fail_kind(format!("#{id} did not merge: {e:#}"), ErrorKind::of(e));
+    }
+
+    fn fail_merge(&mut self, says: String, on: (usize, u64)) {
+        self.record_on(says.clone().into(), true, Some(on));
+        self.notices.settled(on);
+        if !self.cards.merge_up(on.0, on.1) {
+            self.toast_failure(Tone::Error, &says, None, None);
+            self.notices.opens(&says, on);
+        }
+    }
+
     /// The waiting card's "Ask again": the host is read first, and only while it still shows the merge
     /// open does the merge card come up for it (`asked_looked`).
     pub(super) fn merge_again(&mut self, repo: usize, card: u64, cx: &mut Context<Self>) {
@@ -151,10 +180,12 @@ impl Main {
 
     fn landed(&mut self, repo: usize, after: &MergeSaid) {
         let said = after.landed.says(None);
-        self.record(after.full(&said).into(), after.landed.stopped.is_some());
+        let failed = after.landed.stopped.is_some();
+        self.record_on(after.full(&said).into(), failed, failed.then_some((repo, after.on)));
         let resume = after.again.map(|pr| Resume::Merge { repo, pr });
+        self.cards.merge_told((repo, after.on), &after.landed.prs, after.landed.told(None), resume.clone());
         resume.iter().for_each(|r| self.carry_on(r.clone()));
-        self.tell_landed(after, said, resume.map(ToastAct::Resume), false);
+        self.tell_landed(repo, after, said, resume.map(ToastAct::Resume), false);
     }
 
     /// The sync after a merge ended. A merge offers no Undo, and so neither does this: what merged stays merged.
@@ -170,7 +201,8 @@ impl Main {
         self.notices.retract(&after.full(&after.landed.says(None)));
         let mut act = after.again.map(|pr| ToastAct::Resume(Resume::Merge { repo, pr }));
         if !report.is_nothing() {
-            self.record(report.told().into(), report.is_partial());
+            let partial = report.is_partial();
+            self.record_on(report.told().into(), partial, partial.then_some((repo, after.on)));
             self.has_left(report);
         }
         match report.stopped.as_ref().map(|s| &s.next) {
@@ -194,16 +226,37 @@ impl Main {
             }
             _ => {}
         }
-        self.tell_landed(after, after.landed.says(Some(report)), act, report.is_partial());
+        let resume = match &act {
+            Some(ToastAct::Resume(resume)) => Some(resume.clone()),
+            _ => None,
+        };
+        self.cards.merge_told((repo, after.on), &after.landed.prs, after.landed.told(Some(report)), resume);
+        self.tell_landed(repo, after, after.landed.says(Some(report)), act, report.is_partial());
         crate::frames::notify(cx);
     }
 
-    fn tell_landed(&mut self, after: &MergeSaid, said: Said, act: Option<ToastAct>, partial: bool) {
+    /// Where the window of the merge is up it says this itself.
+    fn tell_landed(
+        &mut self,
+        repo: usize,
+        after: &MergeSaid,
+        said: Said,
+        act: Option<ToastAct>,
+        partial: bool,
+    ) {
+        self.notices.settled((repo, after.on));
+        if self.cards.merge_up(repo, after.on) {
+            return;
+        }
         let failed = partial || after.landed.stopped.is_some();
         let tone = if failed { Tone::Error } else { Tone::Success };
         let last = self.history.activity.last().filter(|_| failed);
         let prompt = last.and_then(|a| a.prompt.as_ref()).map(|p| p.text().to_string());
-        self.notices.tell_landed(tone, &after.full(&said), said, prompt, act);
+        let full = after.full(&said);
+        self.notices.tell_landed(tone, &full, said, prompt, act);
+        if failed {
+            self.notices.opens(&full, (repo, after.on));
+        }
     }
 
     /// Keeps a merge the host has and has not made. One short line says so. The card says the rest.
@@ -235,7 +288,8 @@ impl Main {
             then,
             looking: false,
         });
-        self.waits(format!("#{first}: not known yet whether it merged"));
+        let on = self.cards.live_id(repo).and_then(|card| self.cards.started_on(repo, card));
+        self.waits(format!("#{first}: not known yet whether it merged"), on.map(|pr| (repo, pr)));
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(LOOK).await;
@@ -298,6 +352,10 @@ impl Main {
             let whole = kept.whole.filter(|_| left.is_none() && refused.is_none());
             let (target, moving) = (kept.target.clone(), kept.moving.clone());
             self.mark_merged(repo, &prs);
+            if let Some(card) = self.cards.asked[at].card {
+                let landed = self.cards.asked[at].then.landed.clone();
+                self.cards.merged_so_far(card, landed);
+            }
             self.after_landing(repo, Landing { target, prs, whole, gone: None }, moving, cx);
         }
         if let Some(left) = left {
@@ -324,18 +382,25 @@ impl Main {
         };
         let refused_at = refused.as_ref().and(kept.asked.prs.get(landed.len()));
         self.cards.run_asked_settled(&kept, refused_at.map(|(id, _)| (*id, says.as_str())));
+        let on = kept.card.and_then(|card| self.cards.started_on(repo, card));
         if let Some(card) = kept.card {
             self.cards.end_asked(card, refused.as_deref(), &says);
         }
         let prs = kept.then.landed;
+        let on = on.or(prs.first().copied());
+        let on = on.or(refused_at.map(|(id, _)| *id)).unwrap_or_default();
         let stopped = refused.zip(refused_at).map(|(why, (id, _))| (*id, String::new(), why));
         let after = match stopped {
             stopped if !prs.is_empty() => Some(MergeSaid {
                 landed: Landed { stopped, ..Landed::all(prs, &*kept.asked.base) },
                 again: None,
+                on,
             }),
-            _ => {
-                self.fail(says);
+            stopped => {
+                if let Some((id, _, why)) = stopped {
+                    self.cards.merge_told((repo, on), &[], no_merge(id, &why), None);
+                }
+                self.fail_merge(says, (repo, on));
                 None
             }
         };

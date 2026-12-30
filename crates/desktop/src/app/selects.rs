@@ -453,6 +453,10 @@ fn merge_preview(cx: &mut TestAppContext) -> (Entity<Main>, &mut VisualTestConte
 #[gpui::test]
 fn the_merge_preview_is_copied_by_its_menu_and_by_the_keys(cx: &mut TestAppContext) {
     let (main, cx, _dir) = merge_preview(cx);
+    // All of it shows: a drag takes no line that is scrolled away.
+    main.update(cx, |m, _| m.running.merge.as_mut().unwrap().high = 600.);
+    main.update(cx, |_, cx| crate::frames::notify(cx));
+    cx.run_until_parked();
     let merge = column::card("merge");
     assert!(each_is_taken(&main, cx, merge) > 1, "{:?}", murdock_kit::text::words(merge));
     let took = main.read_with(cx, |m, _| m.selected_text(merge)).unwrap();

@@ -27,7 +27,7 @@ const BESIDE_MIN: f32 = 340.;
 const ROWS_MAX: usize = 4;
 /// Of what a toast says under its title: why a merge stopped and what to do about it ends whole.
 const DETAIL_ROWS_MAX: usize = 6;
-const LANDED: Duration = Duration::from_secs(10);
+pub(super) const LANDED: Duration = Duration::from_secs(10);
 /// An answer's own padding.
 const ANSWER_PAD: f32 = 14.;
 const ANSWER_AIR: f32 = 9.;
@@ -52,9 +52,11 @@ pub(super) struct Told {
     kind: Kind,
     tone: Tone,
     said: Said,
-    full: String,
+    pub(super) full: String,
     prompt: Option<String>,
     pub(super) action: Option<ToastAct>,
+    /// The merge it is about: its window, over the pull request it was started on.
+    pub(super) open: Option<(usize, u64)>,
 }
 
 #[cfg(test)]
@@ -103,13 +105,13 @@ impl Notices {
         let (had, could) = was.unwrap_or_default();
         let (prompt, action) = (prompt.or(had), action.or(could));
         let stays = stays(tone, action.as_ref().map_or(Button::None, ToastAct::button));
-        let told = Told { kind: Kind::News, tone, said, full: text.into(), prompt, action };
+        let told = Told { kind: Kind::News, tone, said, full: text.into(), prompt, action, open: None };
         self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
     }
 
     fn plain(&mut self, kind: Kind, tone: Tone, text: &str, said: Said) {
         let stays = notice::lifetime(tone, Button::None).filter(|_| kind != Kind::Stands);
-        let told = Told { kind, tone, said, full: text.into(), prompt: None, action: None };
+        let told = Told { kind, tone, said, full: text.into(), prompt: None, action: None, open: None };
         self.toasts.push(text.to_string(), stays, tone == Tone::Error, told);
     }
 
@@ -154,8 +156,23 @@ impl Notices {
         self.held.take_if(|a| a.resume.as_ref().is_some_and(undoes));
     }
 
+    /// What was told as `text` is about the merge started on this one, and stays until somebody has seen to it.
+    pub(super) fn opens(&mut self, text: &str, on: (usize, u64)) {
+        self.toasts.change(|t| {
+            (t.full == text).then(|| {
+                t.open = Some(on);
+                notice::lifetime(t.tone, Button::WayOn)
+            })
+        });
+    }
+
     pub(super) fn retract(&mut self, text: &str) {
         self.toasts.clear(|t| t.full == text);
+    }
+
+    /// What was told of the merge started on this one no longer stands.
+    pub(super) fn settled(&mut self, on: (usize, u64)) {
+        self.toasts.clear(|t| t.open == Some(on));
     }
 
     /// The comment is deleted on the host, and nothing takes that back.
@@ -331,8 +348,8 @@ impl Main {
     }
 
     /// One short line for what a host has not answered yet. Nothing failed, so no toast is raised.
-    pub(super) fn waits(&mut self, status: impl Into<SharedString>) {
-        self.record(status.into(), false);
+    pub(super) fn waits(&mut self, status: String, merge: Option<(usize, u64)>) {
+        self.record_on(status.into(), false, merge);
         if let Some(last) = self.history.activity.last_mut() {
             last.waits = true;
         }
@@ -409,11 +426,13 @@ impl Main {
             self.carry_on(undo.clone());
             action = Some(ToastAct::Resume(undo));
         }
-        if self
-            .running
-            .op_repo
-            .is_some_and(|r| self.cards.live_id(r).is_some_and(|id| self.cards.stop_of(r, id).is_none()))
-        {
+        let merge = self.merge_at_work();
+        // The card says it: one that is up already, or one of other work, which comes up as that fails.
+        let on_card = match merge {
+            Some((repo, pr)) => self.cards.merge_up(repo, pr),
+            None => self.running.op_repo.is_some_and(|r| self.cards.live_id(r).is_some()),
+        };
+        if on_card {
             return;
         }
         // The card in front has said it: the reads that fail after it have nothing to add.
@@ -435,6 +454,9 @@ impl Main {
         let prompt =
             self.history.activity.last().and_then(|a| a.prompt.as_ref().map(|p| p.text().to_string()));
         self.notices.tell(tone, text, said, prompt, action);
+        if let Some(on) = merge {
+            self.notices.opens(text, on);
+        }
     }
 
     pub(super) fn toast_act(&mut self, act: ToastAct, window: &mut Window, cx: &mut Context<Self>) {
@@ -575,6 +597,14 @@ impl Main {
                 },
             ))
         });
+        let open = told.open.map(|(repo, pr)| {
+            button(("toast-open", id as usize), "Open").small().outlined().on_click(cx.listener(
+                move |this, _: &ClickEvent, window, cx| {
+                    this.notices.toasts.dismiss(id);
+                    this.open_merge_of(repo, pr, window, cx);
+                },
+            ))
+        });
         let copy = failed.then(|| {
             button(("toast-copy", id as usize), "")
                 .icon(Icon::Copy)
@@ -593,8 +623,13 @@ impl Main {
                     crate::frames::notify(cx);
                 }),
             );
-        let buttons =
-            action.into_iter().chain(copy).chain(Some(close)).map(|b| b.into_any_element()).collect();
+        let buttons = action
+            .into_iter()
+            .chain(open)
+            .chain(copy)
+            .chain(Some(close))
+            .map(|b| b.into_any_element())
+            .collect();
         let full = notice::plain(&told.full).into_owned().into();
         let face = toast_face(t, id as usize, tone, title, detail, bump, full, buttons).w(px(wide));
         select::page(select::column::toast(id), face).into_any_element()
@@ -617,54 +652,48 @@ pub(super) fn toast_face(
         .w(px(TOAST_W))
         .flex()
         .items_start()
-        .gap_2()
+        .gap_2p5()
         .py_2()
         .pl_3()
         .pr_1p5()
         .tip(Tip::of(title.clone()).rows([full]))
+        .child(div().flex_none().h_6().flex().items_center().child(dot(tone)))
         .child(
             div()
                 .flex()
+                .flex_col()
                 .flex_1()
                 .min_w_0()
-                .items_start()
-                .gap_2p5()
-                .child(div().flex_none().h_6().flex().items_center().child(dot(tone)))
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .flex_1()
+                        .items_center()
+                        .gap_1()
+                        .min_h_6()
                         .min_w_0()
-                        .pt_0p5()
-                        .gap_0p5()
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
                                 .min_w_0()
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .type_size(Size::Small)
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .whitespace_nowrap()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(select::read(title)),
-                                )
-                                .children(bump),
-                        )
-                        .children(detail.map(|d| {
-                            div()
-                                .typeset(t, Role::Meta)
-                                .line_clamp(DETAIL_ROWS_MAX)
+                                .type_size(Size::Small)
+                                .font_weight(FontWeight::MEDIUM)
+                                .whitespace_nowrap()
+                                .overflow_hidden()
                                 .text_ellipsis()
-                                .child(select::read(d))
-                        })),
+                                .child(select::read(title)),
+                        )
+                        .children(bump)
+                        .child(div().flex_1())
+                        .child(div().flex().flex_none().items_center().gap_0p5().children(buttons)),
                 )
-                .child(div().flex().flex_none().h_6().items_center().gap_0p5().children(buttons)),
+                // Under the buttons too, which else leave it a narrow column.
+                .children(detail.map(|d| {
+                    div()
+                        .pr_1p5()
+                        .typeset(t, Role::Meta)
+                        .line_clamp(DETAIL_ROWS_MAX)
+                        .text_ellipsis()
+                        .child(select::read(d))
+                })),
         )
 }
 
@@ -710,7 +739,7 @@ mod tests {
         let earlier = "event-scope merged earlier and is still here";
         let left =
             vec![Left::of("typed-api", stays), Left { cleans: true, ..Left::of("event-scope", earlier) }];
-        let after = MergeSaid { landed: Landed::all(vec![1, 2], "test"), again: None };
+        let after = MergeSaid { landed: Landed::all(vec![1, 2], "test"), again: None, on: 1 };
         let again = StackOp::Sync { branch: "error-changes".into(), agreed: None, after: None };
         let title = "Merged #1 and #2 into test";
         main.update(cx, |m, cx| {

@@ -553,6 +553,8 @@ struct Activity {
     resume: Option<Resume>,
     /// The lines of it that say what was left, and are no failure.
     left: Vec<String>,
+    /// The merge it says of that it stopped, which Open shows.
+    merge: Option<(murdock_core::config::RepoRef, u64)>,
 }
 
 impl Activity {
@@ -565,6 +567,7 @@ impl Activity {
             waits: false,
             resume: None,
             left: Vec::new(),
+            merge: n.merge.clone(),
         }
     }
 }
@@ -835,6 +838,7 @@ impl Main {
             cards: state::Cards {
                 flow_card: None,
                 cards_behind: Vec::new(),
+                stopped: Vec::new(),
                 card_seq: 0,
                 guesses: guess::Guesses::default(),
                 runs: Vec::new(),
@@ -1145,7 +1149,13 @@ impl Main {
         self.record(sentence(&says.into()), false);
     }
 
-    pub(super) fn record(&mut self, mut status: SharedString, failed: bool) {
+    pub(super) fn record(&mut self, status: SharedString, failed: bool) {
+        let merge = self.merge_at_work().filter(|_| failed);
+        self.record_on(status, failed, merge)
+    }
+
+    /// `merge`: the merge it is about, by the pull request that was started on.
+    pub(super) fn record_on(&mut self, mut status: SharedString, failed: bool, merge: Option<(usize, u64)>) {
         if self.code.selection.is_some_and(|s| s.column == select::column::HISTORY) {
             self.drop_selection();
         }
@@ -1157,6 +1167,7 @@ impl Main {
         }
         self.history.activity_seq += 1;
         let mut note = Note::now(&status, failed);
+        note.merge = merge.and_then(|(repo, pr)| Some((self.repos.get(repo)?.session.repo.clone(), pr)));
         if failed {
             note.context = self.running.op_context.clone();
         }
@@ -1881,7 +1892,7 @@ impl Render for Main {
             .children(card(Layer::Merge, crate::frames::region("merge_modal", || self.merge_modal(&t, cx))))
             .children(card(
                 Layer::FlowCard,
-                crate::frames::region("flow_modal", || self.cards.flow_modal(&t, cx)),
+                crate::frames::region("flow_modal", || self.cards.flow_modal(&t, self.reading.window_h, cx)),
             ))
             .children(card(Layer::Leave, crate::frames::region("leave_modal", || self.leave_modal(&t, cx))))
             .children(card(

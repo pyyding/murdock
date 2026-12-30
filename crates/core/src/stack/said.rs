@@ -208,6 +208,14 @@ pub struct Landed {
     pub also: Vec<String>,
 }
 
+/// [`Landed`] as it is told: what went wrong, whole, and what was done, a sentence each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Told {
+    pub title: String,
+    pub wrong: Option<String>,
+    pub did: Vec<String>,
+}
+
 /// More numbers than this are counted in the title and named under it.
 const NAMED: usize = 3;
 
@@ -228,6 +236,20 @@ impl Landed {
 
     /// The title and the rest, with what `synced` did in the checkout after it.
     pub fn says(&self, synced: Option<&Report>) -> Said {
+        let Told { title, wrong, did } = self.told(synced);
+        let rest = match (&self.stopped, wrong) {
+            (_, None) => did,
+            (Some(_), Some(why)) => [vec![why], did].concat(),
+            (None, Some(why)) => {
+                let at = did.iter().take_while(|l| l.starts_with("Merged ")).count();
+                [&did[..at], &[why], &did[at..]].concat()
+            }
+        };
+        Said { title, detail: (!rest.is_empty()).then(|| rest.join(". ")) }
+    }
+
+    /// The same in its parts, for a window that has room for each.
+    pub fn told(&self, synced: Option<&Report>) -> Told {
         let names: Vec<String> = self.prs.iter().map(|id| format!("#{id}")).collect();
         let named = and(&names.iter().map(String::as_str).collect::<Vec<_>>());
         let merged = match names.len() {
@@ -239,14 +261,22 @@ impl Landed {
             None => format!("{merged} into {}", self.into),
             Some((id, ..)) => format!("{merged}. Stopped at #{id}"),
         };
-        let mut rest: Vec<String> = self.stopped.iter().map(|(.., why)| why.clone()).collect();
-        rest.extend((names.len() > NAMED).then(|| format!("Merged {named}")));
-        rest.extend(
-            synced.map(|r| self.after(r)).unwrap_or_else(|| receipts(&still_open(&self.prs, &self.also))),
-        );
-        let rest: Vec<String> =
-            rest.iter().map(|s| crate::notice::plain_sentence(s.trim_end_matches('.'))).collect();
-        Said { title, detail: (!rest.is_empty()).then(|| rest.join(". ")) }
+        let mut did: Vec<String> =
+            (names.len() > NAMED).then(|| format!("Merged {named}")).into_iter().collect();
+        let mut wrong = self.stopped.as_ref().map(|(.., why)| why.clone());
+        match synced {
+            None => did.extend(receipts(&still_open(&self.prs, &self.also))),
+            Some(report) => {
+                let (stop, rest) = self.after(report);
+                match &wrong {
+                    None => wrong = stop,
+                    Some(_) => did.extend(stop),
+                }
+                did.extend(rest);
+            }
+        }
+        let plain = |s: String| crate::notice::plain_sentence(s.trim_end_matches('.'));
+        Told { title, wrong: wrong.map(plain), did: did.into_iter().map(plain).collect() }
     }
 
     /// Whether it stopped over a commit made here, which is said whole with what to do about it. The rest is on the page.
@@ -256,13 +286,13 @@ impl Landed {
 
     /// What the sync could not do, where the checkout is, what it did, and at the end the branches that went. A toast
     /// has room for only so much: beside a problem, what went as planned is on the page and not here.
-    fn after(&self, synced: &Report) -> Vec<String> {
+    fn after(&self, synced: &Report) -> (Option<String>, Vec<String>) {
         let lines: Vec<String> = still_open(&self.prs, self.also.iter().chain(&synced.done));
         let (on, lines): (Vec<_>, Vec<_>) = lines.into_iter().partition(|l| l.starts_with(ON));
         let (mut gone, did): (Vec<_>, Vec<_>) =
             lines.into_iter().partition(|l| matches!(Effect::of(l), Some(Effect::Delete { .. })));
         if self.over_mine() {
-            return on;
+            return (None, on);
         }
         // The one the checkout was on is named there.
         let left = |l: &str| on.iter().any(|on| on.ends_with(&went(l.split(": ").next().unwrap_or(l))));
@@ -293,10 +323,10 @@ impl Landed {
         });
         let left: Vec<String> = synced.left.iter().map(|l| l.says.clone()).collect();
         if self.stopped.is_none() && synced.stopped.is_none() && left.is_empty() {
-            return [on, receipts(&did), receipts(&gone)].concat();
+            return (None, [on, receipts(&did), receipts(&gone)].concat());
         }
         let odd: Vec<String> = did.into_iter().filter(|l| Effect::of(l).is_none()).collect();
-        [stop.into_iter().collect(), left, on, receipts(&odd)].concat()
+        (stop, [left, on, receipts(&odd)].concat())
     }
 }
 

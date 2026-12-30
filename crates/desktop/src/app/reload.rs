@@ -293,21 +293,21 @@ impl Main {
                 .rounded_full()
                 .bg(look::ink(t).opacity(level))
         });
-        let says = r.says(now).map(|words| Says(words.into()));
+        let says = r.says(now).map(|words| Says("reload-says", words.into()));
         let place = div().absolute().top(px(look::DOWN)).left_0().right_0().flex().justify_center();
         Some(place.children(stroke).children(says.map(|says| div().absolute().child(says))))
     }
 }
 
 /// Words for a screen reader alone, said when it is free: `Role::Status` by itself is not read out.
-struct Says(SharedString);
+pub(super) struct Says(pub(super) &'static str, pub(super) SharedString);
 
 impl Element for Says {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        Some("reload-says".into())
+        Some(self.0.into())
     }
 
     fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
@@ -319,7 +319,7 @@ impl Element for Says {
     }
 
     fn write_a11y_info(&self, node: &mut accesskit::Node) {
-        node.set_label(self.0.to_string());
+        node.set_label(self.1.to_string());
         node.set_live(accesskit::Live::Polite);
     }
 
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn the_words_are_read_out() {
         let mut node = accesskit::Node::new(gpui::Role::Status);
-        Says("Refreshed".into()).write_a11y_info(&mut node);
+        Says("reload-says", "Refreshed".into()).write_a11y_info(&mut node);
         assert_eq!((node.label(), node.live()), (Some("Refreshed"), Some(accesskit::Live::Polite)));
     }
 }

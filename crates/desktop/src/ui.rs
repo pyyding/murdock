@@ -176,6 +176,7 @@ pub struct Button {
     struck: bool,
     focus: Option<FocusHandle>,
     answers: bool,
+    unfolds: Option<bool>,
 }
 
 pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
@@ -208,6 +209,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         struck: false,
         focus: None,
         answers: false,
+        unfolds: None,
         on_click: None,
         only_if: None,
     }
@@ -409,6 +411,12 @@ impl Button {
         self
     }
 
+    /// It shows or hides what stands under it, which is `open` now.
+    pub fn unfolds(mut self, open: bool) -> Self {
+        self.unfolds = Some(open);
+        self
+    }
+
     /// It opens a menu, as soon as it is down.
     pub fn raises(self) -> Self {
         self.raises_if(true)
@@ -588,6 +596,7 @@ impl RenderOnce for Button {
         };
         control
             .sends(self.sends)
+            .when_some(self.unfolds, |control, open| control.expanded(open))
             .when_some(self.focus, |control, keys| control.focus(&keys))
             .when_some(self.only_if, |control, meant| control.only_if(meant))
             .when_some(self.on_click, |control, does| control.on_click(does))
@@ -1256,6 +1265,8 @@ pub struct Dialog {
     lead: Vec<AnyElement>,
     why: Option<AnyElement>,
     actions: Vec<AnyElement>,
+    high: Option<f32>,
+    warns: Option<AnyElement>,
 }
 
 /// What a dialog says over its body: words are read, and so can be selected.
@@ -1285,6 +1296,8 @@ pub fn dialog(id: &'static str, width: DialogWidth) -> Dialog {
         lead: Vec::new(),
         why: None,
         actions: Vec::new(),
+        high: None,
+        warns: None,
     }
 }
 
@@ -1338,6 +1351,19 @@ impl Dialog {
         self
     }
 
+    /// As high as this from its first frame, or as the window has room for. What comes later scrolls in its body, and its
+    /// buttons stay where they were: a third line beside them, and what it warns of, take from the body.
+    pub fn high(mut self, px: f32) -> Self {
+        self.high = Some(px);
+        self
+    }
+
+    /// Over the buttons, where it does not scroll away.
+    pub fn warns(mut self, el: Option<impl IntoElement>) -> Self {
+        self.warns = el.map(IntoElement::into_any_element);
+        self
+    }
+
     pub fn action(mut self, el: impl IntoElement) -> Self {
         self.actions.push(el.into_any_element());
         self
@@ -1354,6 +1380,7 @@ impl Dialog {
             .w(px(width))
             .max_w(gpui::relative(0.95))
             .max_h(gpui::relative(0.85))
+            .when_some(self.high, |card, high| card.h(px(high)))
             .flex()
             .flex_col()
             .gap_4()
@@ -1406,7 +1433,18 @@ impl Dialog {
             .min_h_0()
             .children(self.body);
         out.push(select::piece(&read, body).into_any_element());
-        if !self.lead.is_empty() || !self.actions.is_empty() {
+        out.extend(self.warns.map(|el| div().flex_none().child(el).into_any_element()));
+        let held = self.high.is_some();
+        // grid: two lines of the small size.
+        let foot = px(crate::theme::FONT_SM * 3.);
+        let actions = match held {
+            true => {
+                let row = div().flex().flex_none().items_center().gap_2().h(foot).children(self.actions);
+                vec![row.into_any_element()]
+            }
+            false => self.actions,
+        };
+        if !self.lead.is_empty() || !actions.is_empty() {
             let lead = match self.why {
                 Some(why) => {
                     div().flex_1().min_w_0().flex().flex_col().gap_1().child(why).children(self.lead)
@@ -1418,13 +1456,14 @@ impl Dialog {
                     div()
                         .flex()
                         .flex_none()
-                        .items_center()
+                        .when(!held, |foot| foot.items_center())
+                        .when(held, |foot| foot.items_end())
                         .gap_2()
                         .pt_4()
                         .border_t_1()
                         .border_color(t.border)
                         .child(lead)
-                        .children(self.actions),
+                        .children(actions),
                 )
                 .into_any_element(),
             );

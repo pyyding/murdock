@@ -364,9 +364,12 @@ No toast and no card shows git's own output: a few words say what happened (`cor
 History, in **Show git commands** and in what the copy button takes.
 
 The page a merge was pressed on stays open and says that it merged (owner, 2026-12-28).
-A merge is told in one toast, the sync after it included. What merged is first ("Merged #7. Stopped at #8"), then why
+A merge is told in one toast, the sync after it included, or in its own window where that is up. What merged is first ("Merged #7. Stopped at #8"), then why
 it stopped, by the name of who pushed, then where the checkout went if its branch was deleted. It stands for ten seconds.
 What a merge leaves here is no failure: one plain sentence each, never red, with **Clean up** where a sync would take it.
+
+A merge that stopped or failed comes up over no page by itself. **Open** on its toast, in History and on the page's own line
+goes to the pull request it was started on, with its window up, until it is tried again or the app quits (owner, 2026-12-30).
 
 A title starts with what was done ("Pulled export-2"). A name in front of it stays as it is spelled.
 
@@ -457,6 +460,9 @@ Cleaning up is asked for with the list of what goes. A branch or worktree with w
 
 A control is off only when it is certain that it cannot work, and says why. What has not been tried stays
 on. A missing feature of a host is absent, not off (`permissions.md`).
+
+The window of a merge has its size and its buttons in their place from its first frame: what is read later fills room
+that was kept for it, and more than that scrolls.
 
 In a merge card the reason stands beside the button (`Dialog::why`), in the words of the page's line under the
 title. A conflict is one of them, and the card then offers Restack. Merge on one up a stack where stack merges are

@@ -14,11 +14,20 @@ pub(super) struct Note {
     pub(super) failed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) context: Option<String>,
+    /// The pull request that a merge which stopped was started on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) merge: Option<(murdock_core::config::RepoRef, u64)>,
 }
 
 impl Note {
     pub(super) fn now(text: &str, failed: bool) -> Self {
-        Self { at: crate::when::now().to_rfc3339(), text: text.to_string(), failed, context: None }
+        Self {
+            at: crate::when::now().to_rfc3339(),
+            text: text.to_string(),
+            failed,
+            context: None,
+            merge: None,
+        }
     }
 
     pub(super) fn prompt(&self) -> Option<String> {
@@ -110,6 +119,7 @@ mod tests {
                     text: format!("n{i}"),
                     failed: i == 3,
                     context: None,
+                    merge: None,
                 },
             );
         }

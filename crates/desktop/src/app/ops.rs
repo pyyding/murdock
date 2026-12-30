@@ -29,7 +29,7 @@ use murdock_core::stack::submit_local as publish_local;
 use murdock_core::{
     flow::{Next, Report},
     forge::{
-        MergeRequest, MergeStrategy, PrState, objection,
+        MergeRequest, MergeStrategy, PrState, ProviderKind, objection,
         rules::{self, Judged, MergeRules},
     },
     stack::{
@@ -311,6 +311,10 @@ pub(super) struct MergePreview {
     /// The card's "Ask again": a merge the host was asked for and has not made is asked for once more.
     pub(super) again: bool,
     after: Option<Follows>,
+    /// Chosen as it opens, by what is known then: nothing that is read later makes it another.
+    pub(super) high: f32,
+    /// The ways to merge that have a place on it. One the host turns out not to take leaves its place empty.
+    ways: Vec<MergeStrategy>,
 }
 
 struct Follows {
@@ -330,41 +334,59 @@ fn rows_of(session: &Session) -> anyhow::Result<Vec<BranchInfo>> {
 }
 
 impl Follows {
+    /// By the rows as they are held: nothing is asked for the list of what is open.
+    fn held(
+        session: &Session,
+        rows: &[BranchInfo],
+        branch: &str,
+        whose: (bool, bool),
+        tree: Option<&std::path::PathBuf>,
+    ) -> Self {
+        Self::by((rows, &effect::open_of(rows)), None, session, branch, whose, tree)
+    }
+
     fn read(
         session: &Session,
         rows: Option<Vec<BranchInfo>>,
+        branch: &str,
+        whose: (bool, bool),
+        tree: Option<&std::path::PathBuf>,
+    ) -> Self {
+        let could_not = |e: anyhow::Error| format!("What follows here could not all be read: {e:#}");
+        let (infos, mut unread) = match rows.map_or_else(|| rows_of(session), Ok) {
+            Ok(infos) => (infos, None),
+            Err(e) => (Vec::new(), Some(could_not(e))),
+        };
+        let open = session.forge.list_open_prs().unwrap_or_else(|e| {
+            unread = Some(could_not(e));
+            effect::open_of(&infos)
+        });
+        Self::by((&infos, &open), unread, session, branch, whose, tree)
+    }
+
+    fn by(
+        (infos, open): (&[BranchInfo], &[PullRequest]),
+        unread: Option<String>,
+        session: &Session,
         branch: &str,
         (fork, here): (bool, bool),
         tree: Option<&std::path::PathBuf>,
     ) -> Self {
         let git = session.git().is_ok().then(|| session.git_for(branch));
         let could_not = |e: anyhow::Error| format!("What follows here could not all be read: {e:#}");
-        let (infos, mut unread) = match rows.map_or_else(|| rows_of(session), Ok) {
-            Ok(infos) => (infos, None),
-            Err(e) => (Vec::new(), Some(could_not(e))),
-        };
         let landed: &[&str] = if here { &[branch] } else { &[] };
-        let open = session.forge.list_open_prs().unwrap_or_else(|e| {
-            unread = Some(could_not(e));
-            effect::open_of(&infos)
-        });
         let trees: Vec<_> = tree.cloned().into_iter().collect();
         let of = |way, trees: &[_]| {
             let here = git.as_ref().map(|git| match git {
-                Ok(git) => effect::after_merge(
-                    (git, session.forge.as_ref(), !fork),
-                    &open,
-                    &infos,
-                    landed,
-                    way,
-                    trees,
-                ),
+                Ok(git) => {
+                    effect::after_merge((git, session.forge.as_ref(), !fork), open, infos, landed, way, trees)
+                }
                 Err(e) => Err(anyhow::anyhow!("{e:#}")),
             });
             let mut left = After::default();
             for b in landed {
                 let pr = open.iter().find(|p| p.is_of(b)).map(|p| p.id);
-                match session.keep().map(|keep| keep.why_of(&infos, b, pr)) {
+                match session.keep().map(|keep| keep.why_of(infos, b, pr)) {
                     Ok(None) => left.effects.push(Effect::DeleteOnHost { branch: b.to_string() }),
                     Ok(Some(why)) => {
                         left.notes.push(why.says(b));
@@ -407,20 +429,37 @@ impl Follows {
     }
 }
 
+/// A line of the small size, read or on its way.
+const LINE: f32 = crate::theme::FONT_SM * 1.5;
+
+/// What follows a merge: the branches that go in a block of their own, then the rest.
 fn follows(t: &Theme, first: Vec<String>, after: &After) -> Div {
-    const SHOWN: usize = 8;
-    // What is done to somebody else's pull request is never among what is left out.
+    let goes = |e: &&Effect| matches!(e, Effect::Delete { .. } | Effect::DeleteOnHost { .. });
+    let (gone, does): (Vec<&Effect>, Vec<&Effect>) = after.effects.iter().partition(goes);
+    // What is done to somebody else's pull request is said before the rest.
     let (theirs, notes): (Vec<String>, Vec<String>) =
         after.notes.iter().cloned().partition(|n| after.agreed.deeds.iter().any(|d| d.says() == *n));
-    let after = theirs.into_iter().chain(after.effects.iter().map(|e| e.will())).chain(notes);
-    let lines: Vec<String> = first.into_iter().chain(after).collect();
-    let more = lines.len().saturating_sub(SHOWN);
+    let will = |of: Vec<&Effect>| of.into_iter().map(|e| e.will()).collect::<Vec<_>>();
+    let block = |lines: Vec<String>, name: &'static str| {
+        let block = div().debug_selector(move || name.into()).flex().flex_col();
+        (!lines.is_empty()).then(|| block.children(lines.into_iter().map(|l| div().child(select::read(l)))))
+    };
     div()
         .flex()
         .flex_col()
         .typeset(t, Role::SmallMuted)
-        .children(lines.into_iter().take(SHOWN).map(|l| div().child(crate::select::read(l))))
-        .when(more > 0, |d| d.child(crate::select::label(format!("and {more} more"))))
+        .line_height(px(LINE))
+        .children(block(will(gone), "merge-deletes"))
+        .children(block([first, theirs, will(does), notes].concat(), "merge-does"))
+}
+
+/// Lines that are not read yet, each in the room it will have. In the first moment they are only that room.
+fn unread(id: &'static str, widths: &[f32], t: &Theme) -> impl IntoElement + use<> {
+    let line = |w: &f32| {
+        let ink = crate::ui::skeleton_block_at(t, "merge").w(px(*w)).h(px(9.)).max_w_full(); // glyph: as high as its letters.
+        div().h(px(LINE)).flex().items_center().child(ink)
+    };
+    crate::ui::held_back(id, div().flex().flex_col().children(widths.iter().map(line)))
 }
 
 pub(super) struct MergeAsked {
@@ -453,6 +492,47 @@ struct Heads {
     here: Option<String>,
 }
 
+/// How high the window of a merge is, in points, by what is known as it opens.
+struct Room {
+    /// The branches it draws, over the one they go into. None is drawn for one that stands alone.
+    chain: usize,
+    single: bool,
+    /// It opens on the whole stack.
+    whole: bool,
+    /// The lines of the description, and the commits it names.
+    lines: usize,
+    commits: usize,
+    tasks: bool,
+    tree: bool,
+}
+
+impl Room {
+    fn high(&self) -> f32 {
+        const GAP: f32 = 12.;
+        const ROW: f32 = 24.;
+        // The title, the buttons, and what is between them and the body.
+        let ends = 152.;
+        let extra = |on: bool, high: f32| if on { high + GAP } else { 0. };
+        let tree = extra(self.tree, LINE);
+        let tasks = extra(self.tasks, 46.);
+        let graph = extra(self.chain > 1, ROW * (self.chain + 1) as f32 + 8.);
+        let stack = match self.chain > 1 {
+            // Each branch goes, and the checkout moves.
+            true => 3. * LINE + graph + GAP + LINE * (self.chain + 1) as f32 + tasks,
+            false => 0.,
+        };
+        let fields = 182. + LINE * self.lines.clamp(1, 8) as f32;
+        let single = match self.single {
+            true => {
+                fields + graph + extra(self.commits > 1, LINE * self.commits.min(9) as f32) + tasks + tree
+            }
+            false => 0.,
+        };
+        // The other of the two scrolls in it, where somebody turns to it.
+        ends + if self.whole { stack } else { stack.max(single) }
+    }
+}
+
 impl MergePreview {
     /// Where its tasks are to go, where it has any.
     fn picked_tasks(&self) -> Option<Option<String>> {
@@ -475,6 +555,11 @@ impl MergePreview {
             .as_ref()
             .is_some_and(here)
             .then_some("The branch has other commits here since this opened. Close it and look again.")
+    }
+
+    /// Its stack's plan is on its way.
+    fn reads_plan(&self) -> bool {
+        self.stack.as_ref().is_some_and(|s| s.plan.is_none())
     }
 
     /// Whether the card shows what the host asks of this one pull request: a stack's plan says it for
@@ -528,6 +613,9 @@ fn auto_merge(rules: Option<&MergeRules>) -> Option<AutoMerge> {
         r.can_schedule().then_some(AutoMerge::Schedule)
     }
 }
+
+/// Why Merge is off until what the merge does is on the card.
+const READS_AFTER: &str = "Reading which branches follow…";
 
 /// What is wrong with it that holds nothing up, muted while the host is asked again (`stands`). What does hold it
 /// up stands beside the button (`why_held`).
@@ -610,9 +698,17 @@ pub(super) fn push_leaves(repo: usize, pushed: &[Submitted], open: &[DetailKey])
     stale
 }
 
+/// What the window of a merge says over its body, and how much it is to merge.
+fn merge_head(says: String, reach: Option<Div>) -> Div {
+    let title = div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(select::read(says));
+    // grid: as high as the choice beside it, also where there is none.
+    div().flex().items_center().gap_3().h(px(26.)).whitespace_nowrap().child(title).children(reach)
+}
+
 /// Leaves the card of a merge, while nothing was sent.
 fn leave_card(says: &'static str, sent: bool, cx: &mut Context<Main>) -> Button {
     button("cancel-merge", says)
+        .room_for(["Cancel", "Close"])
         .small()
         .outlined()
         .shortcut("back")
@@ -621,7 +717,7 @@ fn leave_card(says: &'static str, sent: bool, cx: &mut Context<Main>) -> Button 
 }
 
 fn merge_window(t: &Theme, card: Div, cx: &mut Context<Main>) -> Modal {
-    modal(t, card, crate::layer::DIALOG).waits().shuts(cx.listener(
+    modal(t, card, crate::layer::DIALOG).still().waits().shuts(cx.listener(
         |this, _: &gpui::MouseDownEvent, _, cx| {
             if !this.ops.any() {
                 this.running.close_merge_preview(cx);
@@ -1417,6 +1513,15 @@ impl Main {
             skip: Vec::new(),
         });
         let reading_targets = tasks.is_some();
+        let room = Room {
+            chain: self.home.stack_chain_at(repo, &pr.source_branch).len(),
+            single: alone,
+            whole: planning,
+            lines: murdock_core::forge::merge_words(pr).1.lines().count(),
+            commits: c.commits.len(),
+            tasks: reading_targets,
+            tree: worktree.is_some(),
+        };
         self.running.merge = Some(MergePreview {
             head: pr.source_commit.clone(),
             here: stood,
@@ -1436,7 +1541,11 @@ impl Main {
             alone,
             again: self.running.ask_again.take() == Some((repo_ix, id)),
             after: None,
+            high: room.high(),
+            ways: Vec::new(),
         });
+        let ways = self.merge_ways(repo_ix);
+        self.running.merge.as_mut().expect("just made").ways = ways;
         self.read_merge_after(repo_ix, id, (fork, here), cx);
         if let Some(pr) = to_read {
             self.read_here(repo_ix, pr, cx);
@@ -1480,21 +1589,28 @@ impl Main {
         let (branch, tree) = (m.branch.clone(), m.worktree.clone());
         let rows = self.home.infos(repo);
         cx.spawn(async move |this, cx| {
-            let read = cx
-                .background_executor()
-                .off(move || {
-                    timed("what follows the merge", || {
-                        Follows::read(&session, rows, &branch, whose, tree.as_ref())
-                    })
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                if let Some(m) = this.running.merge.as_mut().filter(|m| m.repo == repo && m.id == id) {
-                    m.after = Some(read);
-                    crate::frames::notify(cx);
+            // At once by what the list shows, and then by what the host has open now.
+            for asks in [false, true] {
+                let (session, branch, tree) = (session.clone(), branch.clone(), tree.clone());
+                let rows = rows.clone();
+                if !asks && rows.is_none() {
+                    continue;
                 }
-            })
-            .or_gone();
+                let read = move || match rows {
+                    Some(rows) if !asks => Follows::held(&session, &rows, &branch, whose, tree.as_ref()),
+                    rows => timed("what follows the merge", || {
+                        Follows::read(&session, rows, &branch, whose, tree.as_ref())
+                    }),
+                };
+                let read = cx.background_executor().off(read).await;
+                this.update(cx, |this, cx| {
+                    if let Some(m) = this.running.merge.as_mut().filter(|m| m.repo == repo && m.id == id) {
+                        m.after = Some(read);
+                        crate::frames::notify(cx);
+                    }
+                })
+                .or_gone();
+            }
         })
         .detach();
     }
@@ -1839,6 +1955,10 @@ impl Main {
         if self.card_unbuilt().is_some_and(|why| !why.may_go()) {
             return;
         }
+        if self.running.merge.as_ref().is_some_and(|m| m.after.is_none()) {
+            self.answer(READS_AFTER);
+            return crate::frames::notify(cx);
+        }
         let told = self.card_newest().map(Told::of).unwrap_or_default();
         let over_rules_told = rules.is_some_and(|r| r.over().is_some());
         let Some(m) = self.running.merge.take_if(|m| m.moved(&now).is_none()) else { return };
@@ -2054,7 +2174,10 @@ impl Main {
         }
         let what = format!("merge the stack up to #{}", top.pr);
         let title = format!("Merge the stack into {}", plan.trunk);
+        let prs: Vec<u64> = plan.steps.iter().map(|s| s.pr).collect();
+        self.tries_again(repo, &prs);
         let (card, progress) = self.cards.run_behind(repo, title, plan.titles());
+        self.cards.is_merge(Some(card), on.pr, prs);
         self.follow_run(repo, (&plan, agreed, on), (card, progress.clone()), moving, cx);
         self.run_op_into(
             spec,
@@ -2097,7 +2220,9 @@ impl Main {
             self.cards.let_go(repo, &[id]);
         }
         let (title, step) = (format!("Merge #{id} into {}", merge.into), title::merge_pr(id, &merge.into));
+        self.tries_again(repo, &[id]);
         let card = self.cards.show_running(repo, title, vec![step], self.ops.would_wait(&spec), cx);
+        self.cards.is_merge(card.or_else(|| self.cards.live_id(repo)), id, vec![id]);
         self.run_op(
             spec,
             move || {
@@ -2148,8 +2273,11 @@ impl Main {
             },
             move |this, result, cx| match result {
                 Ok(pr) => {
-                    let after = (pr.state == PrState::Merged)
-                        .then(|| MergeSaid { landed: Landed::all(vec![pr.id], pr.lands_on()), again: None });
+                    let after = (pr.state == PrState::Merged).then(|| MergeSaid {
+                        landed: Landed::all(vec![pr.id], pr.lands_on()),
+                        again: None,
+                        on: id,
+                    });
                     match after {
                         Some(_) => this.mark_merged(repo, &[id]),
                         None => this.answer(format!("told the host to merge #{}", pr.id)),
@@ -2176,7 +2304,7 @@ impl Main {
                             };
                             this.keep_asked(repo, asked.clone(), why.clone(), then, cx);
                         }
-                        None => this.fail_with("merge", &e),
+                        None => this.did_not_merge(repo, id, &e),
                     }
                     crate::frames::notify(cx);
                 }
@@ -2349,11 +2477,11 @@ impl Main {
         let (src, dst) = (pr.source_branch.as_str(), pr.destination_branch.as_str());
         let lone = lone_commit(n, &offered);
         let strategy = if lone { MergeStrategy::Squash } else { self.running.merge_strategy };
-        let offered = if offered.len() > 1 && !lone && !queued { offered } else { Vec::new() };
-        let select =
-            div().flex().items_center().gap_1().children(offered.into_iter().enumerate().map(|(ix, s)| {
+        let ways = if m.ways.len() > 1 && !lone && !queued { m.ways.clone() } else { Vec::new() };
+        let select = (!ways.is_empty()).then(|| {
+            let one = |(ix, s): (usize, MergeStrategy)| {
                 let on = s == strategy;
-                button(("strategy", ix), s.label())
+                let way = button(("strategy", ix), s.label())
                     .selected(on)
                     .when_tone(on, Tone::Accent)
                     .small()
@@ -2368,42 +2496,42 @@ impl Main {
                     })
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.running.set_strategy(s, cx)),
-                    )
-            }));
-        let head = div()
+                    );
+                match offered.contains(&s) {
+                    true => way.into_any_element(),
+                    // Its words alone, unseen, and nothing to press.
+                    false => div()
+                        .invisible()
+                        .child(button(("no-strategy", ix), s.label()).small().disabled(true))
+                        .into_any_element(),
+                }
+            };
+            div().flex().flex_none().items_center().gap_1().children(ways.into_iter().enumerate().map(one))
+        });
+        let head = merge_head(format!("Merge #{} into {dst}", pr.id), self.merge_reach(m, merging, t, cx));
+        // grid: two lines of the small size where the ways stand beside them, whichever is picked.
+        let lines = if select.is_some() { 2. } else { 1. };
+        let summary = div()
             .flex()
-            .items_center()
+            .items_start()
             .gap_3()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(select::read(format!("Merge #{} into {dst}", pr.id))),
-            )
-            .child(select);
+            .line_height(px(LINE))
+            .min_h(px(LINE * lines))
+            .child(div().flex_1().min_w_0().typeset(t, Role::SmallMuted).child(select::read(if queued {
+                "Auto-merge is on. New commits cancel it.".to_string()
+            } else {
+                merge_summary(strategy, n, src, dst)
+            })))
+            .children(select);
         let mut card = dialog("merge", DialogWidth::Medium)
+            .high(m.high)
             .title(head)
             .children(self.running.nothing_merged_line(t))
             .children(c.words.as_ref().map(|w| {
                 let says = format!("The new {} waits here for a push. The merge does not send it.", w.what());
                 div().typeset(t, Role::Small).text_color(t.warning).child(select::read(says))
             }))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(div().flex_1().min_w_0().typeset(t, Role::SmallMuted).child(select::read(
-                        if queued {
-                            "Auto-merge is on. New commits cancel it.".to_string()
-                        } else {
-                            merge_summary(strategy, n, src, dst)
-                        },
-                    )))
-                    .children(self.merge_reach(m, merging, t, cx)),
-            )
+            .child(summary)
             .children(self.merge_graph(m, Vec::new(), t));
         if !queued && strategy != MergeStrategy::FastForward {
             card = card
@@ -2428,28 +2556,10 @@ impl Main {
             card = card
                 .child(muted(t, "New commits cancel auto-merge. The branch and checkout stay as they are."));
         }
-        if auto.is_none() {
-            card = card.child(match &m.after {
-                Some(after) => {
-                    follows(t, Vec::new(), after.of(strategy, m.remove_worktree && m.worktree.is_some()))
-                }
-                None => {
-                    div().typeset(t, Role::BodyMuted).child(select::label("Reading which branches follow…"))
-                }
-            });
-        }
-        if auto.is_none()
-            && let Some(row) = self.merge_tasks_row(m, &[m.id], merging, t, cx)
-        {
-            card = card.child(row);
-        }
         let moved = m.moved(&self.page_heads());
         let foot = self.why_held(c, moved);
         let wrong = self.card_warnings(c, foot.as_ref().map(|(says, _)| says.as_str()));
-        if let Some(list) = warnings(wrong, checks.is_none(), t) {
-            card = card.child(list);
-        }
-        let remove = m.worktree.as_ref().filter(|_| auto.is_none()).map(|path| {
+        let remove = m.worktree.as_ref().map(|path| {
             let on = m.remove_worktree;
             let says = "Remove its worktree after";
             let row = div().id("merge-remove-worktree").flex().items_center().gap_2().min_w_0();
@@ -2463,10 +2573,25 @@ impl Main {
                     }
                 }))
         });
+        // What is pressed under the lines that follow is drawn with them, so none slides.
+        let reads = auto.is_none() && m.after.is_none();
+        card = match m.after.as_ref().filter(|_| auto.is_none()) {
+            Some(after) => {
+                let after = after.of(strategy, m.remove_worktree && m.worktree.is_some());
+                card.child(follows(t, Vec::new(), after))
+                    .children(self.merge_tasks_row(m, &[m.id], merging, t, cx))
+                    .children(remove)
+            }
+            None if reads => card.child(unread("merge-reads", &[158.], t)),
+            None => card,
+        };
+        card = card.warns(warnings(wrong, checks.is_none(), t));
         let over = rules.is_some_and(|r| r.over().is_some());
         let stopped = moved.or(checks).map(str::to_string).or_else(|| rules.and_then(MergeRules::stops));
         let unbuilt = self.card_unbuilt().filter(|_| auto.is_none());
         let stopped = stopped.or_else(|| unbuilt.filter(|why| !why.may_go()).map(|why| why.says().into()));
+        let stopped = stopped.or(reads.then(|| READS_AFTER.to_string()));
+        let foot = foot.or(reads.then(|| (READS_AFTER.to_string(), Tone::Neutral)));
         let confirm = match (over, lone) {
             (true, _) => "Merge over the rules",
             _ if m.again => "Ask again",
@@ -2474,9 +2599,14 @@ impl Main {
             (_, true) => "Merge",
             _ => strategy.verb(),
         };
+        // As wide as the widest of what it may say, whichever the host's answer makes it.
+        let mut room = vec!["Merge", "Merge over the rules", "Ask again", unbuilt::ANYWAY];
+        room.extend(m.ways.iter().map(|s| s.verb()));
+        if self.schedules(m.repo) {
+            room.extend(["Cancel auto-merge", "Merge when the builds pass"]);
+        }
         let card = card
             .why(foot.map(|(says, tone)| (says, tone.color(t))))
-            .leads(remove)
             .actions(self.restack_instead(m.repo, pr, cx).filter(|_| stopped.is_some() && !merging))
             .action(leave_card(if queued { "Close" } else { "Cancel" }, merging, cx))
             .action(match auto {
@@ -2488,7 +2618,9 @@ impl Main {
                         "Merge when the builds pass"
                     },
                 )
-                .small()
+                .room_for(room)
+                .kbd(super::shortcut("send").unwrap_or_default())
+                .kbd_shown(false)
                 .primary()
                 .when_tone(press == AutoMerge::Cancel, Tone::Danger)
                 .disabled_because(moved.or(checks).filter(|_| press == AutoMerge::Schedule))
@@ -2497,7 +2629,7 @@ impl Main {
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.set_auto_merge(press, strategy, cx)),
                 ),
                 None => button("confirm-merge", confirm)
-                    .small()
+                    .room_for(room)
                     .primary()
                     .when_tone(over, Tone::Danger)
                     .disabled_because(stopped)
@@ -2509,7 +2641,7 @@ impl Main {
     }
 
     fn merge_graph(&self, m: &MergePreview, says: Vec<(String, bool, AnyElement)>, t: &Theme) -> Option<Div> {
-        use super::stacksetup::{KEEP_HEAD, KEEP_OPEN, KEEP_TAIL, LANE, fold, folded, lane};
+        use super::stacksetup::{LANE, lane};
         let full = self.home.stack_chain_at(m.repo, &m.branch);
         if full.len() < 2 {
             return None;
@@ -2519,7 +2651,8 @@ impl Main {
         let reach = full.iter().position(|i| i.branch == to).map_or(full.len(), |i| i + 1);
         let mut says = says;
         let planned = !says.is_empty();
-        let ink = Tone::Accent.color(t);
+        // Of a stack nothing is known to land before its plan is read.
+        let ink = if m.reads_plan() { t.text_placeholder } else { Tone::Accent.color(t) };
         let row = |info: &BranchInfo, lands: bool, up: bool, down: bool, note: Option<AnyElement>| {
             let id = info.pr.as_ref().map(|p| format!("#{}", p.id)).unwrap_or_else(|| "—".to_string());
             let title = info.pr.as_ref().map(|p| p.title.clone()).unwrap_or_else(|| info.title.clone());
@@ -2528,7 +2661,7 @@ impl Main {
                 .items_center()
                 .gap_2()
                 .min_w_0()
-                .when(!lands, |d| d.text_color(t.text_muted))
+                .when(!lands || m.reads_plan(), |d| d.text_color(t.text_muted))
                 .child(lane(t.text_placeholder, if lands { ink } else { t.text_placeholder }, up, down))
                 .child(
                     div()
@@ -2569,18 +2702,7 @@ impl Main {
         let mut col = div().flex().flex_col().py_1();
         let n_open = open.len();
         open.reverse();
-        let (_, hidden, near) = fold((0..open.len()).collect::<Vec<_>>(), 0, KEEP_OPEN);
-        let keep: Vec<bool> = (0..open.len()).map(|i| hidden == 0 || near.contains(&i)).collect();
-        let mut skipped = 0;
         for (i, (info, note)) in open.into_iter().enumerate() {
-            if !keep[i] {
-                skipped += 1;
-                continue;
-            }
-            if skipped > 0 {
-                col = col.child(folded(t, skipped, "stay open"));
-                skipped = 0;
-            }
             col = col.child(row(info, false, i > 0, true, note));
         }
         if n_open > 0 {
@@ -2600,15 +2722,8 @@ impl Main {
             );
         }
         landing.reverse();
-        let (head, hidden, tail) = fold(landing, KEEP_HEAD, KEEP_TAIL);
-        for (i, (info, note)) in head.into_iter().enumerate() {
+        for (i, (info, note)) in landing.into_iter().enumerate() {
             col = col.child(row(info, true, i > 0 || n_open > 0, true, note));
-        }
-        if hidden > 0 {
-            col = col.child(folded(t, hidden, "land"));
-        }
-        for (info, note) in tail {
-            col = col.child(row(info, true, true, true, note));
         }
         col = col.child(
             div()
@@ -2626,6 +2741,11 @@ impl Main {
                 ),
         );
         Some(col)
+    }
+
+    /// Whether the host of `repo` can be asked to merge once the builds pass.
+    fn schedules(&self, repo: usize) -> bool {
+        self.repos.session(repo).is_some_and(|s| s.forge.kind() == ProviderKind::GitLab)
     }
 
     fn merge_reach(&self, m: &MergePreview, merging: bool, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
@@ -2761,17 +2881,13 @@ impl Main {
         let (lands, total) = plan.map(|p| (p.steps.len(), p.chain_len())).unwrap_or((0, 0));
         let prs = |n: usize| format!("{n} pull request{}", plural(n));
 
-        let trunk = plan.map(|p| p.trunk.as_str()).unwrap_or("trunk");
-        let head = div().flex().items_center().gap_3().child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .child(select::read(format!("Merge the stack into {trunk}"))),
-        );
+        let m = self.running.merge.as_ref()?;
+        let foot = self.foot_of(repo, &m.branch);
+        let full = self.home.stack_chain_at(repo, &m.branch).len();
+        let trunk = plan.map_or(foot.as_str(), |p| p.trunk.as_str());
+        let head = merge_head(format!("Merge the stack into {trunk}"), self.merge_reach(m, merging, t, cx));
         let sentence = match (plan, failed) {
-            (None, None) => "Reading the stack…".to_string(),
+            (None, None) => String::new(),
             (None, Some(e)) => format!("Could not read the stack: {e}"),
             (Some(_), _) if lands == 0 => "Nothing lands yet.".to_string(),
             (Some(p), _) => {
@@ -2789,20 +2905,17 @@ impl Main {
             }
         };
         let nothing = self.running.nothing_merged_line(t);
-        let mut card = dialog("merge", DialogWidth::Medium).title(head).children(nothing).child(
+        let sentence = match planning {
+            true => unread("merge-reads-plan", &[430., 210.], t).into_any_element(),
+            false => select::read(sentence).into_any_element(),
+        };
+        let mut card = dialog("merge", DialogWidth::Medium).high(m.high).title(head).children(nothing).child(
             div()
-                .type_size(Size::Small)
-                .flex()
-                .items_center()
-                .gap_3()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(if failed.is_some() { t.error } else { t.text_muted })
-                        .child(select::read(sentence)),
-                )
-                .children(self.running.merge.as_ref().and_then(|m| self.merge_reach(m, merging, t, cx))),
+                .typeset(t, Role::SmallMuted)
+                .line_height(px(LINE))
+                .min_h(px(2. * LINE))
+                .when(failed.is_some(), |says| says.text_color(t.error))
+                .child(sentence),
         );
 
         let mut says: Vec<(String, bool, AnyElement)> = Vec::new();
@@ -2846,20 +2959,20 @@ impl Main {
                 says.push((w.branch.clone(), false, with_asked(&w.branch, el)));
             }
         }
-        if let Some(m) = self.running.merge.as_ref()
-            && plan.is_some()
-            && let Some(graph) = self.merge_graph(m, says, t)
-        {
-            card = card.child(graph);
+        if failed.is_none() {
+            card = card.children(self.merge_graph(m, says, t));
+        }
+        if planning {
+            let lines: Vec<f32> = [196., 164., 188., 144.].into_iter().cycle().take(full + 1).collect();
+            card = card.child(unread("merge-reads-after", &lines, t));
+            card = card.children(m.tasks.is_some().then(|| unread("merge-reads-tasks", &[320., 86.], t)));
         }
         let first: Vec<String> =
             plan.into_iter().flat_map(|p| p.steps.iter().filter_map(|s| p.before_said(s))).collect();
         if !first.is_empty() || !s.after.effects.is_empty() {
             card = card.child(follows(t, first, &s.after));
         }
-        if let Some(m) = self.running.merge.as_ref()
-            && let Some(p) = plan
-        {
+        if let Some(p) = plan {
             let landing: Vec<u64> = p.steps.iter().map(|s| s.pr).collect();
             if let Some(row) = self.merge_tasks_row(m, &landing, merging, t, cx) {
                 card = card.child(row);
@@ -2893,13 +3006,14 @@ impl Main {
                 (format!("Stops at {at} · {}", stop.reason()), Tone::Warning.color(t))
             }),
             (None, Some(_)) => Some(("The stack could not be read".to_string(), t.error)),
+            (None, None) if planning => Some(("Reading the stack…".to_string(), t.text_muted)),
             (None, None) => None,
         };
         let stopped = why.as_ref().map(|(says, _)| says.clone());
         let unbuilt = plan.and_then(MergePlan::unbuilt_said);
         let anyway = unbuilt.is_some();
         let why = why.or(unbuilt.map(|says| (says, Tone::Warning.color(t))));
-        let again = self.running.merge.as_ref().is_some_and(|m| m.again);
+        let again = m.again;
         let label = match (plan, lands) {
             _ if again => "Ask again".to_string(),
             _ if anyway => unbuilt::ANYWAY.to_string(),
@@ -2908,6 +3022,9 @@ impl Main {
             (Some(_), n) if n > 0 && n < total => format!("Merge {n} PRs"),
             _ => "Merge".to_string(),
         };
+        let all = full.max(total);
+        let room =
+            ["Merge".into(), "Ask again".into(), unbuilt::ANYWAY.into(), format!("Merge all {all} PRs")];
         let clash = plan.and_then(|p| p.stop.as_ref()).filter(|_| lands == 0 && !merging);
         let card = card
             .why(why)
@@ -2920,9 +3037,10 @@ impl Main {
                 self.split(
                     "merge-split",
                     button("confirm-merge", label)
+                        .room_for(room)
                         .primary()
                         .sends()
-                        .pressed(merging || planning)
+                        .pressed(merging)
                         .disabled(lands == 0)
                         .disabled_because(stopped)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_merge(cx))),
@@ -3140,6 +3258,9 @@ impl super::state::Home {
 }
 
 #[cfg(test)]
+mod merge_still;
+
+#[cfg(test)]
 mod lone_commit_tests {
     use super::*;
 
@@ -3183,7 +3304,7 @@ pub(super) mod asked_merge_wiring {
         (main, cx, fake, id, dir)
     }
 
-    fn merge(m: &mut Main, id: u64, cx: &mut gpui::Context<Main>) {
+    pub(in crate::app) fn merge(m: &mut Main, id: u64, cx: &mut gpui::Context<Main>) {
         press(m, id, false, cx);
     }
 
@@ -3200,6 +3321,17 @@ pub(super) mod asked_merge_wiring {
             agreed: None,
         };
         m.merge_pr(0, id, asked, None, cx);
+    }
+
+    /// `main` and `feat` here and on an origin.
+    pub(in crate::app) fn pushed(dir: &tempfile::TempDir) -> Git {
+        let git = stacked_here(dir, &["feat"]);
+        let bare = dir.path().join("origin.git");
+        let sh = |args: &[&str]| self::git(dir.path(), args, "");
+        sh(&["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
+        sh(&["remote", "add", "origin", bare.to_str().unwrap()]);
+        sh(&["push", "-q", "origin", "main", "feat"]);
+        git
     }
 
     /// Two merges can be on their way in one repository: one refused leaves the worktree that goes after the other.
@@ -3225,13 +3357,8 @@ pub(super) mod asked_merge_wiring {
     fn a_merge_leaves_its_page_open(cx: &mut TestAppContext) {
         for refused in [false, true] {
             let (main, cx, fake, id, dir) = crate::app::detail::read::follows_writes::page_up(cx);
-            let git = stacked_here(&dir, &["feat"]);
-            let bare = dir.path().join("origin.git");
-            let sh = |args: &[&str]| self::git(dir.path(), args, "");
-            sh(&["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);
-            sh(&["remote", "add", "origin", bare.to_str().unwrap()]);
-            sh(&["push", "-q", "origin", "main", "feat"]);
-            fake.moves_refs(&bare);
+            let git = pushed(&dir);
+            fake.moves_refs(&dir.path().join("origin.git"));
             fake.set_source_commit("feat", &git.rev_parse("feat").unwrap());
             fake.set_draft("feat", false);
             fake.require("");
@@ -3585,6 +3712,9 @@ pub(super) mod asked_merge_wiring {
                 let mut held = RulesHeld::default();
                 held.settle(Answer::ask(&*fake, id).1, None, &*fake);
                 m.reading.rules = vec![((0, id), held)];
+                let session = m.repos[0].session.clone();
+                let after = super::Follows::read(&session, None, "feat", (false, true), None);
+                m.running.merge.as_mut().unwrap().after = Some(after);
                 m.repos[0].read = Read::held(Load::Ready(vec![row(pressed)]));
                 m.rebuild_list();
                 assert!(m.card_checks().is_none(), "the host is heard");
@@ -3680,7 +3810,10 @@ pub(super) mod asked_merge_wiring {
         let (main, cx, fake, id, _dir) = window(cx);
         fake.set_source_commit("feat", &"a".repeat(40));
         fake.refuse_next("merge", 1, "later never");
-        main.update(cx, |m, cx| merge(m, id, cx));
+        main.update(cx, |m, cx| {
+            m.reading.detail_key = Some(DetailKey::Pr { repo: 0, id });
+            merge(m, id, cx)
+        });
         cx.run_until_parked();
         main.update(cx, |m, _| {
             assert_eq!(m.cards.asked.len(), 1, "the asked merge is kept");
@@ -3737,7 +3870,10 @@ pub(super) mod asked_merge_wiring {
         let (main, cx, fake, id, _dir) = window(cx);
         fake.set_source_commit("feat", &"a".repeat(40));
         fake.refuse_next("merge", 1, "timeout");
-        main.update(cx, |m, cx| merge(m, id, cx));
+        main.update(cx, |m, cx| {
+            m.reading.detail_key = Some(DetailKey::Pr { repo: 0, id });
+            merge(m, id, cx)
+        });
         cx.run_until_parked();
         main.update(cx, |m, cx| {
             let card = m.cards.flow_card.as_ref().expect("the card waits").id();
@@ -3859,14 +3995,14 @@ pub(super) mod asked_merge_wiring {
     fn a_sync_after_a_merge_that_is_tried_again_follows_the_same_merge() {
         use super::{Agreed, Landed, MergeSaid, Report, StackOp};
         let tips = |at: &str| [("next".to_string(), at.to_string())].into();
-        let after = Some(Box::new(MergeSaid { landed: Landed::all(vec![7], "main"), again: None }));
+        let after = Some(Box::new(MergeSaid { landed: Landed::all(vec![7], "main"), again: None, on: 7 }));
         let of = |at| Some(Agreed { tips: tips(at), ..Agreed::default() });
         let op = StackOp::Sync { branch: "feat".into(), agreed: of("a"), after: after.clone() };
         let ran = Report { moved: tips("b"), ..Report::ok(Vec::new()) };
         assert_eq!(op.afresh(&ran), StackOp::Sync { branch: "feat".into(), agreed: of("b"), after });
     }
 
-    fn planned(steps: &[(&str, u64)]) -> murdock_core::stack::merge::Plan {
+    pub(super) fn planned(steps: &[(&str, u64)]) -> murdock_core::stack::merge::Plan {
         use murdock_core::stack::merge::{Carry, Plan, Step};
         let step = |branch: &str, pr| Step {
             branch: branch.into(),
@@ -4144,7 +4280,10 @@ pub(super) mod asked_merge_wiring {
     fn a_merge_not_known_yet_that_the_host_then_refuses_says_so(cx: &mut TestAppContext) {
         let (main, cx, fake, id, _dir) = window(cx);
         fake.refuse_next("merge", 1, "later never");
-        main.update(cx, |m, cx| merge(m, id, cx));
+        main.update(cx, |m, cx| {
+            m.reading.detail_key = Some(DetailKey::Pr { repo: 0, id });
+            merge(m, id, cx)
+        });
         cx.run_until_parked();
         fake.decline(id).unwrap();
         main.update(cx, |m, cx| m.look_asked(0, cx));

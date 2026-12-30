@@ -1,3 +1,5 @@
+mod merge;
+
 use super::activity::untimed;
 use super::{AgentPrompt, Main, OrGone, Resume, ops::StackOp, plural};
 use crate::off::Off;
@@ -156,6 +158,8 @@ pub(super) struct FlowCard {
     commands: bool,
     /// The pull request whose Decline waits for this, and is asked again once it is done.
     pub(super) then_decline: Option<u64>,
+    /// It is a merge, which is drawn its own way.
+    merge: Option<merge::Merge>,
 }
 
 impl FlowCard {
@@ -176,6 +180,7 @@ impl FlowCard {
             ended: None,
             commands: false,
             then_decline: None,
+            merge: None,
         }
     }
 
@@ -459,18 +464,8 @@ impl Main {
             self.ask_decline(repo, pr, cx);
             return;
         }
-        if stop.is_some() {
-            let ended = card.clone();
-            self.cards.cards_behind.retain(|c| c.id != id);
-            if waiting && self.cards.flow_card.as_ref().is_none_or(|c| c.id == id) {
-                self.cards.flow_card = Some(ended.clone());
-            }
-            if let Some(run) = self.cards.run_in(repo) {
-                run.card = Some(ended);
-            }
-            self.cards.raise_failed_card();
-            crate::frames::notify(cx);
-            return;
+        if card.merge.is_some() && !ok {
+            return self.merge_stopped(id, waiting, cx);
         }
         if let Some(ix) = self.cards.cards_behind.iter().position(|c| c.id == id) {
             if ok {
@@ -484,10 +479,14 @@ impl Main {
         let Some(card) = self.cards.flow_card.as_ref().filter(|c| c.id == id) else { return };
         if ok {
             let id = card.id;
+            // One that merged says it here in place of its toast, and so as long.
+            let lingers = if card.merge.is_some() { super::toasts::LANDED } else { OK_LINGER };
             cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(OK_LINGER).await;
+                cx.background_executor().timer(lingers).await;
                 this.update(cx, |this, cx| {
-                    if this.cards.flow_card.as_ref().is_some_and(|c| c.id == id) {
+                    // Somebody who reads what ran closes it themselves.
+                    let reads = |c: &FlowCard| c.merge.is_some() && c.commands;
+                    if this.cards.flow_card.as_ref().is_some_and(|c| c.id == id && !reads(c)) {
                         this.cards.flow_card = None;
                         crate::frames::notify(cx);
                     }
@@ -509,7 +508,7 @@ impl Main {
                             return false;
                         };
                         let version = card.progress.as_ref().map(|p| p.version()).unwrap_or(0);
-                        if version != card.seen {
+                        if card.follow() | (version != card.seen) {
                             card.seen = version;
                             crate::frames::notify(cx);
                         }
@@ -576,7 +575,7 @@ fn by_hand(t: &Theme, how: &ByHand, cx: &mut Context<Main>) -> Div {
 }
 
 /// `said` is over the steps already, and a step that failed does not say it again.
-fn step_row(t: &Theme, ix: usize, s: &Step, commands: bool, said: &str) -> Div {
+fn step_row(t: &Theme, ix: usize, s: &Step, (commands, whole): (bool, bool), said: &str) -> Div {
     let mark: AnyElement = match s.state {
         State::Running => {
             div().w(px(icon::SIZE)).flex().justify_center().child(spinner_small(t.accent)).into_any_element()
@@ -633,9 +632,8 @@ fn step_row(t: &Theme, ix: usize, s: &Step, commands: bool, said: &str) -> Div {
         for c in &s.commands {
             list = list.child(
                 div()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
+                    .when(whole, |line| line.whitespace_normal())
+                    .when(!whole, |line| line.overflow_hidden().text_ellipsis().whitespace_nowrap())
                     .text_color(if c.ok { t.text_muted } else { t.error })
                     .child(select::read(c.line.clone())),
             );
@@ -646,6 +644,69 @@ fn step_row(t: &Theme, ix: usize, s: &Step, commands: bool, said: &str) -> Div {
         row = row.child(list);
     }
     row
+}
+
+/// What a card that ended offers besides its Close.
+fn ways_on(card: &FlowCard, e: &Ended, cx: &mut Context<Main>) -> Vec<AnyElement> {
+    let mut acts: Vec<AnyElement> = Vec::new();
+    if let Some(Some((label, url))) = e.waits.clone() {
+        acts.push(
+            (button("flow-open-host", label)
+                .small()
+                .primary()
+                .tooltip("See there whether it merged")
+                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)))
+            .into_any_element(),
+        );
+    }
+    if e.waits.is_some() {
+        let (repo, id) = (card.repo, card.id);
+        acts.push(
+            (button("flow-ask-again", "Ask again")
+                .small()
+                .tooltip("If the host never got it. It is read first, and the plan is shown before anything is sent")
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.merge_again(repo, id, cx))))
+            .into_any_element(),
+        );
+    }
+    if let Some(prompt) = e.prompt.clone().filter(|_| !e.ok) {
+        let fix = matches!(prompt, AgentPrompt::FixBrief(..));
+        let prompt = prompt.text().to_string();
+        let (label, tip, what) = match fix {
+            true => (
+                "Copy for agent",
+                "What clashed, how to see it again and fix it, for an agent",
+                "the fix brief",
+            ),
+            false => (
+                "Copy error prompt",
+                "The steps, their commands and the error, for an agent",
+                "the error prompt",
+            ),
+        };
+        acts.push(
+            (button("flow-copy-prompt", label).small().when(fix, |b| b.primary()).tooltip(tip).on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.copy_text(what, prompt.clone(), cx);
+                    crate::frames::notify(cx);
+                }),
+            ))
+            .into_any_element(),
+        );
+    }
+    if let Some(resume) = e.resume.clone() {
+        acts.push(
+            (button("flow-resume", resume.label())
+                .small()
+                .tooltip("Carry on from where it stopped")
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.cards.flow_card = None;
+                    this.resume(resume.clone(), window, cx);
+                })))
+            .into_any_element(),
+        );
+    }
+    acts
 }
 
 /// The plan to show, and the work as planned where running it takes what was read: a rename runs
@@ -821,8 +882,12 @@ impl super::state::Cards {
         (id, progress)
     }
 
-    pub(super) fn flow_modal(&self, t: &Theme, cx: &mut Context<Main>) -> Option<Modal> {
+    /// `high`: the window's height.
+    pub(super) fn flow_modal(&self, t: &Theme, high: f32, cx: &mut Context<Main>) -> Option<Modal> {
         let card = self.flow_card.as_ref()?;
+        if let Some(merge) = &card.merge {
+            return Some(self.merge_run_modal(card, merge, high, t, cx));
+        }
         let shown = card.plan.as_ref().or(card.was.as_ref());
         let steps: Vec<Step> = match (&card.progress, shown) {
             (Some(p), _) => p.snapshot().1,
@@ -901,7 +966,7 @@ impl super::state::Cards {
         if !steps.is_empty() {
             let mut list = div().flex().flex_col().gap_1();
             for (ix, s) in steps.iter().enumerate() {
-                list = list.child(step_row(t, ix, s, card.commands, &sentence));
+                list = list.child(step_row(t, ix, s, (card.commands, false), &sentence));
             }
             body = body.child(list);
         }
@@ -925,65 +990,7 @@ impl super::state::Cards {
         }
         match (&card.ended, running, &card.plan) {
             (Some(e), _, _) => {
-                if let Some(Some((label, url))) = e.waits.clone() {
-                    acts.push(
-                        (button("flow-open-host", label)
-                            .small()
-                            .primary()
-                            .tooltip("See there whether it merged")
-                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)))
-                        .into_any_element(),
-                    );
-                }
-                if waits.is_some() {
-                    let (repo, id) = (card.repo, card.id);
-                    acts.push(
-                        (button("flow-ask-again", "Ask again")
-                            .small()
-                            .tooltip("If the host never got it. It is read first, and the plan is shown before anything is sent")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.merge_again(repo, id, cx))))
-                        .into_any_element(),
-                    );
-                }
-                if let Some(prompt) = e.prompt.clone().filter(|_| !e.ok) {
-                    let fix = matches!(prompt, AgentPrompt::FixBrief(..));
-                    let prompt = prompt.text().to_string();
-                    let (label, tip, what) = match fix {
-                        true => (
-                            "Copy for agent",
-                            "What clashed, how to see it again and fix it, for an agent",
-                            "the fix brief",
-                        ),
-                        false => (
-                            "Copy error prompt",
-                            "The steps, their commands and the error, for an agent",
-                            "the error prompt",
-                        ),
-                    };
-                    acts.push(
-                        (button("flow-copy-prompt", label)
-                            .small()
-                            .when(fix, |b| b.primary())
-                            .tooltip(tip)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.copy_text(what, prompt.clone(), cx);
-                                crate::frames::notify(cx);
-                            })))
-                        .into_any_element(),
-                    );
-                }
-                if let Some(resume) = e.resume.clone() {
-                    acts.push(
-                        (button("flow-resume", resume.label())
-                            .small()
-                            .tooltip("Carry on from where it stopped")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                this.cards.flow_card = None;
-                                this.resume(resume.clone(), window, cx);
-                            })))
-                        .into_any_element(),
-                    );
-                }
+                acts.extend(ways_on(card, e, cx));
                 acts.push(
                     (button("flow-close", "Close")
                         .small()
@@ -1079,8 +1086,7 @@ impl super::state::Cards {
     /// The merge a card waited for is known: it reads as landed, or as refused with the host's no.
     pub(super) fn end_asked(&mut self, id: u64, refused: Option<&str>, says: &str) {
         let behind = self.cards_behind.iter_mut();
-        let of_runs = self.runs.iter_mut().filter_map(|r| r.card.as_mut());
-        for card in self.flow_card.iter_mut().chain(behind).chain(of_runs).filter(|c| c.id == id) {
+        for card in self.flow_card.iter_mut().chain(behind).chain(&mut self.stopped).filter(|c| c.id == id) {
             if let Some(progress) = &card.progress {
                 progress.settle_asked(refused);
             }
@@ -1096,6 +1102,7 @@ impl super::state::Cards {
         }
         if refused.is_none() {
             self.cards_behind.retain(|c| c.id != id);
+            self.stopped.retain(|c| c.id != id);
         }
     }
 

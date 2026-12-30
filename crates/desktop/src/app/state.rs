@@ -204,6 +204,8 @@ pub(super) struct Running {
 pub(super) struct Cards {
     pub(super) flow_card: Option<super::flowcard::FlowCard>,
     pub(super) cards_behind: Vec<super::flowcard::FlowCard>,
+    /// The windows of merges that stopped, until each is tried again.
+    pub(super) stopped: Vec<super::flowcard::FlowCard>,
     pub(super) card_seq: u64,
     pub(super) guesses: super::guess::Guesses,
     pub(super) runs: Vec<super::stackrun::StackRun>,

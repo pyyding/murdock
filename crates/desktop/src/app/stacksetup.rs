@@ -1037,7 +1037,7 @@ fn preview(t: &Theme, s: &StackSetup) -> Div {
     out.child(log)
 }
 
-pub(super) fn fold<T>(mut items: Vec<T>, head: usize, tail: usize) -> (Vec<T>, usize, Vec<T>) {
+fn fold<T>(mut items: Vec<T>, head: usize, tail: usize) -> (Vec<T>, usize, Vec<T>) {
     if items.len() <= head + tail + 2 {
         return (items, 0, Vec::new());
     }
@@ -1047,11 +1047,10 @@ pub(super) fn fold<T>(mut items: Vec<T>, head: usize, tail: usize) -> (Vec<T>, u
     (items, hidden, tail_items)
 }
 
-pub(super) const KEEP_HEAD: usize = 3;
-pub(super) const KEEP_TAIL: usize = 2;
-pub(super) const KEEP_OPEN: usize = 2;
+const KEEP_HEAD: usize = 3;
+const KEEP_TAIL: usize = 2;
 
-pub(super) fn folded(t: &Theme, n: usize, what: &str) -> Div {
+fn folded(t: &Theme, n: usize, what: &str) -> Div {
     div()
         .flex()
         .items_center()

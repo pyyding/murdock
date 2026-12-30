@@ -926,7 +926,8 @@ impl Main {
                         .type_size(Size::Small)
                         .text_color(said_in(t, a.failed, a.waits)),
                 )
-                .children(self.resume_way(a, cx));
+                .children(self.resume_way(a, cx))
+                .children(self.open_way(ix, a, cx));
             entries = entries.child(seat(div().px(px(ROW_GUTTER)).child(item)));
         }
         div()
@@ -1062,6 +1063,17 @@ impl Main {
                 .children(run.and_then(|r| self.stop_button(r.repo, cx)))
                 .children(cancel),
         )
+    }
+
+    /// To the window of a merge that stopped, or after a restart to its pull request.
+    fn open_way(&self, ix: usize, a: &super::Activity, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (repo, pr) = a.merge.as_ref()?;
+        let (pr, repo) = (*pr, self.repos.iter().position(|r| r.session.repo.same(repo))?);
+        let way = button(("open-merge", ix), "Open").small().outlined();
+        let way = way.on_click(
+            cx.listener(move |this, _: &ClickEvent, window, cx| this.open_merge_of(repo, pr, window, cx)),
+        );
+        Some(way.into_any_element())
     }
 
     /// What carries on a write that stopped, beside its line in History: the toast that offered it goes.
