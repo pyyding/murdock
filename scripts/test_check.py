@@ -487,7 +487,7 @@ class Steps(Folder):
         return ended, said.getvalue(), order, passed
 
     def test_a_check_with_nothing_wrong_is_kept_as_passed(self):
-        ended, said, _, passed = self.run_check()
+        ended, said, _, passed = self.run_check(first={"docs due": "scripts tests.began"})
         self.assertEqual((ended, passed), (None, True), said)
         self.assertEqual(self.seeded, [(self.at, [("docs due", []), ("scripts tests", ["docs due"])])])
 
