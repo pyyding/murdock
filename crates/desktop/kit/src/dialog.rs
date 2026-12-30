@@ -317,6 +317,12 @@ pub(crate) fn covers(window: &Window) -> bool {
     round(window).is_some_and(|round| round.top.is_some())
 }
 
+/// Whether a screen reader's press reaches a control: not under a dialog, nor in what is on its way out.
+pub(crate) fn hears(keys: &FocusHandle, window: &Window) -> bool {
+    let in_card = || CARDS.with_borrow(|cards| cards.iter().any(|(_, inside)| inside.contains(keys, window)));
+    !popup::leaves_with(keys, window) && top(window).is_none_or(|top| top.contains(keys, window) || in_card())
+}
+
 /// What has the keyboard while anything in the dialog on top of this window has it.
 pub fn top(window: &Window) -> Option<FocusHandle> {
     round(window)?.top.filter(|card| card.is_rendered(window))

@@ -51,8 +51,6 @@ pub fn nav_item(
     let label = label.into();
     let name = Some(label.clone());
     let item = item(id)
-        .role(gpui::Role::Button)
-        .aria_label(label.clone())
         .gap_2()
         .text_color(if selected { t.text } else { t.text_muted })
         .when(selected, |r| r.bg(t.ghost_selected))
@@ -60,7 +58,7 @@ pub fn nav_item(
         .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(label))
         .children(brand.and_then(crate::icon::Icon::brand).map(|i| crate::icon::brand_mark(i, t.text_muted)))
         .children(value.map(|v| meta(t, v).max_w(px(88.)).overflow_hidden().text_ellipsis()));
-    control(t, item).named(gpui::Role::Button, name)
+    control(t, item).named(gpui::Role::Button, name).is_on(selected)
 }
 
 /// The box of an item in the column.
@@ -368,8 +366,8 @@ pub fn meta_link(t: &Theme, id: impl Into<ElementId>, says: impl Into<SharedStri
 
 /// One of a few, of which one is chosen.
 pub fn pick_row(t: &Theme, id: impl Into<ElementId>, on: bool, name: impl Into<SharedString>) -> Control {
-    let row = row(t, id, on).cursor_pointer().aria_selected(on).hover(|s| s.bg(t.ghost_hover));
-    control(t, row).named(gpui::Role::RadioButton, Some(name.into()))
+    let row = row(t, id, on).cursor_pointer().hover(|s| s.bg(t.ghost_hover));
+    control(t, row).named(gpui::Role::RadioButton, Some(name.into())).is_on(on)
 }
 
 pub fn switch_row(

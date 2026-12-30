@@ -110,8 +110,6 @@ impl Main {
         let field = div()
             .id("write-comment")
             .debug_selector(|| "write-comment".into())
-            .role(gpui::Role::Button)
-            .aria_label(says)
             .flex()
             .h(px(ROW_H))
             .px_3()

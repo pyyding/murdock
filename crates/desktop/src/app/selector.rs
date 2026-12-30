@@ -377,12 +377,10 @@ impl Main {
         let name = gpui::SharedString::from(label.clone());
         let home = self.at_home();
         let up = self.home.more.is_up() && !self.home.end_open();
-        let part = |id: &'static str, says: SharedString| {
+        let part = |id: &'static str| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
-                .role(gpui::Role::Button)
-                .aria_label(says)
                 .flex()
                 .items_center()
                 .h(px(crate::theme::STRIP_ITEM_H))
@@ -391,7 +389,7 @@ impl Main {
                 .hover(|s| s.bg(crate::ui::column_hover(t)))
         };
         let opens = cx.listener(|this, _: &ClickEvent, window, cx| this.toggle_picker(window, cx));
-        let names = part("place-picker", name.clone())
+        let names = part("place-picker")
             .gap_2()
             .flex_shrink(1.)
             // Its picture, and at home its caret: the name gives way first.
@@ -432,7 +430,7 @@ impl Main {
         let names = crate::ui::control(t, names.tip(says)).named(gpui::Role::Button, Some(name));
         let names = names.on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.go_to_list(cx)));
         let says = "Choose another repository";
-        let caret = part("place-menu", says.into())
+        let caret = part("place-menu")
             .flex_none()
             .justify_center()
             .w(px(CARET_W))

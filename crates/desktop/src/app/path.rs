@@ -130,8 +130,6 @@ impl Main {
             let part = div()
                 .id(("path-part", ix))
                 .debug_selector(move || format!("path-part-{ix}"))
-                .role(gpui::Role::Button)
-                .aria_label(says.clone())
                 .flex()
                 .items_center()
                 .gap_2()

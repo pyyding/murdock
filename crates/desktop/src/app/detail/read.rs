@@ -404,11 +404,16 @@ impl Main {
 
     /// Asks the host again what the pull request in front takes to merge, where the answer held does
     /// not stand. Called after every write, as a page comes up and on every watch, so
-    /// whatever made the answer old is followed, also where nobody here heard of it.
+    /// whatever made the answer old is followed, also where nobody here heard of it. Behind another window only a
+    /// merge card that waits for the answer has it asked for.
     pub(crate) fn follow_rules(&mut self, cx: &mut Context<Self>) {
-        if !self.attended() {
-            return;
+        if self.attended() || self.card_checks().is_some() {
+            self.ask_old_rules(cx);
         }
+    }
+
+    /// The same wherever the window is, for after a write: a person who was refused can try again.
+    pub(in crate::app) fn ask_old_rules(&mut self, cx: &mut Context<Self>) {
         let Some(repo) = self.reading.detail_repo() else { return };
         let Some(Load::Ready(Change { pr: Some(pr), .. })) = self.reading.detail() else { return };
         let id = pr.id;
@@ -477,7 +482,11 @@ impl Main {
                 if !to_merge && this.running.merge_card_of(repo, id) {
                     this.ask_rules(repo, id, cx);
                 }
-                this.follow_rules(cx);
+                // A write ended while the host was asked, and could not ask itself.
+                match this.rules_known_of(repo, id) {
+                    true => this.follow_rules(cx),
+                    false => this.ask_old_rules(cx),
+                }
                 crate::frames::notify(cx);
             })
             .or_gone();
@@ -2167,6 +2176,54 @@ pub(in crate::app) mod follows_writes {
                 let above = m.card_warnings(page(m), Some(&foot));
                 assert_eq!(above.iter().any(|w| w.contains("has not finished")), !beside, "{above:?}");
             });
+        }
+    }
+
+    /// The host said no to a merge. The page and the card then say what they said before it, and Merge is on again
+    /// with nobody pressing Refresh, also where the window is behind another meanwhile.
+    #[gpui::test]
+    fn a_refused_merge_can_be_tried_again(cx: &mut TestAppContext) {
+        for behind in [false, true] {
+            let (main, cx, fake, id, _dir) = page_up(cx);
+            fake.set_draft("feat", false);
+            fake.set_source_commit("feat", &"a".repeat(40));
+            fake.require("");
+            fake.set_builds(id, vec![build("ci", BuildState::Running)]);
+            let opens = |cx: &mut VisualTestContext| {
+                main.update(cx, |m, cx| {
+                    m.settings = None;
+                    m.open_merge_preview(cx);
+                });
+                cx.run_until_parked();
+                main.read_with(cx, |m, _| (says(m), m.why_held(page(m), None), m.card_checks()))
+            };
+            main.update(cx, |m, cx| {
+                let forge = m.repos[0].session.forge.clone();
+                forge.invalidate_pr(id);
+                let pr = forge.get_pr(id).unwrap();
+                let mut row = murdock_core::stack::of_pull_request(&pr, "main");
+                row.facts.head = None;
+                lists(m, vec![row], Some(pr));
+                m.reread_builds(cx);
+            });
+            cx.run_until_parked();
+            let before = opens(cx);
+            assert_eq!(before.2, None, "Merge is on: {before:?}");
+            for again in 0..2 {
+                fake.refuse_next("merge", 1, "a check has not passed");
+                main.update(cx, |m, cx| {
+                    m.submit_merge(cx);
+                    assert!(m.running.merge.is_none(), "it is sent");
+                    m.window.window_active = !behind;
+                });
+                cx.run_until_parked();
+                let told = main.read_with(cx, |m, _| {
+                    m.history.activity.iter().map(|a| a.text.to_string()).collect::<Vec<_>>()
+                });
+                assert_eq!(fake.calls("merge"), again + 1, "{told:?}");
+                assert_eq!(main.read_with(cx, |m, _| says(m)), before.0, "the page, behind: {behind}");
+                assert_eq!(opens(cx), before, "behind: {behind}, refused {} times", again + 1);
+            }
         }
     }
 

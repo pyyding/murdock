@@ -520,6 +520,122 @@ pub(super) mod tests {
         });
     }
 
+    /// What a screen reader cannot press or name of the frame drawn now.
+    fn untold(cx: &mut VisualTestContext) -> Vec<String> {
+        murdock_kit::control::heard_told();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let drawn = murdock_kit::control::heard_told();
+        assert!(!drawn.is_empty(), "controls are drawn");
+        let live = drawn.iter().filter(|one| one.press.is_some());
+        let flat = |b: &gpui::Bounds<gpui::Pixels>| b.size.width <= px(1.) || b.size.height <= px(1.);
+        let small = live.clone().filter(|one| one.name.is_none() || flat(&one.at));
+        let mut out: Vec<_> = small.map(|one| format!("{:?} at {:?}", one.name, one.at)).collect();
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json()).expect("a screen reader is there");
+        let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+        let nodes = &tree["nodes"];
+        let clicks = |node: &serde_json::Value| {
+            node["aria"]["on_action"].as_array().is_some_and(|all| all.iter().any(|a| a == "Click"))
+        };
+        let is_control = |node: &serde_json::Value| node["element_id"].as_str().unwrap().contains("keys");
+        let mut pressed = 0;
+        for node in nodes.as_object().unwrap().values().filter(|node| clicks(node)) {
+            pressed += usize::from(is_control(node));
+            let name = &node["aria"]["label"];
+            if name.as_str().is_none_or(str::is_empty) {
+                out.push(format!("no name: {node}"));
+            }
+            let kids = node["children"].as_array().into_iter().flatten();
+            let twice = |kid: &&serde_json::Value| {
+                let kid = &nodes[kid.as_str().unwrap()];
+                is_control(kid) && kid["aria"]["label"] == *name
+            };
+            out.extend(kids.filter(twice).map(|_| format!("told twice: {name}")));
+        }
+        if pressed != live.clone().count() {
+            out.push(format!("{pressed} of {} can be pressed", live.count()));
+        }
+        out
+    }
+
+    /// The law: on every screen a screen reader finds each control that can be pressed, by a name and with a size.
+    #[test]
+    fn a_screen_reader_can_press_every_control() {
+        as_the_window(|cx| {
+            let mut wrong = Vec::new();
+            {
+                let (main, cx, _, _dir) = up(cx);
+                cx.simulate_accessibility_activation();
+                let mut looks = |what: &str, cx: &mut VisualTestContext| {
+                    wrong.extend(untold(cx).into_iter().map(|one| format!("{what}: {one}")))
+                };
+                looks("the page", cx);
+                for (layer, opens) in OPENS {
+                    does(&main, cx, opens);
+                    looks(&format!("{layer:?}"), cx);
+                    escapes(cx);
+                    cx.run_until_parked();
+                }
+                does(&main, cx, words);
+                looks("Words", cx);
+                escapes(cx);
+                does(&main, cx, |m, _, cx| m.reading.open_files(cx));
+                looks("the files", cx);
+                does(&main, cx, |m, window, cx| m.open_history(window, cx));
+                looks("History", cx);
+                does(&main, cx, |m, _, cx| m.switch_tab(None, cx));
+                looks("the list", cx);
+                for section in crate::settings::LINKED {
+                    does(&main, cx, |m, window, cx| {
+                        m.open_settings(None, window, cx);
+                        m.show_settings(section, cx);
+                    });
+                    looks(&format!("Settings, {section:?}"), cx);
+                }
+                does(&main, cx, |m, window, cx| m.open_onboarding(window, cx));
+                looks("the first screen", cx);
+            }
+            {
+                use crate::app::repository::tests::{has_clean_up, up};
+                let (main, cx, _dir, _origin) = up(cx, &[("README.md", "# Shop\n\nSee [it](here.rs).\n")]);
+                cx.simulate_accessibility_activation();
+                does(&main, cx, |m, _, cx| m.open_repo(0, None, cx));
+                does(&main, cx, |m, _, _| has_clean_up(m));
+                assert!(cx.debug_bounds("clean-up").is_some());
+                wrong.extend(untold(cx).into_iter().map(|one| format!("the repository: {one}")));
+            }
+            assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+        });
+    }
+
+    /// A screen reader's press does what a click does, and like a click nothing under a dialog.
+    #[test]
+    fn a_screen_reader_presses_nothing_under_a_dialog() {
+        as_the_window(|cx| {
+            let (main, cx, _, _dir) = up(cx);
+            let press = |cx: &mut VisualTestContext, name: &str| {
+                murdock_kit::control::heard_told();
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                let all = murdock_kit::control::heard_told();
+                let one = all.iter().find(|one| one.name.as_deref() == Some(name)).expect("it is drawn");
+                let press = one.press.clone().expect("it is on");
+                cx.update(|window, cx| press(window, cx));
+                cx.run_until_parked();
+                main.read_with(cx, |m, _| m.top_layer())
+            };
+            does(&main, cx, |m, window, cx| m.open_about(window, cx));
+            assert_eq!(press(cx, "More actions"), Some(Layer::About), "nothing under it");
+            escapes(cx);
+            (0..8).for_each(|_| later(cx, 30));
+            assert_eq!(press(cx, "More actions"), Some(Layer::Menu));
+            escapes(cx);
+            (0..8).for_each(|_| later(cx, 30));
+            open(&main, cx, OPENS[6]);
+            assert!(press(cx, "Cancel") != Some(Layer::Merge), "what stands in the dialog is pressed");
+        });
+    }
+
     #[test]
     fn the_ninth_key_goes_to_the_last_tab_however_many_there_are() {
         as_the_window(|cx| {

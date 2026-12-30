@@ -1260,7 +1260,8 @@ impl Main {
         .detach();
     }
 
-    /// What the window does by itself, every two seconds. Nothing here asks the host while nobody is there (`attended`).
+    /// What the window does by itself, every two seconds. Nothing here asks the host while nobody is there (`attended`),
+    /// but for a merge card that waits (`follow_rules`).
     pub(super) fn watched(&mut self, seen: WatchSeen, cx: &mut Context<Self>) {
         self.check_repository(seen.repos, seen.tip, cx);
         if let Some(trunk) = seen.trunk {

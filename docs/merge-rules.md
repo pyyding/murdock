@@ -69,7 +69,8 @@ the same draft flag, approvals and objections (`rules::Answer::stands`). One tha
 - is never said as what the host says now. The status line reads "Checking whether it can merge", or "Blocked · it is a draft" where the
   pull request is drawn as one. The rows keep their places and lose their marks;
 - is offered to nobody: Merge in the card waits for the next answer;
-- is asked again at once when the write ends, and by the two-second watch for whatever nobody here heard of.
+- is asked again at once when the write ends, also behind another window, and by the two-second watch for whatever nobody here
+  heard of. That watch rests behind another window, but for a merge card that waits.
 
 A host can go on answering from before the write. An answer that contradicts the pull request is asked again after 2, 4 and 8 seconds,
 and then the host is believed. No report says Bitbucket does this after a draft is marked ready; it was not measured.

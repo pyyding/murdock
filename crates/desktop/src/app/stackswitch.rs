@@ -471,7 +471,7 @@ impl Stepper<'_> {
         });
         let caret = (words.caret > 0.)
             .then(|| icon::draw(Icon::Unfolded, t.text_muted).size(px(icon::SIZE_SM)).ml(px(GAP)));
-        let middle = part(t, ids.menu, self.says.clone())
+        let middle = part(t, ids.menu)
             .w(px(words.middle(shape)))
             .whitespace_nowrap()
             .text_color(t.text)
@@ -499,7 +499,7 @@ impl Stepper<'_> {
             false => (self.ids.previous, &self.back, Icon::ChevronLeft),
         };
         let ink = if way.goes { t.text_muted } else { t.text_disabled };
-        let arrow = part(t, id, way.name.into())
+        let arrow = part(t, id)
             .w(px(ARROW_W))
             .when(!way.goes, |d| d.cursor_default())
             .child(icon::draw(sign, ink).size(px(icon::SIZE)))
@@ -559,11 +559,9 @@ fn stack_row(
 }
 
 /// One of the control's buttons.
-fn part(t: &Theme, id: &'static str, name: SharedString) -> Stateful<Div> {
+fn part(t: &Theme, id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
-        .role(gpui::Role::Button)
-        .aria_label(name)
         .debug_selector(move || id.into())
         .flex()
         .flex_none()

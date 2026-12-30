@@ -500,12 +500,7 @@ impl RenderOnce for Button {
         let a11y_name = self.spoken.or(shown);
         let mut el = div()
             .id(self.id)
-            .role(gpui::Role::Button)
             .debug_selector(|| format!("button {a11y_id}"))
-            .accessibility_id(a11y_id)
-            .when_some(a11y_name.clone(), |b, name| b.aria_label(name))
-            .when_some(self.shortcut.clone(), |b, keys| b.aria_keyshortcuts(keys))
-            .when(chosen, |b| b.aria_selected(true))
             .flex()
             .items_center()
             .justify_center()
@@ -584,11 +579,12 @@ impl RenderOnce for Button {
             el = el.child(chip.when(self.kbd_hidden, |chip| chip.invisible()));
         }
         if let Some(text) = tooltip {
-            el = el.tip(Tip::of(text).keys(self.shortcut));
+            el = el.tip(Tip::of(text).keys(self.shortcut.clone()));
         }
         // glyph: the corner of `rounded_md`.
         let ring = KeyRing::around(t.border_focused, edge, 6.);
         let control = Control::new(el, ring).named(gpui::Role::Button, a11y_name).off(inert);
+        let control = control.known_as(a11y_id).shortcut(self.shortcut).is_on(chosen);
         let control = if answers { control.answers(self.answers) } else { control };
         let control = match self.raises {
             true => control.raises(edge, t.text),
@@ -1221,8 +1217,8 @@ pub fn labeled_checkbox(
 /// `el` with a tick box first in it, pressed as a whole.
 pub fn tick_box(t: &Theme, el: Stateful<Div>, on: bool, name: impl Into<SharedString>) -> Control {
     let name = name.into();
-    let el = el.role(gpui::Role::CheckBox).aria_label(name.clone()).aria_toggled(on.into());
-    control(t, el.cursor_pointer().child(checkbox(t, on))).named(gpui::Role::CheckBox, Some(name))
+    let el = el.cursor_pointer().child(checkbox(t, on));
+    control(t, el).named(gpui::Role::CheckBox, Some(name)).ticked(on)
 }
 
 /// `card` in the middle of the dimmed window, for `Main` to draw as one of its layers.

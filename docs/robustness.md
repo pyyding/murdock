@@ -40,7 +40,7 @@ somebody is looking at, and never make them wait for it.
   a write as a change (GitLab and Bitbucket do not say whether an approval is one).
 - With nobody at the window (`Main::attended`: it is in the background, or was left alone for ten minutes) the host is
   asked nothing by a timer or a change here. The list goes on following the commits made here, over what the host last
-  said (`cache::unasked`). Once somebody is back it catches up at once, once. What a person started goes on: a merge, a
+  said (`cache::unasked`). Once somebody is back it catches up at once, once. What a person started goes on: a merge, the card that waits for the host before one, a
   sync, `refresh`. So does the look for a new version of the app, and what the phone asks: the daemon has reads of its own.
 - What a command here wrote is read at once, whoever is at the window, for the repository it ran in
   (`Main::read_written`): with nobody there a burst is one read at its end, and there is at most one in 30 s.

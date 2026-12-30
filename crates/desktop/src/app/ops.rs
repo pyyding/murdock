@@ -1624,10 +1624,12 @@ impl Main {
             return;
         };
         cx.spawn(async move |this, cx| {
+            // As it opens the host is asked wherever the window is: a person pressed Merge.
+            let mut opens = true;
             loop {
                 let open = this.update(cx, |this, cx| {
                     let open = this.running.merge_card_of(repo, id);
-                    if open && this.attended() {
+                    if open && (std::mem::take(&mut opens) || this.attended()) {
                         this.ask_rules(repo, id, cx);
                     }
                     open

@@ -916,7 +916,7 @@ impl Main {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::app::{
         detail::read::follows_writes::page_up,
@@ -944,8 +944,13 @@ mod tests {
         git(at, &["commit", "-qm", says]);
     }
 
+    /// There is something to clean up in it.
+    pub(in crate::app) fn has_clean_up(m: &mut Main) {
+        m.reading.trunks.get_mut(&0).unwrap().cleans = true;
+    }
+
     /// A clone whose origin has `files` on trunk, on a branch that has others.
-    fn up<'a>(
+    pub(in crate::app) fn up<'a>(
         cx: &'a mut TestAppContext,
         files: &[(&str, &str)],
     ) -> (Entity<Main>, &'a mut VisualTestContext, tempfile::TempDir, tempfile::TempDir) {

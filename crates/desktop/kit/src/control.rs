@@ -10,10 +10,11 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, Global, GlobalElementId, Hsla,
-    Interactivity, KeyDownEvent, KeyboardButton, KeyboardClickEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, StyleRefinement,
-    WeakFocusHandle, Window, WindowId, canvas, div, prelude::*, px,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId, FocusHandle, Global,
+    GlobalElementId, Hsla, InspectorElementId, Interactivity, KeyDownEvent, KeyboardButton,
+    KeyboardClickEvent, Keystroke, LayoutId, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Role, SharedString, Stateful, StyleRefinement, WeakFocusHandle, Window, WindowId,
+    accesskit, canvas, div, prelude::*, px,
 };
 
 use crate::{
@@ -22,6 +23,8 @@ use crate::{
     text,
 };
 
+/// A screen reader's press.
+pub type Reads = Rc<dyn Fn(&mut Window, &mut App)>;
 type Does = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// What shows that the keyboard is on it.
@@ -130,7 +133,11 @@ enum Opens {
 /// What a screen reader says of it beside its name.
 #[derive(Default)]
 struct Says {
+    id: Option<SharedString>,
     more: Option<SharedString>,
+    shortcut: Option<SharedString>,
+    on: bool,
+    ticked: Option<bool>,
     open: Option<bool>,
     chosen: Option<(bool, usize, usize)>,
 }
@@ -223,6 +230,30 @@ impl Control {
         self
     }
 
+    /// What a program that drives the window finds it by.
+    pub fn known_as(mut self, id: SharedString) -> Self {
+        self.says.id = Some(id);
+        self
+    }
+
+    /// The keys that do the same.
+    pub fn shortcut(mut self, keys: Option<SharedString>) -> Self {
+        self.says.shortcut = keys;
+        self
+    }
+
+    /// Whether it is on, by itself and not as one of a row.
+    pub fn is_on(mut self, on: bool) -> Self {
+        self.says.on = on;
+        self
+    }
+
+    /// Whether it is ticked, of what is on or off.
+    pub fn ticked(mut self, ticked: bool) -> Self {
+        self.says.ticked = Some(ticked);
+        self
+    }
+
     /// Whether what it opens is open.
     pub fn expanded(mut self, open: bool) -> Self {
         self.says.open = Some(open);
@@ -257,6 +288,10 @@ impl Control {
 impl Says {
     fn on(self, place: Stateful<Div>) -> Stateful<Div> {
         place
+            .when_some(self.id, |place, id| place.accessibility_id(id))
+            .when_some(self.shortcut, |place, keys| place.aria_keyshortcuts(keys))
+            .when_some(self.ticked, |place, ticked| place.aria_toggled(ticked.into()))
+            .when(self.on, |place| place.aria_selected(true))
             .when_some(self.more, |place, more| place.aria_description(more))
             .when_some(self.open, |place, open| place.aria_expanded(open))
             .when_some(self.chosen, |place, (chosen, at, of)| {
@@ -325,6 +360,102 @@ fn stand(id: &ElementId, window: &mut Window, cx: &mut App) -> Stand {
     })
 }
 
+/// What a control was told as, for a test, and a screen reader's press on it where it can be pressed.
+#[cfg(debug_assertions)]
+pub struct ToldAs {
+    pub name: Option<SharedString>,
+    pub at: Bounds<Pixels>,
+    pub press: Option<Reads>,
+}
+
+#[cfg(debug_assertions)]
+thread_local! {
+    static HEARD: RefCell<Option<Vec<ToldAs>>> = const { RefCell::new(None) };
+}
+
+/// Every control drawn since the last call. The first call starts it.
+#[cfg(debug_assertions)]
+pub fn heard_told() -> Vec<ToldAs> {
+    HEARD.replace(Some(Vec::new())).unwrap_or_default()
+}
+
+/// Where the keyboard stands in a control. A screen reader is told it is as large as the control; the pointer finds
+/// nothing there, as a press on it would take the keyboard.
+struct Told {
+    el: Stateful<Div>,
+    lies: Spot,
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
+    as_told: (Option<SharedString>, Option<Reads>),
+}
+
+impl Element for Told {
+    type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
+    type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
+
+    fn id(&self) -> Option<ElementId> {
+        Element::id(&self.el)
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.el.a11y_role()
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        self.el.write_a11y_info(node);
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        self.el.source_location()
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        self.el.request_layout(id, inspector, window, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.lies.lies(bounds);
+        #[cfg(debug_assertions)]
+        HEARD.with_borrow_mut(|all| {
+            let (name, press) = self.as_told.clone();
+            all.iter_mut().for_each(|all| {
+                all.push(ToldAs { name: name.clone(), at: bounds, press: press.clone() });
+            })
+        });
+        self.el.prepaint(id, inspector, nowhere(bounds), laid, window, cx)
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        drawn: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.el.paint(id, inspector, nowhere(bounds), laid, drawn, window, cx);
+    }
+}
+
+fn nowhere(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    Bounds { size: Default::default(), ..bounds }
+}
+
 impl RenderOnce for Control {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = Element::id(&self.el).unwrap_or_else(|| "control".into());
@@ -355,6 +486,8 @@ impl RenderOnce for Control {
             HERE.set(Some(Here { keys: keys.clone(), does: does.clone(), at }));
         }
 
+        // What a screen reader's press does, and where what it opens hangs.
+        let told = does.clone().map(|does| (does, opens.as_ref().map(|(spot, _)| spot.clone())));
         let press = stand.press.clone();
         let acts = does.is_some() && !matches!(opens, Some((_, (Opens::Menu, ..))));
         let meant = self.meant;
@@ -409,12 +542,24 @@ impl RenderOnce for Control {
                 })
             }),
         };
-        // Of no size, so that no press lands on it and takes the keyboard there.
-        let place = div().id("keys").role(self.role).absolute().size_0().track_focus(&keys);
+        let place =
+            div().id("keys").role(self.role).absolute().inset_0().track_focus(&keys).aria_disabled(self.off);
+        let lies = Spot::default();
+        let reads = told.map(|(does, spot)| -> Reads {
+            let (at, keys) = (Place::By(spot.unwrap_or_else(|| lies.clone())), keys.clone());
+            Rc::new(move |window, cx| {
+                if dialog::hears(&keys, window) {
+                    self::press(&does, &at, KeyboardButton::Enter, window, cx)
+                }
+            })
+        });
+        let place = place.when_some(reads.clone(), |place, reads| {
+            place.on_a11y_action(AccessibleAction::Click, move |_, window, cx| reads(window, cx))
+        });
+        let place = place.when_some(self.name.clone(), |place, name| place.aria_label(name));
+        let told = Told { lies, as_told: (self.name, reads), el: self.says.on(place) };
         // First, as Tab comes to a row before the buttons in it.
-        let el = el
-            .child(self.says.on(place.when_some(self.name, |place, name| place.aria_label(name))))
-            .children(self.children);
+        let el = el.child(told).children(self.children);
         if !here && !stand.down.get() {
             return el;
         }

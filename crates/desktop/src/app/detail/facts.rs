@@ -1406,7 +1406,6 @@ impl crate::app::state::OnScreen {
             };
             let tip = if n == 1 { "Read this commit" } else { "Read the first commit" };
             let pressed = div().id("commits-pill").debug_selector(|| "commits-pill".into());
-            let pressed = pressed.role(gpui::Role::Button).aria_label(label.clone());
             let pressed = pressed.cursor_pointer().rounded(px(4.));
             meta_row = meta_row.child(
                 control(t, pressed.hover(|s| s.opacity(0.8)))

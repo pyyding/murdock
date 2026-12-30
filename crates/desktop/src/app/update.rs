@@ -536,8 +536,6 @@ impl Says {
         let link = div()
             .id("update-more")
             .debug_selector(|| "update-more".into())
-            .role(gpui::Role::Link)
-            .aria_label(words.clone())
             .cursor_pointer()
             .typeset(t, Role::Small)
             .text_color(t.text_accent)

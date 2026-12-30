@@ -492,7 +492,7 @@ impl Main {
     /// it made old the cache says (`Forge::rules_old_since`); here it is asked for again.
     fn merge_answers_old(&mut self, repo: usize, cx: &mut Context<Self>) {
         self.reading.merge_card.take_if(|card| card.repo == repo);
-        self.follow_rules(cx);
+        self.ask_old_rules(cx);
     }
 
     fn record_flow(
