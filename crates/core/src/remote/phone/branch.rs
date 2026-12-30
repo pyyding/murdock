@@ -102,7 +102,7 @@ pub(super) fn plan(
             if op == OpKind::OpenOnHost {
                 let mut made = plans::push(git, forge, branch, Some(&parent))?;
                 if made.blocked.is_none() {
-                    made.blocked = refused(git, branch, &parent)?;
+                    made.blocked = refused(git, info, &parent)?;
                 }
                 told.note("It opens ready for review", Tone::Quiet);
                 return Ok((format!("Pull request onto {parent}"), made, Run::Push { parent: Some(parent) }));
@@ -110,7 +110,7 @@ pub(super) fn plan(
             let made = plans::Plan {
                 steps: vec![title::track(branch, &parent)],
                 notes: vec!["Nothing is sent to the host until you push".into()],
-                blocked: refused(git, branch, &parent)?,
+                blocked: refused(git, info, &parent)?,
                 ..Default::default()
             };
             (format!("Local PR onto {parent}"), made, Run::Open { parent })
@@ -130,14 +130,14 @@ pub(super) fn plan(
             };
             if info.facts.parent_gone.is_some() && again.as_ref() == Some(&parent) {
                 let mut made = plans::put_on(git, forge, branch, &parent)?;
-                made.blocked = made.blocked.or(refused(git, branch, &parent)?);
+                made.blocked = made.blocked.or(refused(git, info, &parent)?);
                 let seen = made.pin.clone();
                 return Ok((format!("Put {branch} on {parent}"), made, Run::PutOn { onto: parent, seen }));
             }
             let mut made = plans::Plan {
                 steps: vec![title::track(branch, &parent)],
                 notes: Vec::new(),
-                blocked: refused(git, branch, &parent)?,
+                blocked: refused(git, info, &parent)?,
                 ..Default::default()
             };
             match info.pr.as_ref().filter(|p| p.state == PrState::Open && p.destination_branch != parent) {
@@ -196,6 +196,39 @@ pub(super) fn plan(
         }
         _ => return Err(no(400, "that is the branch's own button")),
     })
+}
+
+/// The push of `branch` that asks where something of it goes: both answers, and what it does after the one picked.
+pub(super) fn answered(
+    s: &Session,
+    branch: &str,
+    asked: &stack::placed::Question,
+    how: Option<&str>,
+    (made, mut run): (plans::Plan, Run),
+    told: &mut Told,
+) -> Result<(plans::Plan, Run)> {
+    let answers = asked.answers();
+    if how.is_some_and(|how| !answers.iter().any(|(onto, _)| onto == how)) {
+        return Err(moved("where it goes changed on the host"));
+    }
+    let way = |(id, label): (String, String)| WayView { on: how == Some(id.as_str()), id, label };
+    told.ways = answers.into_iter().map(way).collect();
+    let Some(onto) = how else {
+        return Ok((plans::Plan { blocked: Some(asked.asks()), ..made }, Run::Nothing));
+    };
+    if stack::placed::goes_with(s.git()?, s.forge.as_ref(), onto)? && !matches!(run, Run::PushStack { .. }) {
+        run = Run::PushStack { top: branch.into() };
+    }
+    let (top, whole) = match &run {
+        Run::PushStack { top } => (top.as_str(), true),
+        _ => (branch, false),
+    };
+    let mut made = plans::push_answered(s.git()?, s.forge.as_ref(), (top, whole), (asked, onto))?;
+    if let Some(next) = &made.question {
+        made.blocked = Some(format!("{}. Answer that one on the computer first", next.says()));
+    }
+    told.answer = Some((asked.branch.clone(), onto.into()));
+    Ok((made, run))
 }
 
 /// What a sync does now that something under it merged, as a run of it on a copy says.
@@ -261,9 +294,9 @@ fn stuck(title: &str, why: &str) -> (String, plans::Plan, Run) {
     (title.into(), plans::Plan { blocked: Some(why.into()), ..Default::default() }, Run::Nothing)
 }
 
-fn refused(git: &crate::git::Git, branch: &str, parent: &str) -> Result<Option<String>> {
+fn refused(git: &crate::git::Git, info: &BranchInfo, parent: &str) -> Result<Option<String>> {
     let store = stack::Store::load(git)?;
-    Ok(stack::can_track(git, &store, branch, parent).err().map(|e| format!("{e:#}")))
+    Ok(stack::can_track(git, &store, &info.branch, parent, info.pr.as_ref()).err().map(|e| format!("{e:#}")))
 }
 
 fn pick(onto: Vec<String>, how: Option<&str>, told: &mut Told) -> Result<Option<String>> {

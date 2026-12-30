@@ -160,20 +160,6 @@ pub(in crate::app) fn numbered(info: &BranchInfo) -> Option<u64> {
 }
 
 impl Main {
-    pub(in crate::app) fn push_also_updates(&self, repo: usize, branch: &str) -> Vec<String> {
-        let says = |i: &BranchInfo| match &i.pr {
-            Some(pr) => format!("#{}", pr.id),
-            None => i.branch.clone(),
-        };
-        self.goes_under(repo, branch).into_iter().map(says).collect()
-    }
-
-    /// The branches under `branch` that a push of it sends too.
-    pub(in crate::app) fn goes_under(&self, repo: usize, branch: &str) -> Vec<&BranchInfo> {
-        let chain = self.home.push_chain(repo, branch).into_iter().filter(|b| b != branch);
-        chain.filter_map(|b| self.info_of(repo, &b)).filter(|i| i.facts.unpushed).collect()
-    }
-
     pub(in crate::app) fn stack_chain(&self, c: &Change) -> Vec<BranchInfo> {
         match (self.reading.detail_repo(), c.branch()) {
             (Some(repo), Some(branch)) => self.home.stack_chain_at(repo, branch),
@@ -364,30 +350,5 @@ impl Main {
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.dismiss_stack_banner(repo, cx)),
                     ),
             )
-    }
-}
-
-impl crate::app::state::Home {
-    pub(super) fn push_chain(&self, repo: usize, branch: &str) -> Vec<String> {
-        let Some(infos) = self.branches(repo) else { return vec![branch.to_string()] };
-        let find = |b: &str| infos.iter().copied().find(|i| i.branch == b);
-        let mut chain = vec![branch.to_string()];
-        let mut cur = find(branch);
-        while let Some(up) = cur.and_then(|i| i.parent.as_deref()).and_then(find) {
-            let stop = chain.contains(&up.branch)
-                || matches!(
-                    up.state,
-                    BranchState::Theirs { .. }
-                        | BranchState::TrunkAhead { .. }
-                        | BranchState::Branch { .. }
-                        | BranchState::Local { .. }
-                );
-            if stop {
-                break;
-            }
-            chain.insert(0, up.branch.clone());
-            cur = Some(up);
-        }
-        chain
     }
 }

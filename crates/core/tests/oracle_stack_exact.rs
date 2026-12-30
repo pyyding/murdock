@@ -7,7 +7,7 @@
 //! Source: `docs/stacking-model.md` decision 7 ("A push is exact", 2026-12-19).
 //! Domain: a stack of two and a branch beside it, each with a pull request of mine, on origin or not yet;
 //! trunk ahead, so that a restack moves them. Then a restack of the stack, in the window or on the command
-//! line, a push of it, a push of all, a push of one branch, or a fold of the two into one. Somebody pushed
+//! line, a push of it, a push that opens what is under it too, a push of all, a push of one branch, or a fold of the two into one. Somebody pushed
 //! to a branch and nobody here fetched it, and it may be pulled here right after the look. Or after the
 //! look, or just before a step, somebody pushes onto a branch, puts it back by one, deletes it, or makes it;
 //! or a commit is made on it here. Or the answer to the push is cut off, says nothing of the branches, or
@@ -16,7 +16,7 @@
 //! (`oracle_stack_rewrite`).
 //! Reference: origin's refs before the press, as the other person left them, and the tips here as the push
 //! began; the pushes git was asked for; the other person's commits, by name.
-//! Production path: `stack::{update, restack_seen, submit_up_to, submit_all, push_branch, fold::run}`, in
+//! Production path: `stack::{update, restack_seen, submit_up_to, submit_stack, submit_all, push_branch, fold::run}`, in
 //! `journal::recorded`.
 //! Prove it rejects: `each_way_a_race_goes_comes_up`, and `main` of 2026-12-19, which fails it each way. It
 //! fails with the guard gone, with the guard asking a branch by its name, with a restack that does not look,
@@ -51,6 +51,8 @@ enum Press {
     Restack,
     RestackHere,
     Push,
+    /// `a` has no pull request yet, and is opened with it.
+    PushNew,
     PushAll,
     PushOne,
     Fold,
@@ -109,7 +111,7 @@ struct Case {
 
 fn case() -> impl Strategy<Value = Case> {
     use {Press::*, Race::*};
-    let press = prop::sample::select(vec![Restack, RestackHere, Push, PushAll, PushOne, Fold]);
+    let press = prop::sample::select(vec![Restack, RestackHere, Push, PushNew, PushAll, PushOne, Fold]);
     let race = prop::sample::select(vec![
         Nobody,
         Pushed,
@@ -235,6 +237,9 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
         if c.on_origin[i] {
             stack::push_branch(&git, b).unwrap();
         }
+        if c.press == Press::PushNew && b == "a" {
+            continue;
+        }
         let (source_branch, destination_branch) = (b.to_string(), on.to_string());
         let (title, description) = (b.to_string(), String::new());
         host.create_pr(&CreatePr {
@@ -317,6 +322,8 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
         }
         Press::Push => stack::submit_up_to(git, &host, "b", false, &asks_nobody(git))
             .map(|r| r.stopped.map(|s| s.reason)),
+        Press::PushNew => stack::submit_stack(git, &host, "b", false, &asks_nobody(git))
+            .map(|r| r.stopped.map(|s| s.reason)),
         Press::PushAll => {
             stack::submit_all(git, &host, &asks_nobody(git)).map(|r| r.stopped.map(|s| s.reason))
         }
@@ -334,10 +341,11 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
     let (there, after) = (tips(&origin), tips(&work));
 
     let stacks: &[&[&str]] = match c.press {
-        Press::Restack | Press::Push => &[&["a", "b"]],
+        Press::Restack | Press::PushNew => &[&["a", "b"]],
         Press::RestackHere | Press::Fold => &[],
         Press::PushAll => &[&["a", "b"], &["x"]],
-        Press::PushOne => &[&["b"]],
+        // A push stops at the open pull request under it.
+        Press::Push | Press::PushOne => &[&["b"]],
     };
     let came = seen.came.as_ref().filter(|came| came.found != came.left);
     // What they did last is theirs to do. What is there then stays.

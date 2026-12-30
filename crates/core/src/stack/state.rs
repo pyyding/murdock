@@ -496,6 +496,7 @@ pub fn in_flight_over(
     let trunk = git.trunk()?;
     let current = git.branch_here().unwrap_or_default();
     let no_origin = super::no_origin(git, refs);
+    let there;
     let mut w = Walk {
         rebased: git.rebased_branches(),
         rebase_here: git.rebase_in_progress(),
@@ -538,6 +539,16 @@ pub fn in_flight_over(
         )
     });
     let (open, closed) = (open?, closed?);
+    let store = match super::placed::is_news(forge, store, &open) {
+        true => {
+            let mut now = store.clone();
+            super::placed::hear(git, forge, &mut now, &open);
+            there = now;
+            &there
+        }
+        false => store,
+    };
+    w.store = store;
     let own: Vec<String> = own.into_iter().filter(|b| !open.iter().any(|p| p.source_branch == *b)).collect();
 
     w.history = history_of(&w, &tracked, &open, &closed);
@@ -588,7 +599,9 @@ pub fn in_flight_over(
         let theirs = pr.as_ref().is_some_and(|p| p.state == PrState::Open && !p.author_is_me);
         let gone = gone.filter(|_| !theirs);
         let conflicts = parent_moved && open_of_mine && w.conflicts(&b, Some(&parent_tip));
+        let question = pr.as_ref().and_then(|p| super::placed::asks_now(git, store, &b, p));
         let facts = Facts {
+            question,
             needs_update: parent_moved && (store.is_tracked(&t.parent) || base_gone),
             behind: parent_moved,
             outdated: parent_moved && !store.is_tracked(&t.parent) && !base_gone,
@@ -803,6 +816,8 @@ pub struct Facts {
     pub diverged: bool,
     /// What it sat on, where that is neither here nor on origin.
     pub parent_gone: Option<super::ParentGone>,
+    /// Its pull request goes elsewhere on the host, and only a person knows which is right.
+    pub question: Option<super::placed::Question>,
     pub remote_changed: bool,
     pub conflicts: bool,
     pub merged_by_git: bool,
@@ -1108,7 +1123,7 @@ impl Walk<'_> {
             Some(inside) => super::held_by(self.store, branch, |b| inside.iter().any(|i| i == b)),
             None => tips.held(self.store, branch),
         };
-        super::Moves { git: self.git, store: self.store, branch, held, tips: tips.clone(), open: false }
+        super::Moves { git: self.git, store: self.store, branch, held, tips: tips.clone(), open: None }
     }
 
     fn conflicts(&self, branch: &str, onto: Option<&str>) -> bool {

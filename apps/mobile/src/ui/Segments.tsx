@@ -6,9 +6,12 @@ import { Choices } from './Choices';
 
 export type SegmentsProps = { of: { id: string; says: string }[]; on: string | null; off?: boolean; pick: (id: string) => void };
 
+/** A longer word is cut where two stand side by side. */
+const FITS = 22;
+
 export function Segments(all: SegmentsProps) {
   const { of, on, off, pick } = all;
-  if (useLargeText() || of.length > 3) return <Choices {...all} />;
+  if (useLargeText() || of.length > 3 || of.some((x) => x.says.length > FITS)) return <Choices {...all} />;
   return (
     <Host matchContents={{ vertical: true }} style={styles.wide}>
       <Picker selection={on ?? ''} onSelectionChange={(id: string) => id !== on && pick(id)} modifiers={[pickerStyle('segmented'), disabled(!!off)]}>

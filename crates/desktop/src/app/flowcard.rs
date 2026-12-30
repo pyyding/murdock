@@ -1,4 +1,5 @@
 mod clean;
+mod placed;
 #[cfg(test)]
 mod plan_still;
 mod runs;
@@ -167,6 +168,9 @@ pub(super) struct FlowCard {
     rows: gpui::ScrollHandle,
     /// A clean-up has a window of its own, where each branch can be ticked.
     clean: Option<clean::Clean>,
+    /// What the row of its branch asks already, before the plan is read, and whether an answer was pressed.
+    known: Option<murdock_core::stack::placed::Question>,
+    answered: bool,
 }
 
 impl FlowCard {
@@ -193,6 +197,8 @@ impl FlowCard {
             may_say: Vec::new(),
             rows: Default::default(),
             clean: None,
+            known: None,
+            answered: false,
         }
     }
 
@@ -300,6 +306,7 @@ impl Main {
             whole: matches!(work, Work::Stack(StackOp::SyncPr { .. })),
             high: self.plan_high(repo, &work),
             may_say: self.may_say(repo, &work),
+            known: self.asked_of(repo, &work),
             work: Some(work.clone()),
             ..FlowCard::new(id, repo, work.title())
         });
@@ -325,6 +332,9 @@ impl Main {
                     });
                     let asks = planned.as_ref().map(|p| p.asks.clone()).unwrap_or_default();
                     card.plan = Some(planned.map_err(|e| format!("{e:#}")));
+                    if card.is_done_by_its_answer() {
+                        this.cards.close_card(cx);
+                    }
                     this.draw_planned(repo, asks);
                     crate::frames::notify(cx);
                 }
@@ -345,6 +355,8 @@ impl Main {
             Work::Stack(StackOp::Update(branch)) => 1 + self.home.whole_stack(repo, branch).len(),
             // It says besides what becomes of the branch it goes onto, and of origin's.
             Work::Stack(StackOp::SyncPr { .. }) => 3,
+            // The answer may open what it sits on, point it there, and say what each of the two brings.
+            _ if self.asked_of(repo, work).is_some() => 5,
             _ => 2,
         };
         plan_height(steps)
@@ -364,6 +376,8 @@ impl Main {
                 std::iter::once(work.verb(None)).chain(replaces).collect()
             }
             Work::Stack(StackOp::CleanUp { branches, .. }) => clean::may_say(branches.len()),
+            // An answer may turn it into the push of a stack.
+            _ if work.pushes().is_some() => vec![work.verb(None)],
             _ => Vec::new(),
         }
     }
@@ -776,6 +790,7 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
     let shown = card.plan.as_ref().or(card.was.as_ref());
     let plan = shown.and_then(|p| p.as_ref().ok());
     let (sentence, bad) = match shown {
+        _ if card.asks().is_some() => (card.asks().unwrap_or_default(), false),
         None => ("Reading what this would do…".to_string(), false),
         Some(Err(e)) => (format!("Could not read what this would do: {e}"), true),
         Some(Ok(Plan { blocked: Some(why), .. })) => {
@@ -794,13 +809,17 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         .collect::<Vec<_>>();
     let line = div()
         .debug_selector(|| "flow-says".into())
-        .typeset(t, Role::Small)
-        .text_color(if bad { t.error } else { t.text_muted })
+        .typeset(t, if card.asks().is_some() { Role::Body } else { Role::Small })
+        .text_color(match (bad, card.asks()) {
+            (true, _) => t.error,
+            (false, Some(_)) => t.text,
+            (false, None) => t.text_muted,
+        })
         .whitespace_normal()
         .children(lines);
     let line = match shown {
-        None => held_back("flow-planning", line).into_any_element(),
-        Some(_) => line.into_any_element(),
+        None if card.asks().is_none() => held_back("flow-planning", line).into_any_element(),
+        _ => line.into_any_element(),
     };
     let draft = matches!(card.work, Some(Work::Push { draft: true, .. }));
     let notes = plan.map(|p| p.says(draft)).unwrap_or_default();
@@ -820,7 +839,11 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         .flex_1()
         .min_h_0()
         .child(div().flex_none().pb_3().child(line))
-        .children(shown.is_none().then(|| super::ops::unread("flow-unread", &[260., 320., 200.], t)))
+        .children(
+            (shown.is_none() && card.asks().is_none())
+                .then(|| super::ops::unread("flow-unread", &[260., 320., 200.], t)),
+        )
+        .children(placed::answers(card, t, cx))
         .children(notes.into_iter().flatten())
         .children(steps);
 

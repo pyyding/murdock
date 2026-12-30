@@ -52,7 +52,7 @@ impl Main {
     /// The other branches a push of `branch` sends, and with `stack` one of the stack up to it.
     pub(super) fn goes_along(&self, repo: usize, branch: &str, stack: bool) -> Vec<String> {
         if !stack {
-            return self.goes_under(repo, branch).into_iter().map(|i| i.branch.clone()).collect();
+            return Vec::new();
         }
         let rows = self.branches_of(repo);
         let going = offers::stack_push(&rows, branch).map(|push| push.going).unwrap_or_default();
@@ -225,7 +225,7 @@ mod tests {
     #[gpui::test]
     fn a_stack_s_push_is_each_of_its_branches_own(cx: &mut TestAppContext) {
         let (main, cx, ..) = page_up(cx);
-        let facts = prop::collection::vec((any::<bool>(), any::<bool>()), 1..5);
+        let facts = prop::collection::vec((any::<bool>(), prop::bool::weighted(0.25)), 1..5);
         let all = (facts, prop::collection::vec((0..5usize, any::<bool>()), 1..5));
         let runner = &mut TestRunner::default();
         let mut stacks = 0;
@@ -269,11 +269,12 @@ mod tests {
                     }
                     assert_eq!(m.running.queue.len(), queued + 1);
                     let spec = &m.running.queue[queued].spec;
-                    let goes = |r: &BranchInfo| r.pr.is_none() || r.facts.unpushed;
-                    let of_stack = stack && rows[..top].iter().any(goes);
+                    // Down to the first open one, which stays as it is.
+                    let low = rows[..top].iter().rposition(|r| r.pr.is_some()).map_or(0, |at| at + 1);
+                    let of_stack = stack && low < top;
                     stacks += usize::from(of_stack);
                     for (at, row) in rows.iter().enumerate() {
-                        let sends = at == top || of_stack && at < top && goes(row);
+                        let sends = at == top || of_stack && (low..top).contains(&at);
                         // One pressed before is guessed pushed, and its own push names it.
                         if stack && queued == 0 {
                             assert_eq!(spec.names(0, &row.branch), sends, "{}: {facts:?}", row.branch);

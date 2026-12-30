@@ -192,9 +192,7 @@ impl Agreed {
     pub fn standing(git: &Git, forge: &dyn Forge, goes: Option<u64>) -> Result<Self> {
         let mut store = Store::load(git)?;
         let open = forge.list_open_prs()?;
-        for pr in &open {
-            super::join(git, &mut store, pr)?;
-        }
+        super::as_open(git, forge, &mut store, &open)?;
         let under = store.branches.values().map(|t| t.parent.clone());
         let all = store.topological().into_iter().chain(under).collect();
         let mut goes: Vec<_> = open.iter().filter(|p| Some(p.id) == goes && !p.is_strangers()).collect();
@@ -310,9 +308,7 @@ pub fn after_merge(
     }
     let trunk = git.trunk()?;
     let mut store = Store::load(git)?;
-    for pr in open {
-        super::join(git, &mut store, pr)?;
-    }
+    super::as_open(git, forge, &mut store, open)?;
     let then = landing(git, &store, &trunk, (open, landed), strategy)?;
     let held = git.checkouts()?;
     for p in open.iter().filter(|p| lands_too(p)).map(|p| &p.destination_branch) {

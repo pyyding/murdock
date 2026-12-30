@@ -36,8 +36,15 @@ A branch is in exactly one state, with at most one primary action. Core decides
   moving what is read.
 - **A destination is never chosen silently.** It is named before it is written. A branch with
   none is read against the tracked branch whose tip it contains, else trunk. Where more than one fits, ask.
-- **A push says what else it moves** before it is pressed: it carries the open pull requests below. A
-  branch above one with no open pull request waits, and says for which.
+- **A push touches no open pull request below** (`stacking-model.md` 38). It says when commits of the parent that
+  are not pushed go up with it. A branch above one with no open pull request waits, and says for which.
+- **Moved in both places is asked on the push** (2026-12-30, `stack/placed.rs`, `app/flowcard/placed.rs`). The page's
+  line under where it stands says "Goes to main on the host, sits on mid here", with **Choose…**. That and Push open
+  the same window, with the question and its two answers: **Keep it on mid** and **Follow the host: main**. Cancel and
+  Push stand where they stand for every push, and Push is off until it is answered. The answer is written down at the
+  press, with Undo, and the same window goes on to the plan. Where nothing is left to push it closes,
+  and where what it is kept on has no pull request yet the plan opens that one too. The phone has
+  the two on its plan, and writes the answer down with the push.
 - **Approved speaks for all it stands for** (`stack::approved_of`). A pull request is approved when somebody
   approved it, nobody asks for changes and it is no draft. A stack is when every branch still to land is:
   until then nothing its row says has the colour of success.

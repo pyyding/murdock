@@ -608,7 +608,7 @@ pub fn plan_as(
     let looked = looked.unwrap_or_default();
     let mut onto = trunk.clone();
     let mut rehearsal = match strategy {
-        MergeStrategy::Squash if !plan.one_request => Rehearsal::new(git, infos, &trunk)?,
+        MergeStrategy::Squash if !plan.one_request => Rehearsal::new(git, forge, infos, &trunk)?,
         _ => None,
     };
     for branch in chain.by_ref() {
@@ -779,7 +779,7 @@ pub fn plan_as(
     let mut rest = waiting(forge, chain, &below, infos, &looked);
     if matches!(plan.carry, Carry::Behind { .. }) {
         let before = (plan.steps.clone(), std::mem::take(&mut plan.stands));
-        match restack_first(git, infos, &mut plan)? {
+        match restack_first(git, forge, infos, &mut plan)? {
             Round::Planned => plan.rebuilds.clear(),
             Round::BottomConflicts(why) => {
                 let mut held: Vec<Waiting> = plan
@@ -808,7 +808,7 @@ pub fn plan_as(
     plan.waiting = rest;
     let at = |b: &String| Stood { here: tip_here(git, b), on_origin: git.remote_tip("origin", b) };
     let open = forge.list_open_prs()?;
-    plan.stood = moved_with(git, &open, &plan)?.iter().map(|b| (b.clone(), at(b))).collect();
+    plan.stood = moved_with(git, forge, &open, &plan)?.iter().map(|b| (b.clone(), at(b))).collect();
     keep.ask_ahead(infos, plan.steps.iter().map(|s| s.branch.as_str()));
     let stays = plan.steps.iter().filter(|s| keep.why_of(infos, &s.branch, Some(s.pr)).is_some());
     plan.stay = stays.map(|s| s.branch.clone()).collect();
@@ -926,8 +926,8 @@ enum Round {
     Cannot(String),
 }
 
-fn restack_first(git: &Git, infos: &[BranchInfo], plan: &mut Plan) -> Result<Round> {
-    let Some(mut rehearsal) = Rehearsal::new(git, infos, &plan.trunk)? else {
+fn restack_first(git: &Git, forge: &dyn Forge, infos: &[BranchInfo], plan: &mut Plan) -> Result<Round> {
+    let Some(mut rehearsal) = Rehearsal::new(git, forge, infos, &plan.trunk)? else {
         return Ok(Round::Planned);
     };
     let mut under: Option<String> = None;
@@ -959,12 +959,10 @@ struct Rehearsal {
 }
 
 impl Rehearsal {
-    fn new(git: &Git, infos: &[BranchInfo], trunk: &str) -> Result<Option<Self>> {
+    fn new(git: &Git, forge: &dyn Forge, infos: &[BranchInfo], trunk: &str) -> Result<Option<Self>> {
         let Ok(trunk) = trunk_tip(git, trunk) else { return Ok(None) };
         let mut store = Store::load(git)?;
-        for pr in open_of(infos) {
-            super::join(git, &mut store, &pr)?;
-        }
+        super::as_open(git, forge, &mut store, &open_of(infos))?;
         Ok(Some(Rehearsal { trunk, store, moved: HashMap::new(), stands: BTreeMap::new() }))
     }
 
@@ -1571,7 +1569,7 @@ fn moved_since(
         }
         moved.extend(moved_here(branch, was));
     }
-    if let Some(joined) = moved_with(git, open, plan)?.iter().find(|b| !plan.stood.contains_key(*b)) {
+    if let Some(joined) = moved_with(git, forge, open, plan)?.iter().find(|b| !plan.stood.contains_key(*b)) {
         moved.push(format!("{joined} was stacked on them since the plan was made"));
     }
     Ok(moved)
@@ -1579,11 +1577,14 @@ fn moved_since(
 
 /// What `plan` lands or restacks on the way, and what sits on any of it now: also a branch that nothing here has in a
 /// stack yet, and whose pull request among `open` says so.
-fn moved_with(git: &Git, open: &[PullRequest], plan: &Plan) -> Result<std::collections::BTreeSet<String>> {
+fn moved_with(
+    git: &Git,
+    forge: &dyn Forge,
+    open: &[PullRequest],
+    plan: &Plan,
+) -> Result<std::collections::BTreeSet<String>> {
     let mut store = Store::load(git)?;
-    for pr in open {
-        super::join(git, &mut store, pr)?;
-    }
+    super::as_open(git, forge, &mut store, open)?;
     let named = plan.steps.iter().map(|s| &s.branch).chain(plan.stands.keys());
     Ok(named.flat_map(|b| std::iter::once(b.clone()).chain(store.descendants(b))).collect())
 }

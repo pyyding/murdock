@@ -92,13 +92,14 @@ use murdock_core::forge::{
     Build, BuildState, CiRun, CiStep, CommentOn, CreatePr, Forge as _, HostStack, MergeRequest,
     MergeStrategy, Posting, PrState, ProviderKind, rules,
 };
+use murdock_core::git::Git;
 use murdock_core::now;
 use murdock_core::remote::grants::{Grants, Scope};
 use murdock_core::remote::http::{Request, Response};
 use murdock_core::remote::phone::wire::{Edit, OpKind};
 use murdock_core::remote::server::{Daemon, Owned, Owner};
 use murdock_core::session::Session;
-use murdock_core::stack;
+use murdock_core::stack::{self, Store};
 use murdock_core::tracker::{IssueTracker as _, fake::FakeTracker};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -3269,6 +3270,58 @@ fn a_decline_from_the_phone_stops_and_asks_as_the_window_does() {
     assert_eq!(plan["ticks"][1]["id"], "one", "{plan}");
     let plan = w.get("plan?branch=low&pr=1&op=decline&how=one");
     assert_eq!((&plan["blocked"], &plan["ticks"][1]["on"]), (&Value::Null, &json!(false)), "{plan}");
+}
+
+/// high sits on low or mid here and its pull request goes to main, and nothing says which came first. Both answers stand on the
+/// phone, no command does, and the one picked is written down as the push goes.
+#[test]
+fn a_push_that_asks_where_it_goes_is_answered_on_the_phone() {
+    for (keeps, op, on) in [
+        (true, OpKind::Push, "low"),
+        (false, OpKind::Push, "low"),
+        (true, OpKind::Push, "mid"),
+        (true, OpKind::PushStack, "mid"),
+    ] {
+        let w = World::scene(Scene { up: true, ..HIGH });
+        let git = Git::open(&w.work).unwrap();
+        // mid was put between and never pushed, so high goes up with it.
+        if on == "mid" {
+            sh(&w.work, &["checkout", "-q", "-b", "mid", "low"]);
+            commit(&w.work, "mid.txt", "x\n", "Mid");
+            sh(&w.work, &["rebase", "-q", "--onto", "mid", "low", "high"]);
+            for (b, on) in [("mid", "low"), ("high", "mid")] {
+                stack::track(&unkept(&w.work), b, on).unwrap();
+            }
+        }
+        let mut store = Store::load(&git).unwrap();
+        store.branches.get_mut("high").unwrap().on_host = None;
+        store.save(&git, "as an older record has it").unwrap();
+        w.forge.set_destination("high", "main");
+        sh(&w.work, &["checkout", "-q", "high"]);
+        commit(&w.work, "more.txt", "x\n", "More");
+        sh(&w.work, &["checkout", "-q", "elsewhere"]);
+        let parent = || Store::load(&git).unwrap().get("high").unwrap().parent.clone();
+        let id = w.forge.pr("high").id;
+        let op = json!(op).as_str().unwrap().to_string();
+        let ask = |how: &str| w.get(&format!("plan?branch=high&pr={id}&op={op}{how}"));
+
+        let plan = ask("");
+        let asks = format!("#{id} goes to main on the host, and high sits on {on} here. Which one is right?");
+        assert_eq!(plan["blocked"], json!(asks), "{op}");
+        let ways = [(format!("Keep it on {on}"), false), ("Follow the host: main".to_string(), false)];
+        assert_eq!(labels(&plan["ways"]), ways);
+        let how = if keeps { on } else { "main" };
+        let plan = ask(&format!("&how={how}"));
+        assert_eq!((&plan["blocked"], parent().as_str()), (&Value::Null, on), "{plan}");
+        let points = plan["steps"].as_array().unwrap().contains(&json!(format!("Point #{id} at {on}")));
+        assert_eq!(points, keeps, "{plan}");
+        let act =
+            json!({ "branch": "high", "pr": id, "op": op, "fingerprint": plan["fingerprint"], "how": how });
+        let did = w.post("act", act);
+        assert_eq!(did.status, 200, "{}", did.body);
+        assert_eq!((parent().as_str(), w.forge.pr("high").destination_branch.as_str()), (how, how));
+        assert_eq!(git.remote_tip("origin", "high"), git.rev_parse("high").ok());
+    }
 }
 
 /// Half done, the phone says what was and what was not.

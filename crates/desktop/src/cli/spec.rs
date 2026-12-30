@@ -463,7 +463,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
     ),
     (
         Group::Publish,
-        s(&["push"], Lease, "Push this branch and the stack under it, and open the pull request of each that has none")
+        s(&["push"], Lease, "Push this branch, and what is under it down to an open pull request, and open those that have none")
             .forms(&["[--onto BRANCH] [--draft] [--dry-run] [--yes]", "--all [--draft] [--dry-run] [--yes]", "--over BRANCH [--rewrite BRANCH] [--dry-run] [--yes]"])
             .flags(&[
                 on(&["--all"], "every local pull request, parents first"),

@@ -131,6 +131,12 @@ pub(super) fn astray(
     }
 }
 
+/// What the stack here followed the host in, before what `ran` did.
+pub(super) fn first(followed: &[super::placed::Followed], mut ran: Report) -> Report {
+    ran.done.splice(0..0, followed.iter().map(super::placed::Followed::to_string));
+    ran
+}
+
 fn goes_to(id: u64) -> String {
     format!("#{id} goes to ")
 }

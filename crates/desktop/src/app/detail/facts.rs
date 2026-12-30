@@ -335,6 +335,11 @@ impl Main {
         ))
     }
 
+    fn comes_along(&self, repo: usize, branch: &str) -> String {
+        let low = offers::comes_along(&self.branches_of(repo), branch).map(String::from);
+        low.map(|low| format!(". Commits of {low} that are not pushed go up with it")).unwrap_or_default()
+    }
+
     /// Whether what is on the page is the repository's trunk, which has no commits of its own to land.
     pub(in crate::app) fn is_trunk(&self, repo: usize, c: &Change) -> bool {
         let local = c.local.as_ref().zip(self.repos.get(repo).and_then(|r| r.branch.as_ref()));
@@ -703,18 +708,11 @@ impl Main {
                         );
                     }
                     (Some(parent), None) => {
-                        let also = self.push_also_updates(repo, &l.branch);
-                        let mut says =
-                            format!("Push {} to {host} and open its pull request onto {parent}", l.branch);
-                        if !also.is_empty() {
-                            says.push_str(&format!(
-                                ". {} below it has commits origin does not have yet; they go up with it",
-                                also.join(" and ")
-                            ));
-                            meta_row = meta_row.child(
-                                pill(format!("push also updates {}", also.join(", ")), Tone::Info).read(),
-                            );
-                        }
+                        let says = format!(
+                            "Push {} to {host} and open its pull request onto {parent}{}",
+                            l.branch,
+                            self.comes_along(repo, &l.branch)
+                        );
                         let picks = self.stack_push_pick(repo, &l.branch).into_iter().collect();
                         let main = button("push-local", "Push & create PR")
                             .icon(Icon::Push)
@@ -776,7 +774,6 @@ impl Main {
             let mut second = None;
             match state {
                 Some(state) if let Some(ahead) = state.unsent() => {
-                    let also = self.push_also_updates(repo, &branch);
                     let mut says = match forced {
                         true => format!(
                             "Force push: origin/{branch} is not in this branch's history any more, so what it \
@@ -784,14 +781,10 @@ impl Main {
                         ),
                         false => "Push the new commits".to_string(),
                     };
-                    if !also.is_empty() {
-                        says.push_str(&format!(
-                            ". {} below has commits origin does not have yet; they go up with it",
-                            also.join(" and ")
-                        ));
-                        meta_row = meta_row
-                            .child(pill(format!("push also updates {}", also.join(", ")), Tone::Info).read());
+                    if let Some(q) = info.and_then(|i| i.facts.question.as_ref()) {
+                        says = format!("{}. {says}", murdock_core::stack::newer::asks_first(q));
                     }
+                    says.push_str(&self.comes_along(repo, &branch));
                     if forced {
                         says.push_str(&news(ctx.new));
                     }

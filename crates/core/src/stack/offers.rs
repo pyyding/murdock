@@ -257,40 +257,54 @@ impl StackPush {
     }
 }
 
-/// The push of the stack `branch` is in, by what its plan does with each: all that is under the top goes with it, and
-/// what needs a restack first stays, with what sits on it. None where nothing but `branch` goes, or the push is refused.
+/// The push of the stack `branch` is in, by what its plan does with each: what is under the top goes with it down to
+/// where one has an open pull request, and what needs a restack first stays, with what sits on it. None where nothing
+/// but `branch` goes, where something of `branch` would stay, or where the push is refused.
 pub fn stack_push(infos: &[&BranchInfo], branch: &str) -> Option<StackPush> {
     let line = line_of(infos, branch);
     let here = line.iter().position(|i| i.branch == branch)?;
-    let from = line[..=here].iter().rposition(|i| !i.facts.tracked).map_or(0, |under| under + 1);
-    let mut going: Vec<(&BranchInfo, bool)> = Vec::new();
-    for (at, i) in line.iter().enumerate().skip(from) {
-        let above = at > here;
-        if above && (!i.facts.tracked || i.facts.behind) {
-            break;
-        }
+    let low = line[..=here].iter().rposition(|i| !i.facts.tracked).map_or(0, |under| under + 1);
+    // Whether it opens one, and none where it is refused.
+    let opens = |i: &BranchInfo| -> Option<bool> {
         let refused = i.facts.behind_origin > 0 || i.facts.remote_changed || i.facts.parent_gone.is_some();
-        let intent = i.parent.as_deref().and_then(|onto| intent_by(i.pr.clone(), &i.branch, onto).ok());
-        let Some(intent) = intent.filter(|_| !refused) else {
-            // What is above `branch` stays; what is under it goes too, or nothing does.
-            if above { break } else { return None }
-        };
-        // What the lowest is on does not go along (`missing_destinations`).
-        if at == from && i.facts.parent_only_here && !matches!(intent, Intent::Standing(_)) {
-            return None;
-        }
-        let opens = matches!(intent, Intent::Create) && !i.pr_not_known();
-        going.extend((opens || i.facts.unpushed).then_some((*i, opens)));
-    }
-    if !going.iter().any(|(i, _)| i.branch != branch) {
+        let intent = intent_by(i.pr.clone(), &i.branch, i.parent.as_deref()?).ok().filter(|_| !refused)?;
+        Some(matches!(intent, Intent::Create) && !i.pr_not_known())
+    };
+    let goes = |i: &BranchInfo| opens(i).map(|opens| opens || i.facts.unpushed);
+    let above =
+        line[here + 1..].iter().take_while(|i| i.facts.tracked && !i.facts.behind && goes(i).is_some());
+    let last = here + above.count();
+    let is_open = |i: &&BranchInfo| i.pr.as_ref().is_some_and(|p| p.state == PrState::Open);
+    let from = |top: usize| line[..top].iter().rposition(is_open).map_or(low, |at| low.max(at + 1));
+    if low > here {
         return None;
     }
-    Some(StackPush {
-        top: going.last()?.0.branch.clone(),
-        opens: going.iter().filter(|(_, opens)| *opens).count(),
-        forced: going.iter().any(|(i, _)| i.facts.rewrites),
-        going: going.iter().map(|(i, _)| i.branch.clone()).collect(),
+    let own = goes(line[here]) == Some(true);
+    let tops = || (from(here)..=last).rev().filter(|at| goes(line[*at]) == Some(true));
+    // One that goes with `branch` comes before one above an open pull request.
+    let top = tops().find(|at| from(*at) <= here).or_else(|| tops().next().filter(|_| !own))?;
+    let sent = &line[from(top)..=top];
+    let is_new = |i: &BranchInfo| opens(i) == Some(true);
+    // What the lowest is on does not go along (`missing_destinations`).
+    if sent.iter().any(|i| goes(i).is_none()) || sent[0].facts.parent_only_here && !is_open(&sent[0]) {
+        return None;
+    }
+    let going: Vec<&BranchInfo> = sent.iter().copied().filter(|i| goes(i) == Some(true)).collect();
+    going.iter().any(|i| i.branch != branch).then(|| StackPush {
+        top: line[top].branch.clone(),
+        opens: going.iter().filter(|i| is_new(i)).count(),
+        forced: going.iter().any(|i| i.facts.rewrites),
+        going: going.iter().map(|i| i.branch.clone()).collect(),
     })
+}
+
+/// The one right under `branch` whose commits go up with it, as they are not pushed and its own pull request stays.
+pub fn comes_along<'a>(infos: &[&'a BranchInfo], branch: &str) -> Option<&'a str> {
+    let find = |b: &str| infos.iter().find(|i| i.branch == b);
+    let info = find(branch).filter(|i| !i.facts.needs_update)?;
+    let is_sent =
+        |i: &&&BranchInfo| i.facts.unpushed && i.pr.as_ref().is_some_and(|p| p.state == PrState::Open);
+    find(info.parent.as_deref()?).filter(is_sent).map(|i| i.branch.as_str())
 }
 
 /// What a page puts first, in the window and on the phone alike.
@@ -417,8 +431,8 @@ pub fn targets(git: &Git, infos: &[&BranchInfo], branch: &str) -> Result<Vec<Str
         }
     }
     let now = parent_of(branch);
-    let open =
-        infos.iter().any(|i| i.branch == branch && i.pr.as_ref().is_some_and(|p| p.state == PrState::Open));
+    let pr = infos.iter().find(|i| i.branch == branch).and_then(|i| i.pr.as_ref());
+    let open = pr.filter(|p| p.state == PrState::Open).map(|p| p.destination_branch.as_str());
     let store = Store::load(git)?;
     let moves = Moves::of(git, &store, branch, open)?;
     out.retain(|b| Some(b) != now.as_ref() && !above(b) && moves.refuse(b).is_ok());
@@ -428,7 +442,7 @@ pub fn targets(git: &Git, infos: &[&BranchInfo], branch: &str) -> Result<Vec<Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stack::{BranchStatus, trunk_ahead};
+    use crate::stack::{BranchStatus, Facts, trunk_ahead};
     use proptest::prelude::*;
 
     fn trunk_row() -> BranchInfo {
@@ -452,6 +466,24 @@ mod tests {
         let trunk = trunk_row();
         let around = Around { git: true, local_only: false, ..Default::default() };
         assert_eq!(offers(&[&trunk], &trunk, &around), Vec::new());
+    }
+
+    #[test]
+    fn a_push_brings_what_its_parent_has_not_pushed() {
+        let open = |unpushed: bool, state| {
+            let pr = PullRequest { state, ..crate::forge::fake::plain() };
+            let facts = Facts { unpushed, ..Default::default() };
+            BranchInfo { branch: "low".into(), pr: Some(pr), facts, ..trunk_row() }
+        };
+        let on_it = |needs_update| {
+            let facts = Facts { needs_update, ..Default::default() };
+            BranchInfo { branch: "top".into(), parent: Some("low".into()), facts, ..trunk_row() }
+        };
+        let says = |low: BranchInfo, top: BranchInfo| comes_along(&[&low, &top], "top").map(String::from);
+        assert_eq!(says(open(true, PrState::Open), on_it(false)).as_deref(), Some("low"));
+        assert_eq!(says(open(false, PrState::Open), on_it(false)), None, "all of it is there");
+        assert_eq!(says(open(true, PrState::Open), on_it(true)), None, "it has none of them");
+        assert_eq!(says(open(true, PrState::Declined), on_it(false)), None, "that one goes up itself");
     }
 
     #[test]

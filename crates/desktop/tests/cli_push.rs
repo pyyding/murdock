@@ -831,6 +831,50 @@ fn a_push_from_the_top_opens_the_whole_new_stack_once_it_is_agreed_to() {
     }
 }
 
+/// What was typed is what is shown and run, and the branch sits there from then on.
+#[test]
+fn a_push_onto_another_place_goes_there_and_stays_there() {
+    for has_pr in [true, false] {
+        let w = World::stacked(false);
+        let work = w.at("work");
+        w.git(&work, &["checkout", "-q", "-b", "other", "main"]);
+        w.commit("work", "other", "other 1");
+        w.git(&work, &["push", "-q", "-u", "origin", "other"]);
+        let branch = if has_pr { "a" } else { "d" };
+        if has_pr {
+            w.git(&work, &["checkout", "-q", "a"]);
+        } else {
+            w.git(&work, &["checkout", "-q", "-b", "d", "main"]);
+            w.commit("work", "d", "d 1");
+            assert!(w.run(&["track", "main"]).status.success());
+        }
+        let (code, said) = w.hosted(&["push", "--onto", "other"]);
+        let does = if has_pr { "Point #1 at other" } else { "from d onto other" };
+        assert!(code == Some(3) && said.contains(does), "{said}");
+        let (code, said) = w.agreed(&["push", "--onto", "other"]);
+        assert_eq!(code, Some(0), "{said}");
+        w.commit("work", "more", "more");
+        let (code, said) = w.hosted(&["push"]);
+        assert_eq!(code, Some(0), "{branch} sits where it went: {said}");
+        assert!(!said.contains("other to") && !said.contains("now targets"), "{said}");
+    }
+}
+
+/// `b` has what is not pushed of `a`, whose own pull request stays as it was.
+#[test]
+fn a_push_that_showed_no_plan_says_what_it_takes_along() {
+    let w = World::stacked(false);
+    let work = w.at("work");
+    w.git(&work, &["checkout", "-q", "a"]);
+    w.commit("work", "late", "late");
+    w.git(&work, &["checkout", "-q", "b"]);
+    w.git(&work, &["rebase", "-q", "a"]);
+    assert!(w.run(&["track", "a"]).status.success());
+    let (code, said) = w.hosted(&["push"]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("takes along 1 commit of a that is not pushed"), "{said}");
+}
+
 /// Only its first answer about several branches fails: asked again it would answer, and the push would go.
 #[test]
 fn a_host_that_fails_once_stops_the_push_and_is_not_asked_twice() {

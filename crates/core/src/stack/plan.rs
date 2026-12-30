@@ -1,13 +1,14 @@
 use anyhow::Result;
 
 use super::asked::{Asks, Does, Stays};
+use super::placed::{self, Followed, OnHost, Question};
 use super::pull::{self, Pulls, Way};
 use super::{Back, BranchStatus, Intent, Opens, links};
 use super::{
-    Held, Onto, Store, guard_rebase, guard_worktree, missing_destinations, parent_tip, pr_of, stale_below,
+    Held, Onto, Store, guard_rebase, guard_worktree, missing_destinations, parent_tip, pr_of, stale_in,
     unopened_parent,
 };
-use crate::forge::{Forge, PrState, PullRequest};
+use crate::forge::{Forge, PrState, ProviderKind, PullRequest};
 use crate::git::{Commit, Git};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub struct Plan {
     pub steps: Vec<String>,
     pub notes: Vec<String>,
     pub blocked: Option<String>,
+    /// What a person has to answer first, where that is what blocks it.
+    pub question: Option<Question>,
     /// Whom the pull requests it opens ask, and what it puts back. The push keeps to both.
     pub asks: Asks,
     /// Where the branches it acts on stood when it was made. What runs it takes this, so it runs what
@@ -39,6 +42,8 @@ pub struct Pin {
     stood: Vec<Stood>,
     /// Where a branch whose parent is gone goes, as it was shown.
     puts: Option<super::ParentGone>,
+    /// What the host said that the record may not have yet.
+    followed: Vec<Followed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +83,11 @@ impl Stood {
 impl Pin {
     /// Of `branch` and all it is stacked with. `parent` is the one it gets where it has none yet.
     pub fn of(git: &Git, branch: &str, parent: Option<&str>) -> Result<Pin> {
-        let store = Store::load(git)?;
+        Self::by(git, &Store::load(git)?, branch, parent)
+    }
+
+    /// The same by `store`, which has what the host said since.
+    fn by(git: &Git, store: &Store, branch: &str, parent: Option<&str>) -> Result<Pin> {
         let mut names = store.descendants(branch);
         names.push(branch.to_string());
         let under = store.get(branch).map(|t| t.parent.as_str()).or(parent);
@@ -90,7 +99,13 @@ impl Pin {
         names.sort();
         names.dedup();
         let stood = names.into_iter().map(|b| Stood::of(git, b)).collect();
-        Ok(Pin { branch: branch.to_string(), parent: parent.map(str::to_string), stood, puts: None })
+        Ok(Pin {
+            branch: branch.to_string(),
+            parent: parent.map(str::to_string),
+            stood,
+            puts: None,
+            followed: Vec::new(),
+        })
     }
 
     fn putting(mut self, git: &Git, gone: super::ParentGone) -> Pin {
@@ -111,7 +126,10 @@ impl Pin {
     }
 
     pub fn check(&self, git: &Git) -> Result<()> {
-        let now = Pin::of(git, &self.branch, self.parent.as_deref())?;
+        let mut store = Store::load(git)?;
+        self.followed.iter().for_each(|f| f.told(&mut store));
+        let now = Pin::by(git, &store, &self.branch, self.parent.as_deref())?;
+        let now = Pin { followed: self.followed.clone(), ..now };
         let now = match &self.puts {
             Some(gone) => now.putting(git, gone.clone()),
             None => now,
@@ -148,7 +166,10 @@ impl Plan {
     }
 
     pub(super) fn or_blocked(made: Result<Plan>) -> Result<Plan> {
-        Ok(made.unwrap_or_else(|e| Plan::blocked(format!("{e:#}"))))
+        Ok(made.unwrap_or_else(|e| {
+            let question = e.downcast_ref::<Question>().cloned();
+            Plan { question, ..Plan::blocked(format!("{e:#}")) }
+        }))
     }
 
     /// `made`, held to where `branch` and its stack stood before it was read.
@@ -159,6 +180,24 @@ impl Plan {
     ) -> Result<Plan> {
         let pin = Pin::of(git, branch, parent);
         Plan::or_blocked(pin.and_then(|pin| Ok(Plan { pin: Some(pin), ..made()? })))
+    }
+
+    /// The same of what the record says once `branch` and its stack sit where the host has their pull requests, which
+    /// the plan says first and the run writes down.
+    fn placed(
+        git: &Git,
+        (branch, parent): (&str, Option<&str>),
+        hears: impl FnOnce(&mut Store) -> Result<Vec<Followed>>,
+        made: impl FnOnce(Store) -> Result<Plan>,
+    ) -> Result<Plan> {
+        Plan::or_blocked((|| {
+            let mut store = Store::load(git)?;
+            let followed = hears(&mut store)?;
+            let pin = Pin::by(git, &store, branch, parent)?;
+            let mut plan = made(store)?;
+            plan.notes.splice(0..0, followed.iter().map(Followed::to_string));
+            Ok(Plan { pin: Some(Pin { followed, ..pin }), ..plan })
+        })())
     }
 }
 
@@ -744,9 +783,9 @@ pub fn restack(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
         Ok(Some(_)) => return sync_pr(git, forge, branch, crate::config::SyncHow::Rebase),
         Err(e) => return Plan::or_blocked(Err(e)),
     }
-    Plan::pinned(git, (branch, None), || {
+    let hears = |store: &mut Store| Ok(placed::hear_of(git, forge, store, branch));
+    Plan::placed(git, (branch, None), hears, |store| {
         guard_rebase(git)?;
-        let store = Store::load(git)?;
         if !store.is_tracked(branch) {
             anyhow::bail!("{branch} is not tracked; `{cli} track <parent>` first", cli = crate::brand::CLI);
         }
@@ -764,7 +803,8 @@ pub fn put_on(git: &Git, forge: &dyn Forge, branch: &str, onto: &str) -> Result<
         let gone = super::gone::on(git, forge, &store, branch, onto)?;
         puts = Some(gone.clone());
         let pr = forge.pr_for_branch(branch)?.filter(|p| p.state == PrState::Open);
-        super::Moves::of(git, &store, branch, pr.is_some())?.refuse(onto)?;
+        let goes = pr.as_ref().map(|p| p.destination_branch.as_str());
+        super::Moves::of(git, &store, branch, goes)?.refuse(onto)?;
         let mut plan = Plan::default();
         plan.steps.push(title::track(branch, onto));
         plan.steps.extend(pr.filter(|p| p.destination_branch != onto).map(|p| title::retarget(p.id, onto)));
@@ -823,7 +863,7 @@ fn restacks(git: &Git, forge: &dyn Forge, store: &Store, branch: &str) -> Result
     plan.notes.extend(ahead_notes(git, &moves));
     plan.notes.extend(left.map(|h| super::left_reason(&h.left, "Restack")));
     let rebased = names(&moves);
-    if let Ok(Some(low)) = stale_below(git, branch) {
+    if let Ok(Some(low)) = stale_in(git, store, branch) {
         plan.notes.push(match only_behind(git, store, &low)? {
             Some(trunk) => format!("{low}, under {branch}, is behind {trunk}, and stays so"),
             None => format!("{low}, under {branch}, needs a restack of its own: start from there"),
@@ -861,9 +901,9 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
     };
     let Some(pr) = pr else { return Ok(Plan::blocked(format!("{branch} has no open pull request"))) };
     let into = pr.destination_branch.clone();
-    Plan::pinned(git, (branch, Some(&into)), || {
+    let hears = |store: &mut Store| Ok(placed::hear_of(git, forge, store, branch));
+    Plan::placed(git, (branch, Some(&into)), hears, |store| {
         guard_rebase(git)?;
-        let store = Store::load(git)?;
         let mut plan = Plan::default();
         let (parent, base) = match store.get(branch) {
             Some(t) => (t.parent.clone(), t.base.clone()),
@@ -1208,12 +1248,23 @@ fn kept_note(chain: &[(String, String)], intents: &[Intent]) -> Option<String> {
 }
 
 pub fn push(git: &Git, forge: &dyn Forge, branch: &str, parent: Option<&str>) -> Result<Plan> {
-    push_as(git, forge, (branch, parent), Opens::Last)
+    push_as(git, forge, (branch, parent), Opens::Last, None)
 }
 
 /// `top` with all that is under it, each opened that has no pull request yet.
 pub fn push_stack(git: &Git, forge: &dyn Forge, top: &str) -> Result<Plan> {
-    push_as(git, forge, (top, None), Opens::Every)
+    push_as(git, forge, (top, None), Opens::Every, None)
+}
+
+/// The push of `branch`, or of its `whole` stack, as it is once `asked` is answered with `onto`. Nothing is written.
+pub fn push_answered(
+    git: &Git,
+    forge: &dyn Forge,
+    (branch, whole): (&str, bool),
+    (asked, onto): (&Question, &str),
+) -> Result<Plan> {
+    let opens = if whole { Opens::Every } else { Opens::Last };
+    push_as(git, forge, (branch, None), opens, Some((&asked.branch, onto)))
 }
 
 fn push_as(
@@ -1221,9 +1272,15 @@ fn push_as(
     forge: &dyn Forge,
     (branch, parent): (&str, Option<&str>),
     opens: Opens,
+    answer: Option<(&str, &str)>,
 ) -> Result<Plan> {
-    Plan::pinned(git, (branch, parent), || {
-        let mut store = Store::load(git)?;
+    let hears = |store: &mut Store| {
+        if let Some((of, onto)) = answer {
+            super::place(git, Some(forge), store, (of, onto), pr_of(git, forge, of)?.as_ref())?;
+        }
+        placed::hear_for_push(git, forge, store, branch)
+    };
+    Plan::placed(git, (branch, parent), hears, |mut store| {
         let mut steps = Vec::new();
         if let Some(parent) = parent {
             if !store.is_tracked(branch) {
@@ -1233,6 +1290,7 @@ fn push_as(
                     super::Tracked {
                         parent: parent.to_string(),
                         base: git.merge_base(&git.newest(parent), branch)?,
+                        on_host: pr_of(git, forge, branch)?.as_ref().map(OnHost::of),
                         ..Default::default()
                     },
                 );
@@ -1253,8 +1311,11 @@ fn push_as(
             plan.asks.goes = vec![super::adds_to(&look, branch, &pr)?];
             return Ok(plan);
         }
-        let chain: Vec<(String, String)> = if opens == Opens::Every || store.is_tracked(branch) {
-            super::stack_chain(&store, branch)?
+        let named = parent.filter(|p| store.get(branch).is_some_and(|t| t.parent != *p));
+        let chain: Vec<(String, String)> = if let Some(onto) = named {
+            vec![(branch.to_string(), onto.to_string())]
+        } else if opens == Opens::Every || store.is_tracked(branch) {
+            super::push_chain(forge, &store, branch)?
         } else {
             vec![(branch.to_string(), super::untracked_onto(git, forge, branch)?)]
         };
@@ -1267,23 +1328,58 @@ fn push_as(
         let look = look_for_push(git, Some(forge), &names)?;
         look.refuse_unpulled(git, &names)?;
         steps.extend(upload_step(&look, &names));
-        let mut begun = Plan { steps, ..Plan::default() };
+        let mut begun = Plan { steps, notes: takes_along(git, &store, &chain, &intents)?, ..Plan::default() };
         let rows = links::rows(git, forge, &store);
         begun.asks.links = links::planned(git, (&rows, &store), &look, &chain, &intents);
-        pushes(git, forge, (&store, &look), (&chain, &intents), opens, begun)
+        let mut plan = pushes(git, forge, (&store, &look), (&chain, &intents), opens, begun)?;
+        plan.steps.extend(named.map(|onto| title::track(branch, onto)));
+        Ok(plan)
     })
+}
+
+/// `takes_along` of a push that shows no plan.
+pub fn push_takes_along(git: &Git, forge: &dyn Forge, store: &Store, top: &str) -> Result<Vec<String>> {
+    let low = &super::push_chain(forge, store, top)?[..1];
+    takes_along(git, store, low, &super::intents(git, forge, store, low)?)
+}
+
+/// What the lowest of a push brings of the one it sits on, which has an open pull request and is not pushed with it.
+fn takes_along(
+    git: &Git,
+    store: &Store,
+    chain: &[(String, String)],
+    intents: &[Intent],
+) -> Result<Vec<String>> {
+    let Some(((low, _), intent)) =
+        chain.iter().zip(intents).next().filter(|((_, on), _)| store.is_tracked(on))
+    else {
+        return Ok(Vec::new());
+    };
+    let to = match intent {
+        Intent::Standing(pr) | Intent::Retarget(pr) => To::Pr(pr.id),
+        Intent::Create => To::New,
+        Intent::Kept => return Ok(Vec::new()),
+    };
+    let sent = [Sent { branch: low, to, over: git.remote_tip("origin", low).into_iter().collect() }];
+    let first = first_seen(git, &stands(git, store, &sent), &sent, &[])?;
+    Ok(first.into_iter().filter(|f| f.keep.is_some()).map(First::note).collect())
 }
 
 pub fn push_all(git: &Git, forge: &dyn Forge) -> Result<Plan> {
     Plan::or_blocked((|| {
-        let store = Store::load(git)?;
+        let mut store = Store::load(git)?;
+        let followed = match forge.kind() {
+            ProviderKind::Local => Vec::new(),
+            _ => placed::heard(git, forge, &mut store, &forge.list_open_prs()?)?,
+        };
         let all = super::all_chain(git, forge, &store)?;
         if all.is_empty() {
             return Ok(Plan { notes: vec!["Nothing to push".into()], ..Plan::default() });
         }
         let look = look_for_push(git, Some(forge), &all.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>())?;
         // A stack that cannot go keeps back no other, as in the push itself.
-        let (mut steps, mut notes, mut stays) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut steps, mut stays) = (Vec::new(), Vec::new());
+        let mut notes: Vec<String> = followed.iter().map(Followed::to_string).collect();
         let (mut chain, mut intents) = (Vec::new(), Vec::new());
         let (rows, mut linked) = (links::rows(git, forge, &store), Vec::new());
         for stack in super::by_stack(git, &all.iter().map(|(b, _)| b.as_str()).collect::<Vec<_>>()) {

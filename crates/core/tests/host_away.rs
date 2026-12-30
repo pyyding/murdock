@@ -330,3 +330,19 @@ fn what_was_kept_stays_until_it_is_read_again() {
     let page = w.start().load_pr_or_last(w.sent).unwrap();
     assert_eq!(page.builds.len(), 1, "the failed build");
 }
+
+/// What was read last may be older than what a branch here has followed since.
+#[test]
+fn an_old_answer_moves_no_branch() {
+    let w = world("old-answer");
+    let work = w.git.root().to_path_buf();
+    sh(&work, &["push", "-q", "origin", "main:refs/heads/release"]);
+    sh(&work, &["fetch", "-q"]);
+    let onto = |rows: &[BranchInfo]| row(rows, "sent").parent.clone().unwrap();
+    assert_eq!(onto(&w.list(&w.start()).0), "main");
+    murdock_core::stack::sync(&w.git, &*w.host).unwrap();
+    w.host.set_destination("sent", "release");
+    murdock_core::stack::sync(&w.git, &*w.host).unwrap();
+    w.goes_away("timeout");
+    assert_eq!(onto(&w.list(&w.start()).0), "release");
+}

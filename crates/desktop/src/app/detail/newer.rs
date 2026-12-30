@@ -60,7 +60,7 @@ impl Main {
     pub(super) fn newer_line(&self, c: &Change, t: &Theme, cx: &mut Context<Self>) -> Option<Div> {
         let repo = self.reading.detail_repo()?;
         let line = || div().min_h(px(LINE_H)).debug_selector(|| "newer".into());
-        let Some(Newer { onto, says, offers }) = self.newer_of(repo, c) else {
+        let Some(Newer { onto, says, offers, asks }) = self.newer_of(repo, c) else {
             let held = self.reading.newer.of.as_ref()?;
             return (held.1 && Some(&held.0) == self.reading.detail_key.as_ref())
                 .then(|| line().h(px(self.reading.newer.tall.get().max(ROOM) - 8.)));
@@ -72,6 +72,13 @@ impl Main {
         let runs = self.ops.any_of(|s| s.repo == repo && s.flow == UPDATES && s.target == branch);
         let again = self.repos.get(repo).is_some_and(|r| r.read.reading == Reading::OutdatedByWrite);
         let busy = again || self.own_work(repo, id, &branch);
+        let asks = asks.map(|q| {
+            let (branch, tip) = (q.branch.clone(), newer::asks_first(&q));
+            let press = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.submit_local(repo, (branch.clone(), None), false, cx)
+            });
+            button("choose", newer::CHOOSE).small().outlined().pressed(busy).tooltip(tip).on_click(press)
+        });
         let press = offers.then(|| {
             button("sync", newer::preview(how))
                 .small()
@@ -97,6 +104,7 @@ impl Main {
                 .child(measure.absolute().inset_0())
                 .child(words)
                 .children(press)
+                .children(asks)
                 .child(spins.children(runs.then(|| spinner_small(t.text_muted)))),
         )
     }
@@ -323,6 +331,33 @@ mod tests {
         assert!(at(cx, "button pull").is_some());
         assert_eq!(says(&main, cx), Some(("main has 3 new commits".into(), false)));
         assert!(at(cx, "button sync").is_none(), "Pull comes first");
+    }
+
+    /// A question comes before what the base has got, on the same line, and its button opens the push that asks it.
+    #[gpui::test]
+    fn a_question_of_where_it_goes_stands_on_the_line(cx: &mut TestAppContext) {
+        let (main, cx, fake, _, _dir) = page_up(cx);
+        for unpushed in [false, true] {
+            let row = row(&fake, "main", Some(3), |f| {
+                (f.unpushed, f.ahead) = (unpushed, usize::from(unpushed));
+                f.question = Some(murdock_core::stack::placed::Question {
+                    pr: 1,
+                    branch: "feat".into(),
+                    here: LONG.into(),
+                    there: "main".into(),
+                    unfetched: false,
+                });
+            });
+            shows(&main, cx, &row);
+            let said = "Goes to main on the host, sits on release/…/billing-v2 here";
+            assert_eq!(says(&main, cx), Some((said.into(), false)));
+            assert!(at(cx, "button sync").is_none());
+            let choose = at(cx, "button choose").expect("its button");
+            cx.simulate_click(choose.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+            let up = main.update(cx, |m, _| m.cards.flow_card.take());
+            assert!(up.is_some(), "the push that asks");
+        }
     }
 
     #[gpui::test]

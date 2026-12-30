@@ -10,6 +10,7 @@ use self::whole::{Origin, Taken};
 use super::bases::{Keep, Stays};
 use super::deed::{Changed, Deed};
 use super::links::{self, Link};
+use super::placed::OnHost;
 use super::plan::title;
 use super::{BranchInfo, Store, exact, offers};
 use crate::flow::{Next, Report, Stopped};
@@ -964,10 +965,11 @@ fn noted_after(git: &Git, plan: &Plan) -> Result<Vec<Noted>> {
 fn write_down(git: &Git, plan: &Plan, records: &[Noted], went: &dyn Fn(Option<u64>) -> bool) -> Result<()> {
     let mut store = Store::load(git)?;
     let mut names = Vec::new();
-    for Noted { branch, base, .. } in records.iter().filter(|n| went(n.pr)) {
+    for Noted { pr, branch, base } in records.iter().filter(|n| went(n.pr)) {
         if let Some(t) = store.branches.get_mut(branch).filter(|t| t.parent == plan.branch) {
             t.parent = plan.onto.clone();
             t.base = base.clone();
+            t.on_host = pr.map(|pr| OnHost { pr, onto: plan.onto.clone() });
             names.push(branch.as_str());
         }
     }

@@ -20,6 +20,7 @@ use std::process::Command;
 
 use murdock_core::forge::Member;
 use murdock_core::git::Git;
+use murdock_core::stack::placed::OnHost;
 use murdock_core::stack::{NotHere, Pushed, Store, Tracked, Upstream};
 use proptest::prelude::*;
 
@@ -40,6 +41,7 @@ enum Edit {
     Upstream(usize, Option<usize>),
     Pushed(usize, Option<usize>),
     NotHere(usize, Option<usize>),
+    OnHost(usize, Option<usize>),
     Add(usize, usize),
     LetGo(usize),
     Dismiss(usize, usize),
@@ -59,6 +61,7 @@ fn edit() -> impl Strategy<Value = Edit> {
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Upstream(b, v)),
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Pushed(b, v)),
         (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::NotHere(b, v)),
+        (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::OnHost(b, v)),
         (b.clone(), v.clone()).prop_map(|(b, v)| Edit::Add(b, v)),
         b.clone().prop_map(Edit::LetGo),
         (b.clone(), v.clone()).prop_map(|(b, v)| Edit::Dismiss(b, v)),
@@ -101,6 +104,10 @@ fn apply(s: &mut Store, edits: &[Edit]) {
                 });
                 s.branches.get_mut(NAMES[b]).into_iter().for_each(|t| t.not_here.clone_from(&at))
             }
+            Edit::OnHost(b, v) => {
+                let on = v.map(|v| OnHost { pr: 7, onto: val(v) });
+                s.branches.get_mut(NAMES[b]).into_iter().for_each(|t| t.on_host.clone_from(&on))
+            }
             Edit::Add(b, v) => {
                 s.branches.entry(NAMES[b].into()).or_insert_with(|| tracked(VALUES[v]));
             }
@@ -139,6 +146,7 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
                 upstream: pick(&r.upstream, &m.upstream, &t.upstream),
                 pushed: pick(&r.pushed, &m.pushed, &t.pushed),
                 not_here: pick(&r.not_here, &m.not_here, &t.not_here),
+                on_host: pick(&r.on_host, &m.on_host, &t.on_host),
                 title: pick(&r.title, &m.title, &t.title),
                 description: pick(&r.description, &m.description, &t.description),
                 reviewers: pick(&r.reviewers, &m.reviewers, &t.reviewers),
@@ -147,6 +155,7 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
                 upstream: m.upstream.clone().or(t.upstream.clone()),
                 pushed: if m.pushed.is_empty() { t.pushed.clone() } else { m.pushed.clone() },
                 not_here: m.not_here.clone().or(t.not_here.clone()),
+                on_host: m.on_host.clone().or(t.on_host.clone()),
                 title: m.title.clone().or(t.title.clone()),
                 description: m.description.clone().or(t.description.clone()),
                 reviewers: m.reviewers.clone().or(t.reviewers.clone()),

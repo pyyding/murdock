@@ -14,7 +14,8 @@ The base is never worked out from history.
 
 1. **Two sources of structure.** The host's pull request destination is the shared structure, for anybody's
    pull request. The store adds what the host cannot hold: the base, local PRs and their text. Adopting a
-   branch that has a pull request: parent is the destination, base is the merge base.
+   branch that has a pull request: parent is the destination, base is the merge base. Later too, the parent follows
+   where an open one goes (38).
 2. **Stacking is optional.** A branch on trunk is a plain pull request. Stack operations ignore an untracked
    branch.
    A pull request of mine that shares no commit with where it goes stays untracked, and stops no sync.
@@ -29,8 +30,8 @@ The base is never worked out from history.
    is not broken. A declined pull request's branch is never deleted by itself. Where an open pull request of
    mine would conflict with its moved destination (asked with `git merge-tree`, in memory), it says so.
    It ends the same on every host: where one moved a pull request itself, to where the branch under it was
-   merged, Sync puts it on the branch it now sits on (2026-12-22). A refresh leaves that one, as a person may have
-   moved it there. One that a person moved elsewhere stays where they put it. Where the branch it now sits on
+   merged, Sync puts it on the branch it now sits on (2026-12-22). A refresh leaves that one for the sync, which takes
+   the merged branch away. One that a person moved elsewhere on the host takes its branch along (38). Where the branch it now sits on
    merged too, is gone from origin and has commits since here, it goes to where that one ended (2026-12-23). Sync
    says of each open one that goes to another branch than it sits on here, or shows commits that are not its own,
    and names one that the host closed with the branch under it.
@@ -214,7 +215,8 @@ The base is never worked out from history.
     store's entry and leaves the branch. With branches stacked on it, the app takes them along and says so, and
     the command refuses and names them.
     A push takes along what is under the branch, so the plan names each commit of the parent that is not on origin
-    yet, and says to push the parent first to keep it out. The parent is not pushed by itself (2026-12-23). So do
+    yet, and says to push the parent first to keep it out. One with an open pull request is not pushed by itself
+    (2026-12-23, 38). So do
     a restack, a sync, a rename and a fold, which name the branch's own new commits too (`plan::first_seen`). A restack
     starts at the lowest branch whose parent moved: above it, the page leads there and offers no Restack.
 23. **A parent that would swallow another pull request's commits is refused**, when tracking and before a push:
@@ -487,6 +489,27 @@ The base is never worked out from history.
     - One that merged and has commits since is a new draft of those alone only where what merged is on a branch that
       stays. Else all of it is still its own, and it says so (2026-12-30).
     - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
+38. **Where an open pull request goes is the host's word** (2026-12-30, `stack/placed.rs`). After a decline, or a
+    change on the host's page, the parent here was old, and the next push of anything above planned to point a pull
+    request that others were reading back at it.
+    - Its destination changed there since it was last known here (`on_host` in the record): the parent here follows,
+      at the next refresh, sync, restack, fold or push. The record moves, no branch does, and its own commits are
+      counted from the new place. One line says it. A plan, a row and a merge read it the same way and write nothing.
+    - A person moved the branch here since, and the host's is as it was: their wish stands, and the push of that branch
+      says the change and asks. No other push does it.
+    - Both changed, or the record is from before and does not say: nothing is guessed. A sync says both places, a push
+      of it changes nothing. The command line names the two `track` commands that settle it. The window and the
+      phone have both answers on the push itself, and go on to its plan (`docs/ui-flow.md`). A move that a sync made
+      by itself is no change of the host's.
+    - Where the host does not say what became of the branch it sat on, nothing is followed and nothing is written
+      down. A push stops there. Everything else goes on by the record as it was.
+    - Not followed at once: a move that a merge on the host made, which the sync does as it takes the merged branch
+      away; one onto a branch that is not here, until a fetch; and one that would put a branch on itself.
+    - **A push stops going down at the first open pull request under it.** That one and all below are not pushed, not
+      opened and not pointed elsewhere, as nobody named them. What is between, with no open one, opens with it, and
+      the plan says each. `push --all` names them all. "Push the stack" counts what goes by the same rule.
+    - `push --onto OTHER` names another place: its pull request goes there, and the branch sits there from then on.
+    - Where the host does not answer, a push stops. A restack goes by the record.
 
 ### Branch states the UI must show
 

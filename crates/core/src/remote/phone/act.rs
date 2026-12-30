@@ -35,6 +35,8 @@ pub(super) struct Ready {
     tasks: Vec<(u64, Vec<String>)>,
     /// What the merge it showed does to somebody else's pull requests.
     agreed: Agreed,
+    /// Which branch a person said goes where, written down before it runs.
+    answer: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -270,7 +272,15 @@ fn undoing(s: &Session, branch: &str) -> Result<Ready> {
     }
     view.fingerprint = fingerprint(&view, &[entry.id(), serde_json::to_string(&undo)?]);
     let run = if view.blocked.is_some() { Run::Nothing } else { Run::Undo(Box::new(entry)) };
-    Ok(Ready { view, run, asks: Default::default(), pin: None, tasks: Vec::new(), agreed: Agreed::default() })
+    Ok(Ready {
+        view,
+        run,
+        asks: Default::default(),
+        pin: None,
+        tasks: Vec::new(),
+        agreed: Agreed::default(),
+        answer: None,
+    })
 }
 
 pub(super) fn plan(
@@ -384,6 +394,10 @@ pub(super) fn plan(
         OpKind::Merge => merging(s, &infos, info, asked, (read, how_to), &mut told)?,
         _ => branch::plan(s, &infos, info, op, how_to, &mut told)?,
     };
+    let (made, run) = match made.question.clone() {
+        Some(asked) => branch::answered(s, branch, &asked, how_to, (made, run), &mut told)?,
+        None => (made, run),
+    };
     let pin = match made.pin.clone() {
         Some(pin) => pin,
         None => Pin::of(&git, branch, info.parent.as_deref())?,
@@ -427,7 +441,15 @@ fn ready(
         fingerprint: String::new(),
     };
     view.fingerprint = fingerprint(&view, &told.pins);
-    Ready { view, run, asks: made.asks, pin: made.pin, tasks: told.tasks, agreed: told.agreed }
+    Ready {
+        view,
+        run,
+        asks: made.asks,
+        pin: made.pin,
+        tasks: told.tasks,
+        agreed: told.agreed,
+        answer: told.answer,
+    }
 }
 
 #[derive(Default)]
@@ -436,6 +458,7 @@ pub(super) struct Told {
     notes: Vec<NoteView>,
     pub writes: Option<WritesView>,
     pub ways: Vec<WayView>,
+    pub answer: Option<(String, String)>,
     ticks: Vec<TickView>,
     tasks: Vec<(u64, Vec<String>)>,
     moves: Option<TaskMove>,
@@ -1117,6 +1140,9 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
             || {
                 let merges =
                     matches!(run, Run::Merge { .. } | Run::MergeNumber { .. } | Run::MergeStack { .. });
+                if let (Some(rec), Some((of, onto))) = (rec, &ready.answer) {
+                    stack::track_known(&rec.at(s.git()?.clone())?, Some(s.forge.as_ref()), of, onto)?;
+                }
                 carry_out(s, &q.branch, rec, (run, &ready.asks, ready.pin.as_ref()), &mut did)
                     .or_else(|e| may_still_merge(e, merges))
             },

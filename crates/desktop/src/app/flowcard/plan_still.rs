@@ -4,6 +4,7 @@
 use super::*;
 use crate::app::{keyboard::tests::Still, ops::asked_merge_wiring as wiring};
 use gpui::{TestAppContext, VisualTestContext, size};
+use murdock_core::stack::placed::Question;
 
 const FOOT: [&str; 2] = ["button flow-run", "button flow-cancel"];
 const WINDOWS: [(f32, f32); 3] = [(1440., 900.), (792., 792.), (700., 420.)];
@@ -53,9 +54,16 @@ fn plans() -> Vec<Result<Plan, String>> {
         Ok(of(2, 3)),
         Ok(of(60, 0)),
         Ok(Plan { blocked: Some(long.clone()), ..Plan::default() }),
+        // One that asks a person first, with its two answers.
+        Ok(Plan { blocked: Some(long.clone()), question: Some(question()), ..Plan::default() }),
         Err("no".into()),
         Err(format!("{long}\n{long}")),
     ]
+}
+
+fn question() -> Question {
+    let long = "a-branch-with-a-name-of-its-own".repeat(3);
+    Question { pr: 7, branch: "feat".into(), here: long, there: "main".into(), unfetched: false }
 }
 
 fn set(main: &gpui::Entity<Main>, cx: &mut VisualTestContext, change: impl FnOnce(&mut FlowCard)) {
@@ -84,6 +92,8 @@ fn no_plan_that_is_read_moves_the_buttons(cx: &mut TestAppContext) {
         let of = format!("{} at {w}", work.title());
         let run = still.holds(cx, format!("{of}: as it opens"))[0];
         assert!(run.right() < px(w) && run.bottom() < px(h), "in the window: {of}");
+        set(&main, cx, |c| c.known = Some(question()));
+        still.holds(cx, format!("{of}: its row asks already"));
         set(&main, cx, |c| (c.plan, c.work) = read);
         still.holds(cx, format!("{of}: as it was read"));
         for (ix, plan) in plans().into_iter().enumerate() {

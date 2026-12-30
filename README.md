@@ -109,7 +109,7 @@ murdock diff 12 --patch           # what pull request 12 changes
 murdock comments 12               # its comments, each under its line
 murdock create my-change -m "…"   # a branch on this one, from what is staged
 murdock push --dry-run            # what would go up
-murdock push                      # push the stack, open the pull requests that are missing
+murdock push                      # push this branch, open the pull requests that are missing
 murdock sync                      # after a merge: tidy up, restack and push the rest
 murdock merge --dry-run           # how the stack would merge
 murdock undo                      # put back the last change to your branches

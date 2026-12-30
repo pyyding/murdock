@@ -1,7 +1,7 @@
 //! What is said where the branch a pull request goes to has commits that it has not, and what a press then does. The
 //! window, the phone and the command line all say it by this.
 
-use super::{BranchInfo, BranchState, offers, plan::Plan};
+use super::{BranchInfo, BranchState, offers, placed::Question, plan::Plan};
 use crate::config::SyncHow;
 use crate::forge::PrState;
 use crate::text::plural;
@@ -121,6 +121,15 @@ pub struct Newer {
     /// Whether the button is beside it. What origin has of the branch itself comes first, and no rebase starts
     /// while another is unfinished.
     pub offers: bool,
+    /// What it asks instead, which its button then opens.
+    pub asks: Option<Question>,
+}
+
+/// The button beside a question, and what the one that pushes says besides.
+pub const CHOOSE: &str = "Choose…";
+
+pub fn asks_first(q: &Question) -> String {
+    format!("Asks first where #{} goes: {} as here, or {} as on the host", q.pr, q.here, q.there)
 }
 
 /// None too where something else says it: a base that merged, and a conflict with no push waiting, which has Restack.
@@ -130,6 +139,10 @@ pub fn newer(infos: &[&BranchInfo], info: &BranchInfo) -> Option<Newer> {
         return None;
     }
     let onto = pr.destination_branch.clone();
+    if let Some(q) = &info.facts.question {
+        let says = format!("Goes to {} on the host, sits on {} here", short(&q.there), short(&q.here));
+        return Some(Newer { onto, says, offers: false, asks: Some(q.clone()) });
+    }
     let has = |new| has_new(&short(&onto), new);
     let (says, offers) = match &info.state {
         BranchState::Outdated { new, .. } => (has(*new), true),
@@ -141,7 +154,7 @@ pub fn newer(infos: &[&BranchInfo], info: &BranchInfo) -> Option<Newer> {
             (format!("This branch conflicts with {}", short(&onto)), true)
         }
     };
-    Some(Newer { says, offers: offers && !info.facts.rebase_here, onto })
+    Some(Newer { says, offers: offers && !info.facts.rebase_here, onto, asks: None })
 }
 
 #[cfg(test)]

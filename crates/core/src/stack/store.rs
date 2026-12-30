@@ -65,6 +65,8 @@ pub struct Tracked {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_here: Option<NotHere>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_host: Option<super::placed::OnHost>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
@@ -205,7 +207,12 @@ impl Store {
         ) -> bool {
             b.keys().chain(a.keys()).all(|k| b.get(k) == a.get(k) || a.get(k) == now.get(k))
         }
-        Ok(kept(&b.branches, &a.branches, &now.branches)
+        // Where the host has a pull request go is no work of anybody's, and is read again.
+        let but_there = |s: &Self| -> BTreeMap<String, Tracked> {
+            let bare = |t: &Tracked| Tracked { on_host: None, ..t.clone() };
+            s.branches.iter().map(|(b, t)| (b.clone(), bare(t))).collect()
+        };
+        Ok(kept(&but_there(&b), &but_there(&a), &but_there(&now))
             && kept(&b.dismissed, &a.dismissed, &now.dismissed)
             && (b.hop == a.hop || a.hop == now.hop)
             && (b.opens_onto == a.opens_onto || a.opens_onto == now.opens_onto))
@@ -416,6 +423,7 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                 t.upstream = pick(&r.upstream, &m.upstream, t.upstream.take());
                 t.pushed = pick(&r.pushed, &m.pushed, std::mem::take(&mut t.pushed));
                 t.not_here = pick(&r.not_here, &m.not_here, t.not_here.take());
+                t.on_host = pick(&r.on_host, &m.on_host, t.on_host.take());
                 t.title = pick(&r.title, &m.title, t.title.take());
                 t.description = pick(&r.description, &m.description, t.description.take());
                 t.reviewers = pick(&r.reviewers, &m.reviewers, t.reviewers.take());
@@ -428,6 +436,7 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
                     t.pushed = theirs.pushed;
                 }
                 t.not_here = t.not_here.take().or(theirs.not_here);
+                t.on_host = t.on_host.take().or(theirs.on_host);
                 t.title = t.title.take().or(theirs.title);
                 t.description = t.description.take().or(theirs.description);
                 t.reviewers = t.reviewers.take().or(theirs.reviewers);

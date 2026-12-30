@@ -50,7 +50,7 @@ fn a_push_refused_on_the_third_pull_request_names_the_two_it_opened_and_finishes
             Submitted::Words(_) => "words",
         })
         .collect();
-    assert_eq!(kinds, ["open", "open", "created"], "the two already open are found, the third is made");
+    assert_eq!(kinds, ["created"], "the two already open are left as they are, the third is made");
     assert_eq!(forge.calls("create_pr"), 4, "three that landed and the one refused");
 }
 
@@ -248,8 +248,8 @@ fn a_restack_stops_at_a_branch_that_lacks_what_origin_has() {
             }
         }
         for plan in [
-            flow_plan::push(&git, &forge, "feat-b", None).unwrap(),
-            flow_plan::push_stack(&git, &forge, "feat-b").unwrap(),
+            flow_plan::push(&git, &forge, "feat-a", None).unwrap(),
+            flow_plan::push_stack(&git, &forge, "feat-a").unwrap(),
         ] {
             assert!(plan.blocked.is_some_and(|w| w.contains("Pull feat-a first")));
         }

@@ -147,9 +147,9 @@ enum Cond {
     MovedHere,
 }
 
-/// Where the run stops: the first branch up to `target` that is not fine.
-fn first_blocked(conds: &[Cond], target: usize) -> Option<usize> {
-    (0..=target).find(|&j| conds[j] != Cond::Fine)
+/// Where the run stops: the first branch from `low` up to `target` that is not fine.
+fn first_blocked(conds: &[Cond], low: usize, target: usize) -> Option<usize> {
+    (low..=target).find(|&j| !matches!(conds[j], Cond::Fine | Cond::Retargeted))
 }
 
 proptest! {
@@ -226,9 +226,11 @@ proptest! {
         let older = |i: &BranchInfo| BranchInfo { state: BranchState::Merged, ..i.clone() };
         let twice: Vec<BranchInfo> = infos.iter().flat_map(|i| [older(i), i.clone()]).collect();
         prop_assert_eq!(&plan(&git, &forge, &twice, &names[target]).unwrap(), &p);
+        // One that somebody pointed at the bottom's place starts the stack there is on the host.
+        let low = (0..=target).rev().find(|&j| conds[j] == Cond::Retargeted).unwrap_or(0);
         // Trunk moved under the stack and the host cannot rebase: nothing fast-forwards, and the
         // bottom is the stop, naming the setting that would let it land.
-        if bottom_merged {
+        if bottom_merged && low == 0 {
             // Not a step and not a stop: the stack is shorter than the store thinks. The next
             // one still points at it, and the plan says so rather than guess.
             prop_assert!(p.steps.is_empty(), "{:?}", p.steps);
@@ -238,15 +240,15 @@ proptest! {
         }
         // One request lands a linked stack on whatever trunk is by then: two or more wait for a
         // restack, whatever the method, and one alone goes on as any pull request does.
-        let waits = if links { target > 0 } else { !host_rebases };
-        let stop = if trunk_moved && waits { Some(0) } else { first_blocked(&conds, target) };
+        let waits = if links { target > low } else { !host_rebases };
+        let stop = if trunk_moved && waits { Some(low) } else { first_blocked(&conds, low, target) };
         let lands = stop.unwrap_or(target + 1);
 
         let steps: Vec<&str> = p.steps.iter().map(|s| s.branch.as_str()).collect();
-        let want: Vec<&str> = names[..lands].iter().map(String::as_str).collect();
+        let want: Vec<&str> = names[low..lands].iter().map(String::as_str).collect();
         prop_assert_eq!(&steps, &want, "conds {:?}, target b{}", conds, target);
         for (i, s) in p.steps.iter().enumerate() {
-            let below = if i == 0 { bottom } else { names[i - 1].as_str() };
+            let below = if i == 0 { bottom } else { names[low + i - 1].as_str() };
             prop_assert_eq!(s.onto.as_str(), below);
         }
         prop_assert_eq!(p.stop.as_ref().map(|s| s.branch.clone()), stop.map(|j| names[j].clone()));
@@ -257,17 +259,18 @@ proptest! {
         let waiting: Vec<&str> = p.waiting.iter().map(|w| w.branch.as_str()).collect();
         let above: Vec<&str> = match stop { Some(j) => names[j + 1..=target].iter().map(String::as_str).collect(), None => vec![] };
         prop_assert_eq!(waiting, above);
-        prop_assert_eq!(p.chain_len(), target + 1);
+        prop_assert_eq!(p.chain_len(), target + 1 - low);
         prop_assert_eq!(p.trunk.as_str(), bottom, "where the stack lands");
         prop_assert_eq!(p.one_request, links);
 
         run(&git, &forge, &p).unwrap();
         for (j, b) in names.iter().enumerate() {
             let merged = forge.pr(b).state == PrState::Merged;
-            prop_assert_eq!(merged, j < lands, "{} merged: {}", b, merged);
+            let was = bottom_merged && j == 0;
+            prop_assert_eq!(merged, was || (low..lands).contains(&j), "{} merged: {}", b, merged);
         }
         let ids: Vec<u64> = forge.merges().into_iter().map(|(id, _)| id).collect();
-        let bottom_up: Vec<u64> = names[..lands].iter().map(|b| forge.pr(b).id).collect();
+        let bottom_up: Vec<u64> = names[low..lands].iter().map(|b| forge.pr(b).id).collect();
         prop_assert_eq!(ids, bottom_up, "merged out of order");
     }
 }
@@ -390,9 +393,9 @@ fn a_draft_out_of_date_is_never_a_step() {
 #[test]
 fn the_reference_stops_at_the_first_blocked_branch() {
     let c = [Cond::Fine, Cond::Draft, Cond::MovedHere];
-    assert_eq!(first_blocked(&c, 2), Some(1));
-    assert_eq!(first_blocked(&c, 0), None);
-    assert_ne!(first_blocked(&c, 2), Some(2));
+    assert_eq!(first_blocked(&c, 0, 2), Some(1));
+    assert_eq!(first_blocked(&c, 0, 0), None);
+    assert_ne!(first_blocked(&c, 0, 2), Some(2));
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -3576,6 +3576,7 @@ pub(super) mod asked_merge_wiring {
             news: Vec::new(),
             words: Vec::new(),
             link: None,
+            followed: Vec::new(),
             deleted: false,
         };
         let begun = |cx: &mut VisualTestContext| {

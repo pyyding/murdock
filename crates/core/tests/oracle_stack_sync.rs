@@ -451,7 +451,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         if by_hand.is_some_and(|j| names[j] == *b) {
             prop_assert_eq!(&pr.destination_branch, "staging", "{} was put there; {:?}", b, report);
         }
-        let told = full && report.done.iter().any(|l| l.starts_with(&format!("#{} goes to ", pr.id)));
+        let told = full && report.lines().iter().any(|l| l.starts_with(&format!("#{} goes to ", pr.id)));
         // It shows the commit since where its own branch has that and the one it goes to does not.
         let there = |b: &str| show(origin, b, "a.txt").is_some();
         let has = |b: &str| show(origin, b, "fresh.txt").is_some();

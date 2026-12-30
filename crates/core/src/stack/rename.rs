@@ -19,6 +19,7 @@ use anyhow::{Context, Result, bail};
 use super::deed::{Changed, Deed};
 use super::exact::Look;
 use super::links::{self, Link};
+use super::placed::OnHost;
 use super::plan::{Sent, To, news, title};
 use super::{Store, shared_branches};
 use crate::flow::{Next, Report, Stopped};
@@ -388,6 +389,9 @@ pub fn rename_in(store: &mut Store, from: &str, to: &str) -> bool {
         if t.parent == from {
             t.parent = to.to_string();
         }
+        if let Some(there) = t.on_host.as_mut().filter(|there| there.onto == from) {
+            there.onto = to.to_string();
+        }
         if let Some(n) = t.not_here.as_mut().filter(|n| n.folded == from) {
             n.folded = to.to_string();
         }
@@ -626,7 +630,7 @@ pub fn run(git: &Recording, forge: Option<&dyn Forge>, plan: &Plan, replace: boo
             Err(stop) => return Ok(Report::stopped(log, stop)),
         }
     }
-    match here(git, plan) {
+    match here(git, plan, opened) {
         Ok(said) => log.extend(said),
         Err(e) => {
             let at = if git.branch_exists(to) { to } else { from };
@@ -782,7 +786,7 @@ fn note(to: &str, new: u64) -> String {
 
 /// The rename here: the branch, the store and the files kept under its name. Each part is left
 /// as it is when it was done before, so a run that stopped here is finished by the next.
-fn here(git: &Git, plan: &Plan) -> Result<Vec<String>> {
+fn here(git: &Git, plan: &Plan, opened: Option<u64>) -> Result<Vec<String>> {
     let (from, to) = (plan.from.as_str(), plan.to.as_str());
     let mut said = Vec::new();
     if !plan.here_done {
@@ -798,6 +802,13 @@ fn here(git: &Git, plan: &Plan) -> Result<Vec<String>> {
             false => t.upstream = None,
         }
         changed |= t.upstream != was;
+        // The new one goes where the old one went, and what was known of that holds for it.
+        if let Some((id, pr)) = opened.zip(plan.pr.as_ref()) {
+            let known = t.on_host.take().filter(|there| there.pr == pr.id).map(|there| there.onto);
+            let level = (t.parent == pr.destination_branch).then(|| t.parent.clone());
+            t.on_host = known.or(level).map(|onto| OnHost { pr: id, onto });
+            changed = true;
+        }
     }
     if changed {
         store.save(git, &format!("rename {from} to {to}"))?;

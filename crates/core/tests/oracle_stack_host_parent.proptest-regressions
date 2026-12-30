@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc bcd65e24c640e87244ca666f55ea87f40b80ccbb534732e9fd8196e499fac3d7 # shrinks to (c, others) = (Case { host: Bitbucket, line: [(1, true), (1, true), (1, true), (1, false)], acts: [(HostMerges(Index(0), false), None), (Restacks(Index(0)), Some(2))], last: Index(235730358) }, Cast { clutter: [Scratch], moves: [Move { who: Teammate, does: Deletes, of: Index(17834237325020127205), when: Call("prs_for_branches", 2) }] })
+cc 1d8a5e27235b4390fb9eb0fbff6a97b5d77833df4ef48043c8e16b996cb9698e # what sat on one that a person put elsewhere and that merged is asked about
+cc ca0d1e576351cc15612a885ad3317e6d4bfd46a5e11a4bac77ddc0d97afb75c0 # over work that a teammate took off trunk nothing is restacked yet
+cc c831ea6dc9cb3fc29210f186a61c48944d1d51c2f9052596bb10e1abddbd729b # two that go onto each other on the host, and one merges into the other

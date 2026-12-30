@@ -538,8 +538,10 @@ const ASKS: [Asks; 40] = [
         command: "push",
         typed: "push --draft",
         ready: |w| {
-            w.go("b");
-            happens(w, Rewound("a"));
+            // `b` has no open pull request, so one opens with that of `c`.
+            happens(w, Ended("b", "Declined"));
+            w.go("c");
+            happens(w, Rewound("b"));
         },
     },
     Asks { command: "push", typed: "push --over b", ready: |w| happens(w, Rewound("b")) },
@@ -1145,7 +1147,7 @@ const CHANGES: [(&str, &[Between]); 41] = [
     ("push --all --draft", &[Here("b"), Here("d"), Amended("b"), Rewound("b")]),
     ("push --over e", &[Here("e"), Amended("e"), There("e")]),
     ("push --onto a", &[Here("b"), Amended("b"), There("b")]),
-    ("push --draft", &[Here("b"), Amended("a"), There("a")]),
+    ("push --draft", &[Here("c"), Here("b"), Amended("b"), There("b")]),
     ("push --over b", &[Here("b"), Amended("b"), There("b")]),
     ("push --onto a --draft", &[Here("b"), Amended("b")]),
     (
@@ -1442,7 +1444,9 @@ fn a_sync_does_the_rest_and_gives_each_thing_it_leaves_a_code_of_its_own() {
     let (ran, codes, did) = w.sync(&[]);
     assert_eq!((ran.code, codes.len(), &did[..]), (0, 2, &[6][..]), "{ran:?}");
     assert!(ran.out.contains("Teammate One's #2") && ran.out.contains("Teammate Two's #4"), "{ran:?}");
-    let both = World::three_on("a").sync(&[&codes[1], &codes[0]]);
+    let mut kept = World::three_on("a");
+    kept.keeps = true;
+    let both = kept.sync(&[&codes[1], &codes[0]]);
     assert_eq!((both.0.code, both.1.len(), both.2.len()), (0, 0, 3), "{both:?}");
     w.pr("d").into = "main".into();
     let (one, left, did) = w.sync(&[&codes[0]]);
@@ -1464,7 +1468,8 @@ fn a_sync_does_the_rest_and_gives_each_thing_it_leaves_a_code_of_its_own() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_sync_at_a_terminal_asks_for_each_thing_by_itself() {
-    let w = World::three_on("a");
+    let mut w = World::three_on("a");
+    w.keeps = true;
     w.put();
     let typed = w.tmp.path().join("typed");
     std::fs::write(&typed, "n\ny\n").unwrap();
@@ -1815,6 +1820,14 @@ fn chain(branch: &str) -> Vec<(&str, &str)> {
     std::iter::successors(Some((branch, on(branch))), |(_, p)| (*p != "main").then(|| (*p, on(p)))).collect()
 }
 
+/// What a push of `branch` is of: all of `chain` down to the first under it that is open, which stays as it is.
+fn pushed<'a>(w: &World, branch: &'a str) -> Vec<(&'a str, &'a str)> {
+    let mut all = chain(branch);
+    let open = all[1..].iter().position(|(b, _)| is_open(w, b));
+    all.truncate(open.map_or(all.len(), |at| at + 1));
+    all
+}
+
 fn is_open(w: &World, b: &str) -> bool {
     w.prs.iter().any(|p| p.branch == b && p.state == "Open")
 }
@@ -1822,7 +1835,7 @@ fn is_open(w: &World, b: &str) -> bool {
 /// Whether a push of `top` is one the yes at setup was to: it sends commits, on top of what origin has where it opens
 /// anything, opens `top` alone where it was never there, and leaves every pull request where it goes, and its text.
 fn adds_only(w: &World, top: &str) -> bool {
-    let (there, stack) = (w.there_now(), chain(top));
+    let (there, stack) = (w.there_now(), pushed(w, top));
     let opens = stack.iter().any(|(b, _)| !is_open(w, b));
     stack.into_iter().all(|(b, parent)| {
         let here = w.git(&["rev-parse", b]);
@@ -1893,7 +1906,7 @@ fn drafts(top: &str, between: &[Between]) -> Result<Went, String> {
             "it does not say what it does",
         )?;
     }
-    let stack = chain(top);
+    let stack = pushed(&w, top);
     let opens = stack.iter().filter(|(b, _)| !is_open(&w, b)).count();
     is(opens == 0 || w.rewritten(&there).is_empty(), "it rewrote a branch")?;
     for (b, at) in w.there_now() {
@@ -1929,11 +1942,16 @@ fn all_go(all: &[(&'static str, &'static [Between])], how: Went) {
 
 #[test]
 fn a_finished_change_goes_up_as_a_draft_with_no_yes() {
-    let all: [(&str, &[Between]); 10] = [
+    let all: [(&str, &[Between]); 15] = [
         ("d", &[]),
-        // The ones under it have theirs, and get what is new.
+        // The ones under it have theirs, and stay as they are whatever is new there.
         ("c", &[]),
         ("c", &[Here("a"), Here("c")]),
+        ("c", &[Rewound("a")]),
+        ("c", &[There("b"), Here("b")]),
+        ("c", &[Amended("b"), Here("c")]),
+        ("c", &[Goes("b", "main")]),
+        ("b", &[Goes("a", "t")]),
         ("d", &[Fetched, There("a"), There("main")]),
         ("d", &[Goes("t", "a"), Held]),
         ("d", &[Amended("d")]),
@@ -1948,15 +1966,8 @@ fn a_finished_change_goes_up_as_a_draft_with_no_yes() {
 
 #[test]
 fn what_is_more_than_a_draft_still_waits_for_a_yes() {
-    let all: [(&str, &[Between]); 11] = [
-        ("c", &[Rewound("a")]),
-        ("c", &[Rewound("b")]),
-        ("c", &[Amended("b"), Here("c")]),
-        ("c", &[Goes("b", "main")]),
-        ("c", &[Goes("a", "t")]),
-        // Nothing opens here, and each points a pull request elsewhere.
-        ("b", &[Goes("b", "main"), Here("b")]),
-        ("b", &[Goes("a", "t")]),
+    let all: [(&str, &[Between]); 5] = [
+        ("b", &[Rewound("b")]),
         ("d", &[Opened, Ended("d", "Declined")]),
         // The host has nothing of the new commit, and nobody may take it for a branch it never saw.
         ("d", &[Opened, Ended("d", "Declined"), Here("d")]),
@@ -1968,7 +1979,9 @@ fn what_is_more_than_a_draft_still_waits_for_a_yes() {
 
 #[test]
 fn a_push_that_is_refused_is_refused_with_the_setup_too() {
-    all_go(&[("c", &[There("b")]), ("c", &[There("b"), Here("b")])], Went::Refused);
+    // It went elsewhere on the host, and nothing says since when: that is a question.
+    let elsewhere: &[Between] = &[Goes("b", "main"), Here("b")];
+    all_go(&[("b", &[There("b")]), ("b", &[There("b"), Here("b")]), ("b", elsewhere)], Went::Refused);
 }
 
 /// The host makes one stack of them, and a teammate's pull request is in it.
@@ -2261,9 +2274,10 @@ fn a_draft_is_marked_ready_only_after_a_yes() {
 fn a_push_that_points_a_pull_request_elsewhere_waits_for_a_yes() {
     for set in [false, true] {
         let mut w = World::new();
-        happens(&mut w, Goes("b", "main"));
+        w.pr("b").into = "main".into();
         w.go("b");
-        w.put();
+        // The person keeps it on `a`, and knows that it goes to main.
+        w.ok(&["track", "a"]);
         if set {
             w.set_up(DRAFTS);
         }
@@ -2299,7 +2313,7 @@ fn a_draft_the_host_does_not_keep_stops_the_push_and_says_so() {
     }
 }
 
-/// `b` is made again while origin is asked, at each time it is: what goes up is what the plan had, or nothing.
+/// `c` is made again while origin is asked, at each time it is: what goes up is what the plan had, or nothing.
 #[test]
 fn a_push_sends_what_its_plan_showed_or_nothing() {
     let (mut stopped, mut went) = (0, 0);
@@ -2317,12 +2331,13 @@ fn a_push_sends_what_its_plan_showed_or_nothing() {
             } else {
                 vec![format!("--yes={}", w.run(&["push", "--draft"]).gave().unwrap())]
             };
-            let again = w.git(&["commit-tree", "b^{tree}", "-p", "b^", "-m", "Made again"]);
+            let had = w.git(&["rev-parse", "c"]);
+            let again = w.git(&["commit-tree", "c^{tree}", "-p", "c^", "-m", "Made again"]);
             let (ssh, times) = (w.home().join("ssh"), w.tmp.path().join("times"));
             let was = std::fs::read_to_string(&ssh).unwrap();
             let work = w.work();
             let meanwhile = format!(
-                "echo >> '{times}'\n[ $(wc -l < '{times}') = {at} ] && git -C '{}' update-ref refs/heads/b {again}\n",
+                "echo >> '{times}'\n[ $(wc -l < '{times}') = {at} ] && git -C '{}' update-ref refs/heads/c {again}\n",
                 work.display(),
                 times = times.display(),
             );
@@ -2340,6 +2355,9 @@ fn a_push_sends_what_its_plan_showed_or_nothing() {
                 tip(&before, "b"),
                 "{at}: b is rewritten, and no plan said so: {ran:?}"
             );
+            let c = tip(&now, "c");
+            let is_said = |c: &str| ran.out.contains(&format!("c is at {}", &c[..12]));
+            assert!(c.is_none_or(|c| c == had || set && is_said(&c)), "{at}: no plan had that c: {ran:?}");
             if now == before {
                 assert_ne!(ran.code, 0, "{at}: {ran:?}");
                 stopped += 1;

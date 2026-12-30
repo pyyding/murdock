@@ -494,9 +494,10 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
     let moves: &[&str] = match c.press {
         Press::Sync => &["beta", "gamma", "delta", "sigma"],
         Press::MergeIn => &["alpha"],
+        // A push stops at the open pull request under it.
+        Press::Push(Push::Delta | Push::UpToDelta, _) => &["delta"],
         // The others have nothing to send.
-        Press::Push(Push::Delta, _) => &["delta"],
-        Press::Push(..) => &["alpha", "delta"],
+        Press::Push(Push::All, _) => &["alpha", "delta"],
         _ => &["alpha", "beta", "gamma", "delta", "sigma"],
     };
     for b in moves.iter().filter(|_| matches!(c.press, Press::Sync | Press::Restack)) {
@@ -512,7 +513,7 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
         // It fetches alpha's branch as any, and one that is gone stands in nobody's way.
         // They go up together.
         let about = |of: &String| {
-            matches!(c.press, Press::Push(Push::All | Push::UpToDelta, _))
+            matches!(c.press, Press::Push(Push::All, _))
                 || of == b
                 || under(b).contains(&of.as_str()) && moves.contains(&of.as_str())
         };

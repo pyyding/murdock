@@ -704,18 +704,6 @@ impl Main {
                         items.extend(new_pr_items(repo, &info.branch, &info.destinations, on_host));
                     }
                     Action::Submit if self.home.wait_below(repo, &info.branch).is_some() => {}
-                    Action::Submit | Action::Push => {
-                        let also = self.push_also_updates(repo, &info.branch);
-                        let action_label = info
-                            .action_label(self.sync_how(repo))
-                            .unwrap_or_else(|| action.label().to_string());
-                        let label = if also.is_empty() {
-                            action_label
-                        } else {
-                            format!("{} · also updates {}", action_label, also.join(", "))
-                        };
-                        items.push((label.into(), MenuAct::RowAct(key.clone(), action)));
-                    }
                     _ => {
                         let label = info
                             .action_label(self.sync_how(repo))

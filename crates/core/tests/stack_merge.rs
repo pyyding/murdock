@@ -11,7 +11,7 @@ use murdock_core::forge::fake::opens;
 use murdock_core::forge::{Build, BuildState, Forge, MergeStrategy, PrState, ProviderKind};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::merge::{Why, chain, plan, run};
-use murdock_core::stack::{Store, branch_states, submit_all, track};
+use murdock_core::stack::{Store, branch_states, submit_all, track, track_known};
 
 mod support;
 use support::*;
@@ -175,11 +175,26 @@ fn a_branch_that_needs_a_restack_stops_the_run() {
     assert!(matches!(stop.why, Why::State(_)), "the state's own words are the reason: {:?}", stop.why);
 }
 
+/// On the host it starts a stack of its own, and that is what lands.
+#[test]
+fn a_pull_request_somebody_pointed_at_trunk_lands_without_the_one_it_sat_on() {
+    let (_t, _w, git, forge) = stacked();
+    let id = forge.pr("feat-b").id;
+    forge.update_pr_destination(id, "main").unwrap();
+    let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
+
+    let lands: Vec<_> = p.steps.iter().map(|s| (s.branch.as_str(), s.onto.as_str())).collect();
+    assert_eq!((lands, &p.stop), (vec![("feat-b", "main"), ("feat-c", "feat-b")], &None));
+}
+
+/// Moved here, and its push has not told the host yet.
 #[test]
 fn a_pull_request_pointing_somewhere_else_stops_the_run() {
     let (_t, _w, git, forge) = stacked();
     let id = forge.pr("feat-b").id;
     forge.update_pr_destination(id, "main").unwrap();
+    // The person keeps it on feat-a.
+    track_known(&git, Some(&forge), "feat-b", "feat-a").unwrap();
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
 
     assert_eq!(p.steps.len(), 1, "feat-a still lands");

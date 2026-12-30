@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use super::deed::{Act, Changed, Deed};
 use super::effect::{Effect, in_log, named};
 use super::links::{self, Link};
+use super::placed::Followed;
 use super::plan::{Sent, To, news, open_of, title};
 use super::{
     Back, Look, MayLand, NotHere, Planned, Restacked, Store, Tracked, Yes, exact, hold_back, ids, lacks_fold,
@@ -67,6 +68,8 @@ pub struct Plan {
     pub words: Vec<Unsent>,
     /// What the host is told is one stack afterwards.
     pub link: Option<Link>,
+    /// What sits elsewhere here first, as its pull request does.
+    pub followed: Vec<Followed>,
 }
 
 impl Plan {
@@ -120,7 +123,9 @@ impl Plan {
             format!("{} is gone from origin, and what it has goes into {}", self.branch, self.parent)
         });
         let first = first.chain(self.puts_back.iter().map(Back::to_string)).chain(deleted);
-        first
+        let followed = self.followed.iter().map(Followed::to_string);
+        followed
+            .chain(first)
             .chain(self.news.iter().cloned())
             .chain(self.of_words())
             .chain(self.link.as_ref().map(Link::title))
@@ -159,7 +164,8 @@ impl Plan {
         });
         let new = self.news.iter().cloned().chain(self.words.iter().filter_map(Unsent::step));
         let new = new.map(|n| format!("{n}.")).chain(self.words.iter().filter_map(Unsent::stays));
-        deeds.chain(approved).chain(back).chain(deleted).chain(new).collect()
+        let followed = self.followed.iter().map(|f| format!("{f}."));
+        followed.chain(deeds).chain(approved).chain(back).chain(deleted).chain(new).collect()
     }
 
     pub fn plain_moves(&self) -> Vec<String> {
@@ -359,7 +365,8 @@ fn refuse_taken_off(git: &Git, look: &Look, plan: &Plan, stack: &Store, moves: &
 /// that look saw.
 fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Result<(Plan, Ready)> {
     forge.invalidate_cache();
-    let stack = Store::load(git)?;
+    let mut stack = Store::load(git)?;
+    let followed = super::placed::hear_of(git, forge, &mut stack, branch);
     let mut store = stack.clone();
     let Some(t) = store.get(branch) else {
         bail!("{branch} is not tracked; there is nothing under it to fold into");
@@ -464,6 +471,7 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
         news: Vec::new(),
         words: Vec::new(),
         link: None,
+        followed,
         tip,
         parent_tip: base,
         branch: branch.to_string(),
@@ -569,6 +577,7 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
             "{branch}, {parent} or what sits on them changed since this was shown, so nothing was done; look again"
         )));
     }
+    super::placed::follow(git, forge, branch)?;
     let Ready { mut look, mut store, folded: new_tip, moves, bases } = ready;
     let before = Store::load(git)?.get(branch).cloned();
     let kept_as = before.clone().map(|t| Tracked { base: plan.tip.clone(), ..t });
@@ -622,7 +631,8 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
     let is_here = |b: &str| !stays.iter().any(|(m, _)| m.branch == b);
     let on_origin = |b: &str| unsure.is_none() && goes.contains(&b);
 
-    let mut log = vec![format!("{}: {} → {}", plan.describe(), twelve(&plan.parent_tip), twelve(&new_tip))];
+    let mut log: Vec<String> = plan.followed.iter().map(Followed::to_string).collect();
+    log.push(format!("{}: {} → {}", plan.describe(), twelve(&plan.parent_tip), twelve(&new_tip)));
     let pushed = |b: &str| match goes.contains(&b) {
         true if unsure.is_some() => ", and it is not known whether origin took it",
         true => " and pushed",

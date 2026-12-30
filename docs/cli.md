@@ -490,14 +490,14 @@ murdock history [N] [--json]
 
 | Command | | Safety |
 |---|---|---|
-| [`push`](#murdock-push) | Push this branch and the stack under it, and open the pull request of each that has none | leased push |
+| [`push`](#murdock-push) | Push this branch, and what is under it down to an open pull request, and open those that have none | leased push |
 | [`sync`](#murdock-sync) | After merges: drop merged branches, retarget and restack what is left, push it | leased push |
 | [`merge`](#murdock-merge) | Merge a stack of pull requests, bottom first | asks first |
 | [`decline`](#murdock-decline) | Decline a pull request | asks first |
 
 ### murdock push
 
-Push this branch and the stack under it, and open the pull request of each that has none.
+Push this branch, and what is under it down to an open pull request, and open those that have none.
 
 ```
 murdock push [--onto BRANCH] [--draft] [--dry-run] [--yes]

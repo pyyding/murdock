@@ -28,7 +28,7 @@ fn theirs_on_b(work: &Path) -> String {
 }
 
 #[test]
-fn a_push_opens_only_the_pull_request_it_was_asked_for_and_carries_open_parents_up() {
+fn a_push_opens_only_the_pull_request_it_was_asked_for_and_leaves_an_open_parent_alone() {
     let (_t, work, git) = repo();
     two_level(&work, &git);
     let forge = FakeForge::new(ProviderKind::Bitbucket);
@@ -52,12 +52,10 @@ fn a_push_opens_only_the_pull_request_it_was_asked_for_and_carries_open_parents_
 
     sh(&work, &["checkout", "-q", "feat-b"]);
     let out = submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
-    assert_eq!(out.len(), 2);
-    assert!(matches!(out[0], Submitted::Open { sent: false, .. }), "feat-a had nothing new");
-    assert_eq!(out[0].pr().unwrap().source_branch, "feat-a");
-    assert!(matches!(out[1], Submitted::Created(_)));
-    assert_eq!(out[1].pr().unwrap().source_branch, "feat-b");
-    assert_eq!(out[1].pr().unwrap().destination_branch, "feat-a");
+    assert_eq!(out.len(), 1, "feat-a has a pull request, and nobody named it");
+    assert!(matches!(out[0], Submitted::Created(_)));
+    assert_eq!(out[0].pr().unwrap().source_branch, "feat-b");
+    assert_eq!(out[0].pr().unwrap().destination_branch, "feat-a");
     assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), sh(&work, &["rev-parse", "feat-b"]));
 
     let again = submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
@@ -112,7 +110,7 @@ fn a_push_to_an_open_pull_request_asks_the_host_to_open_nothing_and_says_what_we
     assert_eq!(steps(), ["Push feat-b to origin"]);
     let top = resubmit(&git, &forge, "feat-b", false, &asks_nobody(&git)).unwrap();
     assert_eq!(says(&top).as_deref(), Some("Pushed #2"));
-    assert!(matches!(top[..], [Submitted::Open { sent: false, .. }, Submitted::Open { sent: true, .. }]));
+    assert!(matches!(top[..], [Submitted::Open { sent: true, .. }]));
 
     // Nothing has.
     assert_eq!((notes(), steps()), (vec!["Nothing new to push".to_string()], Vec::<String>::new()));
@@ -123,8 +121,10 @@ fn a_push_to_an_open_pull_request_asks_the_host_to_open_nothing_and_says_what_we
     commit(&work, "a2.txt", "more\n", "a: second commit");
     assert!(matches!(restack(&git, "feat-b").unwrap(), Restacked::Done(_)));
     let rewritten = "Force push: origin/feat-b is rewritten with the commits here";
-    assert_eq!(notes(), ["#1 gets your new commit: a: second commit", rewritten]);
-    let both = submit_stack(&git, &forge, "feat-b", false, &asks_nobody(&git)).unwrap();
+    let along = "#2 takes along 1 commit of feat-a that is not pushed: a: second commit. Push feat-a first to keep it \
+                 out of #2";
+    assert_eq!(notes(), [along, rewritten]);
+    let both = submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
     assert_eq!(says(&both).as_deref(), Some("Pushed #1 and #2"));
 
     assert_eq!(asked(), before, "the host was asked to open or change a pull request");
@@ -718,7 +718,7 @@ fn a_branch_has_no_destination_until_one_is_chosen_and_then_submits_onto_it() {
 
     submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
     let submitted = submit_local(&git, &forge, "feat-c", "feat-b", false, &asks_nobody(&git)).unwrap();
-    assert_eq!(submitted.len(), 3, "the open stack below goes up with it, parents first");
+    assert_eq!(submitted.len(), 1, "the open ones below stay as they are");
     assert_eq!(Store::load(&git).unwrap().get("feat-c").unwrap().parent, "feat-b");
     assert_eq!(forge.pr("feat-c").destination_branch, "feat-b");
 }
@@ -947,12 +947,11 @@ fn typed_pr_text_overrides_the_commits_until_push_writes_it_to_the_host() {
     submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
     sh(&work, &["checkout", "-q", "feat-b"]);
     let out = submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
-    assert_eq!(out[0].pr().unwrap().title, "Add two");
-    assert_eq!(out[0].pr().unwrap().description, "");
-    assert_eq!(out[1].pr().unwrap().title, "b: add bee");
+    assert_eq!((forge.pr("feat-a").title, forge.pr("feat-a").description), ("Add two".into(), String::new()));
+    assert_eq!(out[0].pr().unwrap().title, "b: add bee");
     let store = Store::load(&git).unwrap();
     assert_eq!(store.get("feat-a").unwrap().title, None);
-    assert!(Store::history(&git, 3).unwrap().iter().any(|(_, m)| m == "pr text of feat-a: written to #1"));
+    assert!(Store::history(&git, 6).unwrap().iter().any(|(_, m)| m == "pr text of feat-a: written to #1"));
 }
 
 #[test]
@@ -1037,15 +1036,17 @@ fn the_pull_requests_of_a_whole_stack_are_one_question() {
 #[test]
 fn a_stack_is_refused_for_its_lowest_branch_that_may_not_go() {
     let (_t, work, git, host, cached) = stack_of_five();
-    submit_stack(&git, &cached, "s5", false, &asks_nobody(&git)).unwrap();
-    let refused = || {
+    submit_stack(&git, &cached, "s4", false, &asks_nobody(&git)).unwrap();
+    let refused = |top: &str| {
         let now = Cached::new(host.clone());
-        format!("{:#}", submit_stack(&git, &now, "s5", false, &asks_nobody(&git)).unwrap_err())
+        format!("{:#}", submit_stack(&git, &now, top, false, &asks_nobody(&git)).unwrap_err())
     };
     host.set_author("s4", "ada");
-    assert!(refused().contains("from s4 was opened by ada"), "{}", refused());
-    host.ended(host.pr("s2").id, PrState::Merged, &sh(&work, &["rev-parse", "s2"]));
-    assert!(refused().contains("from s2 is already merged; run `"), "{}", refused());
+    assert!(refused("s4").contains("from s4 was opened by ada"), "{}", refused("s4"));
+    for b in ["s3", "s2"] {
+        host.ended(host.pr(b).id, PrState::Merged, &sh(&work, &["rev-parse", b]));
+    }
+    assert!(refused("s3").contains("from s2 is already merged; run `"), "{}", refused("s3"));
 }
 
 /// What the run before this one left on disk says that both are open.
@@ -1063,15 +1064,15 @@ fn a_push_goes_by_what_the_host_says_in_this_run() {
     };
     submit_stack(&git, &run(), "s5", false, &asks_nobody(&git)).unwrap();
     run().list_open_prs().unwrap();
-    host.ended(host.pr("s2").id, PrState::Merged, &sh(&work, &["rev-parse", "s2"]));
+    host.ended(host.pr("s4").id, PrState::Merged, &sh(&work, &["rev-parse", "s4"]));
     let now = run();
     let kept = now.last_rows().expect("kept by the run before");
-    assert!(kept.open.iter().any(|p| p.is_of("s2")), "it says that s2 is open");
+    assert!(kept.open.iter().any(|p| p.is_of("s4")), "it says that s4 is open");
 
     let blocked = plan::push_stack(&git, &now, "s5").unwrap().blocked.unwrap();
-    assert!(blocked.contains("from s2 is already merged"), "{blocked}");
+    assert!(blocked.contains("from s4 is already merged"), "{blocked}");
     let e = submit_stack(&git, &run(), "s5", false, &asks_nobody(&git)).unwrap_err();
-    assert!(format!("{e:#}").contains("from s2 is already merged"), "{e:#}");
+    assert!(format!("{e:#}").contains("from s4 is already merged"), "{e:#}");
 }
 
 #[test]
@@ -1101,13 +1102,7 @@ fn a_stack_goes_up_in_one_operation_so_the_pre_push_hook_runs_once_over_every_re
     track(&git, "feat-c", "feat-b").unwrap();
     let log = record_pre_push(&work);
     let forge = FakeForge::new(ProviderKind::Bitbucket);
-    // The parents' pull requests are open on the host already — opened elsewhere, never
-    // pushed from here — so feat-c's push carries all three branches up in one operation.
-    for (branch, onto) in [("feat-a", "main"), ("feat-b", "feat-a")] {
-        forge.create_pr(&opens(branch, onto)).unwrap();
-    }
-
-    assert_eq!(submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap().len(), 3);
+    assert_eq!(submit_stack(&git, &forge, "feat-c", false, &asks_nobody(&git)).unwrap().len(), 3);
 
     let seen = std::fs::read_to_string(&log).unwrap();
     // A repository whose hook lints or tests what is being pushed pays that cost once per
@@ -1140,7 +1135,8 @@ fn a_pre_push_hook_that_says_no_stops_the_submit_and_says_why() {
 fn a_branch_murdock_must_not_touch_stops_the_stack_before_anything_leaves_the_machine() {
     let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
 
-    // Someone else took over the branch underneath ours, and both have moved on since.
+    // Someone else took over the branch underneath ours, and both have moved on since. Theirs is left alone, so its
+    // new commit would go up in ours: a push of everything is what stops.
     forge.set_author("feat-a", "ada");
     sh(&work, &["checkout", "-q", "feat-a"]);
     commit(&work, "a.txt", "one\ntwo\nthree\n", "a: add three");
@@ -1149,7 +1145,7 @@ fn a_branch_murdock_must_not_touch_stops_the_stack_before_anything_leaves_the_ma
     commit(&work, "b.txt", "bee\nbuzz\n", "b: add buzz");
     let before = sh(&work, &["rev-parse", "origin/feat-a"]);
 
-    let err = submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap_err();
+    let err = submit_all(&git, &forge, &asks_nobody(&git)).unwrap_err();
     assert!(format!("{err:#}").contains("opened by ada"), "{err:#}");
     assert_eq!(sh(&work, &["rev-parse", "origin/feat-a"]), before, "feat-a moved on origin");
     assert_ne!(

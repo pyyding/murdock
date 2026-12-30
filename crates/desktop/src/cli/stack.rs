@@ -21,9 +21,9 @@ use murdock_core::{
         cleanup,
         decline::{self, First, Picks},
         deed::Deed,
-        delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone,
+        delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_remote, rename, residue, restack_explain, restack_seen,
+        pr_of, pr_text, pull_remote, push_chain, rename, residue, restack_explain, restack_seen,
         said::Landed,
         stack_of, stale_below, submit_all, submit_current_branch, submit_stack, sync_agreed, to_adopt, track,
         track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
@@ -129,7 +129,8 @@ pub(super) fn untrack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
 pub(super) fn stack_cmd(args: &Args) -> Result<()> {
     let (s, git) = git()?;
     let branch = git.branch_here()?;
-    let store = Store::load(&git)?;
+    let mut store = Store::load(&git)?;
+    let followed = placed::hear_of(&git, s.forge.as_ref(), &mut store, &branch);
     let entries = stack_of(&git, &store, &branch)?;
     if args.on("--json") {
         let rows: Vec<_> = entries
@@ -163,6 +164,7 @@ pub(super) fn stack_cmd(args: &Args) -> Result<()> {
             if e.needs_restack { "  (needs restack)" } else { "" }
         );
     }
+    followed.iter().for_each(|f| println!("{f}"));
     if let Some(gone) = parent_gone(&git, Some(s.forge.as_ref()), &store, &entries[0].branch)? {
         println!("{}", gone.says(&entries[0].branch));
     }
@@ -212,6 +214,7 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         track(git, &branch, &parent)?;
         println!("tracked {branch} on {parent}, where its pull request goes");
     }
+    placed::follow(git, s.forge.as_ref(), &branch)?.iter().for_each(|f| println!("{f}"));
     // What it says came under the branch is what was there when it ran, or it does not run.
     let seen = Pin::of(git, &branch, None)?;
     let under = ahead_of_parent(git, &branch).unwrap_or_default();
@@ -940,8 +943,12 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     let draft = args.on("--draft");
     let dry = args.on("--dry-run");
     let all = args.on("--all");
-    let store = Store::load(git)?;
+    let mut store = Store::load(git)?;
     let here = git.current_branch();
+    let followed = match &here {
+        Ok(b) if !all => placed::hear_for_push(git, forge, &mut store, b)?,
+        _ => Vec::new(),
+    };
     let placed = here.as_ref().ok().and_then(|b| store.get(b));
     let onto = args.val("--onto");
     // Its own parent typed is the same push.
@@ -960,9 +967,7 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         let asked = if forge.is_away() { &own } else { forge };
         local_prs(git, asked, &store)?.into_iter().filter_map(|l| l.parent.map(|p| (l.branch, p))).collect()
     } else if whole {
-        let branch = git.current_branch()?;
-        let of = store.ancestors(&branch).into_iter().chain([branch]);
-        of.filter_map(|b| store.get(&b).map(|t| (b, t.parent.clone()))).collect()
+        push_chain(forge, &store, &git.current_branch()?)?
     } else {
         let branch = git.current_branch()?;
         let destination = match onto {
@@ -974,6 +979,7 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         };
         vec![(branch, destination)]
     };
+    let going: Vec<String> = candidates.iter().map(|(b, _)| b.clone()).collect();
     let (opening, points) = opening(git, forge, candidates);
     let shows = shown || dry || safe::must_ask() || all || theirs || points || !opening.is_empty();
     // Whom it asks and what it links is worked out in the plan and nowhere else.
@@ -984,7 +990,7 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         (true, true) => plan::push_all(git, forge)?,
         (true, false) if whole => plan::push_stack(git, forge, &git.current_branch()?)?,
         (true, false) => {
-            let parent = opening.first().map(|(_, d)| d.as_str());
+            let parent = onto.or_else(|| opening.first().map(|(_, d)| d.as_str()));
             plan::push(git, forge, &git.current_branch()?, parent)?
         }
     };
@@ -1019,6 +1025,9 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
             let parent = opening.first().map(|(_, d)| d.as_str());
             let under = if store.is_tracked(&branch) { Some(&*branch) } else { parent };
             let mut up = under.map(|b| store.ancestors(b)).unwrap_or_default();
+            if whole {
+                up.retain(|b| going.contains(b));
+            }
             up.extend(parent.filter(|p| !store.is_tracked(&branch) && store.is_tracked(p)).map(Into::into));
             up.push(branch.clone());
             say_plan(&mut said, &planned, git, &up)?;
@@ -1057,6 +1066,11 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
     }
     let asks = &planned.asks;
     if !shows {
+        followed.iter().for_each(|f| println!("{f}"));
+        if whole {
+            let along = plan::push_takes_along(git, forge, &store, &git.current_branch()?)?;
+            along.iter().for_each(|note| println!("  {note}"));
+        }
         asks.links.iter().for_each(|link| println!("- {}", link.title()));
         asks.stays.iter().for_each(|stays| println!("  {stays}"));
     }

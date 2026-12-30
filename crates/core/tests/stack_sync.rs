@@ -898,12 +898,12 @@ fn a_branch_that_somebody_deleted_on_origin_is_left_with_what_sits_on_it() {
         assert!(why.contains(said), "{why}");
         assert!(heads() == was && !is_there());
         assert!(push_branch(&m.git, "beta").unwrap_err().is::<PutsBack>());
-        let told = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
+        let told = plan::push(&m.git, &m.forge, "beta", None).unwrap();
         assert!(
             told.notes.contains(&"Puts beta back on origin, where somebody deleted it".to_string()),
             "{told:?}"
         );
-        submit_up_to(&m.git, &m.forge, "gamma", false, &told.asks).unwrap();
+        submit_up_to(&m.git, &m.forge, "beta", false, &told.asks).unwrap();
         assert!(is_there());
         assert_eq!(sync(&m.git, &m.forge).unwrap().stopped, None);
         assert!(m.git.is_ancestor("main", "delta"));
@@ -1450,8 +1450,8 @@ fn a_push_plan_says_what_it_puts_back() {
     m.forge.set_state("alpha", PrState::Open);
     let says = format!("Puts {} \"beta-2\" back on beta, which lost it on origin", &lost[..12]);
     for p in [
-        plan::push(&m.git, &m.forge, "gamma", None),
-        plan::push_stack(&m.git, &m.forge, "gamma"),
+        plan::push(&m.git, &m.forge, "beta", None),
+        plan::push_stack(&m.git, &m.forge, "beta"),
         plan::push_all(&m.git, &m.forge),
     ] {
         let p = p.unwrap();
@@ -1467,7 +1467,7 @@ fn a_push_puts_back_nothing_that_nobody_was_told_of() {
     for press in [
         |m: &Merged| push_branch(&m.git, "beta").map(drop),
         |m: &Merged| submit_all(&m.git, &m.forge, &asks_nobody(&m.git)).map(drop),
-        |m: &Merged| submit_up_to(&m.git, &m.forge, "gamma", false, &asks_nobody(&m.git)).map(drop),
+        |m: &Merged| submit_up_to(&m.git, &m.forge, "beta", false, &asks_nobody(&m.git)).map(drop),
         |m: &Merged| push_over(&m.git, "beta").map(drop),
     ] {
         for heard in ["beta", "beta^"] {
@@ -1481,16 +1481,16 @@ fn a_push_puts_back_nothing_that_nobody_was_told_of() {
         }
     }
     sh(&m.work, &["update-ref", "refs/remotes/origin/beta", "beta"]);
-    let p = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
+    let p = plan::push(&m.git, &m.forge, "beta", None).unwrap();
     assert!(p.notes.iter().any(|n| n.contains("back on beta, which lost it on origin")), "{p:?}");
     // A yes to one commit is none to the next that went.
     takes_off(&m.origin, "beta");
     let was = sh(&m.origin, &["for-each-ref"]);
-    let e = submit_up_to(&m.git, &m.forge, "gamma", false, &p.asks).unwrap_err();
+    let e = submit_up_to(&m.git, &m.forge, "beta", false, &p.asks).unwrap_err();
     assert!(e.is::<PutsBack>() && format!("{e:#}").contains("beta-1"), "{e:#}");
     assert_eq!(sh(&m.origin, &["for-each-ref"]), was);
-    let p = plan::push(&m.git, &m.forge, "gamma", None).unwrap();
-    submit_up_to(&m.git, &m.forge, "gamma", false, &p.asks).unwrap();
+    let p = plan::push(&m.git, &m.forge, "beta", None).unwrap();
+    submit_up_to(&m.git, &m.forge, "beta", false, &p.asks).unwrap();
     assert!(m.there("beta").contains(&"beta-2".to_string()));
 }
 
