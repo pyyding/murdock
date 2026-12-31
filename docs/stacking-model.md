@@ -117,6 +117,12 @@ The base is never worked out from history.
      - **A branch on top** goes onto their version without what they took off. What left its parent by **Only
        theirs** stays on it, but where one that they took off sits over it: a restack would bring that back too.
      - **Force push** stands beside Pull only with something that was never sent. Its menu item is always there.
+   - **Taken off under mine** (2026-12-31, `lost_under` in `stack/exact.rs`). Where somebody took a commit off the branch
+     mine sits on, and I have that one here, my pull request shows it as mine. The row of mine, the command and a sync end
+     with the step: "Pull theirs, then restack mine". A push of mine asks origin after that branch too and names each such
+     commit. It is not stopped: that they show is no loss of anybody's work.
+   - **"The host rebased"** is said only where what is under a branch merged. The same commits on another base are
+     somebody's restack else, and Pull takes them.
    - **Pull loses nothing made here unasked** (2026-12-23, `stack/pull.rs`). Where all that origin has more is from before
      the person rewrote it here, there is nothing to pull: no button, no name of an old commit as news, nothing
      written. Where somebody else's commit sits on such an old version, theirs goes on top of the branch here.
@@ -402,6 +408,11 @@ The base is never worked out from history.
     - The plans, the merge card and `sync --dry-run` (its copy is given the same uncommitted paths) say it first,
       with the branch, the files and the folder, and only where a branch does stay.
 
+    - **A submodule at another commit than the branch says is no work of mine** (2026-12-31, `git/submodules.rs`),
+      where that commit is one its own remotes have and no file in it is changed: a pull of somebody's move leaves it
+      there. Nothing waits for it, a line says `git submodule update`, and no submodule command is run from here. One
+      with changed files, or with a commit only it has, stops what uncommitted work stops and is named as that. A push
+      that puts one back to an older commit than origin's branch gives it names the submodule and whose commit moved it.
 32. **What undo cannot take back from a pull request is shown, then done as it was shown or not at all**
     (2026-12-19, `stack/deed.rs`). A fold, a rename and a sync fix a list: which pull request closes or goes
     where, and how it was. The run reads each again just before it writes. One that is otherwise stops it there.
@@ -544,6 +555,19 @@ The base is never worked out from history.
       `push --all` leaves that stack out: these were asked for. A teammate's pull request goes up by itself only.
     - `push --onto OTHER` names another place: its pull request goes there, and the branch sits there from then on.
     - Where the host does not answer, a push stops. A restack goes by the record.
+
+39. **A name on origin that is another branch now** (2026-12-31, `stack/reused.rs`). Mine merged, its branch was deleted
+    there, I have a commit never sent, and somebody pushes new work under that name. Pull put mine on theirs, and the
+    next push sent it to their branch.
+    - It is another where what origin had last (`upstream`) landed in its parent or in trunk, and origin's holds none of
+      it but by way of those. Work that goes on from where mine ended is not. Git and the record say so, so it is known
+      with the host away. What a push sat on is kept beside it (`Upstream::base`), as a sync moves the branch's own base
+      to what landed. A push, a pull and a restack ask origin after trunk too, only where origin's could be another.
+    - Status, Pull and a push say it and stop. The first way offered is a new name for mine: `rename` then leaves origin's
+      as it is, tells the host nothing, and the new name starts as one that was never pushed. Then only theirs, or both.
+    - With nothing of mine that was never sent a pull just takes theirs, as all of mine landed.
+    - Not seen: mine merged with a commit of somebody's on it that was never here. Git cannot tell that from work that did
+      not land.
 
 ### Branch states the UI must show
 

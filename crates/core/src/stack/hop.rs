@@ -116,11 +116,12 @@ pub fn create(git: &Recording, name: &str, message: Option<&str>) -> Result<Stri
 
 fn refuse_dirty(git: &Git, branch: &str) -> Result<()> {
     super::guard_unfinished(git)?;
-    let dirty = git.dirty_files()?;
+    let work = git.work_here()?;
+    let dirty = work.files;
     if dirty > 0 {
         bail!("{dirty} uncommitted file{} on {branch}; commit or stash first", crate::text::plural(dirty));
     }
-    Ok(())
+    work.refuses().map_or(Ok(()), |why| Err(anyhow::anyhow!(why)))
 }
 
 #[cfg(test)]

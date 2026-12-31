@@ -74,7 +74,9 @@ pub fn offers(infos: &[&BranchInfo], info: &BranchInfo, around: &Around) -> Vec<
             out.push(Offer::NewPr { on_host: false })
         }
         BranchState::Local { .. } if pushable => out.push(Offer::SubmitDraft),
-        BranchState::RemoteChanged if !around.local_only => out.push(Offer::PushOver),
+        BranchState::RemoteChanged if !around.local_only && info.another().is_none() => {
+            out.push(Offer::PushOver)
+        }
         _ => {}
     }
     if around.git
@@ -181,14 +183,25 @@ pub fn restacks_here(infos: &[&BranchInfo], info: &BranchInfo) -> bool {
 }
 
 /// Where a restack of `branch` starts, if under it: at the lowest whose parent moved, where that one is more than
-/// behind trunk. The plan of a restack says the same.
+/// behind trunk. The plan of a restack says the same. Where the one it sits on lost commits on origin, it is that one,
+/// as it is pulled first.
 pub fn restacks_from<'a>(infos: &[&'a BranchInfo], branch: &str) -> Option<&'a BranchInfo> {
     let mine = |i: &&BranchInfo| !matches!(i.state, BranchState::Merged | BranchState::Theirs { .. });
+    let info = infos.iter().copied().find(|i| i.branch == branch);
+    if let Some(lost) = info.and_then(|info| lost(infos, info)) {
+        return Some(lost);
+    }
     let line = line_of(infos, branch).into_iter().take_while(|i| i.branch != branch);
     let low = line.filter(mine).find(|i| i.facts.behind)?;
     let f = &low.facts;
     let more = f.needs_update || f.behind_origin > 0 || f.remote_changed || f.diverged || f.in_conflict;
     more.then_some(low)
+}
+
+/// The one `info` sits on, where that lost commits on origin which `info` has still.
+fn lost<'a>(infos: &[&'a BranchInfo], info: &BranchInfo) -> Option<&'a BranchInfo> {
+    let parent = info.on_lost()?;
+    infos.iter().copied().find(|i| i.branch == parent)
 }
 
 pub fn fold_parent(infos: &[&BranchInfo], target: &str) -> Option<(String, Option<u64>)> {
@@ -328,7 +341,9 @@ pub enum First {
 pub fn first(infos: &[&BranchInfo], info: &BranchInfo, local_only: bool, unasked: bool) -> Option<First> {
     let own = info.op();
     if info.pr.as_ref().is_some_and(|p| p.state == PrState::Open && !p.author_is_me) {
-        return own.filter(|op| matches!(op, Op::Push { .. }) && !local_only).map(First::Own);
+        let pull = || info.theirs_changed().then(|| Op::Pull { branch: info.branch.clone() });
+        let does = own.filter(|op| matches!(op, Op::Push { .. } | Op::Pull { .. })).or_else(pull);
+        return does.filter(|_| !local_only && !info.facts.rebase_here).map(First::Own);
     }
     let late_draft = matches!(info.state, BranchState::Outdated { draft: true, .. });
     let sent_first = match own {
@@ -347,6 +362,9 @@ pub fn first(infos: &[&BranchInfo], info: &BranchInfo, local_only: bool, unasked
     }
     match own {
         Some(Op::Resolve { .. }) => None,
+        Some(Op::OpenPr { .. }) | None if !local_only && lost(infos, info).is_some() => {
+            lost(infos, info).map(|parent| First::Below(parent.branch.clone()))
+        }
         Some(Op::OpenPr { .. }) | None => first_of(info.pr.as_ref().filter(|_| up_as_it_is(info))?, unasked),
         Some(Op::Delete { .. }) if info.page_pr().is_some() => None,
         Some(Op::Delete { branch }) => Some(First::Own(Op::Delete { branch })),

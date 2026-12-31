@@ -5,6 +5,7 @@ use murdock_core::git::Git;
 use murdock_core::git::journal::{self, By, Entry, Journal, Record, Recording, State, Told, Way};
 use murdock_core::git::undo::Pushed;
 use murdock_core::stack::deed::Deed;
+use murdock_core::stack::said::submodules;
 use murdock_core::text::plural;
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
@@ -302,7 +303,11 @@ pub(super) fn moving(reads: bool, run: impl Fn(Option<&Recording>) -> Result<()>
 pub(super) fn recorded(run: impl Fn(Option<&Recording>) -> Result<()>) -> Result<()> {
     let Some(git) = here() else { return run(None) };
     asking(|| {
+        let was = git.rev_parse("HEAD").ok();
         let (out, record) = journal::recorded(&git, By::Command, as_typed(), |rec| run(Some(rec)))?;
+        if git.rev_parse("HEAD").ok() != was {
+            submodules(&git).iter().for_each(|line| eprintln!("{line}"));
+        }
         say(&record);
         out
     })

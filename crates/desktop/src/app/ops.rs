@@ -1312,6 +1312,7 @@ impl Main {
                     }
                     _ => session.git_for(op.branch())?,
                 };
+                let was = git.rev_parse("HEAD").ok();
                 undo::recorded(git, what, |git| {
                 if let Some(pin) = &pin {
                     pin.check(git)?;
@@ -1387,7 +1388,13 @@ impl Main {
                 };
                 anyhow::Ok(Report::ok(log))
                 })
-                .map(|report| report.as_shown(&shown))
+                .map(|report| {
+                    let mut report = report.as_shown(&shown);
+                    if git.rev_parse("HEAD").ok() != was {
+                        report.done.extend(murdock_core::stack::said::submodules(git));
+                    }
+                    report
+                })
             },
             |report| report.outcome(),
             move |this, result, cx| {

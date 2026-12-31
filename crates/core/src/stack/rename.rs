@@ -60,6 +60,8 @@ pub struct Plan {
     pub words: Option<Unsent>,
     /// What the host is told is one stack afterwards.
     pub link: Option<Link>,
+    /// Origin has another branch under the old name, which stays.
+    pub another: bool,
 }
 
 /// What a plan was decided on. Two plans with one key do the same.
@@ -472,7 +474,12 @@ pub fn plan(git: &Git, forge: Option<&dyn Forge>, from: &str, to: &str) -> Resul
         ),
         Err(_) => HashMap::new(),
     };
-    let origin_from = heads.get(from).cloned();
+    // Another branch of that name on origin is somebody's, and stays there as it is.
+    let another = match heads.contains_key(from) {
+        true => Look::ask(git, &[from])?.another(from).cloned(),
+        false => None,
+    };
+    let origin_from = heads.get(from).filter(|_| another.is_none()).cloned();
     let origin_to = heads.get(to).cloned();
     if let Some(b) = heads.keys().find(|b| *b != from && *b != to && clash(b, to)) {
         bail!("origin has a branch called {b}, and no other can be called {to} beside it");
@@ -510,6 +517,7 @@ pub fn plan(git: &Git, forge: Option<&dyn Forge>, from: &str, to: &str) -> Resul
         news: Vec::new(),
         words: None,
         link: None,
+        another: another.is_some(),
     };
     if !plan.upstream {
         return Ok(plan);
@@ -589,6 +597,7 @@ fn rest_of(git: &Git, store: &Store, from: &str, to: &str) -> Result<Plan> {
     if !left {
         bail!("{from} is called {to} already");
     }
+    let upstream = git.remote_tip("origin", to).is_some();
     Ok(Plan {
         from: from.to_string(),
         to: to.to_string(),
@@ -602,10 +611,12 @@ fn rest_of(git: &Git, store: &Store, from: &str, to: &str) -> Result<Plan> {
         onto: Vec::new(),
         host: None,
         here_done: true,
-        upstream: git.remote_tip("origin", to).is_some(),
+        upstream,
         news: Vec::new(),
         words: None,
         link: None,
+        // The host's part comes first, and leaves none of mine there.
+        another: !upstream && git.remote_tip("origin", from).is_some(),
     })
 }
 
@@ -796,6 +807,9 @@ fn here(git: &Git, plan: &Plan, opened: Option<u64>) -> Result<Vec<String>> {
         progress::run(title::rename(from, to), || git.rename_branch(from, to))?;
         said.push(renamed(from, to));
     }
+    if plan.another {
+        git.follow_nothing(to)?;
+    }
     let mut store = Store::load(git)?;
     let mut changed = rename_in(&mut store, from, to);
     if let Some(t) = store.branches.get_mut(to) {
@@ -803,6 +817,10 @@ fn here(git: &Git, plan: &Plan, opened: Option<u64>) -> Result<Vec<String>> {
         match plan.upstream {
             true => t.in_sync(to, &plan.tip),
             false => t.forget_origin(),
+        }
+        if plan.another {
+            // Of the pull request that merged, which is not one of the new name.
+            (t.on_host, t.pushed) = (None, Vec::new());
         }
         changed |= *t != was;
         // The new one goes where the old one went, and what was known of that holds for it.

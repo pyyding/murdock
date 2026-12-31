@@ -27,7 +27,7 @@ agents.md cli:stack 5442b27ba469
 agents.md cli:status 8dbcc6a8e5a7
 agents.md cli:sync 032d3d0c67de
 agents.md cli:undo 3bc180e66470
-agents.md crates/desktop/src/cli/safe.rs 0886209463cc
+agents.md crates/desktop/src/cli/safe.rs c6dcff7e3a8e
 agents.md docs/cli.md#safety dff5952215d5
 artifact-adapters.md cli:artifact d4a95ed21be0
 artifact-adapters.md crates/core/src/artifact_files/protocol.rs 27d06aa7fd0a
@@ -55,7 +55,7 @@ bitbucket/cli.md cli:threads 91dc0b7fba11
 bitbucket/cli.md cli:undo 3bc180e66470
 bitbucket/graphite-alternative.md cli:restack 199160b26d28
 bitbucket/graphite-alternative.md cli:undo 3bc180e66470
-bitbucket/graphite-alternative.md docs/stacking-model.md#decisions c4534257e2fc
+bitbucket/graphite-alternative.md docs/stacking-model.md#decisions 7a969fde9b66
 bitbucket/images-in-pull-requests.md cli:artifact d4a95ed21be0
 bitbucket/images-in-pull-requests.md cli:pr fd0d51377c5a
 bitbucket/images-in-pull-requests.md cli:push 22d3bd8bb215
@@ -85,8 +85,8 @@ bitbucket/stacked-pull-requests.md cli:status 8dbcc6a8e5a7
 bitbucket/stacked-pull-requests.md cli:sync 032d3d0c67de
 bitbucket/stacked-pull-requests.md cli:track 5948b2daea78
 bitbucket/stacked-pull-requests.md cli:undo 3bc180e66470
-bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs 241a3b138ace
-bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions c4534257e2fc
+bitbucket/stacked-pull-requests.md crates/core/src/stack/plan.rs e0c9671a57ab
+bitbucket/stacked-pull-requests.md docs/stacking-model.md#decisions 7a969fde9b66
 connect/bitbucket.md cli:auth 391593b61855
 connect/bitbucket.md cli:doctor 6b84fcc8c352
 connect/bitbucket.md cli:prs 9a0fa071670e
@@ -142,11 +142,11 @@ stacks.md cli:undo 3bc180e66470
 stacks.md cli:untrack 9ef626f0b1bd
 stacks.md cli:up 095fa64a1989
 stacks.md crates/core/src/stack/setup.rs da6adf82933e
-stacks.md crates/desktop/src/cli/safe.rs 0886209463cc
+stacks.md crates/desktop/src/cli/safe.rs c6dcff7e3a8e
 stacks.md docs/stack-merge.md#the-plan-is-the-safety c6a2c66807fa
 stacks.md docs/stack-merge.md#while-it-runs 74483da9cf3f
 stacks.md docs/stacking-model.md#branch-states-the-ui-must-show f5806cf9c038
-stacks.md docs/ui-flow.md#one-state-per-branch-one-action 931321b78cc5
+stacks.md docs/ui-flow.md#one-state-per-branch-one-action 51650a4be6bb
 start.md cli:auth 391593b61855
 start.md cli:bring 78f59d0bdc18
 start.md cli:clone 48b97e7f496c

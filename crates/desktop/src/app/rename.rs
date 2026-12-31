@@ -69,6 +69,21 @@ impl Main {
         crate::frames::notify(cx);
     }
 
+    /// The same from a page or a card: the name is typed in the list, which comes to the front.
+    pub(super) fn rename_in_list(
+        &mut self,
+        (repo, branch): (usize, String),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.go_to_list(cx);
+        self.open_rename(repo, branch, window, cx);
+        self.drop_unshown_rename();
+        if self.editing.rename.is_none() {
+            self.answer("Its row is not in this list. Rename… is on the row's own menu");
+        }
+    }
+
     fn close_rename(&mut self, cx: &mut Context<Self>) {
         if self.editing.rename.take().is_some() {
             crate::frames::notify(cx);

@@ -25,8 +25,8 @@ use murdock_core::{
         delete_seen, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
         pr_of, pr_text, pull_as, pull_remote, pull_trunk, push_chain, push_chains, rename, residue,
-        restack_explain, restack_seen,
-        said::Landed,
+        restack_explain, restack_seen, reused,
+        said::{Landed, submodules},
         stack_of, stale_below, stays, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed,
         to_adopt, track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
     },
@@ -333,7 +333,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     if !args.on("--theirs") {
         // A code is a yes to its own plan alone, which is read first.
         if args.on("--dry-run") || safe::must_ask() {
-            git.fetch_branch("origin", &branch)?;
+            reused::hear(git, &branch)?;
             return match stays(git, &branch)? {
                 Some(why) => {
                     println!("{why}");
@@ -352,7 +352,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         }
         return Ok(());
     }
-    git.fetch_branch("origin", &branch)?;
+    reused::hear(git, &branch)?;
     let plan = plan::pull_as(git, &branch, Some(Take::Theirs))?;
     if plan.keeps.is_some() || safe::must_ask() || args.on("--dry-run") {
         let mut said = safe::Plan::new();
@@ -369,6 +369,11 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
 fn on_top(git: &Recording, branch: &str, args: &Args) -> Result<()> {
     let plan = plan::pull_as(git, branch, Some(Take::Both))?;
     let mut said = safe::Plan::new();
+    if plan.keeps.is_some_and(|k| k.renames) {
+        said.say(format!(
+            "`{CLI} rename {branch} NEW` gives mine a name of its own and leaves theirs alone. Or:"
+        ));
+    }
     say_plan(&mut said, &plan, git, &[branch.to_string()])?;
     if plan.keeps.is_some() {
         said.say(format!("  `{CLI} pull {branch} --theirs` gets only theirs"));
@@ -920,7 +925,7 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
     if !git.branch_exists(&branch) {
         bail!("no local branch {branch}");
     }
-    git.fetch_branch("origin", &branch)?;
+    reused::hear(git, &branch)?;
     let remote = git.remote_tip("origin", &branch).with_context(|| format!("origin has no {branch}"))?;
     if let Some(why) = only_behind(git, &branch, &remote) {
         bail!(why);
@@ -938,6 +943,9 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
             said.say(format!("  {}  {}  {}", c.short(), c.author, c.message.subject));
         }
         said.say(format!("to keep them, run `{CLI} pull {branch}` instead"));
+    }
+    if let Some(another) = reused::known(git, &branch)? {
+        said.say(another.says());
     }
     let back = plan::back_by(git, forge, &branch)?;
     back.iter().for_each(|b| said.say(b.to_string()));
@@ -1367,12 +1375,18 @@ pub(super) fn status(args: &Args) -> Result<()> {
             if let Some(gone) = &i.facts.parent_gone {
                 println!("{}", gone.says(&i.branch));
             }
+            if let Some(another) = i.another() {
+                println!("{}. {}", another.says(), another.ways());
+            }
         }
         None if json => print_json(&serde_json::json!({ "branch": current, "trunk": false, "state": null }))?,
         None => println!("{}", describe_branch(&s.branch_status()?.0)),
     }
     if no_origin {
         println!("{NO_ORIGIN}");
+    }
+    if !json {
+        submodules(&git).iter().for_each(|line| println!("{line}"));
     }
     Ok(())
 }

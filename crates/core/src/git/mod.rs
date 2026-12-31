@@ -31,6 +31,7 @@ pub mod own;
 mod plumbing;
 mod replay;
 pub(crate) mod rev;
+pub mod submodules;
 pub mod tags;
 pub mod undo;
 pub use fetch::NotThere;
@@ -1575,11 +1576,11 @@ impl Git {
     }
 
     pub fn is_clean(&self) -> Result<bool> {
-        Ok(self.dirty_files()? == 0)
+        Ok(self.work_here()?.count() == 0)
     }
 
     pub fn dirty_files(&self) -> Result<usize> {
-        Ok(self.status(&args!["--untracked-files=no"])?.len())
+        Ok(self.work_here()?.count())
     }
 
     pub fn changed_paths(&self) -> Result<Vec<String>> {
@@ -2293,6 +2294,17 @@ impl Git {
             "--",
             not_a_rev(branch)
         ])?;
+        Ok(())
+    }
+
+    /// `branch` pulls from nothing by itself, as one that was never pushed.
+    pub fn follow_nothing(&self, branch: &str) -> Result<()> {
+        if !self
+            .run(&args!["for-each-ref", "--format=%(upstream)", not_a_rev(format!("refs/heads/{branch}"))])?
+            .is_empty()
+        {
+            self.run(&args!["branch", "--unset-upstream", "--", not_a_rev(branch)])?;
+        }
         Ok(())
     }
 

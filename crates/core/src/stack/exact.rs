@@ -7,9 +7,11 @@ use std::collections::HashMap;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use super::plan::{put_back_or_drop, send_again_or_delete, taken_off};
+use super::reused::{self, Another};
 use super::strangers::{Strangers, Theirs};
 use super::{
-    RewritesShared, Shared, Store, Tracked, Unpulled, bases, by_id, parent_tip, shared_branches, subjects,
+    Rebaser, RewritesShared, Shared, Store, Tracked, Unpulled, bases, by_id, parent_tip, shared_branches,
+    subjects,
 };
 use crate::forge::Forge;
 use crate::git::{Commit, Git, Gone, Refused, Send, Stood};
@@ -83,6 +85,10 @@ struct Seen {
     sent: Option<String>,
     /// Origin had it and does not any more.
     gone: bool,
+    /// What it sat on merged, which is when a host rebases it.
+    under_merged: bool,
+    /// It is another branch there now.
+    another: Option<Box<Another>>,
 }
 
 impl Seen {
@@ -99,7 +105,8 @@ impl Seen {
         }
     }
 
-    /// The base origin's copy has, where the host rebased it, as it does with what sits on a stack it merges.
+    /// The base origin's copy has, where that is the same commits on another one: the host leaves it so when what is
+    /// under it merges, and so does somebody's restack.
     fn rebased(&self, commits: &Commits<'_>) -> Result<Option<Id>> {
         match (&self.base, &self.over) {
             (Some(base), Some(over)) if !self.news.is_empty() && !commits.holds(&self.commit, over) => {
@@ -115,8 +122,12 @@ impl Seen {
             return Ok(());
         }
         let as_here = self.over.as_ref().is_some_and(|over| commits.same(&self.commit, over));
-        let rebased = as_here || self.rebased(commits)?.is_some();
-        Err(Unpulled { branch: branch.to_string(), commits: lacks, rebased }.into())
+        let rebased = (as_here || self.rebased(commits)?.is_some()).then_some(match self.under_merged {
+            true => Rebaser::Host,
+            false => Rebaser::Somebody,
+        });
+        let another = self.another.clone();
+        Err(Unpulled { branch: branch.to_string(), commits: lacks, rebased, another }.into())
     }
 }
 
@@ -224,6 +235,27 @@ pub(crate) fn gone_there(git: &Git, branch: &str) -> Vec<String> {
         own(git, &Store::load(git)?, branch, &git.rev_parse(branch)?, &over)
     };
     read().unwrap_or_default().gone
+}
+
+/// What `branch` has under it of `parent` that was on origin and is there no more, at `over`: its pull request would
+/// show that as its own. Newest first.
+pub(super) fn lost_under(
+    git: &Git,
+    store: &Store,
+    (branch, parent): (&str, &str),
+    over: Option<&str>,
+) -> Result<Vec<Commit>> {
+    let there = || over.map(str::to_string).or_else(|| git.remote_tip("origin", parent));
+    if !git.branch_exists(parent) || parent == git.trunk()? {
+        return Ok(Vec::new());
+    }
+    let (here, Some(there)) = (git.rev_parse(parent)?, there()) else { return Ok(Vec::new()) };
+    if git.is_ancestor(&here, &there) {
+        return Ok(Vec::new());
+    }
+    let mut gone = own(git, store, parent, &here, &there)?.gone;
+    gone.retain(|c| git.is_ancestor(c, branch));
+    git.read_commits(&gone)
 }
 
 /// Whether `branch`, at `here`, sits on `tip` of its parent. One that has more of the parent than that does not, where
@@ -412,7 +444,7 @@ pub struct Yes<'a> {
     pub commit: Option<&'a str>,
 }
 
-/// The branches a host rebased on origin: each with origin's commit, and what that one's own commits sit on.
+/// The branches that have another base on origin: each with origin's commit, and what that one's own commits sit on.
 pub(super) type Rebased = Vec<(String, String, String)>;
 
 impl Look {
@@ -434,6 +466,7 @@ impl Look {
             }
         }
         let (mut look, store, trunk) = (Self::default(), Store::load(git)?, git.trunk()?);
+        let landed_in = landed_in(git, &store, &to, &there)?;
         for b in branches {
             let over = there.remove(b);
             // At a push address of its own it is not what a fetch from origin finds.
@@ -446,7 +479,7 @@ impl Look {
                 (git.is_ancestor(at, b) || git.was_at(b, at)) && !git.is_ancestor(at, &git.newest(&trunk))
             };
             let had = to == "origin" && over.is_none() && known[b].as_ref().is_some_and(ours);
-            look.see(git, &store, b, (over, had))?;
+            look.see(git, &store, b, (over, had), &landed_in)?;
         }
         crate::git::fault::step(|| "looked".into())?;
         Ok(look)
@@ -457,7 +490,7 @@ impl Look {
         let mut look = Self { unasked: Some("it was not asked".into()), ..Self::default() };
         let store = Store::load(git)?;
         for b in branches.iter().filter(|b| git.branch_exists(b)) {
-            look.see(git, &store, b, (git.remote_tip("origin", b), false))?;
+            look.see(git, &store, b, (git.remote_tip("origin", b), false), &[])?;
             if look.is_gone(b) && !git.follows_on_origin(b) {
                 look.not_deleted(b);
             }
@@ -481,11 +514,18 @@ impl Look {
         store: &Store,
         branch: &str,
         (over, had): (Option<String>, bool),
+        landed_in: &[String],
     ) -> Result<()> {
         let kept = store.get(branch);
         let sent = kept.and_then(|t| t.upstream.as_ref()).map(|u| &u.head);
         let commit = git.rev_parse(branch)?;
         let news = over.as_ref().map_or(Ok(Vec::new()), |at| news(git, store, branch, &commit, at))?;
+        let another = match &over {
+            Some(there) if !news.is_empty() => {
+                reused::another(git, store, branch, (&commit, there), landed_in)?
+            }
+            _ => None,
+        };
         let seen = Seen {
             commit: Id::of(&commit)?,
             over: over.as_deref().map(Id::of).transpose()?,
@@ -493,6 +533,8 @@ impl Look {
             base: kept.and_then(|t| Id::of(&t.base).ok()),
             sent: sent.cloned(),
             gone: over.is_none() && (had || sent.is_some() || git.follows_its_own(branch)),
+            under_merged: false,
+            another: another.map(Box::new),
         };
         self.at.insert(branch.to_string(), seen);
         Ok(())
@@ -533,6 +575,14 @@ impl Look {
         self.pair(branch).is_some_and(|(at, over)| over.is_some_and(|over| !git.is_ancestor(over, at)))
     }
 
+    /// With what `other` saw of branches this one did not ask after.
+    pub fn and(mut self, other: Self) -> Self {
+        for (branch, seen) in other.at {
+            self.at.entry(branch).or_insert(seen);
+        }
+        self
+    }
+
     pub fn while_still(&mut self, branch: &str) {
         self.still.push(branch.to_string());
     }
@@ -550,6 +600,23 @@ impl Look {
     pub fn not_deleted(&mut self, branch: &str) {
         if let Some(seen) = self.at.get_mut(branch) {
             seen.gone = false;
+        }
+    }
+
+    /// What origin has under this name, where that is another branch than the one here.
+    pub fn another(&self, branch: &str) -> Option<&Another> {
+        self.at.get(branch)?.another.as_deref()
+    }
+
+    /// Those that origin has with commits not here.
+    pub fn with_news(&self) -> Vec<String> {
+        self.at.iter().filter(|(_, s)| !s.news.is_empty()).map(|(b, _)| b.clone()).collect()
+    }
+
+    /// What it sat on merged.
+    pub fn under_merged(&mut self, branch: &str) {
+        if let Some(seen) = self.at.get_mut(branch) {
+            seen.under_merged = true;
         }
     }
 
@@ -673,7 +740,7 @@ impl Look {
         Ok(rest)
     }
 
-    /// Those of `order` that the host rebased onto what their parent here is at, or onto its copy of that.
+    /// Those of `order` that were rebased on origin onto what their parent here is at, or onto its copy of that.
     pub fn rebased(&self, git: &Git, store: &Store, order: &[String]) -> Result<Rebased> {
         let mut all = Rebased::new();
         for b in order {
@@ -719,6 +786,25 @@ impl Look {
         };
         branches.iter().map(seen).collect()
     }
+}
+
+/// Where `to` has what each of `there` may have landed in, for those that may be another branch there now.
+fn landed_in(git: &Git, store: &Store, to: &str, there: &HashMap<String, String>) -> Result<Vec<String>> {
+    let mut onto = Vec::new();
+    for (b, at) in there {
+        if git.has_commit(at) && reused::may_be(git, store, b, (&git.rev_parse(b)?, at)) {
+            onto.extend(reused::lands_in(git, store, b)?);
+        }
+    }
+    onto.sort();
+    onto.dedup();
+    let heads = git.remote_heads(to, &onto.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let new: Vec<&str> =
+        heads.iter().filter(|(_, at)| !git.has_commit(at)).map(|(b, _)| b.as_str()).collect();
+    if !new.is_empty() {
+        git.fetch_commits(to, &new)?;
+    }
+    Ok(heads.into_values().filter(|at| git.has_commit(at)).collect())
 }
 
 /// Every push of branches, once for each stack: judged as it goes, whole.

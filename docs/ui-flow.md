@@ -21,12 +21,18 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - **Behind trunk is not broken.** A branch straight on trunk that fell behind never reads "needs restack".
   It is worth a word when it conflicts, or can be brought up to date.
 - **Commits to push come before Merge**, so a merge never leaves them out.
-- **Only my branches are rewritten.** Somebody else's show their state and Review. Whose new commits on
+- **Only my branches are rewritten.** Somebody else's show their state and Review, or Pull (below). Whose new commits on
   origin are is told by their author, not guessed.
 - **Force push** is the action only where this repository made what origin holds, with a lease on it. Over
   somebody else's commits the action is Pull. Force push is then the second choice, and first lists the
   commits origin loses and whose they are. With nothing here that was never pushed there is Pull alone, and
   Force push is in the menu (2026-12-30).
+- **Taken off under mine** (2026-12-31). A teammate's branch that is here and lost commits on origin says "changed on
+  origin" with Pull, as mine would, on its row and its page. A review I was asked for stays first on the row. What I have
+  on it says "theirs changed on origin", and its page leads there before Merge.
+- **A name used again** (2026-12-31, `stack/reused.rs`). Mine merged, and origin has somebody's new branch under its
+  name: the row says "merged as #1 · another low on origin now, by Rowan". Pull opens its window with nothing picked and
+  **Rename mine…** first, then only theirs, then both. No Force push stands beside it.
 - **What is here goes up as it is, first** (2026-12-28). Where trunk moved under a branch with commits to push, or one
   rewritten here, the action is Push or Force push, which moves nothing else. The words say the push first, then the
   parent: "rewritten, not pushed · main has 3 new commits". A stack whose parent moved here is still restacked first.

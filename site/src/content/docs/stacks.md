@@ -138,6 +138,8 @@ murdock branches
 | `conflict` | a rebase stopped halfway | Resolve |
 | `1 commit behind origin` | origin has commits on top of yours | Pull |
 | `changed on origin` | somebody else pushed to it or took commits off. Pull makes yours what they have. Commits you never pushed go on top, or you leave them out | Pull |
+| `billing changed on origin` | a teammate took commits off `billing`, which yours sits on. Your pull request still shows them as yours | Pull `billing`, then restack |
+| `merged as #7 · another billing on origin now` | yours merged, and a teammate pushed a new branch under the same name | Rename yours, or pull theirs |
 | `diverged` | it no longer contains the commit it started from | Re-track |
 | `x is gone` | `x`, the branch below, was deleted | Put on `main`, or where `x` landed |
 | `declined` | the pull request was declined | Delete branch |
@@ -160,7 +162,7 @@ In the app the action is the button on the pull request's page, and the first it
 
 Opening a pull request asks for confirmation, unless [agent setup](/docs/agent-setup) says finished changes go up as drafts and the push does no more than open them. An ordinary push to your open pull request does not, unless it points it elsewhere or puts back what somebody took off on origin. A push to somebody else's always asks. In a script, a command waiting for confirmation exits with code 3. Check the plan, then repeat the command with the `--yes=CODE` it printed.
 
-A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces.
+A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces. If your branch merged and a teammate has since pushed another one under its name, renaming yours leaves theirs alone.
 
 ## Restack
 

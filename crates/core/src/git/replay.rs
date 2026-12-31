@@ -330,7 +330,10 @@ impl Git {
         let moving =
             self.names(&args!["diff", "--name-only", "--no-renames", not_a_rev(from), not_a_rev(to), "--"])?;
         let edited = self.status(&args!["--no-renames", "--untracked-files=all"])?;
-        let more = edited.into_iter().map(|(_, path)| path).filter(|p| moving.contains(p));
+        let work = self.work_here()?;
+        let elsewhere = work.elsewhere();
+        let is_edit = |p: &String| moving.contains(p) && !elsewhere.contains(&p.as_str());
+        let more = edited.into_iter().map(|(_, path)| path).filter(is_edit);
         for path in more {
             if !named.contains(&path) {
                 named.push(path);

@@ -323,7 +323,7 @@ impl Main {
     }
 
     /// Home, to the list of the place that the strip names. It is as it was left where that is the one it shows.
-    fn go_to_list(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn go_to_list(&mut self, cx: &mut Context<Self>) {
         match self.place_shown() {
             place if place == self.nav.place => self.switch_tab(None, cx),
             place => self.set_place(place, cx),

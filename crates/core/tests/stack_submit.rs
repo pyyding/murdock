@@ -15,7 +15,8 @@ use murdock_core::stack::{
     resubmit, set_pr_text, submit_local, sync, untrack,
 };
 use murdock_core::stack::{
-    Restacked, Store, Submitted, Yes, push_over_seen, said::push_sentence, submit_stack, track,
+    Restacked, Store, Submitted, Yes, push_branch_with, push_over_seen, said::push_sentence, submit_stack,
+    track,
 };
 
 mod support;
@@ -24,6 +25,38 @@ use support::*;
 /// Somebody else pushes a commit that changes no file to feat-b. Says which it is.
 fn theirs_on_b(work: &Path) -> String {
     mates_commit(&work.with_file_name("origin.git"), "feat-b", "theirs", &[])
+}
+
+/// The audit's: a teammate restacked it by hand, or took an undo back, and the host was named for it.
+#[test]
+fn a_restack_by_a_teammate_is_not_said_to_be_the_hosts() {
+    let (t, work, git, forge) = support::pushed(ProviderKind::Bitbucket);
+    let mate = t.path().join("mate");
+    sh(t.path(), &["clone", "-q", "-b", "feat-b", "origin.git", "mate"]);
+    let theirs = |args: &[&str]| {
+        sh(&mate, &[&["-c", "user.name=Mate", "-c", "user.email=mate@example.com"], args].concat())
+    };
+    theirs(&["checkout", "-q", "main"]);
+    theirs(&["commit", "-q", "--allow-empty", "-m", "elsewhere"]);
+    theirs(&["checkout", "-q", "feat-b"]);
+    theirs(&["rebase", "-q", "--onto", "main", "origin/feat-a"]);
+    theirs(&["push", "-q", "-f", "origin", "feat-b"]);
+    let why = format!("{:#}", push_branch(&git, "feat-b").unwrap_err());
+    let to = "Pull feat-b to take that, or force push it to put yours there";
+    assert_eq!(why, format!("origin has feat-b with the same commits on another base. {to}"));
+    pull_remote(&git, "feat-b").unwrap();
+    assert_eq!(sh(&work, &["rev-parse", "feat-b"]), theirs(&["rev-parse", "feat-b"]));
+
+    // Nor where trunk itself once merged into another.
+    forge.create_pr(&opens("main", "release")).unwrap();
+    forge.set_state("main", PrState::Merged);
+    theirs(&["fetch", "-q"]);
+    theirs(&["checkout", "-q", "feat-a"]);
+    theirs(&["rebase", "-q", "--onto", "main", "feat-a~1"]);
+    theirs(&["push", "-q", "-f", "origin", "feat-a"]);
+    let pushed = push_branch_with(&git, Some(&forge), "feat-a", &Yes::default());
+    let why = format!("{:#}", pushed.unwrap_err());
+    assert!(why.contains("origin has feat-a with the same commits on another base"), "{why}");
 }
 
 #[test]
@@ -291,11 +324,14 @@ fn sync_takes_the_stack_the_host_rebased_after_a_merge() {
             on_host(&["push", "-q", "origin", "main"]);
         }
 
-        let why = format!("{:#}", push_branch(&git, "feat-b").unwrap_err());
-        assert!(
-            why.contains("the host rebased feat-b on origin") && why.contains("sync` takes its copy"),
-            "{why}"
-        );
+        let pushed = push_branch_with(&git, Some(&forge), "feat-b", &Yes::default());
+        let why = format!("{:#}", pushed.unwrap_err());
+        // Once a sync took feat-a away, nothing here says that a merge was why.
+        let told = match synced {
+            false => "the host rebased feat-b on origin",
+            true => "origin has feat-b with the same commits on another base. Pull feat-b to take that",
+        };
+        assert!(why.contains(told) && (synced || why.contains("sync` takes its copy")), "{why}");
         let report = sync(&git, &forge).unwrap();
         assert_eq!(report.stopped, None, "{later} {synced}");
         let heads = sh(&work, &["rev-parse", "feat-b", "feat-c"]);

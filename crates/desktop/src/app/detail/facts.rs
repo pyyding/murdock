@@ -1,4 +1,4 @@
-use super::rail::{blocked, numbered, unmerged};
+use super::rail::{Blocked, blocked, numbered, unmerged};
 use super::read::READY;
 use crate::rule::{Parts, Ruled as _, Side};
 use crate::select;
@@ -229,7 +229,12 @@ impl Main {
             .primary()
             .small()
             .max_w(BRANCH_W)
-            .tooltip(format!("{name}, under this one, needs a restack first. Start there"))
+            .tooltip(match low.stands_here() {
+                BranchState::RemoteChanged => {
+                    format!("{name}, under this one, was changed on origin. Pull it first")
+                }
+                _ => format!("{name}, under this one, needs a restack first. Start there"),
+            })
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.go_in_place(page.clone(), cx)))
     }
 
@@ -669,6 +674,9 @@ impl Main {
                     (Some(_), _) if local_repo || nowhere => {}
                     (Some(_), _) if matches!(ctx.first, Some(First::Own(Op::Pull { .. }))) => {
                         let info = self.info_of(repo, &l.branch);
+                        if let Some(another) = info.and_then(|i| i.another()) {
+                            meta_row = meta_row.child(pill(another.short(), Tone::Warning).read());
+                        }
                         let says = info.and_then(|i| i.pull_says()).unwrap_or_default();
                         bar.act(self.pull_button(repo, &l.branch, says, cx));
                     }
@@ -750,7 +758,7 @@ impl Main {
         if let Some(pr) = &d.pr {
             let row = self.row_of_page(repo, d);
             let info = row.as_ref();
-            let state = info.map(|i| i.state.clone());
+            let state = info.map(|i| i.stands_here().clone());
             let forced = info.is_some_and(|i| i.facts.rewrites);
             let label = info.and_then(|i| i.action_label(self.sync_how(repo)));
             let branch = pr.source_branch.clone();
@@ -840,6 +848,7 @@ impl Main {
                         }
                     }
                     let said = match (only.len(), authors.as_slice()) {
+                        _ if let Some(another) = info.and_then(|i| i.another()) => another.short(),
                         (0, _) => match info.map_or(0, |i| i.facts.gone_there) {
                             0 => "origin has commits not here".to_string(),
                             n => format!("{} gone from origin", commit_count(n)),
@@ -951,6 +960,19 @@ impl Main {
                 Some((i.branch.clone(), said, blocked(&i.state, (&i.branch, &pr.destination_branch))?))
             });
             let waits = info.and_then(|i| unmerged(&i.state, (&i.branch, &pr.destination_branch)));
+            let lost = info.filter(|i| stuck.is_none() && open && i.state.unsent().is_none()).and_then(|i| {
+                let says = format!("{} changed on origin", i.on_lost()?);
+                let tip = i.next_step(self.sync_how(repo))?;
+                let waits = format!("{says}; resolve this before merging");
+                Some((
+                    waits,
+                    (i.branch.clone(), false, Blocked { says, tone: Tone::Warning, restack: Some(tip) }),
+                ))
+            });
+            let (waits, stuck) = match lost {
+                Some((why, lost)) => (Some(why), Some(lost)),
+                None => (waits, stuck),
+            };
             let outdated = open && matches!(info.map(|i| &i.state), Some(BranchState::Outdated { .. }));
             let below = open.then(|| self.info_of(repo, &pr.destination_branch)).flatten();
             let declined = below.filter(|p| p.state == BranchState::Declined).and_then(|p| p.pr.as_ref());

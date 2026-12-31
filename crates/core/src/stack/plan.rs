@@ -37,7 +37,7 @@ pub struct Plan {
 }
 
 /// What a pull does with commits of mine that were never sent, and the other way.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Keeps {
     /// None where nobody can say but the person, who has not yet.
     pub take: Option<Take>,
@@ -46,6 +46,8 @@ pub struct Keeps {
     alone: bool,
     /// Mine go on top of theirs, and not the other way round.
     on_top: bool,
+    /// Origin's is another branch of that name, so a new name for mine is offered before both.
+    pub renames: bool,
 }
 
 impl Keeps {
@@ -595,8 +597,16 @@ impl std::fmt::Display for To {
 }
 
 impl To {
+    fn of(intent: &Intent) -> Option<Self> {
+        match intent {
+            Intent::Standing(pr) | Intent::Retarget(pr) => Some(To::Pr(pr.id)),
+            Intent::Create => Some(To::New),
+            Intent::Kept => None,
+        }
+    }
+
     /// The same where a sentence begins with it.
-    fn first(&self) -> String {
+    pub(super) fn first(&self) -> String {
         match self {
             To::New => "The new pull request".into(),
             other => other.to_string(),
@@ -640,14 +650,14 @@ pub(super) fn first_after(
             stacked: true,
         })
         .collect();
-    let first = first_seen(git, &moves, &Sent::known(git, pushed), gone)?;
+    let first = first_seen(git, &moves, &Sent::known(git, pushed), gone, &[])?;
     Ok(first.into_iter().map(First::note).collect())
 }
 
 /// The same of a push of `pushed` as they are here and in the store, each with its branch.
 pub(super) fn shows_first(git: &Git, pushed: &[(&str, PullRequest)]) -> Result<Vec<(String, String)>> {
     let sent = Sent::known(git, pushed);
-    let first = first_seen(git, &stands(git, &Store::load(git)?, &sent), &sent, &[])?;
+    let first = first_seen(git, &stands(git, &Store::load(git)?, &sent), &sent, &[], &[])?;
     Ok(first.into_iter().map(|f| (f.branch, f.said)).collect())
 }
 
@@ -668,7 +678,7 @@ pub(super) fn news(
         let into = moves.iter_mut().find(|m| m.branch == into);
         into.into_iter().for_each(|m| m.folds_in = Some(folded.to_string()));
     }
-    Ok(first_seen(git, &moves, sent, &[])?.into_iter().map(First::note).collect())
+    Ok(first_seen(git, &moves, sent, &[], &[])?.into_iter().map(First::note).collect())
 }
 
 /// Each of `sent` and what is under it, where it is.
@@ -696,8 +706,15 @@ fn stands(git: &Git, store: &Store, sent: &[Sent<'_>]) -> Vec<Rebase> {
 }
 
 /// The commits that a push of `sent` after `moves` shows on the host for the first time: a branch's own, and what
-/// comes along under it from one that is not pushed with it. No branch of `gone` is there by then.
-fn first_seen(git: &Git, moves: &[Rebase], sent: &[Sent<'_>], gone: &[&str]) -> Result<Vec<First>> {
+/// comes along under it from one that is not pushed with it. No branch of `gone` is there by then, and `lost` is said
+/// elsewhere (`shows_lost`).
+fn first_seen(
+    git: &Git,
+    moves: &[Rebase],
+    sent: &[Sent<'_>],
+    gone: &[&str],
+    lost: &[Commit],
+) -> Result<Vec<First>> {
     let mut said = Vec::new();
     for Sent { branch, to, over } in sent {
         let at = moves.iter().find(|r| r.branch == *branch);
@@ -721,13 +738,14 @@ fn first_seen(git: &Git, moves: &[Rebase], sent: &[Sent<'_>], gone: &[&str]) -> 
             if under.is_some_and(|under| sent.iter().any(|s| s.branch == under.branch)) {
                 break;
             }
-            let along = match under {
+            let mut along = match under {
                 Some(under) => {
                     let has = if at.stays { &at.base } else { under.head() };
                     git.commits_not_there(Some(&under.base), has, gone)?
                 }
                 None => git.commits_not_there(None, &at.onto.tip, gone)?,
             };
+            along.retain(|c| !lost.iter().any(|l| l.sha == c.sha));
             if !along.is_empty() {
                 let (n, s) = (along.len(), crate::text::plural(along.len()));
                 let (from, along) = (&at.parent, named(&super::subjects(&along)));
@@ -925,8 +943,9 @@ fn restacks(git: &Git, forge: &dyn Forge, store: &Store, branch: &str) -> Result
     let push: Vec<&str> = open.iter().map(|(b, _)| *b).collect();
     if !push.is_empty() {
         plan.steps.push(sends(git, &moves, &push));
-        plan.notes
-            .extend(first_seen(git, &moves, &Sent::known(git, &open), &[])?.into_iter().map(First::note));
+        plan.notes.extend(
+            first_seen(git, &moves, &Sent::known(git, &open), &[], &[])?.into_iter().map(First::note),
+        );
         plan.notes.extend(force_note(&push));
         plan.takes_words(git, forge, open.iter().map(|(_, pr)| pr.id))?;
     }
@@ -1009,7 +1028,7 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                         false => plan.notes.extend(leaves_base(plan.moves, &into)),
                     }
                     plan.notes.extend(ahead_notes(git, &moves));
-                    let shown = first_seen(git, &moves, &Sent::known(git, &open), &[])?;
+                    let shown = first_seen(git, &moves, &Sent::known(git, &open), &[], &[])?;
                     if !shown.iter().any(|s| s.branch == branch) && pushed.contains(&branch) {
                         plan.notes.extend(includes(git, (&base_was, &onto_is), branch)?);
                     }
@@ -1055,7 +1074,7 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                 plan.notes.extend(leaves_base(merges, onto));
                 plan.notes.extend(ahead_notes(git, std::slice::from_ref(&first)));
                 let sent = Sent::known(git, &[(branch, pr.clone())]);
-                let shown = first_seen(git, std::slice::from_ref(&first), &sent, &[])?;
+                let shown = first_seen(git, std::slice::from_ref(&first), &sent, &[], &[])?;
                 if shown.is_empty() {
                     plan.notes.extend(includes(git, (&first.base, &first.onto.tip), branch)?);
                 }
@@ -1122,6 +1141,53 @@ fn force_note(forced: &[&str]) -> Option<String> {
 
 fn rewrites_note(git: &Git, look: &super::Look, names: &[&str]) -> Option<String> {
     force_note(&names.iter().copied().filter(|b| look.rewrites(git, b)).collect::<Vec<_>>())
+}
+
+/// The submodules that a push of `branch` at `at` puts back to an older commit, over `over` or where it goes.
+fn submodules_back(
+    git: &Git,
+    (branch, onto): (&str, &str),
+    (at, over): (&str, Option<&str>),
+) -> Result<Vec<String>> {
+    let cut = git.merge_base(&git.newest(onto), at).ok();
+    let mut said: Vec<String> = Vec::new();
+    for was in over.into_iter().chain(cut.as_deref()).filter(|was| *was != at) {
+        for (path, by) in git.submodules_back(was, at)? {
+            let by = format!("{} by {}", crate::text::in_quotes(&by.message.subject), by.author);
+            let note =
+                format!("{branch} puts the submodule {path} back to an older commit than {by} gave it");
+            if !said.contains(&note) {
+                said.push(note);
+            }
+        }
+    }
+    Ok(said)
+}
+
+/// What the pull request of each of `chain` would show of the branch it sits on that was taken off that one on origin,
+/// asked now. One that is pushed too is asked about for itself.
+fn lost_under(
+    git: &Git,
+    store: &Store,
+    chain: &[(String, String)],
+    intents: &[Intent],
+) -> Result<Vec<String>> {
+    let trunk = git.trunk()?;
+    let stays = |on: &String| *on != trunk && !chain.iter().any(|(b, _)| b == on) && git.branch_exists(on);
+    let on: Vec<&str> = chain.iter().filter(|(_, on)| stays(on)).map(|(_, on)| on.as_str()).collect();
+    if on.is_empty() {
+        return Ok(Vec::new());
+    }
+    let look = super::Look::ask(git, &on).or_else(|_| super::Look::known(git, &on))?;
+    let mut said = Vec::new();
+    for ((b, on), intent) in chain.iter().zip(intents).filter(|((_, on), _)| stays(on)) {
+        let (Some(to), Some((_, over))) = (To::of(intent), look.pair(on)) else { continue };
+        let lost = super::exact::lost_under(git, store, (b, on), over)?;
+        if !lost.is_empty() {
+            said.push(super::said::shows_lost(&to, (b, on), &lost));
+        }
+    }
+    Ok(said)
 }
 
 /// The new commits a push brings an open pull request. A branch that is put back on origin has a note of its own.
@@ -1206,6 +1272,15 @@ fn pushes(
     }
     steps.extend(asks.links.iter().map(links::Link::title));
     let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
+    for (b, onto) in chain {
+        if let Some(goes) = look.pair(b).filter(|_| look.sends(b)) {
+            notes.extend(submodules_back(git, (b, onto), goes)?);
+        }
+    }
+    let sends = |(b, _): &(String, String)| look.sends(b);
+    if chain.iter().any(sends) || intents.iter().any(|i| matches!(i, Intent::Create | Intent::Retarget(_))) {
+        notes.extend(lost_under(git, store, chain, intents)?);
+    }
     asks.puts_back = look.puts_back(git, store, &names)?;
     notes.extend(asks.puts_back.iter().map(Back::to_string));
     notes.extend(rewrites_note(git, look, &names));
@@ -1355,6 +1430,9 @@ fn push_as(
             let whose = format!("#{} was opened by {}", pr.id, pr.author);
             let brings = brings(git, &store, &look, &pr, &pr.destination_branch)?;
             plan.notes.splice(0..0, [whose].into_iter().chain(brings));
+            if let Some(goes) = look.pair(branch) {
+                plan.notes.extend(submodules_back(git, (branch, &pr.destination_branch), goes)?);
+            }
             plan.takes_words(git, forge, [pr.id])?;
             plan.asks.goes = vec![super::adds_to(&look, branch, &pr)?];
             return Ok(plan);
@@ -1394,7 +1472,13 @@ pub fn push_takes_along(
 ) -> Result<Vec<String>> {
     let lows: Vec<_> = lowest(chain).map(|at| chain[at].clone()).collect();
     let goes = super::intents(git, forge, store, &lows)?;
-    each_takes_along(git, store, &lows, &goes)
+    let mut said = each_takes_along(git, store, &lows, &goes)?;
+    said.extend(lost_under(git, store, &lows, &goes)?);
+    for (b, onto) in chain {
+        let over = git.remote_tip("origin", b);
+        said.extend(submodules_back(git, (b, onto), (&git.rev_parse(b)?, over.as_deref()))?);
+    }
+    Ok(said)
 }
 
 /// Where in `chain` each is that sits on none of the others.
@@ -1419,18 +1503,15 @@ fn takes_along(
     chain: &[(String, String)],
     intents: &[Intent],
 ) -> Result<Vec<String>> {
-    let Some(((low, _), intent)) =
+    let Some(((low, on), intent)) =
         chain.iter().zip(intents).next().filter(|((_, on), _)| store.is_tracked(on))
     else {
         return Ok(Vec::new());
     };
-    let to = match intent {
-        Intent::Standing(pr) | Intent::Retarget(pr) => To::Pr(pr.id),
-        Intent::Create => To::New,
-        Intent::Kept => return Ok(Vec::new()),
-    };
+    let Some(to) = To::of(intent) else { return Ok(Vec::new()) };
+    let lost = super::exact::lost_under(git, store, (low, on), None)?;
     let sent = [Sent { branch: low, to, over: git.remote_tip("origin", low).into_iter().collect() }];
-    let first = first_seen(git, &stands(git, store, &sent), &sent, &[])?;
+    let first = first_seen(git, &stands(git, store, &sent), &sent, &[], &lost)?;
     Ok(first.into_iter().filter(|f| f.keep.is_some()).map(First::note).collect())
 }
 
@@ -1537,7 +1618,14 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
         };
         let picked = take.or(takes.first());
         let alone = takes.alone();
-        let keeps = |(way, _): &(Way, _)| Keeps { take: picked, mine, alone, on_top: *way == Way::MineOnTop };
+        let renames = takes.another.is_some();
+        let keeps = |(way, _): &(Way, _)| Keeps {
+            take: picked,
+            mine,
+            alone,
+            on_top: *way == Way::MineOnTop,
+            renames,
+        };
         plan.keeps = takes.both.as_ref().map(keeps);
         if !gone.is_empty() {
             plan.notes.push(said::gone_there(&gone));
@@ -1548,7 +1636,9 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
         if alone && take == Take::Both {
             return Ok(Plan::blocked(format!("Nothing to pull into {branch}: origin has nothing new")));
         }
-        if takes.own.unknown {
+        if let Some(another) = &takes.another {
+            plan.notes.push(another.says());
+        } else if takes.own.unknown {
             plan.notes.push(takes.not_known(git)?);
         } else if !reworded.is_empty() {
             plan.notes.push(said::reworded(reworded));
@@ -1646,6 +1736,10 @@ pub fn push_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<P
         let steps = vec![title::fetch(branch), title::push_over(branch)];
         let mut plan = plain(git, &Store::load(git)?, &look_for_push(git, forge, &[branch])?, branch, steps)?;
         plan.notes.extend(notes);
+        let (here, there) = (git.rev_parse(branch)?, git.remote_tip("origin", branch));
+        let onto = Store::load(git)?.get(branch).map(|t| t.parent.clone());
+        let onto = onto.map_or_else(|| git.trunk(), Ok)?;
+        plan.notes.extend(submodules_back(git, (branch, &onto), (&here, there.as_deref()))?);
         let open = match forge {
             Some(forge) => open_of(git, forge, &[branch])?.pop().map(|(_, pr)| (forge, pr.id)),
             None => None,

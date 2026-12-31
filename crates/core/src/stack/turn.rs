@@ -263,6 +263,7 @@ fn word_of(info: &BranchInfo, first: bool) -> Word {
         BranchState::TrunkAhead { .. } if info.facts.no_origin => return Word::Local,
         BranchState::TrunkAhead { .. } => return Word::Push,
         _ if !info.in_review() => return Word::Declined,
+        _ if info.another().is_some() => return Word::Pull,
         _ => {}
     }
     let Some(pr) = info.pr.as_ref().filter(|p| p.state == PrState::Open) else {
@@ -292,7 +293,7 @@ fn word_of(info: &BranchInfo, first: bool) -> Word {
             (_, false) => Word::Waiting,
         };
     }
-    match info.state {
+    match info.stands_here() {
         BranchState::RemoteChanged | BranchState::Behind { .. } => Word::Pull,
         BranchState::NeedsUpdate => Word::Restack,
         BranchState::Diverged => Word::Retrack,

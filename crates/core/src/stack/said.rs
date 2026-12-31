@@ -5,9 +5,9 @@ use super::Submitted;
 use super::effect::{Effect, named, named_in_log, restacked};
 use crate::flow::{Left, Next, Report, Stopped};
 use crate::forge::PullRequest;
-use crate::git::Commit;
+use crate::git::{Commit, Git};
 use crate::notice::Said;
-use crate::text::{and, plural};
+use crate::text::{and, in_quotes, plural};
 
 pub const NOTHING_NEW: &str = "Nothing new to push";
 
@@ -131,6 +131,19 @@ fn titles(of: &[Commit]) -> String {
     all.join(", ")
 }
 
+/// What a pull or a restack leaves to the person of the submodules here: git moves none of them along.
+pub fn submodules(git: &Git) -> Option<String> {
+    let work = git.work_here().ok()?;
+    let all = work.elsewhere();
+    let (are, there) = match all[..] {
+        [] => return None,
+        [_] => ("is a submodule at another commit", "it"),
+        _ => ("are submodules at other commits", "them"),
+    };
+    let says = "than the branch says: `git submodule update` brings";
+    Some(format!("{} {are} {says} {there} there", crate::text::and(&all)))
+}
+
 /// What origin had and has no more, which a pull takes off here.
 pub(super) fn gone_there(gone: &[Commit]) -> String {
     let n = gone.len();
@@ -216,7 +229,7 @@ pub(super) fn astray(
     (id, to): (u64, &str),
     b: &str,
     sits: Option<&str>,
-    (gone, more): (bool, bool),
+    (gone, more, lost): (bool, bool, bool),
 ) -> String {
     let at = goes_to(id);
     let goes = match (gone, sits) {
@@ -228,6 +241,7 @@ pub(super) fn astray(
     match (gone, sits) {
         (true, None) => format!("{goes}. Push {to} to put it back there, or decline #{id}"),
         (true, Some(on)) => format!("{goes}. Push {b} to move #{id} onto {on}"),
+        (false, None) if lost => format!("{goes}. {}", pull_then_restack(to, b)),
         _ => goes,
     }
 }
@@ -236,6 +250,23 @@ pub(super) fn astray(
 pub(super) fn first(followed: &[super::placed::Followed], mut ran: Report) -> Report {
     ran.done.splice(0..0, followed.iter().map(super::placed::Followed::to_string));
     ran
+}
+
+pub(super) fn pull_then_restack(parent: &str, b: &str) -> String {
+    format!("Pull {parent}, then restack {b}")
+}
+
+/// `lost`, which `parent` has no more on origin, is still under `b`, and shows on `to` with a push of that.
+pub(super) fn shows_lost(to: &super::plan::To, (b, parent): (&str, &str), lost: &[Commit]) -> String {
+    let (n, s) = (lost.len(), plural(lost.len()));
+    let (are, them) = if n == 1 { ("is", "it") } else { ("are", "them") };
+    let titles: Vec<String> = lost.iter().map(|c| in_quotes(&c.message.subject)).collect();
+    let titles = and(&titles.iter().map(String::as_str).collect::<Vec<_>>());
+    format!(
+        "{} shows {n} commit{s} that {are} not on {parent} any more on origin: {titles}. {}, to keep {them} out",
+        to.first(),
+        pull_then_restack(parent, b)
+    )
 }
 
 fn goes_to(id: u64) -> String {

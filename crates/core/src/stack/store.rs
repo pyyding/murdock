@@ -94,6 +94,9 @@ pub struct Upstream {
     pub branch: String,
     /// Where origin last had it when that was all here: it was pushed there, or pulled from there.
     pub head: String,
+    /// What it sat on then, which its own base leaves behind once it landed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 /// One push from here, and what it was to replace there.
@@ -119,15 +122,17 @@ pub struct NotHere {
 
 impl Upstream {
     pub fn at(branch: &str, head: &str) -> Self {
-        Self { branch: branch.to_string(), head: head.to_string() }
+        Self { branch: branch.to_string(), head: head.to_string(), base: None }
     }
 }
 
 impl Tracked {
     /// Origin's `head` of it is all here, whoever put it there.
     pub(super) fn in_sync(&mut self, branch: &str, head: &str) {
+        let known = self.upstream.take().filter(|had| had.head == head).and_then(|had| had.base);
         self.forget_origin();
-        self.upstream = Some(Upstream::at(branch, head));
+        let base = known.or_else(|| Some(self.base.clone()));
+        self.upstream = Some(Upstream { base, ..Upstream::at(branch, head) });
     }
 
     /// Nothing is known of where origin had it.

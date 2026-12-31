@@ -6,7 +6,7 @@ use crate::config::SyncHow;
 use crate::forge::{Forge, PrState, PullRequest, Stackable};
 use crate::git::{Git, Holdings, Reach, Refs, Unfinished};
 use crate::stack::Store;
-use crate::stack::exact::{has_old, news, own};
+use crate::stack::exact::{has_old, lost_under, news, own};
 use crate::stack::newer::{has_new, preview_of, preview_whole, short};
 use crate::text::plural;
 
@@ -306,14 +306,46 @@ impl BranchInfo {
     /// The state its words, sign and colour are of. A teammate's that is approved stands as mine does.
     pub fn stands_as(&self) -> std::borrow::Cow<'_, BranchState> {
         let theirs = matches!(self.state, BranchState::Theirs { review_requested: false, .. });
+        if theirs && self.theirs_changed() {
+            return std::borrow::Cow::Owned(BranchState::RemoteChanged);
+        }
         match theirs && self.approved() {
             true => std::borrow::Cow::Owned(BranchState::Open { approved: true, draft: false }),
             false => std::borrow::Cow::Borrowed(&self.state),
         }
     }
 
+    /// What origin has under its name now that mine merged, where a person has to say what becomes of what is here.
+    pub fn another(&self) -> Option<&super::reused::Another> {
+        self.facts.another.as_ref().filter(|_| self.state == BranchState::RemoteChanged)
+    }
+
+    /// A teammate's with commits here that they took off or rewrote on origin: it is pulled as one of mine is.
+    pub fn theirs_changed(&self) -> bool {
+        matches!(self.state, BranchState::Theirs { .. }) && self.facts.local && self.facts.remote_changed
+    }
+
+    /// What is on the page to do for its branch here. A review I was asked for comes first only in the list.
+    pub fn stands_here(&self) -> &BranchState {
+        if self.theirs_changed() { &BranchState::RemoteChanged } else { &self.state }
+    }
+
+    /// The branch it sits on, where that lost commits on origin which are under this one still. They are gone from
+    /// here with a pull of that one and a restack.
+    pub fn on_lost(&self) -> Option<&str> {
+        self.parent.as_deref().filter(|_| self.facts.lost_under > 0 && self.in_review())
+    }
+
     pub fn says(&self) -> String {
         let says = self.stands_as_says();
+        let says = match self.theirs_changed() && *self.stands_as() != BranchState::RemoteChanged {
+            true => format!("{says} · {}", BranchState::RemoteChanged.pill()),
+            false => says,
+        };
+        let says = match self.on_lost() {
+            Some(parent) => format!("{says} · {parent} {}", BranchState::RemoteChanged.pill()),
+            None => says,
+        };
         match &self.facts.parent_gone {
             // Said beside a state that comes first; what merged or was given up needs no parent.
             Some(gone) if self.in_review() && !matches!(self.state, BranchState::ParentGone { .. }) => {
@@ -341,6 +373,9 @@ impl BranchInfo {
     }
 
     fn stands_as_says(&self) -> String {
+        if let Some(another) = self.another() {
+            return another.short();
+        }
         match (&*self.stands_as(), self.changes_requested()) {
             (BranchState::TrunkAhead { ahead }, _) if self.facts.no_origin => {
                 format!("{ahead} commit{}, no origin", plural(*ahead))
@@ -383,6 +418,14 @@ impl BranchInfo {
 
     /// `action_label` with no name cut, for who copies it.
     pub fn next_step(&self, how: SyncHow) -> Option<String> {
+        if self.another().is_some() {
+            return Some(format!("Rename {}, or pull theirs", self.branch));
+        }
+        if let Some(parent) = self.on_lost()
+            && !matches!(self.action(), Some(Action::Pull | Action::Resolve))
+        {
+            return Some(super::said::pull_then_restack(parent, &self.branch));
+        }
         match &self.state {
             BranchState::Outdated { onto, ahead: 0, .. } => Some(preview_whole(how, onto)),
             _ => self.action_label(how),
@@ -401,6 +444,7 @@ impl BranchInfo {
             _ if self.action() == Some(Action::Delete) => Some(Action::Delete.label().to_string()),
             _ if self.action().is_none() => None,
             BranchState::Outdated { onto, ahead: 0, .. } => Some(preview_of(how, onto)),
+            _ if self.action() == Some(Action::Pull) => Some(Action::Pull.label().to_string()),
             state => state.action_label(),
         }
     }
@@ -413,12 +457,15 @@ impl BranchInfo {
         let pushes = |a: &Action| matches!(a, Action::Push | Action::Submit);
         let refused =
             |a: &Action| (self.facts.rebase_here && rebases(a)) || (self.facts.no_origin && pushes(a));
-        self.state.action().filter(|a| !refused(a))
+        // A review I was asked for comes before a pull of what is here.
+        let theirs = self.theirs_changed() && *self.stands_as() == BranchState::RemoteChanged;
+        let acts = if theirs { &BranchState::RemoteChanged } else { &self.state };
+        acts.action().filter(|a| !refused(a))
     }
 
     /// What Pull does, in a sentence. None where there is nothing to pull.
     pub fn pull_says(&self) -> Option<String> {
-        if !matches!(self.state, BranchState::RemoteChanged | BranchState::Behind { .. }) {
+        if !matches!(self.stands_here(), BranchState::RemoteChanged | BranchState::Behind { .. }) {
             return None;
         }
         let gets = match (&self.origin_only[..], self.facts.gone_there) {
@@ -434,7 +481,7 @@ impl BranchInfo {
 
     /// Whether Force push stands beside Pull: only where something here was never on origin.
     pub fn pushes_over(&self) -> bool {
-        self.state == BranchState::RemoteChanged && self.facts.unsent > 0
+        self.state == BranchState::RemoteChanged && self.facts.unsent > 0 && self.another().is_none()
     }
 
     pub fn can_delete(&self) -> bool {
@@ -652,10 +699,8 @@ pub fn in_flight_over(
             let dest = w.newest(&pr.destination_branch);
             let behind = !w.is_ancestor(&w.refs.id(&dest), &w.refs.id(b));
             let conflicts = behind && pr.author_is_me && w.conflicts(b, w.refs.id_of(&dest));
-            let remote_changed = pr.author_is_me
-                && w.refs
-                    .origin_tip(b)
-                    .is_some_and(|remote| w.foreign_on_origin(b, remote) || w.has_gone(b, remote));
+            let changed = |remote: &String| w.foreign_on_origin(b, remote) || w.has_gone(b, remote);
+            let remote_changed = w.refs.origin_tip(b).is_some_and(changed);
             let base_new = behind.then(|| w.known_new(&w.refs.id(b), &w.refs.id(&dest))).flatten();
             let facts =
                 Facts { behind, outdated: behind, base_new, conflicts, remote_changed, ..Facts::default() };
@@ -845,6 +890,8 @@ pub struct Facts {
     /// Its pull request goes elsewhere on the host, and only a person knows which is right.
     pub question: Option<super::placed::Question>,
     pub remote_changed: bool,
+    /// What origin has of it is another branch of that name.
+    pub another: Option<super::reused::Another>,
     pub conflicts: bool,
     pub merged_by_git: bool,
     /// It merged, and a person kept it then.
@@ -856,6 +903,8 @@ pub struct Facts {
     /// Where origin changed: how many here were never sent, and how many were there and are gone.
     pub unsent: usize,
     pub gone_there: usize,
+    /// How many of its parent's are under it that were on origin and are there no more.
+    pub lost_under: usize,
     /// What a push that rewrites brings besides, by title.
     pub new: Vec<String>,
     pub on_origin: bool,
@@ -1194,6 +1243,15 @@ impl Walk<'_> {
                 .is_ok_and(|own| !own.gone.is_empty() || !own.reworded.is_empty() && !own.unknown)
     }
 
+    /// How many commits under `branch` its parent lost on origin, by what is here.
+    fn lost_under(&self, branch: &str, parent: &str) -> usize {
+        let Some(there) = self.refs.origin_tip(parent).filter(|_| parent != self.trunk) else { return 0 };
+        if !self.has_gone(parent, there) {
+            return 0;
+        }
+        lost_under(self.git, self.store, (branch, parent), Some(there)).map_or(0, |lost| lost.len())
+    }
+
     /// How many commits origin has on top of every one here.
     fn behind_origin(&self, branch: &str) -> usize {
         let tips = self.refs.head(branch).map(|t| t.sha.as_str()).zip(self.refs.origin_tip(branch));
@@ -1343,12 +1401,19 @@ fn describe(
         Some(_) => String::new(),
         None => refs.head(branch).map(|t| t.subject.clone()).unwrap_or_default(),
     };
+    let is_open = pr.as_ref().is_none_or(|p| p.state == PrState::Open);
+    let facts = match parent.filter(|_| state.mine() && state != BranchState::Merged && is_open) {
+        Some(parent) => Facts { lost_under: w.lost_under(branch, parent), ..facts },
+        None => facts,
+    };
+    let theirs_changed = matches!(state, BranchState::Theirs { .. }) && facts.remote_changed;
+    let changed = state == BranchState::RemoteChanged || theirs_changed;
     let origin_only = match state {
-        BranchState::RemoteChanged | BranchState::Behind { .. } => {
+        _ if changed || matches!(state, BranchState::Behind { .. }) => {
             let there = crate::git::on_origin(branch);
             let here = refs.id(branch);
             // What was rewritten here since is no news.
-            let changed = refs.origin_tip(branch).filter(|_| state == BranchState::RemoteChanged);
+            let changed = refs.origin_tip(branch).filter(|_| changed);
             match changed.map(|at| news(git, store, branch, &here, at)) {
                 Some(news) => news.and_then(|n| git.read_commits(&n)).unwrap_or_default(),
                 None => git.commits(&here, &there).unwrap_or_default(),
@@ -1356,11 +1421,16 @@ fn describe(
         }
         _ => Vec::new(),
     };
-    let facts = match refs.origin_tip(branch).filter(|_| state == BranchState::RemoteChanged) {
+    let facts = match refs.origin_tip(branch).filter(|_| changed) {
         Some(at) => {
             let own = own(git, store, branch, &refs.id(branch), at).unwrap_or_default();
             let reworded = own.reworded.len();
-            Facts { unsent: own.rest().len(), gone_there: own.gone.len() + reworded, ..facts }
+            let another = super::reused::another(git, store, branch, (&refs.id(branch), at), &[]);
+            let another = another.unwrap_or_else(|e| {
+                tracing::warn!(target: "murdock::stack", "whether {branch} is another branch on origin: {e:#}");
+                None
+            });
+            Facts { unsent: own.rest().len(), gone_there: own.gone.len() + reworded, another, ..facts }
         }
         None => facts,
     };

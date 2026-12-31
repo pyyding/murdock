@@ -833,7 +833,7 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
         None => ("Reading what this would do…".to_string(), false),
         Some(Err(e)) => (format!("Could not read what this would do: {e}"), true),
         Some(Ok(Plan { blocked: Some(why), keeps: Some(k), .. })) if k.take.is_none() => {
-            (format!("{why}. Pick what becomes of them."), false)
+            (format!("{why}. Pick what becomes of mine."), false)
         }
         Some(Ok(Plan { blocked: Some(why), .. })) => {
             (format!("Would stop before writing anything: {why}"), true)
@@ -922,9 +922,9 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
                 let press = cx.listener(move |this, _: &ClickEvent, _, cx| this.other_way(way, cx));
                 button(id, label).small().selected(way == *how).on_click(press)
             });
-            Some(crate::ui::segments(t, ways.into()))
+            Some(crate::ui::segments(t, ways.into()).into_any_element())
         }
-        Some(Work::Stack(StackOp::Pull { take: picked, .. })) => {
+        Some(Work::Stack(StackOp::Pull { branch, take: picked })) => {
             plan.and_then(|p| p.keeps).filter(|k| !k.ways().is_empty()).map(|keeps| {
                 let ways = keeps.ways().iter().map(|&take| {
                     let id = if take == Take::Theirs { "flow-theirs" } else { "flow-both" };
@@ -934,7 +934,20 @@ fn plan_modal(card: &FlowCard, t: &Theme, cx: &mut Context<Main>) -> Modal {
                         .selected(Some(take) == picked.or(keeps.take))
                         .on_click(press)
                 });
-                crate::ui::segments(t, ways.collect())
+                // Its name belongs to another branch on origin, so another name for mine comes before both.
+                let rename = keeps.renames.then(|| {
+                    let of = (card.repo, branch.clone());
+                    button("flow-rename-mine", "Rename mine…")
+                        .small()
+                        .primary()
+                        .tooltip("Mine gets a name of its own, and theirs is left alone")
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.cards.close_card(cx);
+                            this.rename_in_list(of.clone(), window, cx)
+                        }))
+                });
+                let ways = crate::ui::segments(t, ways.collect());
+                div().flex().items_center().gap_2().children(rename).child(ways).into_any_element()
             })
         }
         _ => None,
@@ -1293,6 +1306,29 @@ mod tests {
             crate::held::tests::up(cx, "enter");
             let ran = main.read_with(cx, |m, _| m.cards.flow_card.as_ref().is_none_or(|c| c.work.is_none()));
             assert_eq!(ran, runs, "{take:?}");
+        }
+    }
+
+    /// Where origin's is another branch now the card has a new name for mine, and nowhere else.
+    #[gpui::test]
+    fn a_pull_of_another_branch_has_a_new_name_for_mine(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::field::init);
+        let (main, cx): (_, &mut gpui::VisualTestContext) = cx.add_window_view(Main::new);
+        cx.run_until_parked();
+        for renames in [true, false] {
+            let mut keeps = flow_plan::Keeps::default();
+            keeps.renames = renames;
+            let plan = Plan { blocked: Some("another".into()), keeps: Some(keeps), ..Plan::default() };
+            main.update(cx, |m, cx| {
+                m.cards.flow_card = Some(FlowCard {
+                    work: Some(Work::Stack(StackOp::Pull { branch: "b".into(), take: None })),
+                    plan: Some(Ok(plan)),
+                    ..FlowCard::new(1, 0, String::new())
+                });
+                crate::frames::notify(cx);
+            });
+            cx.run_until_parked();
+            assert_eq!(cx.debug_bounds("button flow-rename-mine").is_some(), renames);
         }
     }
 

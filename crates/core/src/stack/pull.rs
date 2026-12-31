@@ -6,6 +6,7 @@ use anyhow::{Result, anyhow, bail, ensure};
 
 use super::exact::{Own, accounts, news, own};
 use super::plan::{self, Pin};
+use super::reused::{self, Another};
 use super::{Store, guard_worktree, lacks_fold, said};
 use crate::git::journal::Recording;
 use crate::git::{Commit, Git, Move, NotThere, Replay, twelve};
@@ -45,6 +46,8 @@ pub(super) struct Takes {
     pub old: Vec<String>,
     /// Both together, or why they do not go. None where nothing here is mine alone: then it is origin's and no question.
     pub both: Option<(Way, Result<String>)>,
+    /// What origin has is another branch of that name.
+    pub another: Option<Another>,
 }
 
 /// Why the two do not go together, and what a person can do about it.
@@ -68,7 +71,7 @@ pub struct Unpicked(String);
 
 impl std::fmt::Display for Unpicked {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}. Pick what becomes of them first", self.0)
+        write!(f, "{}. Pick what becomes of mine first", self.0)
     }
 }
 
@@ -84,6 +87,7 @@ impl Takes {
     pub fn first(&self) -> Option<Take> {
         match &self.both {
             _ if self.alone() => Some(Take::Theirs),
+            Some(_) if self.another.is_some() => None,
             Some(_) if self.own.unknown => None,
             Some((_, Ok(_))) => Some(Take::Both),
             _ => Some(Take::Theirs),
@@ -102,6 +106,9 @@ impl Takes {
 
     /// Why a person has to pick.
     pub fn not_known(&self, git: &Git) -> Result<String> {
+        if let Some(another) = &self.another {
+            return Ok(another.says());
+        }
         let of = if self.own.reworded.is_empty() { &self.own.mine } else { &self.own.carry };
         let of: Vec<String> = of.iter().rev().cloned().collect();
         Ok(said::not_known(&git.read_commits(&of)?))
@@ -146,7 +153,7 @@ pub(super) fn worked_out(git: &Git, store: &Store, branch: &str, remote: &str) -
             false => mine_on_top(git, store, branch, (&from, remote, &news, &rest)),
         };
         let both = Some((Way::MineOnTop, on_top));
-        return Ok(Pulls::Takes(Box::new(Takes { from, news, own, old: Vec::new(), both })));
+        return Ok(Pulls::Takes(Box::new(Takes { from, news, own, old: Vec::new(), both, another: None })));
     }
     if news.is_empty() && own.gone.is_empty() {
         return Ok(match ahead {
@@ -163,7 +170,8 @@ pub(super) fn worked_out(git: &Git, store: &Store, branch: &str, remote: &str) -
         (_, false) => Some((Way::TheirsOnTop, theirs_on_top(git, store, branch, of))),
         (false, true) => Some((Way::MineOnTop, mine_on_top(git, store, branch, of))),
     };
-    Ok(Pulls::Takes(Box::new(Takes { from, news, own, old, both })))
+    let another = reused::another(git, store, branch, (&from, remote), &[])?;
+    Ok(Pulls::Takes(Box::new(Takes { from, news, own, old, both, another })))
 }
 
 /// Here, origin's, what is news of that, and what is not there.
@@ -359,7 +367,8 @@ fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) ->
         true => anyhow!("origin/{branch} is gone"),
         false => e,
     };
-    progress::run(plan::title::fetch(branch), || git.fetch_branch("origin", branch).map_err(gone))?;
+    let knew = reused::known(git, branch).ok().flatten().is_some();
+    progress::run(plan::title::fetch(branch), || reused::hear(git, branch).map_err(gone))?;
     let mut store = Store::load(git)?;
     let Some(remote) = git.remote_tip("origin", branch) else {
         bail!("origin/{branch} is gone");
@@ -374,6 +383,8 @@ fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) ->
         Pulls::Takes(takes) => takes,
     };
     ensure!(pin.is_none_or(|pin| pin.here(branch) == Some(&takes.from)), plan::Moved);
+    // The plan did not say so.
+    ensure!(pin.is_none() || knew || takes.another.is_none() || takes.both.is_none(), plan::Moved);
     if let Some(was) = pin.and_then(|pin| pin.on_origin(branch)).filter(|was| *was != remote) {
         // Taken off origin since the plan, which did not say that it goes here too.
         let gone = |own: &Own| -> Vec<String> {
@@ -427,7 +438,11 @@ fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) ->
         progress::step(plan::title::both(branch, way, takes.own.rest().len())).done();
     }
     let unsent = !takes.own.unknown && takes.own.reworded.is_empty();
-    Ok(said::pulled(branch, (&came, gone), (&leaves, unsent), to != remote))
+    let pulled = said::pulled(branch, (&came, gone), (&leaves, unsent), to != remote);
+    Ok(match &takes.another {
+        Some(another) => format!("{pulled}. It is another branch than mine, which {}", another.merged()),
+        None => pulled,
+    })
 }
 
 pub(super) fn not_pulled(branch: &str, why: &anyhow::Error) -> anyhow::Error {
