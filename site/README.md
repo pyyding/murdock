@@ -16,7 +16,9 @@ kept. Every command here installs the packages when they are missing or older th
   `site.yml` does not read it: that puts the site up at the domain in `wrangler.jsonc`.
 - `/open` (`src/pages/open.astro`) hands `murdock link --web` to the app. `src/lib/link.ts` holds it to the app's own
   rules, and `link-cases.json` holds both to one list.
-- **On launch day** set `home` to `'launch'`, and fill in `github` and `downloads`.
+- **On release day**, once the release is published, write its number in `version` in `site.config.ts` and land it. The
+  download buttons, the links to the source and the changelog follow. Each later release is the same edit.
+- **For the launch page** set `home` to `'launch'`.
   `SITE_HOME=launch npm run preview` shows that page before then. Its posters are in
   `src/components/launch/`; one links to its docs page once that page exists.
 - Logos and icons are copies of `brand/`; fonts are in `src/assets/fonts` with their licence.
@@ -141,4 +143,4 @@ description and alternative text. When the design changes, bump the image versio
 `src/layouts/Base.astro` so clients can fetch the new card.
 
 Run `./scripts/holding-fonts.sh` after changing the holding page copy or source fonts. It uses
-`uv` to regenerate the two small web fonts and the full title face used for share images.
+`uv` to regenerate the small web fonts and the full title face used for share images.

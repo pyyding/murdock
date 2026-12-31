@@ -17,15 +17,23 @@ Install Murdock on macOS or Linux, sign in with a token and pick the repositorie
 
 ## Install
 
-**macOS.** Open the disk image and drag Murdock to Applications. The same download works on Apple silicon and Intel Macs.
-
-**Linux.** Unpack the archive and run its installer:
+**macOS.** Open the disk image and drag Murdock to Applications. The same download works on Apple silicon and Intel Macs, with macOS 13 or later. For the `murdock` command, link to the app's own copy:
 
 ```sh
-./install.sh
+mkdir -p ~/.local/bin
+ln -sfn /Applications/Murdock.app/Contents/MacOS/Murdock ~/.local/bin/murdock
 ```
 
-It puts the app in `~/.local/opt/murdock` and the command at `~/.local/bin/murdock`. Add `~/.local/bin` to your `PATH` if the installer asks. Murdock needs glibc 2.35 or later, which Ubuntu has had since 22.04. HTML pages that agents attach to pull requests open inside the app if your system has the parts for it. **Settings › Artifacts** says whether it does, and gives the command that installs what is missing.
+If your terminal does not find `murdock`, add `~/.local/bin` to your `PATH`.
+
+**Linux.** The download is for x86-64. In the folder it went to, unpack it and run its installer:
+
+```sh
+tar xzf murdock-*-linux-x86_64.tar.gz
+./murdock/install.sh
+```
+
+It puts the app in `~/.local/opt/murdock`, an entry in your launcher and the command at `~/.local/bin/murdock`. Add `~/.local/bin` to your `PATH` if the installer asks. Murdock needs glibc 2.35 or later, which Ubuntu has had since 22.04. HTML pages that agents attach to pull requests open inside the app if your system has the parts for it. **Settings › Artifacts** says whether it does, and gives the command that installs what is missing.
 
 ## Connect
 

@@ -7,6 +7,7 @@ subset() {
   uvx --from 'fonttools[woff]' pyftsubset "$1" --text="$2" --flavor=woff2 --output-file="$fonts/holding-$3.woff2"
 }
 subset "$fonts/arimo.woff2" 'Read the docs →GitHub ↗' button
+subset "$fonts/arimo.woff2" 'Read the docs →Download for Mac Linux ↓Also or (x86-64)' download
 subset node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2 "${title}abcdefghijklmnopqrstuvwxyz" title
 # The share image renderer needs a full TrueType face for arbitrary page titles.
 uv run --no-project --with 'fonttools[woff]' python - <<'PY'

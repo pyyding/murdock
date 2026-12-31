@@ -1,6 +1,6 @@
 import { Attention } from './attention';
 
-export function breathe(canvas: HTMLCanvasElement, button: HTMLAnchorElement, blink: () => void) {
+export function breathe(canvas: HTMLCanvasElement, button: HTMLElement, blink: () => void) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const still = matchMedia('(prefers-reduced-motion: reduce)');

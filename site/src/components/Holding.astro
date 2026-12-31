@@ -3,16 +3,21 @@ import { Picture } from 'astro:assets';
 import { site } from '../../site.config';
 import titleFont from '../assets/fonts/holding-title.woff2?inline';
 import buttonFont from '../assets/fonts/holding-button.woff2?inline';
+import downloadFont from '../assets/fonts/holding-download.woff2?inline';
 import dog from '../assets/dog.jpg';
 import Base from '../layouts/Base.astro';
-import GitHubMark from './GitHubMark.astro';
+import { released } from '../lib/releases';
+import { systemOf } from './system';
+
+const { macos, linux } = site.downloads;
 ---
 
 <Base withoutTextFont theme={{ dark: '#080e15' }}>
   <style slot="head" is:inline set:html={`
     @font-face { font-family: 'Space Grotesk Variable'; src: url(${titleFont}) format('woff2'); font-weight: 300 700; font-display: swap; }
-    @font-face { font-family: 'Arimo Holding'; src: url(${buttonFont}) format('woff2'); font-weight: 400 700; font-display: swap; }
+    @font-face { font-family: 'Arimo Holding'; src: url(${released ? downloadFont : buttonFont}) format('woff2'); font-weight: 400 700; font-display: swap; }
   `} />
+  {released && <script slot="head" is:inline set:html={`document.documentElement.dataset.system = (${systemOf})(navigator)`} />}
   <main>
     <div class="portrait">
       <div class="sculpture">
@@ -60,10 +65,15 @@ import GitHubMark from './GitHubMark.astro';
     </div>
     <h1>{site.name}</h1>
     <p>{site.tagline}</p>
-    {site.github ? (
-      <a href={site.github}><GitHubMark />GitHub <span aria-hidden="true">↗</span></a>
-    ) : (
+    <div class="ways">
+      {released && <a class="for-mac" href={macos}>Download for Mac <span aria-hidden="true">↓</span></a>}
+      {released && <a class="for-linux" href={linux}>Download for Linux <span aria-hidden="true">↓</span></a>}
       <a href="/docs">Read the docs <span aria-hidden="true">→</span></a>
+    </div>
+    {released && (
+      <p class="others for-mac"><a href={linux}>Download for Linux</a></p>
+      <p class="others for-linux">Also <a href={macos}>for Mac</a></p>
+      <p class="others for-any">Download for <a href={macos}>Mac</a> or <a href={linux}>Linux</a> (x86-64)</p>
     )}
   </main>
 </Base>
@@ -71,16 +81,17 @@ import GitHubMark from './GitHubMark.astro';
 <script>
   import { breathe } from './breath';
   const canvas = document.querySelector<HTMLCanvasElement>('.breath');
-  const button = document.querySelector<HTMLAnchorElement>('main > a');
-  if (button?.pathname === '/docs' && button.origin === location.origin) {
+  const ways = document.querySelector<HTMLElement>('.ways');
+  const docs = document.querySelector<HTMLAnchorElement>('.ways [href="/docs"]');
+  if (docs) {
     const prefetch = () => {
       const link = document.createElement('link');
       link.rel = 'prefetch';
       link.as = 'document';
-      link.href = button.href;
+      link.href = docs.href;
       document.head.append(link);
     };
-    button.addEventListener('mouseenter', prefetch, { once: true });
+    docs.addEventListener('mouseenter', prefetch, { once: true });
   }
   const photo = document.querySelector<HTMLImageElement>('.sculpture img');
   const pupil = document.querySelector<SVGImageElement>('.pupil');
@@ -93,7 +104,7 @@ import GitHubMark from './GitHubMark.astro';
   const lid = document.querySelector<SVGPathElement>('.eye .lid');
   const rim = document.querySelector<SVGPathElement>('.eye .rim');
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  if (canvas && button && lid && rim) {
+  if (canvas && ways && lid && rim) {
     const blink = () => {
       if (still.matches || document.hidden) return;
       const start = performance.now();
@@ -114,7 +125,7 @@ import GitHubMark from './GitHubMark.astro';
       };
       requestAnimationFrame(tick);
     };
-    breathe(canvas, button, blink);
+    breathe(canvas, ways, blink);
   }
 </script>
 
@@ -188,11 +199,11 @@ import GitHubMark from './GitHubMark.astro';
       transform-origin: 577px 570px;
       transition: translate 265ms cubic-bezier(.25, .05, .2, 1), transform 300ms cubic-bezier(.32, 0, .22, 1);
     }
-    main:has(> a[data-watched]) .glance {
+    main:has(> .ways[data-watched]) .glance {
       opacity: 1;
       transition: opacity 65ms ease-out;
     }
-    main:has(> a[data-watched]) .pupil {
+    main:has(> .ways[data-watched]) .pupil {
       translate: -5px 0;
       transform: scaleY(1.055);
       transition: translate 285ms cubic-bezier(.24, .12, .14, 1), transform 335ms cubic-bezier(.32, .04, .16, 1);
@@ -217,12 +228,18 @@ import GitHubMark from './GitHubMark.astro';
     color: #afbecb;
     font: 500 clamp(15px, 2svh, 18px) 'Space Grotesk Variable', sans-serif;
   }
-  a {
+  .ways {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: clamp(24px, 5svh, 55px);
+  }
+  .ways a {
     display: flex;
     align-items: center;
     gap: 10px;
     height: 46px;
-    margin-top: clamp(24px, 5svh, 55px);
     padding: 0 22px;
     border: 1px solid #ffffff36;
     border-radius: 32px;
@@ -233,36 +250,60 @@ import GitHubMark from './GitHubMark.astro';
     text-decoration: none;
     transition: background-color 160ms ease, border-color 160ms ease;
   }
+  .ways .for-mac, .ways .for-linux {
+    background: #c9e6ff1a;
+    border-color: #ffffff6b;
+  }
   @media (hover: hover) and (pointer: fine) {
-    a:hover {
+    .ways a:hover {
       background: #c9e6ff09;
       border-color: #c9e6ff50;
     }
   }
-  a:active {
+  .ways a:is(:active, .for-mac:active, .for-linux:active) {
     transition: background-color 100ms cubic-bezier(.23, 1, .32, 1), border-color 100ms cubic-bezier(.23, 1, .32, 1);
     background: #c9e6ff14;
     border-color: #c9e6ff70;
   }
-  a:focus-visible {
+  .ways a:is(:focus-visible, .for-mac:focus-visible, .for-linux:focus-visible) {
     transition: none;
     background: #edf3f8;
     color: #121311;
   }
   @media (prefers-reduced-motion: reduce) {
-    a, a:active { transition: none; }
+    .ways a, .ways a:is(:active, .for-mac:active, .for-linux:active) { transition: none; }
   }
-  a :global(svg) {
-    width: 18px;
-    height: 18px;
+  @media (hover: hover) and (pointer: fine) {
+    .ways .for-mac:hover, .ways .for-linux:hover {
+      background: #c9e6ff26;
+      border-color: #c9e6ff90;
+    }
+  }
+  .others {
+    margin-top: 14px;
+    text-align: center;
+    text-wrap: balance;
+    font: 400 14px/1.5 var(--font-text);
+  }
+  .others a {
+    color: inherit;
+    text-decoration-color: #afbecb70;
+    text-underline-offset: 3px;
+  }
+  main .for-mac:not(:global([data-system='mac'] *)),
+  main .for-linux:not(:global([data-system='linux'] *)),
+  :global(:is([data-system='mac'], [data-system='linux'])) .for-any {
+    display: none;
   }
   @media (max-height: 500px) {
     .portrait {
       width: 46svh;
     }
-    a {
-      height: 39px;
+    .ways {
       margin-top: 16px;
+    }
+    .ways a {
+      height: 39px;
     }
   }
 </style>

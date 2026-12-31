@@ -181,6 +181,8 @@ check does, and clicks in projects that are traps. A file that is gone has to be
    yet, so it prints the commands for it instead, and nothing more is cut or shipped until main has it.
 4. **CI makes a draft release** with every file on it. Open the download on a Mac and a Linux machine
    that never had Murdock, then press **Publish**, with *Set as the latest release* ticked. From then on every installed copy is offered it.
+5. **The site offers it** once its number is in `version` in `site/site.config.ts` and that is on main. Not before Publish:
+   a draft's files answer nobody.
 
 Each command run again carries on where it stopped. They work in any checkout, a worktree too.
 
