@@ -155,6 +155,31 @@ impl Deed {
         }
     }
 
+    /// What of the pull request is otherwise in `now`, from what to what.
+    fn what_changed(&self, now: &PullRequest) -> String {
+        let is = Self::of(now, self.act.clone());
+        let whose = |d: &Self| d.theirs.clone().unwrap_or_else(|| "you".into());
+        let head = |head: &Option<String>| {
+            head.as_deref()
+                .map_or_else(|| "no commit it names".to_string(), |h| crate::git::twelve(h).to_string())
+        };
+        let mut all = Vec::new();
+        let mut say = |differs: bool, how: String| all.extend(differs.then_some(how));
+        say(now.state != PrState::Open, "it is not open any more".into());
+        say(is.onto != self.onto, format!("it goes to {} now, not to {}", is.onto, self.onto));
+        say(is.branch != self.branch, format!("it is from {} now, not from {}", is.branch, self.branch));
+        say(is.theirs != self.theirs, format!("it is by {} now, not by {}", whose(&is), whose(self)));
+        if let (Some((at, yes, said)), Some((was_at, was_yes, was_said))) = (&is.left, &self.left) {
+            say(at != was_at, format!("it is at {} now, not at {}", head(at), head(was_at)));
+            let counted = |n: u64, what: &str, was: u64| {
+                format!("it has {n} {what}{} now, not {was}", plural(n as usize))
+            };
+            say(yes != was_yes, counted(*yes, "approval", *was_yes));
+            say(said != was_said, counted(*said, "comment", *was_said));
+        }
+        crate::text::and(&all.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+
     /// Whether the pull request is as this would leave it.
     pub fn is_done(&self, forge: &dyn Forge) -> Result<bool> {
         forge.invalidate_pr(self.pr);
@@ -169,13 +194,26 @@ impl Deed {
     /// there was nothing left to do, with the state it is in: the host may have done it itself.
     pub fn run(&self, forge: &dyn Forge, note: Option<&str>) -> Result<Option<PrState>> {
         forge.invalidate_pr(self.pr);
-        let now = forge.get_pr(self.pr)?;
+        self.run_on(forge, &forge.get_pr(self.pr)?, note)
+    }
+
+    /// The same on `now`, which was read for this.
+    pub(super) fn run_on(
+        &self,
+        forge: &dyn Forge,
+        now: &PullRequest,
+        note: Option<&str>,
+    ) -> Result<Option<PrState>> {
         let open = now.state == PrState::Open;
         match &self.act {
             Act::Move { to } if open && now.destination_branch == *to => return Ok(Some(now.state)),
             Act::Close { .. } if !open => return Ok(Some(now.state)),
-            act if !open || Self::of(&now, act.clone()) != *self => {
-                bail!(Changed(format!("{} changed on the host since this was shown", self.named())))
+            act if !open || Self::of(now, act.clone()) != *self => {
+                bail!(Changed(format!(
+                    "{} changed on the host since this was shown: {}",
+                    self.named(),
+                    self.what_changed(now)
+                )))
             }
             _ => {}
         }

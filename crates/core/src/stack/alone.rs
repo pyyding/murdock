@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
 use anyhow::Result;
 
@@ -39,9 +40,11 @@ pub(super) struct Branches<'a> {
     found: RefCell<HashSet<String>>,
     /// Commits that trunk has, as they were asked for, of those looked up in one go.
     in_trunk: HashSet<String>,
-    /// The commits of pull requests, for those that the host was asked for. None where it did not answer.
-    brought: RefCell<BTreeMap<u64, Option<Vec<String>>>>,
+    brought: Brought,
 }
+
+/// The commits of pull requests, for those that the host was asked for. None where it did not answer.
+pub(super) type Brought = Rc<RefCell<BTreeMap<u64, Option<Vec<String>>>>>;
 
 impl<'a> Branches<'a> {
     /// `go`: those that this run takes away here. `gone_there`: those that it takes away on origin.
@@ -69,8 +72,13 @@ impl<'a> Branches<'a> {
             asked: RefCell::new(prs.iter().map(|(b, p)| (b.clone(), Some(p.clone()))).collect()),
             found: RefCell::default(),
             in_trunk: HashSet::new(),
-            brought: RefCell::default(),
+            brought: Brought::default(),
         })
+    }
+
+    /// With what the host `brought` in this run already, which is not asked for again.
+    pub fn knowing(self, brought: &Brought) -> Self {
+        Self { brought: brought.clone(), ..self }
     }
 
     /// `b` stays after all, and what it has with it.

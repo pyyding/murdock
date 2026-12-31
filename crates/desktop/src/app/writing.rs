@@ -272,6 +272,7 @@ impl Main {
             stayed: c.told.as_ref().is_some_and(|t| t.stayed),
             sending: None,
             known: c.known.clone(),
+            over: matches!(c.kind, ComposerKind::Edit { .. }).then(|| c.over.clone()),
         })
     }
 
@@ -544,6 +545,7 @@ impl Main {
                 f.select(caret..caret, cx);
             });
             open.draft = d.id;
+            open.over = d.over.unwrap_or(open.over);
             open.told = match (&d.known, d.failed) {
                 (Some(_), _) => Some(Told::plain("Couldn’t confirm delivery.")),
                 (None, true) if d.stayed => Some(Told { stayed: true, ..Told::plain(STAYED) }),
@@ -1282,6 +1284,39 @@ fn chart_picture(t: &Theme, source: &str, note: impl Fn(&str) -> Div) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::detail::read::follows_writes::page_up;
+
+    /// It would go over newer words else, which nobody was shown.
+    #[gpui::test]
+    fn an_edit_put_aside_is_still_of_what_the_comment_said(cx: &mut gpui::TestAppContext) {
+        let (main, cx, _fake, id, _dir) = page_up(cx);
+        let key = DetailKey::Pr { repo: 0, id };
+        let on = Place::Edit { comment: 7 };
+        let said = |body: &str| murdock_core::forge::Comment {
+            id: 7,
+            author_is_me: true,
+            body: body.into(),
+            ..Default::default()
+        };
+        let opens = |m: &mut Main, window: &mut Window, cx: &mut Context<Main>| {
+            m.open_on(on.clone(), None, window, cx);
+        };
+        main.update_in(cx, |m, window, cx| {
+            m.settings = None;
+            m.lay_comments_on(&key, cx, |all| all.push(said("old")));
+            opens(m, window, cx);
+            m.composer.as_ref().unwrap().input.update(cx, |f, cx| f.set_text("mine", cx));
+            m.keep_draft(cx);
+            m.composer = None;
+        });
+        cx.run_until_parked();
+        main.update_in(cx, |m, window, cx| {
+            m.lay_comments_on(&key, cx, |all| *all.last_mut().unwrap() = said("newer"));
+            opens(m, window, cx);
+            let open = m.composer.as_ref().unwrap();
+            assert_eq!((open.said(cx).as_str(), open.over.as_str()), ("mine", "old"));
+        });
+    }
 
     #[test]
     fn code_is_marked_for_what_is_selected() {

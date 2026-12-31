@@ -40,6 +40,7 @@ fn draft(id: u64, body: &str) -> Draft {
         caret: 0,
         failed: false,
         stayed: false,
+        over: Some(format!("{body} before")),
         sending: None,
         known: None,
     }

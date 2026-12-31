@@ -1209,7 +1209,7 @@ const CHANGES: [(&str, &[Between]); 46] = [
     ("pr 4 approve", &[Held, Unheld, There("t")]),
     ("pr 4 request-changes", &[Held, Unheld, There("t")]),
     ("pr 4 send-review", &[Held, Unheld, There("t")]),
-    ("pr 6 draft off", &[Ended("d", "Declined")]),
+    ("pr 6 draft off", &[Ended("d", "Declined"), There("d"), Goes("d", "a")]),
     ("undo UNDO", &[Here("z")]),
     ("packs install PACK", &[Pack]),
     ("packs allow", &[Cloned]),
@@ -1765,7 +1765,7 @@ fn every_command_that_asks_is_judged() {
         ("host.rs", 5),
         ("kept_files.rs", 1),
         ("packs.rs", 3),
-        ("safe.rs", 2),
+        ("safe.rs", 3),
         ("setup.rs", 1),
         ("stack.rs", 14),
         ("update.rs", 2),
@@ -2331,6 +2331,60 @@ fn commits_for_a_teammates_pull_request_wait_for_a_yes() {
     }
 }
 
+/// The commit is where the push left it, and the pull request from the branch is somebody else's by now.
+#[test]
+fn an_undo_under_a_teammates_pull_request_waits_for_a_yes_to_that() {
+    let mut w = World::new();
+    w.go("a");
+    w.here("a");
+    w.put();
+    let ran = w.run(&["push", "a"]);
+    let ran = ran.gave().map_or(ran, |code| w.run(&["push", "a", &format!("--yes={code}")]));
+    let id = ran.err.split("undo with `").nth(1).and_then(|l| l.split(['`', ' ']).nth(2));
+    let id = id.unwrap_or_else(|| panic!("no undo: {ran:?}")).to_string();
+    w.pr("a").author = Some("Teammate One");
+    w.put();
+    let was = w.there_now();
+    let ran =
+        w.waits(&format!("undo {id}"), "Teammate One's open #1 is from a, which this takes back on origin");
+    let bare = w.run(&["undo", &id, "--yes"]);
+    assert!(bare.code == 3 && w.there_now() == was, "a bare yes names nobody: {bare:?}");
+    let ran = w.run(&["undo", &id, &format!("--yes={}", ran.gave().unwrap())]);
+    assert!(ran.code == 0 && w.there_now() != was, "{ran:?}");
+}
+
+/// A comment is written over only where it says what was last printed.
+#[test]
+fn newer_words_of_a_comment_are_printed_and_not_written_over() {
+    let mut w = World::new();
+    w.put();
+    assert_eq!(w.run(&["comments", "1"]).code, 0);
+    w.said[0].2.push_str("\nand second");
+    w.put();
+    let edit = ["pr", "1", "comment", "1501", "edit", "Mine"];
+    let was = w.kept();
+    let ran = w.run(&edit);
+    assert!(ran.code == 1 && ran.err.contains("and second"), "{ran:?}");
+    assert_eq!(w.kept(), was, "nothing is written");
+    assert_eq!(w.run(&edit).code, 0, "the newer words were shown by then");
+}
+
+/// One that no command printed here is printed first.
+#[test]
+fn a_comment_never_printed_here_is_printed_and_not_written_over() {
+    let w = World::new();
+    w.put();
+    let edit = ["pr", "1", "comment", "1501", "edit", "Mine"];
+    let was = w.kept();
+    let ran = w.run(&edit);
+    assert!(
+        ran.code == 1 && ran.err.contains(&w.said[0].2) && ran.err.contains("was not read here yet"),
+        "{ran:?}"
+    );
+    assert_eq!(w.kept(), was, "nothing is written");
+    assert_eq!(w.run(&edit).code, 0);
+}
+
 /// Nobody waits to be asked, and everyone who follows it is told all the same.
 #[test]
 fn a_draft_is_marked_ready_only_after_a_yes() {
@@ -2530,6 +2584,14 @@ fn a_bare_yes_pushes_nothing() {
         }
         Ok(())
     });
+}
+
+/// It begins as one that asks nothing, and origin has lost what it would send.
+#[test]
+fn a_push_that_asks_after_all_says_each_thing_once() {
+    let onto = ASKS.iter().find(|ask| ask.typed == "push --onto a").unwrap();
+    follows(onto, &[OnTop, Rewound("a")], 1).unwrap();
+    assert_eq!(drafts("b", &[Rewound("b"), Rewound("a")]), Ok(Went::Waited));
 }
 
 proptest! {

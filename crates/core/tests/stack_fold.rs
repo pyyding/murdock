@@ -1315,7 +1315,7 @@ fn ends_no_wait(hows: &[&str]) {
             "tracked again" => drop(track(&w.git, "alpha", "main").unwrap()),
             "retargeted" => {
                 sh(&w.work, &["branch", "low", "main"]);
-                stack::retarget(&w.git, &w.forge, "alpha", "low").unwrap();
+                stack::retarget(&w.git, &w.forge, "alpha", "low", None).unwrap();
             }
             "renamed" => {
                 let p = rename::plan(&w.git, Some(&w.forge), "alpha", "apple").unwrap();

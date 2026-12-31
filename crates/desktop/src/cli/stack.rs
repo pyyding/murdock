@@ -1164,21 +1164,27 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
         }
     }
     let asks = &planned.asks;
+    let mut first = Vec::new();
     if !shows {
         followed.iter().for_each(|f| println!("{f}"));
+        first.extend(asks.links.iter().map(|link| format!("- {}", link.title())));
+        first.extend(asks.stays.iter().map(|stays| format!("  {stays}")));
         if whole || one.is_none() {
             let along = plan::push_takes_along(git, forge, &store, &candidates)?;
-            along.iter().for_each(|note| println!("  {note}"));
+            first.extend(along.iter().map(|note| format!("  {note}")));
         }
-        asks.links.iter().for_each(|link| println!("- {}", link.title()));
-        asks.stays.iter().for_each(|stays| println!("  {stays}"));
     }
     let submitted = match one {
-        None if all => submit_all_as(git, forge, draft, asks)?,
-        None => submit_named(git, forge, &tops, draft, asks)?,
-        Some(branch) if whole => submit_stack(git, forge, branch, draft, asks)?,
-        Some(branch) => submit_onto(git, forge, (branch, onto), draft, asks)?,
+        None if all => submit_all_as(git, forge, draft, asks),
+        None => submit_named(git, forge, &tops, draft, asks),
+        Some(branch) if whole => submit_stack(git, forge, branch, draft, asks),
+        Some(branch) => submit_onto(git, forge, (branch, onto), draft, asks),
     };
+    // One that has to ask after all says these in its plan.
+    if !submitted.as_ref().is_err_and(|e| e.is::<PutsBack>()) {
+        first.iter().for_each(|line| println!("{line}"));
+    }
+    let submitted = submitted?;
     if submitted.is_empty() && submitted.stopped.is_none() {
         println!("nothing to push");
     }

@@ -21,12 +21,16 @@ use super::exact::Look;
 use super::links::{self, Link};
 use super::placed::OnHost;
 use super::plan::{Sent, To, news, title};
+use super::still::{self, Part};
 use super::{Store, shared_branches};
 use crate::flow::{Next, Report, Stopped};
 use crate::forge::{CreatePr, Forge, PrState, ProviderKind, PullRequest};
 use crate::git::journal::{self, Recording};
 use crate::git::{Git, TakenOff, twelve};
 use crate::progress;
+use crate::review::Scope;
+use crate::review::library::{Document, Library};
+use crate::review::private::Private;
 use crate::review::words::{self, Unsent};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -699,6 +703,12 @@ fn on_host(
     {
         let stays = super::told_stays(git, forge, from)
             .map_err(|e| left(&format!("opening a pull request from {to}"), e))?;
+        // Copied as it is now: the upload took a while.
+        let all = [Part::Onto, Part::Head, Part::Draft, Part::Words, Part::Asks];
+        still::read(forge, pr, &all).map_err(|e| {
+            let why = format!("{e:#}. No pull request was opened or closed");
+            Stopped::at(from, why, Next::Again)
+        })?;
         let req = CreatePr {
             source_branch: to.to_string(),
             destination_branch: pr.destination_branch.clone(),
@@ -709,26 +719,31 @@ fn on_host(
         };
         let new = progress::run(title::reopen(to), || forge.create_pr(&req))
             .map_err(|e| left(&format!("opening a pull request from {to}"), e))?;
+        copied(git, forge, new.id, pr);
         log.push(format!("#{}{OPENED}{to} onto {}", new.id, new.destination_branch));
         opened = Some(new);
     }
+    // The old one's reviewers that the new one need not show: they are kept until it is ready, or the host refused them.
+    let mut seen_to: Vec<&str> = Vec::new();
     if let (Some(pr), Some(new)) = (&plan.pr, &opened) {
         words::carry(git, forge, pr.id, (new.id, to))
             .map_err(|e| left(&format!("keeping the text that waits for #{}", pr.id), e))?;
-        log.extend(words::send_along(git, forge, new.id).into_iter().flat_map(|w| w.lines()));
-        let ids: Vec<&str> = pr.reviewers.iter().filter_map(|r| r.id.as_deref()).collect();
-        let asked = |p: &PullRequest| p.reviewers.iter().any(|r| r.id.is_some());
+        // Whom the new one does not ask yet: a run that stopped may have asked some.
+        let ids: Vec<&str> =
+            pr.reviewers.iter().filter_map(|r| r.id.as_deref()).filter(|id| !new.asks(id)).collect();
         if !ids.is_empty() && new.draft && forge.kind().tells_on_drafts() {
             // Still the old name here, and kept with it when it moves.
             let here = if plan.here_done { to } else { from };
             let new = PullRequest { source_branch: here.into(), ..new.clone() };
             super::asked::change(Some(git), forge, &new, &ids, &[])
                 .map_err(|e| left(&format!("keeping #{}'s reviewers for #{}", pr.id, new.id), e))?;
-        } else if !ids.is_empty() && !asked(new) {
+            seen_to.extend(ids);
+        } else if !ids.is_empty() {
             let done = forge
-                .set_reviewers(new.id, &ids)
+                .ask(new, &ids)
                 .map_err(|e| left(&format!("asking #{}'s reviewers on #{}", pr.id, new.id), e))?;
-            if asked(&done.pr) {
+            seen_to.extend(&ids);
+            if ids.iter().any(|id| done.pr.asks(id)) {
                 log.push(format!("#{}{ASKED_ON}{}", pr.id, new.id));
             }
             let name =
@@ -742,20 +757,53 @@ fn on_host(
         log.push(format!("#{id} ({}) now goes to {to}", moves.branch));
     }
     if let (Some(pr), Some(new)) = (&plan.pr, &opened) {
-        let now =
-            git.remote_heads("origin", &[from]).map_err(|e| left(&format!("asking origin for {from}"), e))?;
-        // One that somebody deleted since is what this does too.
-        if now.get(from).is_some_and(|at| Some(at) != plan.origin_from.as_ref()) {
-            return Err(pushed_to());
-        }
         let body = note(to, new.id);
         let said = |forge: &dyn Forge| -> Result<bool> {
             forge.invalidate_pr(pr.id);
             Ok(forge.comments(pr.id)?.iter().any(|c| c.author_is_me && c.body.contains(&body)))
         };
-        let was = said(forge)
-            .and_then(|said| plan.closes(pr).run(forge, (!said).then_some(&body)))
-            .map_err(|e| left(&format!("closing #{}", pr.id), e))?;
+        let closing = |e: anyhow::Error| left(&format!("closing #{}", pr.id), e);
+        let said = said(forge).map_err(closing)?;
+        let new_now = words::now(forge, new.id).map_err(closing)?;
+        let heads = git
+            .remote_heads("origin", &[from, to])
+            .map_err(|e| left(&format!("asking origin for {from} and {to}"), e))?;
+        // One that somebody deleted since is what this does too.
+        if heads.get(from).is_some_and(|at| Some(at) != plan.origin_from.as_ref()) {
+            return Err(pushed_to());
+        }
+        if heads.get(to) != Some(&plan.tip) {
+            let why = format!(
+                "someone changed {to} on origin while this ran, so #{} is still open; `git pull origin {to}` into {from}, \
+                 then rename it again",
+                pr.id
+            );
+            return Err(Stopped::at(from, why, Next::Again));
+        }
+        // Last, as this is the one that closes.
+        let old = words::now(forge, pr.id).map_err(closing)?;
+        // Origin was asked before, and somebody may have pushed since.
+        if old.state == PrState::Open
+            && old.source_commit.is_some()
+            && !old.is_at(plan.origin_from.as_deref())
+        {
+            return Err(pushed_to());
+        }
+        let lacks = lacks(&old, &new_now, copy_of(git, forge, new.id, pr), &seen_to);
+        if old.state == PrState::Open && !lacks.is_empty() {
+            let why = format!(
+                "#{} and #{} are not alike: {}. Both are open. Make #{} like #{} and rename it again, or decline #{} \
+                 yourself",
+                pr.id,
+                new.id,
+                crate::text::and(&lacks),
+                new.id,
+                pr.id,
+                pr.id
+            );
+            return Err(Stopped::at(from, why, Next::ByHand));
+        }
+        let was = plan.closes(pr).run_on(forge, &old, (!said).then_some(&body)).map_err(closing)?;
         if was == Some(PrState::Merged) {
             let why = format!(
                 "#{} merged while this ran, so #{} has nothing left to merge; close it",
@@ -764,6 +812,10 @@ fn on_host(
             return Err(Stopped::at(from, why, Next::ByHand));
         }
         log.push(format!("#{} declined: {body}", pr.id));
+    }
+    // Only now: until the old one is closed the two are held against each other.
+    if let Some(new) = &opened {
+        log.extend(words::send_along(git, forge, new.id).into_iter().flat_map(|w| w.lines()));
     }
     if let Some(at) = &plan.origin_from {
         // Asked again just before the old name goes, which would close what is open from it or onto it.
@@ -791,6 +843,81 @@ fn on_host(
         log.push(deleted(from));
     }
     Ok(opened.map(|p| p.id))
+}
+
+/// What an earlier pull request said as a rename opened this one in its place. What it still says of that was copied,
+/// so what this one says otherwise is a later edit of this one.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Copied {
+    of: u64,
+    onto: String,
+    draft: bool,
+    title: String,
+    description: String,
+}
+
+impl Document for Copied {
+    const DIR: &'static str = "copied-pull-requests";
+    fn parse(text: &str) -> Result<Self> {
+        Ok(serde_json::from_str(text)?)
+    }
+}
+
+impl Private for Copied {
+    fn join(&mut self, older: Self) {
+        if self.of == 0 {
+            *self = older;
+        }
+    }
+    fn texts(&mut self) -> Vec<&mut String> {
+        Vec::new()
+    }
+}
+
+fn copies(git: &Git, forge: &dyn Forge) -> Library<Copied> {
+    Library::of(git.git_common_dir(), &forge.owner())
+}
+
+/// Where this cannot be kept, a run that finishes the rename wants the two alike.
+fn copied(git: &Git, forge: &dyn Forge, new: u64, old: &PullRequest) {
+    let doc = Copied {
+        of: old.id,
+        onto: old.destination_branch.clone(),
+        draft: old.draft,
+        title: old.title.clone(),
+        description: old.written().to_string(),
+    };
+    if let Err(e) = copies(git, forge).save(&Scope::PullRequest(new), &doc) {
+        tracing::warn!(target: "murdock::stack", "what #{new} was opened with is not kept: {e:#}");
+    }
+}
+
+/// `old` as it was when `new` was opened from it.
+fn copy_of(git: &Git, forge: &dyn Forge, new: u64, old: &PullRequest) -> Option<PullRequest> {
+    let kept = copies(git, forge).load(&Scope::PullRequest(new)).ok().flatten().filter(|c| c.of == old.id)?;
+    let Copied { onto: destination_branch, draft, title, description, .. } = kept;
+    Some(PullRequest { destination_branch, draft, title, description, description_raw: None, ..old.clone() })
+}
+
+/// What of `old` the one opened in its place does not have, so that closing it would lose that.
+fn lacks(
+    old: &PullRequest,
+    new: &PullRequest,
+    copy: Option<PullRequest>,
+    seen_to: &[&str],
+) -> Vec<&'static str> {
+    let differs = |from: &PullRequest| -> Vec<_> {
+        [Part::Onto, Part::Draft, Part::Words].into_iter().flat_map(|part| part.other(old, from)).collect()
+    };
+    let mut all = differs(new);
+    if let Some(copy) = copy {
+        let since = differs(&copy);
+        all.retain(|what| since.contains(what));
+    }
+    let asks = |id: &str| new.asks(id) || seen_to.contains(&id);
+    let mut asked = old.reviewers.iter().filter_map(|r| r.id.as_deref());
+    all.extend((!asked.all(asks)).then_some("whom it asks to review it"));
+    all
 }
 
 /// The note the old pull request gets, found again by a run that finishes the rename.

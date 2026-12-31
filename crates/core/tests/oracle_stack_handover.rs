@@ -527,4 +527,7 @@ fn what_went_wrong_once_holds() {
     let rebased = case(3, Sent::Git, &[Mate::TakesOff], Lost::DeletedAndMadeAgain);
     let picked = Some(Take::Both);
     holds(&Case { mine: vec![Mine::Rebase], tracked: false, child: false, picked, ..rebased }).unwrap();
+    // The change is there still, under their words or under mine from before.
+    let added = case(1, Sent::App, &[Mate::Adds], Lost::Expired);
+    holds(&Case { mine: vec![Mine::Words], child: false, picked, ..added }).unwrap();
 }

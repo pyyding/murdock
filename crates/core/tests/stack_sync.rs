@@ -1197,6 +1197,81 @@ fn the_host_is_asked_whether_a_commit_went_in_only_where_trunk_does_not_show_it(
     }
 }
 
+/// What origin said before the pull requests were read is asked again before a branch goes by it. Others merge into
+/// trunk all day, and that keeps nothing.
+#[test]
+fn a_sync_deletes_by_what_origin_has_once_the_pull_requests_were_read() {
+    for (then, how) in [("gains", 0), ("gains", 2), ("loses", 0), ("loses", 2), ("away", 0), ("away", 2)] {
+        let m = pushed_plainly();
+        let agreed = murdock_core::stack::effect::Agreed::standing(&m.git, &m.forge, None).unwrap();
+        host_merges(&m, "alpha");
+        let origin = m.origin.clone();
+        m.forge.before_next("list_open_prs", 1, move || match then {
+            "gains" => puts_on(&origin, "main", "more"),
+            "loses" => takes_off(&origin, "main"),
+            _ => std::fs::rename(&origin, origin.with_extension("away")).unwrap(),
+        });
+        let report = match how {
+            0 => sync(&m.git, &m.forge),
+            _ => sync_after_merge(&m.git, &m.forge, &agreed, true),
+        }
+        .unwrap();
+        let kept = then != "gains";
+        assert_eq!(m.git.branch_exists("alpha"), kept, "{then} {how}: {report:?}");
+        let why = "alpha is kept: origin changed or did not answer while this ran. Sync again";
+        let left: Vec<String> = report.left.iter().map(|l| l.typed()).collect();
+        assert_eq!(left.iter().any(|l| l == why), kept, "{then} {how}: {report:?}");
+    }
+}
+
+/// Trunk is read from upstream, and the fork that pushes go to has an old one.
+#[test]
+fn a_sync_deletes_what_merged_where_the_fork_has_an_old_trunk() {
+    let m = pushed_plainly();
+    let fork = m.origin.with_file_name("fork.git");
+    sh(&m.work, &["clone", "-q", "--bare", m.origin.to_str().unwrap(), fork.to_str().unwrap()]);
+    sh(&m.work, &["config", "remote.origin.pushurl", fork.to_str().unwrap()]);
+    host_merges(&m, "alpha");
+    let report = sync(&m.git, &m.forge).unwrap();
+    assert!(!m.git.branch_exists("alpha"), "{report:?}");
+}
+
+/// One merges between the fetch of trunk and the read of the pull requests, by itself or beside one from before.
+#[test]
+fn what_merges_as_a_sync_runs_is_under_what_sat_on_it() {
+    for with_another in [true, false] {
+        let m = pushed_plainly();
+        sh(&m.work, &["checkout", "-q", "-b", "lone", "main"]);
+        adds(&m.work, "lone");
+        track(&m.git, "lone", "main").unwrap();
+        submit_up_to(&m.git, &m.forge, "lone", false, &asks_nobody(&m.git)).unwrap();
+        sh(&m.work, &["checkout", "-q", "main"]);
+        if with_another {
+            host_merges(&m, "lone");
+        }
+        let forge = std::sync::Arc::new(m.forge);
+        let (once, id) = (std::sync::Arc::new(std::sync::Once::new()), forge.pr("alpha").id);
+        for call in ["list_open_prs", "prs_for_branches"] {
+            let (once, host, origin) = (once.clone(), forge.clone(), m.origin.clone());
+            let merges = move || {
+                let head = Some(sh(&origin, &["rev-parse", "alpha"]));
+                let strategy = murdock_core::forge::MergeStrategy::Squash;
+                let how = MergeRequest { strategy, head, close_source_branch: true, ..Default::default() };
+                host.merge(id, &how).unwrap();
+            };
+            forge.before_next(call, 1, move || once.call_once(merges));
+        }
+        let report = sync(&m.git, &*forge).unwrap();
+        assert_eq!(m.git.branch_exists("lone"), !with_another, "{report:?}");
+        assert!(!m.git.branch_exists("alpha"), "{report:?}");
+        assert!(
+            sh(&m.work, &["ls-tree", "--name-only", "beta"]).lines().any(|f| f == "alpha-1"),
+            "{report:?}"
+        );
+        assert!(!report.left.iter().any(|l| l.typed().contains("Somebody took")), "{report:?}");
+    }
+}
+
 /// What merged as it is here, whichever way, needs no question more.
 #[test]
 fn an_ordinary_sync_does_not_ask_for_the_commits_of_a_pull_request() {

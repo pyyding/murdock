@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use murdock_core::forge::fake::{FakeForge, opens};
-use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState};
+use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, Reviewer};
 use murdock_core::git::fault::{Fate, during};
 use murdock_core::stack::{Store, track};
 use proptest::prelude::*;
@@ -14,6 +14,8 @@ use proptest::sample::Index;
 use super::super::support::*;
 use super::World;
 use super::history::History;
+use super::operation::Operation;
+use super::pulls::Racing;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Who {
@@ -27,6 +29,9 @@ pub enum Who {
     Agent,
 }
 
+/// Whoever [`Does::TakesOver`].
+pub const TAKES_OVER: &str = "rowan";
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Does {
     PushesTrunk,
@@ -36,6 +41,8 @@ pub enum Does {
     /// "Update branch" on the host's page: trunk is merged into it there.
     TakesTrunkIn,
     Retargets,
+    /// The same, onto another branch where it can and not onto trunk.
+    RetargetsAside,
     Declines,
     OpensOnto,
     CommitsHere,
@@ -54,6 +61,15 @@ pub enum Does {
     DropsHere,
     /// The same, and I make it again with another message.
     RewordsHere,
+    /// Mine is declined and theirs opened from the same branch, at the very same commit.
+    TakesOver,
+    /// Into a draft, or out of it.
+    Drafts,
+    /// Its title and its description.
+    Rewords,
+    AsksSomebody,
+    /// Every comment of its pull request.
+    EditsComments,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -149,6 +165,76 @@ pub fn cast() -> impl Strategy<Value = Cast> {
     })
 }
 
+/// Somebody at a pull request on the host's page, not at its commits. For a law to draw last.
+pub fn at_the_host() -> impl Strategy<Value = Option<Move>> {
+    let act = prop::sample::select(vec![
+        (Who::Teammate, Does::TakesOver),
+        (Who::Teammate, Does::Drafts),
+        (Who::Teammate, Does::Rewords),
+        (Who::Teammate, Does::AsksSomebody),
+        (Who::Host, Does::Retargets),
+    ]);
+    let call = prop::sample::select(vec![
+        "list_open_prs",
+        "get_pr",
+        "create_pr",
+        "update_pr_destination",
+        "decline",
+    ]);
+    let when = prop_oneof![
+        1 => Just(When::BeforePlan),
+        3 => Just(When::BeforePress),
+        2 => (call, 1..4usize).prop_map(|(c, n)| When::Call(c, n)),
+        2 => (0..8usize).prop_map(When::Step),
+    ];
+    let one = (act, any::<Index>(), when).prop_map(|((who, does), of, when)| Move { who, does, of, when });
+    prop::option::weighted(0.4, one)
+}
+
+type Act = (Who, Does);
+
+/// Somebody at the very pull request that `op` writes to, between what a person sees of it and the write, by what that
+/// write rests on. `None` where it writes to none.
+pub fn at_it(op: Operation) -> Option<(&'static [Act], &'static [When])> {
+    use Operation::*;
+    const MATE: Who = Who::Teammate;
+    const PUSHES: Act = (MATE, Does::Pushes);
+    const TAKES_OVER: Act = (MATE, Does::TakesOver);
+    const RETARGETS: Act = (Who::Host, Does::Retargets);
+    const ASIDE: Act = (Who::Host, Does::RetargetsAside);
+    const ASKS: Act = (MATE, Does::AsksSomebody);
+    const REWORDS: Act = (MATE, Does::Rewords);
+    const DRAFTS: Act = (MATE, Does::Drafts);
+    const SEEN: &[When] = &[When::BeforePress];
+    const PLANNED: &[When] = &[When::BeforePlan, When::BeforePress];
+    const PUSHED: &[When] = &[When::BeforePress, When::Step(0), When::Call("list_open_prs", 1)];
+    // After the look that a push begins with, and what its plan had held to that.
+    const SENT: &[When] = &[When::BeforePress, When::Step(1), When::Step(2)];
+    const REOPENED: &[When] =
+        &[When::Call("create_pr", 1), When::Call("comments", 1), When::Call("get_pr", 3), When::BeforePress];
+    const TOLD: &[When] = &[
+        When::BeforePress,
+        When::Step(0),
+        When::Call("list_open_prs", 1),
+        When::Call("get_pr", 2),
+        When::Call("get_pr", 3),
+    ];
+    Some(match op {
+        PushOver | Undo => (&[TAKES_OVER, TAKES_OVER, PUSHES], PLANNED),
+        PushBranch => (&[TAKES_OVER, TAKES_OVER, PUSHES], PUSHED),
+        Retarget => (&[ASIDE, ASIDE, TAKES_OVER], PUSHED),
+        PushUpTo => (&[RETARGETS, RETARGETS, RETARGETS, TAKES_OVER], SENT),
+        PushStack | PushNamed | PushAll => (&[RETARGETS, TAKES_OVER], PUSHED),
+        PutOn | Fold => (&[RETARGETS, TAKES_OVER, PUSHES], PUSHED),
+        Rename => (&[REWORDS, DRAFTS, ASKS, PUSHES], REOPENED),
+        Decline | DeclineStack => (&[PUSHES, PUSHES, RETARGETS, RETARGETS, TAKES_OVER], TOLD),
+        Ready => (&[PUSHES, RETARGETS, ASKS], SEEN),
+        EditComment => (&[(Who::MeElsewhere, Does::EditsComments)], SEEN),
+        MergeOne | MergeStack | Schedule => (&[PUSHES, RETARGETS], TOLD),
+        _ => return None,
+    })
+}
+
 /// How often somebody did something, in all the cases of this program.
 pub(super) static ACTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -178,9 +264,14 @@ struct Actor {
 
 impl Actor {
     fn acts(&self, n: usize, m: Move) {
+        let racing = matches!(m.when, When::Call("update_pr_destination" | "decline", _));
+        self.acts_as(n, m, if racing { Racing::Host } else { Racing::No });
+    }
+
+    fn acts_as(&self, n: usize, m: Move, racing: Racing) {
         self.history.lock().unwrap().ours();
         self.does(n, m);
-        self.history.lock().unwrap().theirs();
+        self.history.lock().unwrap().theirs_as(racing);
     }
 
     fn does(&self, n: usize, m: Move) {
@@ -220,7 +311,7 @@ impl Actor {
                     sh(&self.origin, &["commit-tree", &tree, "-p", &b, "-p", "main", "-m", "Merge main"]);
                 sh(&self.origin, &["update-ref", &format!("refs/heads/{b}"), &made]);
             }
-            Does::Retargets => {
+            Does::Retargets | Does::RetargetsAside => {
                 // The fake finds it by the name of its branch, which a stranger's may have too.
                 let Some(pr) = open
                     .filter(|_| !self.forge.all_now().iter().any(|p| p.source_branch == b && p.from_fork))
@@ -228,9 +319,10 @@ impl Actor {
                     return;
                 };
                 let onto = ["main".to_string()].into_iter().chain(self.names.iter().cloned());
-                let onto =
+                let mut onto =
                     onto.filter(|to| *to != pr.destination_branch && *to != b && there.contains_key(to));
-                let Some(to) = onto.into_iter().next() else { return };
+                let to = if m.does == Does::Retargets { onto.next() } else { onto.next_back() };
+                let Some(to) = to else { return };
                 self.forge.set_destination(&b, &to);
                 self.acts.lock().unwrap().retargeted = true;
             }
@@ -240,6 +332,37 @@ impl Actor {
                 }
                 self.forge.set_state(&b, PrState::Declined);
                 self.acts.lock().unwrap().declined = true;
+            }
+            Does::TakesOver => {
+                let Some(pr) = open.filter(|p| p.author_is_me) else { return };
+                self.forge.edits(pr.id, |p| p.state = PrState::Declined);
+                let id = self.forge.open_as(TAKES_OVER, &b, &pr.destination_branch);
+                self.forge.set_head(id, murdock_core::git::twelve(&at));
+                self.acts.lock().unwrap().declined = true;
+            }
+            Does::Drafts | Does::Rewords | Does::AsksSomebody => {
+                let Some(pr) = open else { return };
+                self.forge.edits(pr.id, |p| match m.does {
+                    Does::Drafts => p.draft = !p.draft,
+                    Does::Rewords => {
+                        p.title = format!("Not yet {n}");
+                        p.description_raw = Some(format!("Theirs {n}"));
+                    }
+                    _ => p.reviewers.push(Reviewer {
+                        id: Some("t1".into()),
+                        name: "Teammate One".into(),
+                        approved: false,
+                        changes_requested: false,
+                        asked_again: false,
+                        is_me: false,
+                        avatar: None,
+                    }),
+                });
+            }
+            Does::EditsComments => {
+                let Some(pr) = open else { return };
+                let all = self.forge.comments_of(pr.id);
+                all.iter().for_each(|c| self.forge.edits_comment(c.id, &format!("Better {n}")));
             }
             Does::OpensOnto => {
                 let name = format!("carols-{n}");
@@ -505,8 +628,11 @@ impl Scene<'_> {
             }
         }
         let (actor, mut at) = (self.actor.clone(), 0);
-        let fate = move |_: &str| {
-            steps.iter().filter(|(on, ..)| *on == at).for_each(|(_, n, m)| actor.acts(*n, *m));
+        let fate = move |step: &str| {
+            // An undo writes its record between its last look and its push.
+            let pushes = step == "record" || step.contains(" push ");
+            let racing = if pushes { Racing::Push } else { Racing::No };
+            steps.iter().filter(|(on, ..)| *on == at).for_each(|(_, n, m)| actor.acts_as(*n, *m, racing));
             at += 1;
             Fate::Go
         };

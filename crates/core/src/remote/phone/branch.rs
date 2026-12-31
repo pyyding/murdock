@@ -151,7 +151,11 @@ pub(super) fn plan(
                 Some(pr) => made.steps.push(title::retarget(pr.id, &parent)),
                 None => made.notes.push("Nothing is sent to the host".into()),
             }
-            (format!("{branch} onto {parent}"), made, Run::Retarget { parent })
+            (
+                format!("{branch} onto {parent}"),
+                made,
+                Run::Retarget { parent, shown: stack::WentTo::of(info.pr.as_ref()) },
+            )
         }
         OpKind::PushDraft => {
             let parent = info.parent.clone().ok_or_else(|| moved("it has no destination any more"))?;

@@ -549,7 +549,11 @@ fn a_fold_and_a_rename_take_it_along() {
     let plan = rename::plan(&w.git, forge, "feat-a", "feat-z").unwrap();
     let says = "The new description you wrote here goes into it";
     assert!(plan.steps().iter().any(|s| s == says), "{:?}", plan.steps());
-    rename::run(&w.git, forge, &plan, true).unwrap();
+    // The run that closes the old one does not hear of it, and the next one sends what waits.
+    w.forge.refuse_next("decline", 1, "lost");
+    assert!(rename::run(&w.git, forge, &plan, true).unwrap().stopped.is_some());
+    let plan = rename::plan(&w.git, forge, "feat-a", "feat-z").unwrap();
+    assert!(rename::run(&w.git, forge, &plan, true).unwrap().stopped.is_none());
     let new = w.forge.pr("feat-z");
     assert_eq!(new.written(), "Under its new name");
     assert_eq!(words::unsent(&w.git, &w.forge, &new).unwrap(), None);

@@ -83,12 +83,13 @@ pub(super) enum Run {
         plan: Box<merge::Plan>,
         again: bool,
     },
-    Undo(Box<Entry>),
+    Undo(Box<Entry>, Vec<stack::undo::Meets>),
     Open {
         parent: String,
     },
     Retarget {
         parent: String,
+        shown: stack::WentTo,
     },
     PutOn {
         onto: String,
@@ -338,11 +339,13 @@ fn label(Entry { what, by, .. }: &Entry) -> String {
 fn undoing(s: &Session, branch: &str) -> Result<Ready> {
     let (entry, undo) = last_write(s, branch)
         .ok_or_else(|| moved(format!("there is nothing to undo on {branch} any more")))?;
+    let git = s.git_for(branch)?;
+    let met = entry.check(&git).and_then(|()| stack::undo::meets(&git, Some(s.forge.as_ref()), &entry));
     let mut view = PlanView {
         op: OpKind::Undo,
         branch: branch.into(),
         title: label(&entry),
-        steps: entry.says(&s.git_for(branch)?),
+        steps: entry.says(&git),
         notes: vec![],
         writes: None,
         moves: None,
@@ -350,7 +353,7 @@ fn undoing(s: &Session, branch: &str) -> Result<Ready> {
         waits: None,
         ways: vec![],
         ticks: vec![],
-        blocked: entry.check(&s.git_for(branch)?).err().map(|e| format!("{e:#}")),
+        blocked: met.as_ref().err().map(|e| format!("{e:#}")),
         confirm: "Undo".into(),
         schedules: false,
         fingerprint: String::new(),
@@ -359,8 +362,10 @@ fn undoing(s: &Session, branch: &str) -> Result<Ready> {
         view.notes
             .push(note("It pushes to origin, and only if origin is still where this left it", Tone::Warn));
     }
+    let met = met.unwrap_or_default();
+    view.notes.extend(met.iter().map(|m| note(m.to_string(), Tone::Warn)));
     view.fingerprint = fingerprint(&view, &[entry.id(), serde_json::to_string(&undo)?]);
-    let run = if view.blocked.is_some() { Run::Nothing } else { Run::Undo(Box::new(entry)) };
+    let run = if view.blocked.is_some() { Run::Nothing } else { Run::Undo(Box::new(entry), met) };
     Ok(Ready {
         view,
         run,
@@ -1303,8 +1308,9 @@ pub(super) fn act(s: &Session, q: ActRequest) -> Result<(ActAnswer, Vec<u64>)> {
     };
     let (out, back) = match (git, ready.run) {
         // Taking a write back drops its record, and makes none.
-        (_, Run::Undo(it)) => {
-            let undone = Flow::run_judged(name, &q.branch, || put_back(s, &q.branch, &it), Report::outcome);
+        (_, Run::Undo(it, met)) => {
+            let undone =
+                Flow::run_judged(name, &q.branch, || put_back(s, &q.branch, &it, &met), Report::outcome);
             (undone, false)
         }
         (None, run) => (carry(None, run), false),
@@ -1382,8 +1388,9 @@ fn not_done(op: OpKind) -> &'static str {
     }
 }
 
-fn put_back(s: &Session, branch: &str, entry: &Entry) -> Result<Report> {
-    Ok(Report::ok(journal::undo(&s.git_for(branch)?, entry)?))
+/// `undoing` was made again for this very run, and asked the host what is open.
+fn put_back(s: &Session, branch: &str, entry: &Entry, met: &[stack::undo::Meets]) -> Result<Report> {
+    Ok(Report::ok(stack::undo::undo_met(&s.git_for(branch)?, entry, met)?))
 }
 
 fn carry_out(
@@ -1420,7 +1427,9 @@ fn carry_out(
             stack::new_pr(&own()?, branch, Some(&parent))?;
             Ok(Report::ok(vec![format!("{branch} goes to {parent}. It is not pushed yet")]))
         }
-        Run::Retarget { parent } => Ok(Report::ok(vec![stack::retarget(&there()?, forge, branch, &parent)?])),
+        Run::Retarget { parent, shown } => {
+            Ok(Report::ok(vec![stack::retarget(&there()?, forge, branch, &parent, Some(&shown))?]))
+        }
         Run::PutOn { onto, seen } => stack::put_on(&there()?, forge, branch, &onto, seen.as_ref()),
         Run::PushDraft { parent } => {
             Ok(pushed(stack::submit_local(&own()?, forge, branch, &parent, true, asks)?))
@@ -1450,7 +1459,7 @@ fn carry_out(
         }
         Run::CleanUp { branches } => stack::clean_up(&own()?, forge, &branches),
         Run::Decline { plan, picks, bases } => decline::run(rec, forge, &plan, picks, &bases),
-        Run::Undo(it) => put_back(s, branch, &it),
+        Run::Undo(it, met) => put_back(s, branch, &it, &met),
         Run::Schedule { id, into, request, shown } => {
             let done = merge::schedule(s.git().ok(), forge, (id, &into), &request, shown.as_ref())?;
             Ok(Report::ok(vec![done.says(id)]))
@@ -1777,10 +1786,12 @@ fn named(s: &Session, body: &str) -> String {
     crate::forge::with_handles(body, &crate::forge::named_in(body, &all))
 }
 
+const SINCE: &str = "somebody changed this since you opened it; look again";
+
 fn still(was: &str, now: &str) -> Result<()> {
-    match was.trim() == now.trim() {
+    match words::same(was, now) {
         true => Ok(()),
-        false => Err(moved("somebody changed this since you opened it; look again")),
+        false => Err(moved(SINCE)),
     }
 }
 
@@ -1814,9 +1825,13 @@ fn write_words(s: &Session, id: u64, field: stack::PrField, was: &str, text: &st
     })
 }
 
-/// Another text was written here since the one the phone showed.
+/// Another text was written, here or on the host, since the one the phone showed.
 fn moved_text(e: anyhow::Error) -> anyhow::Error {
-    if e.is::<words::WrittenSince>() { moved(format!("{e:#}")) } else { e }
+    match () {
+        () if e.is::<words::WrittenSince>() => moved(format!("{e:#}")),
+        () if e.is::<words::CommentChanged>() => moved(SINCE),
+        () => e,
+    }
 }
 
 fn waiting(s: &Session, id: u64, act: WaitingAct, texts: &[WaitingText]) -> Result<String> {
@@ -1880,10 +1895,7 @@ pub(super) fn edit(s: &Session, q: EditRequest) -> Result<Done> {
         Edit::Comment { comment, was, now } => {
             let now = filled(&now, "the comment")?;
             let is = mine(s, id, comment)?;
-            // The line that names its artifact was not shown, and stays.
-            let said = crate::forge::artifacts::without_marker(&is).unwrap_or(&is.body);
-            still(&was, said)?;
-            f.update_comment(id, comment, &format!("{}{}", named(s, now), &is.body[said.len()..]))?;
+            words::rewrite_read(f, id, is, Some(&was), &named(s, now)).map_err(moved_text)?;
             "Comment saved".into()
         }
         Edit::DeleteComment { comment } => {

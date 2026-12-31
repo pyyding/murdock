@@ -4,8 +4,8 @@ use murdock_core::brand::CLI;
 use murdock_core::git::Git;
 use murdock_core::git::journal::{self, By, Entry, Journal, Record, Recording, State, Told, Way};
 use murdock_core::git::undo::Pushed;
-use murdock_core::stack::deed::Deed;
 use murdock_core::stack::said::submodules;
+use murdock_core::stack::{deed::Deed, undo};
 use murdock_core::text::plural;
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
@@ -466,10 +466,16 @@ fn undo_one(git: &Git, args: &Args, shown: &RefCell<Option<String>>) -> Result<(
         plan.say("origin is pushed to, all or nothing, and only if it is still where that left it");
     }
     entry.check(git)?;
-    if !plan.ask(args, question)? {
+    let host = entry.pushes().then(crate::session::connect).transpose()?;
+    let forge = host.as_ref().map(|s| s.forge.as_ref());
+    let met = undo::meets(git, forge, &entry)?;
+    met.iter().for_each(|m| plan.say(m.to_string()));
+    let agreed = if met.is_empty() { plan.ask(args, question)? } else { plan.ask_by_code(args, question)? };
+    if !agreed {
         return Ok(());
     }
-    for line in journal::undo(git, &entry)? {
+    // A yes runs all of this again, so the host was asked a moment ago.
+    for line in undo::undo_met(git, &entry, &met)? {
         println!("{line}");
     }
     Ok(())

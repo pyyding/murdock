@@ -64,6 +64,8 @@ Press the **+** beside a line. For several lines, drag over them, or press one a
 
 Saved comments survive a restart. **Submit review** shows them all, takes a summary, and lets you approve or request changes in the same step. Use **Choose lines** to move a comment that no longer matches the code. The last button says what it sends, for example **Approve and send summary**. If a review stops partway through, try again to send only what remains.
 
+If a comment of yours says something else on the host by the time you save an edit, the newer text stays. You see it, and saving again replaces it. From the command line, a comment that was never printed on this computer is shown first, and the same command again saves yours.
+
 If somebody pushes before you send, nothing goes out: Murdock says who pushed, marks the new commits and asks you to choose your verdict again.
 
 **Approve** is one click when you have nothing saved. To approve with a summary or to request changes when nothing is saved, open the **⋮** menu at the top. You can request changes only on someone else’s pull request. The same menu then offers to withdraw the request. On GitLab you can approve or leave comments. Murdock cannot request changes there.

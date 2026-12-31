@@ -359,7 +359,7 @@ proptest! {
         for row in &rows {
             let offered = offers::targets(&git, &all, &row.branch).unwrap();
             for to in &known {
-                let went = retarget(&git, &forge, &row.branch, to);
+                let went = retarget(&git, &forge, &row.branch, to, None);
                 match data.is_empty() {
                     true => sh(&work, &["update-ref", "-d", "refs/murdock/data"]),
                     false => sh(&work, &["update-ref", "refs/murdock/data", &data]),

@@ -11,6 +11,7 @@ use murdock_core::forge::PrState;
 use murdock_core::forge::fake::FakeForge;
 
 use super::super::support::tips;
+use super::pulls::{Pulls, Racing};
 
 type Refs = BTreeMap<String, String>;
 
@@ -130,6 +131,7 @@ pub struct History {
     /// The branches of origin that ours moved, and all that ours wrote.
     pub moved: BTreeSet<String>,
     pub wrote: Vec<String>,
+    pub pulls: Pulls,
 }
 
 impl History {
@@ -152,6 +154,7 @@ impl History {
             lost: BTreeMap::new(),
             moved: BTreeSet::new(),
             wrote: Vec::new(),
+            pulls: Pulls::default(),
         };
         new.begins();
         new
@@ -162,6 +165,7 @@ impl History {
         for side in SIDES {
             self.there[side as usize] = There { at: self.reads(side), ..There::default() };
         }
+        self.pulls.begins(self.forge.all_now(), self.said());
         self.writes = self.forge.writes().len();
         // Of what I sent, what I dropped or made again here before is meant to go.
         let both = SIDES.map(|side| self.all(&self.there[side as usize].at));
@@ -175,9 +179,16 @@ impl History {
         }
     }
 
+    /// What each comment on the host says.
+    fn said(&self) -> BTreeMap<u64, String> {
+        let prs = self.forge.all_now().into_iter();
+        prs.flat_map(|p| self.forge.comments_of(p.id)).map(|c| (c.id, c.body)).collect()
+    }
+
     /// What ours did so far is judged, and what was taken off stays known.
     pub fn starts(&mut self) {
         (self.did, self.lost, self.raced, self.moved, self.wrote) = Default::default();
+        self.pulls.starts();
         self.was_off = self.there[Side::Origin as usize].off.clone();
     }
 
@@ -257,6 +268,7 @@ impl History {
     pub fn plans(&mut self) {
         self.there.iter_mut().for_each(|t| t.planned = t.at.clone());
         self.raced.clear();
+        self.pulls.plans();
     }
 
     /// The heads of one side, with the commits that are new there.
@@ -304,7 +316,12 @@ impl History {
 
     /// What differs since anybody last did something is somebody's, and no fault.
     pub fn theirs(&mut self) {
+        self.theirs_as(Racing::No);
+    }
+
+    pub fn theirs_as(&mut self, racing: Racing) {
         let prs = self.forge.all_now();
+        let (mut pushed, mut gone_there) = (BTreeSet::new(), BTreeSet::new());
         let merged = |b: &str| {
             let last = prs.iter().rfind(|p| p.source_branch == b && !p.from_fork);
             last.is_some_and(|p| p.state == PrState::Merged)
@@ -314,6 +331,9 @@ impl History {
             let was = std::mem::replace(&mut self.there[side as usize].at, now.clone());
             let main = self.has(now.get("main"));
             for b in changed(&was, &now) {
+                // That it is gone is no new work.
+                let of = if now.contains_key(&b) { &mut pushed } else { &mut gone_there };
+                of.extend((side == Side::Origin).then(|| b.clone()));
                 let (had, has) = (self.has(was.get(&b)), self.has(now.get(&b)));
                 let gone = had.all.iter().filter(|(key, _)| !has.all.contains_key(*key));
                 let gone: Vec<_> = gone.collect();
@@ -346,6 +366,8 @@ impl History {
                 }
             }
         }
+        self.pulls.theirs(self.forge.all_now(), (&pushed, &gone_there), racing);
+        self.pulls.they_say(self.said());
         self.writes = self.forge.writes().len();
     }
 
@@ -357,6 +379,14 @@ impl History {
         let writes = self.forge.writes();
         self.wrote.extend(writes[self.writes.min(writes.len())..].iter().cloned());
         self.writes = writes.len();
+        let origin = Side::Origin as usize;
+        let loses = |b: &String| {
+            let (had, has) = (self.has(was[origin].get(b)), self.has(now[origin].get(b)));
+            had.all.iter().any(|(key, ids)| !has.all.contains_key(key) || has.all[key] != *ids)
+        };
+        let over = changed(&was[origin], &now[origin]).into_iter().filter(|b| loses(b)).collect();
+        self.pulls.ours(self.forge.all_now(), &over);
+        self.pulls.we_say(self.said());
         if was == now {
             return;
         }

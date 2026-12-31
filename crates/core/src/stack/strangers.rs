@@ -1,5 +1,6 @@
 //! What a push would put on origin of a stranger's open pull request, one from a repository that is neither origin
-//! nor mine. A person is asked first (`docs/stacking-model.md` decision 7).
+//! nor mine. A person is asked first (`docs/stacking-model.md` decision 7). And whose open pull requests a push over
+//! origin rewrites: from the branch, or into it.
 
 use std::collections::BTreeSet;
 
@@ -13,22 +14,37 @@ use crate::git::Git;
 pub struct Theirs {
     pub pr: u64,
     who: String,
-    /// It is from a branch of that name. Else it has commits that go up.
-    named: bool,
+    how: How,
     /// How many go up, how many of those are under another address than the one here, and by whom.
     new: usize,
     others: usize,
     by: BTreeSet<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// From a branch of that name, elsewhere.
+    Named,
+    /// It has commits that go up.
+    Commits,
+    /// From this very branch, which a teammate has a pull request of.
+    From,
+    /// It goes to this branch, which is rewritten under it.
+    Onto,
+}
+
 impl std::fmt::Display for Theirs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self { pr, who, named, new, others, by } = self;
-        match named {
-            true => {
+        let Self { pr, who, how, new, others, by } = self;
+        match how {
+            How::Named => {
                 write!(f, "{who}'s open #{pr} is from a branch of that name in a repository of their own")?
             }
-            false => write!(f, "commits of {who}'s open #{pr} go to origin with it")?,
+            How::Commits => write!(f, "commits of {who}'s open #{pr} go to origin with it")?,
+            How::From => return write!(f, "{who}'s open #{pr} is from it, and gets what you push"),
+            How::Onto => {
+                return write!(f, "{who}'s open #{pr} goes into it, and may show other commits then");
+            }
         }
         let by = crate::text::and(&by.iter().map(String::as_str).collect::<Vec<_>>());
         match (new, others) {
@@ -83,20 +99,40 @@ impl Strangers {
         let me = git.my_address();
         let others: Vec<_> = new.iter().filter(|c| !c.address.eq_ignore_ascii_case(&me)).collect();
         let met = theirs.into_iter().filter_map(|p| {
-            let named = is_new && p.source_branch == branch;
+            let how = if is_new && p.source_branch == branch { How::Named } else { How::Commits };
             let under = Some(&p.destination_branch).filter(|b| stack.ancestors(branch).contains(b));
             let taken = |sha: &str| under.is_some_and(|b| git.is_ancestor(sha, b));
             let his = |has: &BTreeSet<String>| new.iter().any(|c| has.contains(&c.sha) && !taken(&c.sha));
             let has = || self.has.iter().any(|(id, has)| *id == p.id && his(has));
-            (named || has()).then(|| Theirs {
+            (how == How::Named || has()).then(|| Theirs {
                 pr: p.id,
                 who: p.author.clone(),
-                named,
+                how,
                 new: new.len(),
                 others: others.len(),
                 by: others.iter().map(|c| c.author.clone()).collect(),
             })
         });
         Ok(met.collect())
+    }
+
+    /// Somebody else's from `branch`, where it is not `known`.
+    pub fn new_from(&self, branch: &str, known: Option<u64>) -> Option<&PullRequest> {
+        self.open.iter().find(|p| !p.author_is_me && p.is_of(branch) && Some(p.id) != known)
+    }
+
+    /// Whose a push of `branch` changes. `rewrites`: origin loses commits by it. `over`: that is what was asked for.
+    pub fn rewritten(&self, branch: &str, rewrites: bool, over: bool) -> Vec<Theirs> {
+        let theirs = self.open.iter().filter(|p| !p.author_is_me);
+        let met = theirs.filter_map(|p| {
+            let how = match () {
+                () if (over || rewrites) && p.is_of(branch) => How::From,
+                () if over && rewrites && p.destination_branch == branch => How::Onto,
+                () => return None,
+            };
+            let (pr, who) = (p.id, p.author.clone());
+            Some(Theirs { pr, who, how, new: 0, others: 0, by: BTreeSet::new() })
+        });
+        met.collect()
     }
 }

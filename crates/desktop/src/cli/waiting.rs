@@ -10,7 +10,7 @@ use crate::session::Session;
 use anyhow::Result;
 use murdock_core::{
     brand::CLI,
-    forge::PullRequest,
+    forge::{Comment, PullRequest},
     review::words::{self, BOTH, Edit, Seen, Unsent, Waits, Wrote},
     stack::PrField,
 };
@@ -104,6 +104,35 @@ pub(super) fn write(s: &Session, id: u64, field: PrField, text: &str, now: bool)
         }
     }
     Ok(())
+}
+
+/// Notes which of my comments a command printed, as `printed` does. One that cannot be noted is no reason to fail.
+pub(super) fn printed_comments<'a>(s: &Session, id: u64, all: impl IntoIterator<Item = &'a Comment>) {
+    let Ok(git) = s.review_git() else { return };
+    if let Err(e) = words::printed_comments(&git, s.forge.as_ref(), id, all) {
+        tracing::warn!(target: "murdock::library", "#{id}: the comments printed are not noted: {e:#}");
+    }
+}
+
+pub(super) fn rewrite_comment(s: &Session, id: u64, comment: u64, text: &str) -> Result<Comment> {
+    let forge = s.forge.as_ref();
+    let git = s.review_git().ok();
+    let read =
+        git.as_ref().map(|g| words::last_printed_comment(g, forge, id, comment)).transpose()?.flatten();
+    let done = words::rewrite_comment(forge, id, comment, read.as_deref(), text);
+    let changed = match done {
+        Ok(c) => {
+            printed_comments(s, id, [&c]);
+            return Ok(c);
+        }
+        Err(e) => e,
+    };
+    let Some(now) = changed.downcast_ref::<words::CommentChanged>().map(|c| c.now.clone()) else {
+        return Err(changed);
+    };
+    let one = forge.comments(id)?.into_iter().find(|c| c.id == comment);
+    printed_comments(s, id, &one.map(|c| Comment { body: now, ..c }));
+    Err(changed.context(format!("[{comment}] was not saved; the same command again writes over it")))
 }
 
 pub(super) fn show(s: &Session, id: u64, as_json: bool) -> Result<()> {

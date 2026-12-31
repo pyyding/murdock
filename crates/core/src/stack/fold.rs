@@ -599,6 +599,10 @@ pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan, message: Option<&str
 
     look.while_still(branch);
     let goes = plan.sends();
+    let known = plan.moves.iter().filter(|m| goes.contains(&&*m.branch)).map(|m| (m.branch.as_str(), m.pr));
+    if let Some(who) = look.taken_over(known) {
+        bail!(Changed(format!("{branch} was not folded; nothing was changed: {who}; look again")));
+    }
     let new = |look: &Look, b: &str| look.pair(b).is_some_and(|(at, over)| over != Some(at));
     let asked = goes.iter().filter(|b| new(&look, b)).count();
     let was = look.pair(parent).and_then(|(_, over)| over.map(str::to_string));

@@ -162,7 +162,7 @@ In the app the action is the button on the pull request's page, and the first it
 
 Opening a pull request asks for confirmation, unless [agent setup](/docs/agent-setup) says finished changes go up as drafts and the push does no more than open them. An ordinary push to your open pull request does not, unless it points it elsewhere or puts back what somebody took off on origin. A push to somebody else's always asks. In a script, a command waiting for confirmation exits with code 3. Check the plan, then repeat the command with the `--yes=CODE` it printed.
 
-A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces. If your branch merged and a teammate has since pushed another one under its name, renaming yours leaves theirs alone.
+A branch only your computer has is renamed at once, and `murdock undo` with the ID it printed puts the old name back. A pushed branch asks first. Murdock needs to replace any open pull request on it. If it has an open pull request, the rename is refused until you add `--replace-pr`, and the refusal says how many approvals and comments stay on the old pull request. With it, Murdock pushes the new name and opens the pull request again from it, with the same title, description and reviewers. It points the pull requests on top at the new name, declines the old one with a note and deletes the old name, then renames the branch on your computer. If somebody edits the old pull request or pushes to it meanwhile, the rename stops before it closes anything. If a step fails, run the same command again to finish. In the app, use **Rename…** in the branch's menu. A pushed branch shows its plan first, and the button names the pull request it replaces. If your branch merged and a teammate has since pushed another one under its name, renaming yours leaves theirs alone.
 
 ## Restack
 
@@ -184,7 +184,7 @@ Decline #1 when its work should go on in #2. **Declining keeps the upper pull re
 2. Say yes. #2 changes its target on the host, and then #1 is declined. No branch is rebased or pushed.
 3. #1 gets a note that its commits go on in #2.
 
-If you changed #1 and #2 does not have the newest commits yet, nothing is declined. Restack and push #2 first. The app has a button for it and then asks again.
+If you changed #1 and #2 does not have the newest commits yet, nothing is declined. Restack and push #2 first. The app has a button for it and then asks again. The same goes for a commit that somebody pushes to #1 while #2 is moved: #1 stays open.
 
 If one of the pull requests on top is somebody else's, it moves only when you say so: tick it in the app, or repeat the command with the `--yes=CODE` it printed. `--alone` declines #1 and moves nothing else. In the app, the pull request that stood on it opens next.
 
@@ -294,7 +294,7 @@ A command that was killed halfway, or stopped by a full disk, can be undone too.
 
 One command changes a repository at a time, whichever worktree it runs in. A second one waits up to 30 seconds and says what it waits for. Commands that only look, and dry runs, never wait.
 
-Undo stops if it would lose work, for example if a teammate has pushed since. It also stops if a branch you pushed later sits on the one it would take back on origin. Undo that push first. What someone else committed in another worktree while the command ran stays as it is. A worktree that was deleted is not made again.
+Undo stops if it would lose work, for example if a teammate has pushed since. It also stops if a branch you pushed later sits on the one it would take back on origin. Undo that push first. If somebody else has an open pull request from a branch it takes back on origin, `murdock undo` names it and asks, and **Undo** in the app stops. If a pull request goes into a branch it would delete, nothing is undone until you point that one elsewhere. What someone else committed in another worktree while the command ran stays as it is. A worktree that was deleted is not made again.
 
 It cannot take back what the host was told, such as a merge, an opened pull request or a new target. Then it changes nothing, and says what was told and how to put it right by hand. `murdock undo --list` marks those.
 
@@ -309,6 +309,7 @@ Here’s what happens when you push the rewritten branches.
 - The push has a lease. Origin takes it only if the branch is still where it was when you pushed.
 - Each replaced branch is a line in the output, with the old and new commit.
 - `main`, and a branch others build on, need a separate yes.
+- `murdock push --over BRANCH` names each open pull request of somebody else from that branch or into it, and asks.
 
 ```text
 origin/count-slack-lines  99f30dc → 6d556c1, force-pushed with a lease over 1 commit (the same changes, rebased)

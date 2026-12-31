@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, bail, ensure};
 
 use super::links::Link;
+use super::still::Part;
 use super::{Back, Opened, Store, track};
 use crate::config::{Config, RepoRef};
 use crate::forge::{Forge, Member, PrState, ProviderKind, PullRequest, Unasked};
@@ -34,13 +35,16 @@ pub struct Goes {
     pub pr: Does,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Does {
     Opens,
     /// It is open and goes there already.
     Stands(u64),
-    /// It is open and is pointed there.
-    Points(u64),
+    /// It is open and is pointed there, from where it goes.
+    Points {
+        pr: u64,
+        from: String,
+    },
     /// No host has pull requests of it.
     Kept,
 }
@@ -310,7 +314,8 @@ pub fn change(
 }
 
 /// Takes `pr` out of draft, where it is one, and asks the ones `waiting` for it: those a person was
-/// shown, whose ids are `named`, or it changes nothing.
+/// shown, whose ids are `named`, or it changes nothing. `pr` as it was shown: where it has other commits by now, goes
+/// elsewhere or asks others, nobody said yes to that.
 pub fn ready(git: Option<&Recording>, forge: &dyn Forge, pr: &PullRequest, named: &[&str]) -> Result<Opened> {
     let waits = git.map_or(Ok(Vec::new()), |g| waiting(g, pr))?;
     let names = if waits.is_empty() { "nobody".into() } else { names_of(&waits) };
@@ -319,7 +324,8 @@ pub fn ready(git: Option<&Recording>, forge: &dyn Forge, pr: &PullRequest, named
         "marking #{} ready asks {names}, which is not what was shown; open it and look again",
         pr.id
     );
-    let now = if pr.draft { forge.set_draft(pr.id, false)? } else { pr.clone() };
+    let read = super::still::read(forge, pr, &[Part::Onto, Part::Head, Part::Draft, Part::Asks])?;
+    let now = if pr.draft { forge.set_draft(pr.id, false)? } else { read };
     let (Some(git), false) = (git, waits.is_empty()) else {
         return Ok(Opened { pr: now, unasked: Vec::new() });
     };

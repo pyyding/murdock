@@ -28,6 +28,9 @@ pub struct Draft {
     pub sending: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub known: Option<Vec<u64>>,
+    /// What the comment said that this is an edit of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,7 +125,7 @@ impl Private for Drafts {
                     Place::Held { body, .. } => Some(body),
                     _ => None,
                 };
-                std::iter::once(&mut d.body).chain(held)
+                std::iter::once(&mut d.body).chain(held).chain(&mut d.over)
             })
             .collect()
     }
@@ -150,6 +153,7 @@ mod tests {
             caret: body.len(),
             failed: false,
             stayed: false,
+            over: None,
             sending: None,
             known: None,
         }

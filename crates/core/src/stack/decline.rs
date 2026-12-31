@@ -697,7 +697,10 @@ pub fn run(
         // The question named its commits.
         forge.invalidate_pr(id);
         let now = forge.get_pr(id)?;
-        if now.state != PrState::Open || now.source_commit != shown.head {
+        if now.state != PrState::Open
+            || now.source_commit != shown.head
+            || now.destination_branch != shown.onto
+        {
             bail!(changed());
         }
         return match declined(forge, id, &Words::of(shown)) {
@@ -758,6 +761,10 @@ pub fn run(
     if !wrong.is_empty() {
         return Ok(stopped(id, log, format!("it is still open, as {}", wrong.join(", and "))));
     }
+    let since = moved_since(git.map(|g| &**g), forge, &now, &done);
+    if let Some(why) = since.unwrap_or_else(|e| Some(format!("what it has now could not be read: {e:#}"))) {
+        return Ok(stopped(id, log, format!("it is still open, as {why}")));
+    }
     let words = Words { note: gone_on(&now, forge), ..Words::of(&now) };
     let untold = match declined(forge, id, &words) {
         Ok(untold) => untold,
@@ -787,6 +794,54 @@ pub fn run(
         }
     }
     Ok(taken.told(Report::ok(log)))
+}
+
+/// Why it is not what the ones that stood on it were moved for any more: somebody pushed, or pointed it elsewhere, as they
+/// were moved. The host is asked for the declined one, and origin once for all of them.
+fn moved_since(git: Option<&Git>, forge: &dyn Forge, now: &Plan, went: &[&Goes]) -> Result<Option<String>> {
+    let (id, branch) = (now.pr, now.branch.as_str());
+    let own = now.stack.iter().find(|one| one.pr == id);
+    // Not every host says it with the pull request; `One` has it from origin then.
+    let head = now.head.as_deref().or(own.and_then(One::head));
+    let again = format!("Look at #{id}, then decline it again");
+    let more =
+        || format!("somebody pushed to {branch} meanwhile, which no other pull request may have. {again}");
+    let same = |a: Option<&str>, b: &str| a.is_some_and(|a| crate::git::same_commit(a, b));
+    forge.invalidate_pr(id);
+    let pr = forge.get_pr(id)?;
+    if pr.state != PrState::Open {
+        return Ok(None);
+    }
+    if head.is_some() && pr.source_commit.is_some() && !pr.is_at(head) {
+        return Ok(Some(more()));
+    }
+    if pr.destination_branch != now.onto {
+        return Ok(Some(format!("somebody pointed it at {} meanwhile. {again}", pr.destination_branch)));
+    }
+    let git = git.filter(|_| !went.is_empty() || !now.local.is_empty());
+    let (Some(git), Some(head)) = (git, head) else { return Ok(None) };
+    let on: Vec<&One> = now.near.iter().filter(|one| went.iter().any(|g| g.deed.pr == one.pr)).collect();
+    let names: Vec<&str> = on.iter().filter_map(|one| one.on_origin()).chain([branch]).collect();
+    let heads = git.remote_heads("origin", &names)?;
+    let at = |b: &str| heads.get(b).map(String::as_str);
+    // One that somebody deleted has nothing more.
+    if at(branch).is_some() && !same(at(branch), head) {
+        return Ok(Some(more()));
+    }
+    for one in on {
+        let (Some(b), Some(was)) = (one.on_origin(), one.head()) else { continue };
+        let Some(is) = at(b).filter(|is| !same(Some(is), was)) else { continue };
+        if !git.has_commit(is) {
+            git.fetch_commits("origin", &[b])?;
+        }
+        if !git.is_ancestor(&git.rev_parse(was)?, is) {
+            return Ok(Some(format!(
+                "somebody rewrote {b} meanwhile, and {} may not have its commits any more. {again}",
+                one.named()
+            )));
+        }
+    }
+    Ok(None)
 }
 
 const GOES_ON: &str = "Declined. Its commits go on in ";

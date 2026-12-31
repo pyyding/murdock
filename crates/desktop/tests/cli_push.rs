@@ -598,7 +598,16 @@ fn a_push_before_the_yes_stops_the_whole_merge_and_shows_the_plan_as_it_is_now()
     let (code, said) = w.hosted(&["merge", "c", &format!("--yes={first}")]);
     assert_eq!(code, Some(3), "{said}");
     assert_ne!(yes(&said), first, "{said}");
-    assert!(said.contains("Nothing was merged: Mate pushed to #2. This is the plan now:"), "{said}");
+    assert!(said.contains("is not the code of this plan, as it is now"), "{said}");
+    assert!(said.contains("stops at b: the pull request head differs from this checkout"), "{said}");
+    assert_eq!(w.on_origin(), was, "{said}");
+
+    // The host named the commit; origin says whose it is, and that plan is another once more.
+    let (code, said) = w.hosted(&["merge", "c", "--yes"]);
+    assert!(
+        code == Some(3) && said.contains("Nothing was merged: Mate pushed to b. This is the plan now:"),
+        "{said}"
+    );
     assert_eq!(w.on_origin(), was, "{said}");
 
     let (code, said) = w.hosted(&["merge", "c", "--yes"]);

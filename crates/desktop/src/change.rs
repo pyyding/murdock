@@ -4161,6 +4161,7 @@ pub(crate) mod tests {
             caret: 0,
             failed: false,
             stayed: false,
+            over: None,
             sending: None,
             known: None,
         }

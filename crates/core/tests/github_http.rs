@@ -328,6 +328,37 @@ fn what_a_review_says_is_answered_on_the_change_and_not_deleted() {
     gh.comment(Posting::for_a_test(), 7, "Thanks", &CommentOn::Reply(9)).unwrap_err();
 }
 
+/// The address of a comment does not say whose it is, so one of another pull request would be written over.
+#[test]
+fn a_comment_of_another_pull_request_is_not_edited() {
+    let (line, talk) = ("/repos/acme/widgets/pulls/comments", "/repos/acme/widgets/issues/comments");
+    let says = |id: u64, of: &str| format!(r#"{{"id":{id},"body":"Old",{of}}}"#);
+    let on = |n: u64| format!(r#""pull_request_url":"https://api.github.com/repos/acme/widgets/pulls/{n}""#);
+    let at = |n: u64| format!(r#""issue_url":"https://api.github.com/repos/acme/widgets/issues/{n}""#);
+    let server = serve(move |_| {
+        vec![
+            route("GET", format!("{line}/1"), 200, says(1, &on(7))),
+            route("PATCH", format!("{line}/1"), 200, says(1, &on(7))),
+            route("GET", format!("{line}/2"), 200, says(2, &on(8))),
+            route("GET", format!("{line}/3"), 404, "{}"),
+            route("GET", format!("{talk}/3"), 200, says(3, &at(7))),
+            route("PATCH", format!("{talk}/3"), 200, says(3, &at(7))),
+            route("GET", format!("{line}/4"), 404, "{}"),
+            route("GET", format!("{talk}/4"), 200, says(4, &at(77))),
+            route("GET", format!("{line}/5"), 404, "{}"),
+            route("GET", format!("{talk}/5"), 404, "{}"),
+            route("PUT", "/repos/acme/widgets/pulls/7/reviews/5", 200, says(5, r#""state":"COMMENTED""#)),
+        ]
+    });
+    let gh = client(&server);
+    for id in [1, 3, 5] {
+        assert_eq!(gh.update_comment(7, id, "New").unwrap().id, id);
+    }
+    for id in [2, 4] {
+        assert!(gh.update_comment(7, id, "New").unwrap_err().to_string().contains("not on #7"), "{id}");
+    }
+}
+
 /// #7 before and after its merge, from `head`.
 fn merging(head: Option<&str>) -> (String, String) {
     let mut pr: serde_json::Value = serde_json::from_str(PR).unwrap();

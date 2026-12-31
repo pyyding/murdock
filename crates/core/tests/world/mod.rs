@@ -11,6 +11,7 @@ pub mod history;
 pub mod judge;
 pub mod operation;
 pub mod press;
+pub mod pulls;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

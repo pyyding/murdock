@@ -291,8 +291,8 @@ fn a_branch_goes_where_its_pull_request_is_though_that_left_origin() {
     let (_t, work, git, forge) = pushed(HOST);
     cut(&work, &git, "other", "main");
     forge.set_destination("feat-b", "other");
-    assert!(retarget(&git, &forge, "feat-a", "other").is_err(), "the host has no such branch");
-    retarget(&git, &forge, "feat-b", "other").unwrap();
+    assert!(retarget(&git, &forge, "feat-a", "other", None).is_err(), "the host has no such branch");
+    retarget(&git, &forge, "feat-b", "other", None).unwrap();
     assert_eq!(parent(&git, "feat-b"), "other");
 }
 

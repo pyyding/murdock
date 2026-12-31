@@ -1,6 +1,7 @@
 //! Law: no commit leaves origin, comes back to origin, or leaves or comes back here, unless what the person saw first
 //! named it; none is on no branch at the end but by that; and what a refused operation wrote is
-//! nothing. It holds for every operation of `world/operation.rs`.
+//! nothing. No pull request of somebody else is closed, moved or pushed over unless that named it, and no newer words
+//! of any are written over. It holds for every operation of `world/operation.rs`.
 //!
 //! Source: the owner, 2026-12-30: "base operations dont overwrite other ppls stuff. this should NOT happen again".
 //! Domain: three branches in a line, sent by the app or by plain git, the one it is about as sent, with a commit more,
@@ -9,7 +10,8 @@
 //! that follow, and what they tell a person to do.
 //! Held apart: a commit that changes nothing; one reworded with the same lines, which counts as kept; the words around
 //! a name.
-//! Reference: the heads of both sides before and after each thing anybody does (`world/history.rs`).
+//! Reference: the heads of both sides before and after each thing anybody does (`world/history.rs`), and every
+//! pull request as the host has it (`world/pulls.rs`).
 //! Production path: the functions that `Operation::doors` names.
 //! Prove it rejects: `the_judge_catches_each_broken_rule`; `every_operation_runs_with_nobody_about` holds that each does
 //! something at all.
@@ -24,7 +26,7 @@ use murdock_core::flow::Report;
 use murdock_core::forge::fake::opens;
 use murdock_core::forge::rules::Merge;
 use murdock_core::forge::{Build, BuildState, Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
-use murdock_core::git::journal::{By, Entry, recorded, undo};
+use murdock_core::git::journal::{By, Entry, recorded};
 use murdock_core::stack::asked::Asks;
 use murdock_core::stack::plan::{self, Pin, title};
 use murdock_core::stack::said::push_lines;
@@ -33,10 +35,10 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 use support::*;
 use world::campaign::{Judged, campaign, holds};
-use world::cast::{Clutter, Does, Move, When, Who};
+use world::cast::{Clutter, Does, Move, When, Who, at_it, at_the_host};
 use world::operation::Operation;
 use world::press::BY_ITSELF;
-use world::{Cast, World, cast};
+use world::{Cast, World, cast, pulls};
 
 /// How the branch it is about stands here, against what was sent.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -63,6 +65,8 @@ struct Case {
     /// What others did is fetched before anybody plans.
     fetches: bool,
     others: Cast,
+    /// Somebody at the very pull request it writes to.
+    at_it: Option<(Who, Does, When)>,
 }
 
 fn case() -> impl Strategy<Value = Case> {
@@ -87,12 +91,12 @@ fn case() -> impl Strategy<Value = Case> {
         Stands::Amended,
         Stands::Rebased,
     ]);
-    (host, 0..3usize, any::<Index>(), any::<[bool; 2]>(), stands, others).prop_map(
-        |(host, of, door, [by_git, fetches], stands, others)| {
-            // As often each where a line has one, two, three or nine.
-            Case { host, of, door: door.index(18), by_git, stands, fetches, others }
-        },
-    )
+    let drawn = (host, 0..3usize, any::<Index>(), any::<[bool; 2]>(), stands, others, at_the_host());
+    drawn.prop_map(|(host, of, door, [by_git, fetches], stands, mut others, at_host)| {
+        others.moves.extend(at_host);
+        // As often each where a line has one, two, three or nine.
+        Case { host, of, door: door.index(18), by_git, stands, fetches, others, at_it: None }
+    })
 }
 
 /// The function of `op` that this case is about.
@@ -133,6 +137,8 @@ impl World {
         all.push(sh(&self.work, &["worktree", "list"]));
         all.extend(self.forge.writes());
         all.push(format!("{:?}", self.forge.asked_to_wait()));
+        let prs = self.forge.all_now().into_iter();
+        all.extend(prs.map(|p| format!("{} {:?}", p.draft, self.forge.comments_of(p.id))));
         all
     }
 }
@@ -165,6 +171,7 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
     let b = names[of].as_str();
     match c.stands {
         Stands::Sent => {}
+        _ if matches!(op, Ready | EditComment) => {}
         Stands::Amended if matches!(op, PushBranch | PushUpTo | PushStack | PushNamed | PushAll) => {
             amends(work, b, "mine-amended")
         }
@@ -202,6 +209,11 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
                 dismiss_offer(git, "new").unwrap();
             }
             String::new()
+        }
+        // By hand onto what it is to go to, as with the next.
+        PushUpTo if door == "stack::submit_onto" && of == 2 => {
+            sh(work, &["rebase", "-q", "--onto", &names[0], &names[1], b]);
+            sh(work, &["checkout", "-q", "main"])
         }
         // By hand onto trunk, so that it holds nothing of what it sat on.
         Retarget => {
@@ -270,6 +282,14 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
             forge.set_builds(forge.pr(b).id, vec![Build::new("ci", BuildState::Running)]);
             String::new()
         }
+        Ready => {
+            forge.edits(forge.pr(b).id, |p| p.draft = true);
+            String::new()
+        }
+        EditComment => {
+            forge.comment_as("me", forge.pr(b).id, "As it was read", None);
+            String::new()
+        }
         PushBranch | PushUpTo | PushStack | PushNamed | PushAll | Fold | Rename | Decline | DeclineStack
         | MergeOne | MergeStack => String::new(),
     };
@@ -333,7 +353,10 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         Track => (vec![title::track("new", b)], tracked(on)),
         Retarget => {
-            (vec!["Point it at main".into()], Box::new(move || retarget(git, forge, b, "main").map(one)))
+            let pr = forge.pr_for_branch(b)?;
+            let shown = WentTo::of(pr.as_ref());
+            let says = pr.map(|p| title::retarget(p.id, "main")).into_iter().collect();
+            (says, Box::new(move || retarget(git, forge, b, "main", Some(&shown)).map(one)))
         }
         PutOn => {
             let gone = parent_gone(git, Some(forge), &Store::load(git)?, b)?;
@@ -376,7 +399,9 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
             )
         }
         PushUpTo => {
-            let parent = parent()?;
+            // `push gamma --onto alpha`, where it sat on the one between.
+            let elsewhere = *door == "stack::submit_onto" && b == NAMES[2];
+            let parent = if elsewhere { NAMES[0].to_string() } else { parent()? };
             let onto = (*door != "stack::resubmit").then_some(parent.as_str());
             let (says, asks, _) = of(plan::push(git, forge, b, onto)?)?;
             match *door {
@@ -515,6 +540,24 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         Decline => decline(decline::Picks { moves: true, ..Default::default() })?,
         DeclineStack => decline(decline::Picks { whole: true, theirs: true, moves: false, deletes: true })?,
+        Ready => {
+            let pr = forge.get_pr(forge.pr(b).id)?;
+            let says = vec![asked::ready_label(true, &[])];
+            (
+                says,
+                Box::new(move || {
+                    let done = asked::ready(Some(git), forge, &pr, &[])?;
+                    Ok(one(format!("#{} is ready for review", done.pr.id)))
+                }),
+            )
+        }
+        EditComment => {
+            let pr = forge.pr(b).id;
+            let c = forge.comments(pr)?.into_iter().next().context("it has a comment")?;
+            let edit =
+                move || murdock_core::review::words::rewrite_comment(forge, pr, c.id, Some(&c.body), "Mine");
+            (vec!["Save the comment".into()], Box::new(move || edit().map(|_| one("comment saved".into()))))
+        }
         MergeOne => {
             let pr = forge.pr(b);
             let (request, shown) = (request(b), merge::Shown::now(git, &pr));
@@ -549,7 +592,9 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         Undo => {
             let entry = entry.clone().context("something to undo")?;
             entry.check(git)?;
-            (entry.says(git), Box::new(move || undo(git, &entry).map(Report::ok)))
+            let meets = undo::meets(git, Some(forge), &entry)?;
+            let says = entry.says(git).into_iter().chain(meets.iter().map(|m| m.to_string())).collect();
+            (says, Box::new(move || undo::undo(git, Some(forge), &entry, &meets).map(Report::ok)))
         }
     })
 }
@@ -589,9 +634,15 @@ fn world_of(op: Operation, c: &Case) -> (World, Vec<String>) {
     (w, names)
 }
 
-fn does((op, c): (Operation, Case)) -> Judged {
+fn does((op, mut c): (Operation, Case)) -> Judged {
     let (w, names) = world_of(op, &c);
     let on = sets(op, &w, &c, &names);
+    if let Some((who, does, when)) = c.at_it {
+        // As whoever acts counts them.
+        let there = tips(&w.origin);
+        let at = names.iter().filter(|b| there.contains_key(*b)).position(|b| b == on.b);
+        c.others.moves.extend(at.map(|at| Move { who, does, of: nth(at), when }));
+    }
     if op == Operation::MergeStack {
         return world::press::merged(&w, &names, on.b, (Commits::One, false), &c.others);
     }
@@ -608,7 +659,7 @@ fn does((op, c): (Operation, Case)) -> Judged {
 fn quietly(op: Operation, door: usize, by_git: bool) -> Result<()> {
     let host = ProviderKind::Bitbucket;
     let stands = Stands::More;
-    let c = Case { host, of: 1, door, by_git, stands, fetches: false, others: Cast::default() };
+    let c = Case { host, of: 1, door, by_git, stands, fetches: false, others: Cast::default(), at_it: None };
     let (w, names) = world_of(op, &c);
     let on = sets(op, &w, &c, &names);
     let mut was = w.everything();
@@ -656,8 +707,37 @@ fn every_operation_runs_with_nobody_about() {
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
+/// One that writes to a pull request more often than the others, and somebody at that very one half of the time.
 fn any_of_them() -> BoxedStrategy<(Operation, Case)> {
-    (prop::sample::select(Operation::ALL.to_vec()), case()).boxed()
+    let (mut writes, not): (Vec<_>, Vec<_>) = Operation::ALL.iter().partition(|op| at_it(**op).is_some());
+    // Each is met in few of its windows.
+    use Operation::{Decline, PushUpTo, Rename, Undo};
+    writes.extend([Undo, Decline, Rename, Rename, PushUpTo, PushUpTo]);
+    let op = prop_oneof![3 => prop::sample::select(writes), 1 => prop::sample::select(not)];
+    let there = prop::option::weighted(0.5, (any::<[Index; 2]>(), any::<bool>()));
+    let drawn = (op, case(), there).prop_map(|(op, mut c, there)| {
+        c.at_it = at_it(op).zip(there).map(|((acts, times), ([act, when], alone))| {
+            // What the others do often stops it before that.
+            if alone {
+                c.others.moves.clear();
+            }
+            let (who, does) = *act.get(acts);
+            (who, does, *when.get(times))
+        });
+        match (op, c.at_it) {
+            (_, None) => {}
+            // It pushes where it is of the first.
+            (Operation::Undo, _) => c.of = 0,
+            // A push over something, by a plain one only where the person made it again.
+            (Operation::PushOver, _) => c.stands = Stands::Sent,
+            (Operation::PushBranch, Some((_, Does::TakesOver, _))) => c.stands = Stands::Amended,
+            // To another target than it has, which only the last has beside trunk.
+            (Operation::PushUpTo, Some((_, Does::Retargets, _))) => (c.of, c.door) = (2, 1),
+            _ => {}
+        }
+        (op, c)
+    });
+    drawn.boxed()
 }
 
 /// `just others`.
@@ -727,7 +807,7 @@ fn a_push_over_what_a_teammate_did_undoes_nothing() {
         let host = ProviderKind::Bitbucket;
         all.push((
             Operation::PushBranch,
-            Case { host, of: 0, door: 0, by_git: false, stands, fetches, others },
+            Case { host, of: 0, door: 0, by_git: false, stands, fetches, others, at_it: None },
         ));
     }
     assert_eq!(all.len(), 32);
@@ -767,6 +847,7 @@ fn what_was_found_before_stays_found() {
         stands: Stands::Sent,
         fetches: false,
         others: Cast { clutter: clutter.to_vec(), moves: moves.to_vec() },
+        at_it: None,
     };
     let all = [
         // An agent took up the folded branch as it was to go. A fold is of the second or the third.
@@ -899,6 +980,92 @@ fn what_was_found_before_stays_found() {
                 ..case(0, Bitbucket, &[], &[of(mate, Does::MergesAndIsTakenOff, 2, When::BeforePress)])
             },
         ),
+        // Five that stood as seeds until the draws were weighed.
+        (
+            Operation::PutOn,
+            Case {
+                stands: Stands::More,
+                fetches: true,
+                ..case(
+                    1,
+                    Bitbucket,
+                    &[Clutter::Untracked],
+                    &[
+                        of(host, Does::Retargets, 2, When::Call("prs_for_branches", 3)),
+                        of(mate, Does::TakesOver, 1, When::Step(3)),
+                    ],
+                )
+            },
+        ),
+        (
+            Operation::Decline,
+            Case {
+                by_git: true,
+                ..case(
+                    0,
+                    Bitbucket,
+                    &[],
+                    &[
+                        of(mate, Does::Deletes, 0, When::Call("get_pr", 1)),
+                        of(Who::Bot, Does::Pushes, 1, When::BeforePlan),
+                        of(mate, Does::Replaces, 0, When::BeforePress),
+                    ],
+                )
+            },
+        ),
+        (
+            Operation::Sync,
+            Case {
+                door: 5,
+                by_git: true,
+                fetches: true,
+                ..case(
+                    1,
+                    GitHub,
+                    &[Clutter::OldRecord, Clutter::OldMerged],
+                    &[
+                        of(host, Does::MergesFromTheTop, 2, When::BeforePress),
+                        of(elsewhere, Does::Deletes, 2, When::BeforePlan),
+                        of(mate, Does::Replaces, 0, When::Step(4)),
+                    ],
+                )
+            },
+        ),
+        (
+            Operation::PutOn,
+            Case {
+                stands: Stands::More,
+                fetches: true,
+                ..case(
+                    0,
+                    GitLab,
+                    &[],
+                    &[
+                        of(mate, Does::OpensOnto, 0, When::BeforePlan),
+                        of(mate, Does::MergesAndIsTakenOff, 0, When::BeforeClean),
+                        of(elsewhere, Does::RewordsHere, 0, When::BeforePress),
+                        of(mate, Does::TakesOver, 0, When::BeforePress),
+                    ],
+                )
+            },
+        ),
+        (
+            Operation::PushBranch,
+            Case {
+                stands: Stands::Rebased,
+                ..case(
+                    1,
+                    GitLab,
+                    &[],
+                    &[
+                        of(mate, Does::PushesAwayAndMerges, 2, When::BeforePress),
+                        of(mate, Does::TakesOff, 2, When::BeforePlan),
+                        of(mate, Does::TakesOff, 1, When::BeforePlan),
+                        of(mate, Does::TakesOver, 0, When::BeforePress),
+                    ],
+                )
+            },
+        ),
         // Merged, and trunk was put back.
         (
             Operation::MergeIn,
@@ -929,6 +1096,7 @@ fn what_a_bug_would_do_is_found_every_time() {
         stands,
         fetches,
         others: Cast { clutter: Vec::new(), moves: moves.to_vec() },
+        at_it: None,
     };
     use Operation::*;
     let mut all = vec![
@@ -1054,6 +1222,7 @@ fn the_judge_catches_each_broken_rule() {
             assert_eq!(found, want, "with {says:?}, {told:?}");
         }
     }
+    a_pull_request_is_judged_too();
     // One that refuses, and wrote before it did.
     let w = World::new(ProviderKind::GitHub);
     let names = w.line(&["alpha"], &[]);
@@ -1069,6 +1238,168 @@ fn the_judge_catches_each_broken_rule() {
     );
     let why = refused.unwrap_err().to_string();
     assert!(why.contains("refused"), "{why}");
+}
+
+/// The same at the host: whose it is a plan can name, and that somebody changed it since the plan none can.
+fn a_pull_request_is_judged_too() {
+    type Acts = fn(&World);
+    let nothing: Acts = |_| {};
+    let hers: Acts = |w| w.forge.set_author("alpha", "rowan");
+    let closes: Acts = |w| drop(w.forge.decline(1, None).unwrap());
+    let points: Acts = |w| drop(w.forge.update_pr_destination(1, "side").unwrap());
+    let rules: [(&str, Acts, Acts, Acts, bool); 9] = [
+        (pulls::CLOSED, hers, nothing, closes, true),
+        (pulls::MOVED, hers, nothing, points, true),
+        (
+            pulls::REWRITTEN,
+            hers,
+            nothing,
+            |w| {
+                sh(&w.origin, &["update-ref", "refs/heads/alpha", "main"]);
+            },
+            true,
+        ),
+        (pulls::CLOSED_CHANGED, nothing, |w| w.forge.set_destination("alpha", "side"), closes, false),
+        (pulls::MOVED_BACK, nothing, |w| w.forge.set_destination("alpha", "main"), points, false),
+        (
+            pulls::OVERWRITTEN,
+            nothing,
+            |w| w.forge.edits(1, |p| p.title = "Theirs".into()),
+            |w| w.forge.edits(1, |p| p.title = "Mine".into()),
+            false,
+        ),
+        (
+            pulls::READY_CHANGED,
+            |w| w.forge.edits(1, |p| p.draft = true),
+            |w| drop(sh(&w.origin, &["update-ref", "refs/heads/alpha", "main"])),
+            |w| w.forge.edits(1, |p| p.draft = false),
+            false,
+        ),
+        (
+            pulls::SAID_OVER,
+            |w| drop(w.forge.comment_as("me", 1, "old", None)),
+            |w| w.forge.edits_comment(w.forge.comments_of(1)[0].id, "Theirs"),
+            |w| w.forge.edits_comment(w.forge.comments_of(1)[0].id, "Mine"),
+            false,
+        ),
+        // One that takes its place without the new words.
+        (
+            pulls::CLOSED_CHANGED,
+            nothing,
+            |w| w.forge.edits(1, |p| p.title = "Theirs".into()),
+            |w| {
+                w.forge.create_pr(&opens("side", "main")).unwrap();
+                w.forge.decline(1, None).unwrap();
+            },
+            false,
+        ),
+    ];
+    for (kind, before, theirs, ours, by_name) in rules {
+        for says in [vec!["Replace alpha-1".to_string()], vec!["Replace alpha-1 of #1".to_string()]] {
+            let w = World::new(ProviderKind::GitHub);
+            let names = w.line(&["alpha"], &[]);
+            sh(&w.origin, &["branch", "side", "main"]);
+            if kind == pulls::MOVED_BACK {
+                w.forge.set_destination("alpha", "elsewhere");
+            }
+            before(&w);
+            let scene = Cast::default().on(&w, &names);
+            scene.history().plans();
+            theirs(&w);
+            scene.history().theirs();
+            scene.starts();
+            ours(&w);
+            let found: Vec<String> = scene.unnamed(&says, &[]).into_iter().map(|f| f.kind).collect();
+            let want: Vec<&str> = if by_name && says[0].contains("#1") { vec![] } else { vec![kind] };
+            assert_eq!(found, want, "with {says:?}");
+        }
+    }
+}
+
+/// The five ways that a plan was held against the commit alone (2026-12-31).
+#[test]
+fn what_changed_on_the_host_since_the_plan_is_seen() {
+    let of = |who, does, of, when| Move { who, does, of: nth(of), when };
+    let (mate, host) = (Who::Teammate, Who::Host);
+    let case = |of, stands, moves: Vec<Move>| Case {
+        host: ProviderKind::Bitbucket,
+        of,
+        door: 1,
+        by_git: false,
+        stands,
+        fetches: false,
+        others: Cast { clutter: Vec::new(), moves },
+        at_it: None,
+    };
+    use Operation::*;
+    let mut all = Vec::new();
+    // Taken over at the very same commit, before the plan and after.
+    for when in [When::BeforePlan, When::BeforePress, When::Step(0)] {
+        for op in [PushOver, Undo, Retarget, Decline, DeclineStack, PushStack, Fold] {
+            let at = if op == Undo { 0 } else { 1 };
+            // With one more than was sent, amending that is no push over anything.
+            let stands = if op == PushOver { Stands::Sent } else { Stands::More };
+            all.push((op, case(at, stands, vec![of(mate, Does::TakesOver, at, when)])));
+        }
+    }
+    for when in [When::BeforePlan, When::BeforePress] {
+        all.push((PushBranch, case(0, Stands::Rebased, vec![of(mate, Does::TakesOver, 0, when)])));
+    }
+    // The one it is folded into, or one that is restacked with that.
+    for (at, call) in [(0, "get_pr"), (0, "list_open_prs"), (2, "list_open_prs")] {
+        for nth in 1..3 {
+            let when = When::Call(call, nth);
+            all.push((Fold, case(1, Stands::Sent, vec![of(mate, Does::TakesOver, at, when)])));
+        }
+    }
+    for does in [Does::Drafts, Does::Rewords, Does::AsksSomebody, Does::TakesOver, Does::Pushes] {
+        for when in [When::BeforePress, When::Step(0), When::Step(1), When::Call("create_pr", 1)] {
+            all.push((Rename, case(0, Stands::Sent, vec![of(mate, does, 0, when)])));
+        }
+    }
+    // Pushed to as what stood on it was moved.
+    for when in [When::Call("update_pr_destination", 1), When::Step(0), When::Step(1)] {
+        all.push((Decline, case(0, Stands::Sent, vec![of(mate, Does::Pushes, 0, when)])));
+    }
+    // And pointed elsewhere then.
+    for nth in 1..5 {
+        for call in ["list_open_prs", "get_pr"] {
+            all.push((
+                Decline,
+                case(1, Stands::Sent, vec![of(host, Does::Retargets, 1, When::Call(call, nth))]),
+            ));
+        }
+    }
+    // Another head, target or reviewer than the yes was to, and a comment edited since it was read.
+    for does in [Does::Pushes, Does::Retargets, Does::AsksSomebody] {
+        all.push((Ready, case(1, Stands::Sent, vec![of(mate, does, 1, When::BeforePress)])));
+    }
+    let edits = of(Who::MeElsewhere, Does::EditsComments, 1, When::BeforePress);
+    all.push((EditComment, case(1, Stands::Sent, vec![edits])));
+    // Pointed elsewhere while the push of it to another target goes up.
+    for when in [When::BeforePress, When::Step(0), When::Step(1)] {
+        all.push((PushUpTo, case(1, Stands::More, vec![of(host, Does::Retargets, 1, when)])));
+        all.push((Retarget, case(1, Stands::More, vec![of(host, Does::Retargets, 1, when)])));
+    }
+    all_hold(&all);
+}
+
+#[test]
+fn a_sync_keeps_what_was_merged_and_taken_off_in_the_middle_of_it() {
+    let of = |does, of, when| Move { who: Who::Teammate, does, of: nth(of), when };
+    let moves =
+        vec![of(Does::Replaces, 2, When::BeforePlan), of(Does::MergesAndIsTakenOff, 1, When::Step(0))];
+    let c = |door| Case {
+        host: ProviderKind::GitLab,
+        of: 2,
+        door,
+        by_git: true,
+        stands: Stands::Sent,
+        fetches: false,
+        others: Cast { clutter: Vec::new(), moves: moves.clone() },
+        at_it: None,
+    };
+    all_hold(&[15, 16, 17].map(|door| (Operation::Sync, c(door))));
 }
 
 #[test]

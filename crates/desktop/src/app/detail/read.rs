@@ -495,7 +495,7 @@ impl Main {
     }
 
     /// The pull request `id` of `repo` as a page of it shows it.
-    fn shown_pr(&self, repo: usize, id: u64) -> Option<PullRequest> {
+    pub(in crate::app) fn shown_pr(&self, repo: usize, id: u64) -> Option<PullRequest> {
         let front = self.reading.detail_key.as_ref().zip(self.reading.detail());
         let tabs = self.tabs.iter().map(|t| (&t.key, &t.read.state));
         front.into_iter().chain(tabs).find_map(|(key, load)| match load {

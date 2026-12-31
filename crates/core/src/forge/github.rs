@@ -1867,17 +1867,20 @@ impl Forge for GitHub {
 
     fn update_comment(&self, id: u64, comment: u64, body: &str) -> Result<Comment> {
         let said = json!({"body": body});
-        match self.patch(&format!("{}/pulls/comments/{comment}", self.root()), said.clone()) {
-            Ok(raw) => return Ok(Comment { edited: true, ..self.parse_comment(&raw, true) }),
-            Err(e) if !not_found(&e) => return Err(e),
-            Err(_) => {}
+        // The address of a comment does not name its pull request, so it is read first.
+        for (of, field, inline) in [("pulls", "pull_request_url", true), ("issues", "issue_url", false)] {
+            let at = format!("{}/{of}/comments/{comment}", self.root());
+            let there = match self.get(&at) {
+                Err(e) if not_found(&e) => continue,
+                there => there?,
+            };
+            let on = string(&there, field).and_then(|url| url.rsplit_once('/')?.1.parse().ok());
+            anyhow::ensure!(on == Some(id), "comment {comment} is not on #{id}");
+            let raw = self.patch(&at, said)?;
+            let c = self.parse_comment(&raw, inline);
+            return Ok(Comment { edited: inline || c.edited, ..c });
         }
-        let raw = match self.patch(&format!("{}/issues/comments/{comment}", self.root()), said.clone()) {
-            Err(e) if not_found(&e) => {
-                self.request("PUT", &format!("{}/reviews/{comment}", self.pulls(id)), Some(said))?
-            }
-            raw => raw?,
-        };
+        let raw = self.request("PUT", &format!("{}/reviews/{comment}", self.pulls(id)), Some(said))?;
         Ok(self.parse_comment(&raw, false))
     }
     fn delete_comment(&self, id: u64, comment: u64) -> Result<()> {

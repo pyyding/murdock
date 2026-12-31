@@ -175,6 +175,7 @@ pub(super) fn draft(on: Place) -> Draft {
         stayed: false,
         sending: None,
         known: None,
+        over: None,
     }
 }
 

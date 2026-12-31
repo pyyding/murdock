@@ -1264,6 +1264,7 @@ impl Main {
             branch: Some(which.branch().to_string()),
         };
         let op = which.clone();
+        let goes = self.info_of(repo, which.branch()).map(|i| murdock_core::stack::WentTo::of(i.pr.as_ref()));
         let what = label.clone();
         let mut shown = self.cards.live_notes(repo);
         if let StackOp::Sync { agreed: Some(agreed), .. } = &which {
@@ -1342,7 +1343,7 @@ impl Main {
                     StackOp::NewPr { branch, onto } => new_pr(git, &branch, Some(&onto))
                         .map(|t| vec![format!("Local PR made: {branch} onto {}, not pushed", t.parent)])?,
                     StackOp::Retrack { branch, parent } => {
-                        vec![murdock_core::stack::retarget(git, session.forge.as_ref(), &branch, &parent)?]
+                        vec![murdock_core::stack::retarget(git, session.forge.as_ref(), &branch, &parent, goes.as_ref())?]
                     }
                     StackOp::Delete(branch) | StackOp::DeleteMerged(branch) => {
                         vec![delete_seen(git, session.forge.as_ref(), &branch, &seen)?]
@@ -2598,6 +2599,11 @@ impl Main {
     pub(super) fn set_pr_draft(&mut self, repo: usize, id: u64, draft: bool, cx: &mut Context<Self>) {
         let Some(session) = self.repos.session(repo) else { return };
         let to_ask = if draft { Vec::new() } else { self.still_to_ask(repo, id) };
+        // As it is on the screen, before the guess: the press was about that.
+        let shown = self.shown_pr(repo, id).or_else(|| {
+            let rows = self.repos.get(repo)?.read.ready()?;
+            rows.iter().find_map(|i| i.pr.clone().filter(|p| p.id == id && !p.partial))
+        });
         let spec = OpSpec::on_pr(
             repo,
             id,
@@ -2622,7 +2628,7 @@ impl Main {
                     return Ok(Opened { pr: forge.set_draft(id, true)?, unasked: Vec::new() });
                 }
                 let named: Vec<&str> = to_ask.iter().map(|m| m.id.as_str()).collect();
-                let pr = forge.get_pr(id)?;
+                let pr = shown.map_or_else(|| forge.get_pr(id), Ok)?;
                 match session.git() {
                     Ok(git) => undo::recorded(git, format!("mark #{id} ready"), |git| {
                         asked::ready(Some(git), forge, &pr, &named)

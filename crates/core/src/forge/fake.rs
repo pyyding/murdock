@@ -513,6 +513,12 @@ fn origin_head(s: &State, id: u64) -> Option<String> {
     })
 }
 
+/// A pull request as a host reads it out, in a list as alone: it names the commit its branch is at.
+fn read_out(s: &State, pr: &PullRequest) -> PullRequest {
+    let head = if s.headless { None } else { origin_head(s, pr.id).or_else(|| pr.source_commit.clone()) };
+    PullRequest { source_commit: head, ..pr.clone() }
+}
+
 fn tip_there(origin: &std::path::Path, branch: &str) -> Option<String> {
     // Asked at every call, so a process each time: git only where the ref is no file of its own.
     if let Some(sha) = crate::git::layout::loose_tip(origin, branch) {
@@ -572,6 +578,9 @@ fn merge_now(s: &mut State, top: u64, group: bool, req: &MergeRequest) -> Result
     let req =
         &MergeRequest { close_source_branch: req.close_source_branch || s.deletes_itself, ..req.clone() };
     if !group {
+        if s.prs.iter().any(|p| p.id == top && p.state == PrState::Declined) {
+            bail!("405 #{top} is not open");
+        }
         if let Some(why) = s.rules(top).and_then(|r| r.stops()) {
             bail!("409 {why}");
         }
@@ -1400,6 +1409,12 @@ impl FakeForge {
         self.state.lock().unwrap().comments.iter().filter(|c| pr_of_comment(c.id) == id).cloned().collect()
     }
 
+    /// Edited on the host's page, with no call of ours.
+    pub fn edits_comment(&self, comment: u64, body: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.comments.iter_mut().filter(|c| c.id == comment).for_each(|c| c.body = body.into());
+    }
+
     pub fn writes(&self) -> Vec<String> {
         self.state.lock().unwrap().writes.clone()
     }
@@ -1729,6 +1744,11 @@ impl FakeForge {
         s.prs.iter_mut().find(|p| p.source_branch == branch).expect("known branch").draft = draft;
     }
 
+    /// What somebody writes of `id` on the host's page.
+    pub fn edits(&self, id: u64, edit: impl FnOnce(&mut PullRequest)) {
+        with_pr(&mut self.state.lock().unwrap(), id, edit).expect("known pr");
+    }
+
     /// The date the host gives `id` from now on: only a host kept in a file moves it by itself.
     pub fn moved_at(&self, id: u64, at: &str) {
         with_pr(&mut self.state.lock().unwrap(), id, |p| p.updated_on = at.to_string()).expect("known pr");
@@ -1987,12 +2007,13 @@ impl Forge for FakeForge {
 
     fn list_open_prs(&self) -> Result<Vec<PullRequest>> {
         let s = self.tick("list_open_prs")?;
-        Ok(s.prs.iter().filter(|p| p.state == PrState::Open).cloned().collect())
+        Ok(s.prs.iter().filter(|p| p.state == PrState::Open).map(|p| read_out(&s, p)).collect())
     }
 
     fn list_prs(&self, filter: &super::filter::Filter, limit: usize) -> Result<Vec<PullRequest>> {
         let s = self.tick("list_prs")?;
-        let mut prs: Vec<PullRequest> = s.prs.iter().filter(|p| filter.matches(p)).cloned().collect();
+        let mut prs: Vec<PullRequest> =
+            s.prs.iter().filter(|p| filter.matches(p)).map(|p| read_out(&s, p)).collect();
         prs.sort_by(|a, b| b.updated_on.cmp(&a.updated_on).then(b.id.cmp(&a.id)));
         prs.truncate(limit);
         Ok(prs)
@@ -2000,21 +2021,21 @@ impl Forge for FakeForge {
 
     fn pr_for_branch(&self, branch: &str) -> Result<Option<PullRequest>> {
         let s = self.tick("pr_for_branch")?;
-        Ok(of_branch(&s.prs, branch))
+        Ok(of_branch(&s.prs, branch).map(|p| read_out(&s, &p)))
     }
 
     fn prs_for_branches(&self, branches: &[&str]) -> Result<HashMap<String, PullRequest>> {
         let s = self.tick("prs_for_branches")?;
         let mut out = HashMap::new();
         for b in branches {
-            out.extend(of_branch(&s.prs, b).map(|pr| ((*b).to_string(), pr)));
+            out.extend(of_branch(&s.prs, b).map(|p| ((*b).to_string(), read_out(&s, &p))));
         }
         Ok(out)
     }
 
     fn prs_updated_since(&self, _since: u64) -> Result<Option<Vec<PullRequest>>> {
         let s = self.tick("prs_updated_since")?;
-        let mut prs = s.prs.clone();
+        let mut prs: Vec<PullRequest> = s.prs.iter().map(|p| read_out(&s, p)).collect();
         prs.sort_by(|a, b| b.updated_on.cmp(&a.updated_on).then(b.id.cmp(&a.id)));
         Ok(Some(prs))
     }

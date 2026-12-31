@@ -148,7 +148,9 @@ impl Main {
         };
         self.run_op(
             spec,
-            move || journal::undo(session.git()?, &entry),
+            move || {
+                murdock_core::stack::undo::undo(session.git()?, Some(session.forge.as_ref()), &entry, &[])
+            },
             move |this, result, cx| {
                 match result {
                     Ok(lines) => {

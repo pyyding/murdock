@@ -1,4 +1,4 @@
-//! Every operation that writes heads here, branches of origin or a merge at the host, with the functions that do it.
+//! Every operation that writes heads here, branches of origin, or what a pull request is at the host, with the functions that do it.
 //! `git_door.rs` finds one that is in no line, and `oracle_stack_others.rs` has a driver and a quiet run for each: a new
 //! operation is a line here and an arm there.
 
@@ -47,6 +47,8 @@ operations! {
     RetireWorktree: "stack::retire_worktree";
     Decline: "decline::run";
     DeclineStack: "decline::run";
+    Ready: "asked::ready";
+    EditComment: "words::rewrite_read";
     MergeOne: "merge::one";
     MergeStack: "merge::run_as", "merge::sync_after";
     Schedule: "merge::schedule";

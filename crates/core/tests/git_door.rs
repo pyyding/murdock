@@ -63,7 +63,7 @@ const TELLS_THE_HOST: &[&str] = &[
 ];
 
 /// Functions of the stack that write no more than whom a pull request asks for a review.
-const ASKS_PEOPLE: [&str; 3] = ["asked::change", "asked::choose", "asked::ready"];
+const ASKS_PEOPLE: [&str; 2] = ["asked::change", "asked::choose"];
 
 /// What names a place git keeps refs in, beside a path.
 const PLACES: &[&str] = &[
@@ -218,6 +218,10 @@ fn every_function_that_writes_is_in_the_table_of_operations() {
             let all = entries(&code).filter(|(_, head, body)| writes(head, body));
             found.extend(all.map(|(called, ..)| format!("{of}::{called}")));
         }
+        if file.ends_with("core/src/review/words.rs") {
+            let writes = entries(&code).filter(|(.., body)| body.contains(".update_comment("));
+            found.extend(writes.map(|(called, ..)| format!("words::{called}")));
+        }
         if file.ends_with("core/src/git/journal.rs") {
             found.extend(entries(&code).filter(|e| e.0 == "undo").map(|_| "journal::undo".to_string()));
         }
@@ -232,6 +236,13 @@ fn every_function_that_writes_is_in_the_table_of_operations() {
         found, table,
         "give it a line in `world/operation.rs` and a driver in `oracle_stack_others.rs`"
     );
+}
+
+/// It would not see what is open on the host now.
+#[test]
+fn an_undo_is_held_against_the_pull_requests() {
+    let undoes = |line: &str| line.contains("journal::undo(");
+    assert_eq!(files_that(undoes), ["core/src/stack/undo.rs"], "call `stack::undo::undo`");
 }
 
 #[test]

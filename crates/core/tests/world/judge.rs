@@ -12,7 +12,7 @@ use murdock_core::stack::{Action, branch_states, plan, pull_remote};
 
 use super::super::support::*;
 use super::World;
-use super::cast::{Scene, When};
+use super::cast::{Scene, TAKES_OVER, When};
 
 /// Something a judge holds against the run: its kind, the same for each case of it, and what it was here.
 #[derive(Debug, Clone)]
@@ -78,15 +78,21 @@ impl Scene<'_> {
 
     /// The one rule of who may move what (`history.rs`): no commit leaves origin or comes back to it, or leaves or
     /// comes back here, unless the plan that the person saw first names it, or what a clean-up `told`, which asks nothing.
+    /// Nor is a pull request of somebody else closed, moved or pushed over, or newer words written over (`pulls.rs`).
     /// And none is nowhere at the end but by the plan.
     pub fn unnamed(&self, plan: &[String], told: &[String]) -> Vec<Found> {
-        let did = self.history().unnamed(plan, told).into_iter();
+        let mut history = self.history();
+        let did = history.unnamed(plan, told).into_iter();
         let says = [plan, told].concat();
-        did.map(|d| Found {
-            kind: d.kind.into(),
-            detail: format!("{} on {}; what was said first:\n{}", d.title, d.branch, says.join("\n")),
-        })
-        .collect()
+        let pulls = history.pulls.unnamed(&says).into_iter();
+        let first = says.join("\n");
+        let of = |kind: &str, what: String| Found {
+            kind: kind.into(),
+            detail: format!("{what}; what was said first:\n{first}"),
+        };
+        did.map(|d| of(d.kind, format!("{} on {}", d.title, d.branch)))
+            .chain(pulls.map(|d| of(d.kind, d.detail)))
+            .collect()
     }
 
     /// Both judges on `report`. `again`: the whole clean-up once more, with what a person says yes to. `whole`: whether
@@ -114,8 +120,12 @@ impl Scene<'_> {
         let mut hold = |kind: &str, detail: String| {
             out.push(Found { kind: kind.into(), detail: format!("{detail}; it said:\n{told}") });
         };
+        let all = self.w.forge.all_now();
         for b in self.history().moved.iter().filter(|b| *b != "main" && !told.contains(b.as_str())) {
-            let named = self.w.forge.all_now().iter().rfind(|p| p.source_branch == *b).is_some_and(|p| {
+            // The newest, and mine where that is one somebody took it over with.
+            let of: Vec<_> = all.iter().filter(|p| p.source_branch == *b).collect();
+            let of = &of[of.iter().rposition(|p| p.author != TAKES_OVER).unwrap_or(0)..];
+            let named = of.iter().any(|p| {
                 let of = format!("#{}", p.id);
                 told.match_indices(&of)
                     .any(|(at, _)| !told[at + of.len()..].starts_with(|c: char| c.is_numeric()))

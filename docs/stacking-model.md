@@ -64,6 +64,13 @@ The base is never worked out from history.
      number and how many of the commits are by others. Only commits that are here are compared. One that goes to
      the branch being pushed was taken in on purpose, and so were its commits that a branch under it has, where it
      goes to that one. What the project's own branches have is no stranger's. None of these asks. Nor do commits by others with no such pull request.
+   - **A push is held against the pull request too** (2026-12-31). A commit can be the one that was shown and its pull
+     request somebody else's by now. So a force push reads what is open right before it writes, and asks where somebody
+     else has one from the branch, or one into it that shows other commits then. A plain push and a restack do not
+     ask for that, as they are the everyday case. An undo that pushes reads the same (`stack/undo.rs`): it asks for somebody else's from the
+     branch, and refuses, with what to do, where it would delete the branch that an open one goes into, or take off
+     commits that one has, or where the host does not say whether it has them. A yes brings its plan made anew, so it asks
+     the host once.
    - **What somebody took off stays off** (2026-12-20). Where somebody took a commit off a branch on origin and the
      one here still has it, a push would put it back. So every press that moves a branch and then pushes it leaves
      that branch, and what sits on it, where they are. It names the commit, does the rest, and says what to do:
@@ -106,6 +113,7 @@ The base is never worked out from history.
      - **No record is "not known", never "never sent"** (2026-12-30). Where neither goes back, without a gap, to a push
        from here or to such a note, and origin has something new, Pull says so and picks nothing: Enter does nothing
        until the person has, and the command asks with its code. The push after they kept theirs asks too (`kept`).
+       Not where origin has the changes of all of mine still, under other words: nothing was taken off (2026-12-31).
      - **What a push would ask about, Pull offers.** A commit they took off that I reworded or changed since is there to
        take off, though origin has nothing new. A plain `pull` moves nothing and names `--theirs`.
      - **Only what the plan said goes.** Where somebody takes more off origin after it was read, Pull stops, moves
@@ -196,6 +204,10 @@ The base is never worked out from history.
       there stops the run. A push after that makes the leased delete fail. Either way, once the push
       is pulled, the next plan moves origin's new name on to it (leased on where it was), because my
       pull request from it, or the old name, holds that commit.
+      The old pull request is read again right before it is opened again, and is copied as it is then. Before it
+      closes, both are read once more, and both names on origin: a tip, words, a draft flag, a target or a reviewer
+      the new one lacks stops the run with both open. What the new one was opened with is kept here, so a later edit of
+      the new one alone stops nothing.
     - **What the host was told** is noted where every host write is (30), so `undo` stops there.
     - **Runs only what was shown** (32): the run plans again and compares `Plan::key` (the tip, both
       origin heads, what it does to pull requests, the one taken up, tracked and children).
@@ -435,6 +447,12 @@ The base is never worked out from history.
     - A stack that a fold or a rename links again on the host is in its plan and its answer, as for a push
       (`stack/links.rs`).
     - A close is offered only where the pull request goes where its commits landed.
+    - **What a write rests on is read again right before it** (2026-12-31, `stack/still.rs`): who, from, onto, the
+      commit, draft, words and whom it asks, as far as that write rests on them. A push to another target points a pull
+      request there only where it still goes where it went as the plan was read, and else says from what to what. Ready for review is a yes to a head, a target and the people
+      it asks. A comment is written over only where it says what was last read, as a title is. One that nobody read here is
+      shown first, and the next save is over that. A host that does not answer stops
+      the write.
     - **The last moment stays open:** between reading a pull request and writing to it a teammate can still change
       it, because no host takes an expected version.
 
@@ -472,6 +490,8 @@ The base is never worked out from history.
       unasked. Where origin does not answer and nobody knows what mine has, it stops too. A teammate's, or one left
       where it is, stops nothing: the question says what it lacks, and names the commits that no other open pull
       request has.
+    - Once they are moved the host and origin are asked again (2026-12-31): where somebody pushed to the declined one or
+      pointed it elsewhere meanwhile, or rewrote one that went, it stays open and gets no note.
     - Stopped half way and run again, it names what the declined one got since and those that went do not have.
     - The declined one gets a note, "Declined. Its commits go on in #2.", if what went on has all of them. It is left
       once. Where the host does not take it, the decline stands and the answer says so.
@@ -531,6 +551,10 @@ The base is never worked out from history.
       commits since it keeps all of them, and so does what sits on it, and a sync says so.
     - A worktree whose branch merged stays with the only copy of its work, as where the merge was taken off again.
     - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
+    - A sync asks origin beside the pull requests, and once more right before the first branch goes (2026-12-31): a merge
+      may be taken off again in between. Where trunk has lost a commit by then, or origin gives no answer, what merged
+      stays, and says to sync again. New commits on trunk are
+      taken in first, so what sits on one that merged just then goes onto a trunk that has it.
 38. **Where an open pull request goes is the host's word** (2026-12-30, `stack/placed.rs`). After a decline, or a
     change on the host's page, the parent here was old, and the next push of anything above planned to point a pull
     request that others were reading back at it.

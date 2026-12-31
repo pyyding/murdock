@@ -827,6 +827,7 @@ mod tests {
             stayed: false,
             sending: None,
             known: None,
+            over: None,
         });
         let asks = Resume::Op(0, StackOp::Agree(Deed::moves(&fake.get_pr(id).unwrap(), "main")));
         let goes = ["Renamed a to b", "Draft discarded."];

@@ -61,7 +61,8 @@ impl Git {
         self.and_where_it_pushes(remote, self.all_remote_heads(remote)?)
     }
 
-    fn and_where_it_pushes(
+    /// The branches `there`, where it fetches from, and those where it pushes to over them.
+    pub(crate) fn and_where_it_pushes(
         &self,
         remote: &str,
         mut there: HashMap<String, String>,

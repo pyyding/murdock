@@ -292,6 +292,11 @@ pub(super) fn stays_onto(id: u64, from: &str, to: &str) -> String {
     format!("#{id} still goes to {from}, as origin has no {to}")
 }
 
+/// `b` merged, and origin gave no answer, or lost a commit of trunk, just before it would have gone.
+pub(super) fn not_sure_now(b: &str) -> Left {
+    Left::of(b, format!("{b} is kept: origin changed or did not answer while this ran. Sync again"))
+}
+
 /// Somebody deleted `b` on origin, and a sync leaves it here `with` what sits on it. `open`: its pull request, without
 /// which it could be deleted here.
 pub(super) fn deleted_there(b: &str, with: &[String], open: Option<u64>) -> Left {

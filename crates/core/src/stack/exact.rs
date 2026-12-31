@@ -223,7 +223,13 @@ pub(super) fn own(git: &Git, store: &Store, branch: &str, here: &str, over: &str
         (false, _) => may_have,
         // An ordinary push of what is on top.
         (true, true) => false,
-        (true, false) => !mine.is_empty() && (is_kept(store, branch) || !git.record_reaches(branch, &sent)),
+        (true, false)
+            if !mine.is_empty() && (is_kept(store, branch) || !git.record_reaches(branch, &sent)) =>
+        {
+            // Where all their changes are there, under whatever words, nothing was taken off, and a push asks nothing.
+            git.commits_gone(&[here.to_string()], &not)?.iter().any(|g| mine.contains(&g.commit.sha))
+        }
+        (true, false) => false,
     };
     Ok(Own { all, mine, gone, unknown, reworded, carry })
 }
@@ -339,6 +345,8 @@ pub(crate) struct Look {
     still: Vec<String>,
     /// What is open from others' repositories, or why that could not be read.
     strangers: Option<std::result::Result<Strangers, String>>,
+    /// It is for a push over what origin has, which others' pull requests may rest on.
+    pub over: bool,
 }
 
 /// What somebody took off a branch on origin, and the one here does not have.
@@ -553,7 +561,15 @@ impl Look {
         let read = read.as_ref().map_err(|e| anyhow!("reading the open pull requests: {e}"))?;
         let met = read.met(git, stack, (branch, tip, if goes { over } else { Some(tip) }))?;
         let back = |t| Back { branch: branch.to_string(), commit: None, theirs: Some(t), maybe: false };
-        Ok(met.into_iter().map(back).collect())
+        let forced = read.rewritten(branch, self.rewrites(git, branch), self.over);
+        Ok(met.into_iter().chain(forced).map(back).collect())
+    }
+
+    /// Says whose a branch is by now, of those that are about to be pushed, each with its pull request as it was read.
+    pub fn taken_over<'a>(&self, goes: impl Iterator<Item = (&'a str, Option<u64>)>) -> Option<String> {
+        let read = self.strangers.as_ref()?.as_ref().ok()?;
+        let mut all = goes.filter_map(|(b, known)| Some((b, read.new_from(b, known)?)));
+        all.next().map(|(b, p)| format!("{}'s open #{} is from {b} now", p.author, p.id))
     }
 
     pub fn unasked(&self) -> Option<&str> {

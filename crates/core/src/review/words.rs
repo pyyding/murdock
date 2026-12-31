@@ -5,6 +5,7 @@
 //! then both stay as they are, and a person picks. On somebody else's branch only commits on top of theirs wait to be
 //! pushed: an older copy of it here is no work.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
@@ -16,7 +17,7 @@ use super::kept_files::{self, SentFile, Takes};
 use super::library::Document;
 use super::private::Private;
 use crate::forge::{
-    Forge, PrState, PullRequest, charts,
+    Comment, Forge, PrState, PullRequest, charts,
     rules::{self, MergeRules},
 };
 use crate::git::Git;
@@ -357,7 +358,7 @@ pub fn mark(git: &Git, branch: &str) -> Option<String> {
 }
 
 /// `id` as the host has it now, with its diagrams in it.
-fn now(forge: &dyn Forge, id: u64) -> Result<PullRequest> {
+pub(crate) fn now(forge: &dyn Forge, id: u64) -> Result<PullRequest> {
     forge.invalidate_pr(id);
     let mut pr = crate::forge::unsent(forge.get_pr(id))?;
     charts::read_pr(forge, &mut pr);
@@ -508,6 +509,71 @@ fn put(
     Ok((out.context("the description was not written")?, sent.files))
 }
 
+/// A comment has other words on the host than the ones its edit was written on, or nobody read those here.
+#[derive(Debug)]
+pub struct CommentChanged {
+    /// What it says now. Whoever was told may write over it.
+    pub now: String,
+    was_read: bool,
+}
+
+impl std::fmt::Display for CommentChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.was_read {
+            true => write!(
+                f,
+                "this comment was changed on the host since you read it. It now says:\n{}",
+                self.now
+            ),
+            false => write!(f, "this comment was not read here yet. It says:\n{}", self.now),
+        }
+    }
+}
+
+impl std::error::Error for CommentChanged {}
+
+/// Writes `body` over my comment, which said `was` as that was read, `None` where nobody read it here. Words nobody
+/// saw stay.
+pub fn rewrite_comment(
+    forge: &dyn Forge,
+    pr: u64,
+    comment: u64,
+    was: Option<&str>,
+    body: &str,
+) -> Result<Comment> {
+    forge.invalidate_pr(pr);
+    let now = forge.comments(pr)?.into_iter().find(|c| c.id == comment && !c.deleted);
+    rewrite_read(forge, pr, now.with_context(|| format!("#{pr} has no comment {comment}"))?, was, body)
+}
+
+/// The same on `now`, which was read for this.
+pub fn rewrite_read(
+    forge: &dyn Forge,
+    pr: u64,
+    mut now: Comment,
+    was: Option<&str>,
+    body: &str,
+) -> Result<Comment> {
+    let read = |now: &Comment| was.is_some_and(|was| same(was, &now.body));
+    // The line that names its artifact is not shown everywhere, and stays.
+    let said =
+        crate::forge::artifacts::without_marker(&now).filter(|said| was.is_some_and(|was| same(was, said)));
+    let whole = said.map(|said| format!("{}{}", body.trim_end(), &now.body[said.len()..]));
+    if whole.is_none() && !read(&now) {
+        // The page shows a chart as what it was drawn from.
+        charts::read_in(forge, pr, std::slice::from_mut(&mut now));
+    }
+    let body = whole.as_deref().unwrap_or(body);
+    // A save whose answer was lost.
+    if same(body, &now.body) {
+        return Ok(now);
+    }
+    if whole.is_none() && !read(&now) {
+        return Err(CommentChanged { now: now.body, was_read: was.is_some() }.into());
+    }
+    forge.update_comment(pr, now.id, body)
+}
+
 /// What a command last printed of a pull request: the next one that writes it was written on that.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Printed {
@@ -515,6 +581,9 @@ struct Printed {
     title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    /// My comments.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    comments: BTreeMap<u64, String>,
 }
 
 impl Printed {
@@ -532,7 +601,7 @@ impl Document for Printed {
         Ok(serde_json::from_str(text)?)
     }
     fn is_empty(&self) -> bool {
-        self.title.is_none() && self.description.is_none()
+        self.title.is_none() && self.description.is_none() && self.comments.is_empty()
     }
 }
 
@@ -540,6 +609,9 @@ impl Private for Printed {
     fn join(&mut self, older: Self) {
         self.title = self.title.take().or(older.title);
         self.description = self.description.take().or(older.description);
+        older.comments.into_iter().for_each(|(id, text)| {
+            self.comments.entry(id).or_insert(text);
+        });
     }
     fn texts(&mut self) -> Vec<&mut String> {
         Vec::new()
@@ -561,6 +633,29 @@ pub fn printed(git: &Git, forge: &dyn Forge, id: u64, field: PrField, text: &str
 
 pub fn last_printed(git: &Git, forge: &dyn Forge, id: u64, field: PrField) -> Result<Option<String>> {
     Ok(printed_in(git, forge).load(&Scope::PullRequest(id))?.and_then(|mut p| p.slot(field).take()))
+}
+
+/// Notes the comments of mine among `all`, which a command printed or wrote.
+pub fn printed_comments<'a>(
+    git: &Git,
+    forge: &dyn Forge,
+    id: u64,
+    all: impl IntoIterator<Item = &'a Comment>,
+) -> Result<()> {
+    let mine = all.into_iter().filter(|c| c.author_is_me && !c.deleted && !c.pending);
+    let mine: Vec<(u64, String)> = mine.map(|c| (c.id, c.body.clone())).collect();
+    if !mine.is_empty() {
+        printed_in(git, forge).change(&Scope::PullRequest(id), |p| {
+            p.comments.extend(mine.iter().cloned());
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+pub fn last_printed_comment(git: &Git, forge: &dyn Forge, id: u64, comment: u64) -> Result<Option<String>> {
+    let printed = printed_in(git, forge).load(&Scope::PullRequest(id))?;
+    Ok(printed.and_then(|mut p| p.comments.remove(&comment)))
 }
 
 /// Pictures get another address as a text goes: what was printed of it is what the host has now.

@@ -74,6 +74,8 @@ pub struct Pin {
     stood: Vec<Stood>,
     /// Where a branch whose parent is gone goes, as it was shown.
     puts: Option<super::ParentGone>,
+    /// And its pull request, which goes there too.
+    goes: Option<super::WentTo>,
     /// What the host said that the record may not have yet.
     followed: Vec<Followed>,
 }
@@ -94,7 +96,7 @@ pub struct Moved;
 impl std::fmt::Display for Moved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(
-            "a branch or its new text changed since this was planned, so nothing was done; look again",
+            "a branch, its pull request or its new text changed since this was planned, so nothing was done; look again",
         )
     }
 }
@@ -136,6 +138,7 @@ impl Pin {
             parent: parent.map(str::to_string),
             stood,
             puts: None,
+            goes: None,
             followed: Vec::new(),
         })
     }
@@ -151,6 +154,10 @@ impl Pin {
         self.puts.as_ref()
     }
 
+    pub(crate) fn goes(&self) -> Option<&super::WentTo> {
+        self.goes.as_ref()
+    }
+
     /// Whether each branch both are of stood where it stands in `now`.
     pub(crate) fn agrees(&self, now: &Pin) -> bool {
         let was = |s: &Stood| self.stood.iter().find(|w| w.branch == s.branch).is_none_or(|w| w == s);
@@ -161,7 +168,7 @@ impl Pin {
         let mut store = Store::load(git)?;
         self.followed.iter().for_each(|f| f.told(&mut store));
         let now = Pin::by(git, &store, &self.branch, self.parent.as_deref())?;
-        let now = Pin { followed: self.followed.clone(), ..now };
+        let now = Pin { followed: self.followed.clone(), goes: self.goes.clone(), ..now };
         let now = match &self.puts {
             Some(gone) => now.putting(git, gone.clone()),
             None => now,
@@ -531,9 +538,16 @@ fn look_for_push(git: &Git, forge: Option<&dyn Forge>, names: &[&str]) -> Result
     Ok(look)
 }
 
-/// What a push of `branch` as it is asks about first.
+/// The same for a push of `branch` over what origin has.
+fn look_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<super::Look> {
+    let mut look = look_for_push(git, forge, &[branch])?;
+    look.over = true;
+    Ok(look)
+}
+
+/// What a push of `branch` over origin asks about first.
 pub fn back_by(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<Vec<Back>> {
-    look_for_push(git, forge, &[branch])?.puts_back(git, &Store::load(git)?, &[branch])
+    look_over(git, forge, branch)?.puts_back(git, &Store::load(git)?, &[branch])
 }
 
 /// A push of one branch as it is, which says what it asks about.
@@ -862,13 +876,14 @@ pub fn restack(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
 
 /// Puts a branch whose parent is gone on `onto`, as `stack::put_on` does it.
 pub fn put_on(git: &Git, forge: &dyn Forge, branch: &str, onto: &str) -> Result<Plan> {
-    let mut puts = None;
+    let (mut puts, mut shown) = (None, None);
     let made = Plan::pinned(git, (branch, None), || {
         guard_rebase(git)?;
         let mut store = Store::load(git)?;
         let gone = super::gone::on(git, forge, &store, branch, onto)?;
         puts = Some(gone.clone());
         let pr = forge.pr_for_branch(branch)?.filter(|p| p.state == PrState::Open);
+        shown = Some(super::WentTo::of(pr.as_ref()));
         let goes = pr.as_ref().map(|p| p.destination_branch.as_str());
         super::Moves::of(git, &store, branch, goes)?.refuse(onto)?;
         let mut plan = Plan::default();
@@ -908,7 +923,7 @@ pub fn put_on(git: &Git, forge: &dyn Forge, branch: &str, onto: &str) -> Result<
         Ok(plan)
     })?;
     let pin = match (made.pin, puts) {
-        (Some(pin), Some(gone)) => Some(pin.putting(git, gone)),
+        (Some(pin), Some(gone)) => Some(Pin { goes: shown, ..pin.putting(git, gone) }),
         (pin, _) => pin,
     };
     Ok(Plan { pin, ..made })
@@ -1734,7 +1749,7 @@ pub fn push_over(git: &Git, forge: Option<&dyn Forge>, branch: &str) -> Result<P
             notes.push(format!("Gone from origin: {} more commits", gone.len() - GONE));
         }
         let steps = vec![title::fetch(branch), title::push_over(branch)];
-        let mut plan = plain(git, &Store::load(git)?, &look_for_push(git, forge, &[branch])?, branch, steps)?;
+        let mut plan = plain(git, &Store::load(git)?, &look_over(git, forge, branch)?, branch, steps)?;
         plan.notes.extend(notes);
         let (here, there) = (git.rev_parse(branch)?, git.remote_tip("origin", branch));
         let onto = Store::load(git)?.get(branch).map(|t| t.parent.clone());

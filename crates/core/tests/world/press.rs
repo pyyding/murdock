@@ -70,6 +70,7 @@ fn pressed_by<P>(
     let scene = others.on(w, names);
     let again = |agreed: &[Deed]| sync_agreed(&w.git, &*w.forge, agreed);
     scene.half_done(|| again(&[]))?;
+    let there = tips(&w.origin);
     scene.now(When::BeforePlan);
     // As a person reads it.
     let refused = |e: anyhow::Error| Report::ok(vec![format!("refused: {}", plainly(&format!("{e:#}")))]);
@@ -106,7 +107,7 @@ fn pressed_by<P>(
     scene.now(When::BeforeClean);
     found.extend(scene.judge((&report, false), &again));
     let deleted = scene.history().deleted.clone();
-    found.extend(goes_nowhere(w, &report, &deleted));
+    found.extend(goes_nowhere(w, &report, |b| there.contains_key(b) && !deleted.contains(b)));
     // A worktree that was to go, or that is on the new name by then.
     let meant = |(at, b): &(std::path::PathBuf, String)| {
         let on = at.join(".git").exists().then(|| sh(at, &["rev-parse", "--abbrev-ref", "HEAD"]));
@@ -184,8 +185,8 @@ fn plan_branches(w: &World, merged: &[u64]) -> Vec<String> {
 }
 
 /// One of my open pull requests that goes to a branch origin lacks, once every clean-up is done, with no word, or a
-/// teammate's that nobody else took the branch from under.
-fn goes_nowhere(w: &World, report: &Report, deleted: &BTreeSet<String>) -> Vec<Found> {
+/// teammate's. `ours`: whether it is ours that a branch is gone.
+fn goes_nowhere(w: &World, report: &Report, ours: impl Fn(&str) -> bool) -> Vec<Found> {
     let there = tips(&w.origin);
     let said = sync_agreed(&w.git, &*w.forge, &[]).map(|r| {
         let asks = r.asks.iter().map(Deed::says);
@@ -197,7 +198,7 @@ fn goes_nowhere(w: &World, report: &Report, deleted: &BTreeSet<String>) -> Vec<F
         .all_now()
         .into_iter()
         .filter(|p| p.state == PrState::Open)
-        .filter(|p| p.author_is_me || !deleted.contains(&p.destination_branch));
+        .filter(|p| p.author_is_me || ours(&p.destination_branch));
     let lost = open.filter(|p| !there.contains_key(&p.destination_branch));
     // Where it goes is said for as long as that is so, by its number or the name of either branch.
     let quiet = lost.filter(|p| {

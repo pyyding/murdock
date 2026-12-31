@@ -46,6 +46,8 @@ pub(super) struct Composer {
     pub(super) from: Arc<Session>,
     pub(super) input: Entity<TextField>,
     opened_on: String,
+    /// The whole of it, which an edit of a comment goes over and no other.
+    pub(super) over: String,
     pub(super) kind: ComposerKind,
     pub(super) mentioning: Mentioning,
     pub(super) blank: bool,
@@ -1133,6 +1135,7 @@ impl Main {
         cx: &mut Context<Self>,
     ) -> Option<Composer> {
         let from = self.detail_session()?;
+        let over = text.to_string();
         let (text, pictures) = super::pasted::shorten(text);
         let text = &text;
         let input = cx.new(|cx| {
@@ -1175,6 +1178,7 @@ impl Main {
             from,
             input,
             opened_on: text.clone(),
+            over,
             blank: text.trim().is_empty(),
             pictured: pictures.len(),
             pictures,
@@ -1382,13 +1386,14 @@ impl Main {
         };
         let spec = OpSpec::on_pr(repo, id, "comment-edit", "saving the comment");
         let typed = self.composer.as_ref().map(|c| c.said(cx)).unwrap_or_default();
-        let written = self.sends_composer(cx);
+        let over = self.composer.as_ref().map(|c| c.over.clone()).unwrap_or_default();
+        let mut written = self.sends_composer(cx);
         let waits = written.as_ref().map(|w| self.draft_waits(&key, w, None));
         self.lay_comments_on(&key, cx, move |all| set_body(all, comment, typed));
         let from = session.clone();
         self.run_op_in(
             spec,
-            move || session.rewrite(id, comment, &body),
+            move || session.rewrite(id, comment, &over, &body),
             move |this, result, window, cx| {
                 drop(waits);
                 match result {
@@ -1408,17 +1413,21 @@ impl Main {
                         this.reread_comments_of(&key, cx);
                     }
                     Err(e) => {
+                        // The box says what it says now, so the next save may go over that.
+                        let since = e.downcast_ref::<words::CommentChanged>().map(|c| c.now.clone());
+                        let newer = since.is_some();
+                        if let (Some(written), Some(now)) = (&mut written, &since) {
+                            written.over = now.clone();
+                        }
                         if this.still(&key, &from) {
+                            let before = since.unwrap_or(before);
                             this.lay_comments_on(&key, cx, move |all| set_body(all, comment, before));
                         }
-                        this.hand_back(
-                            &key,
-                            written,
-                            "Couldn’t save. Your changes are here.",
-                            &e,
-                            window,
-                            cx,
-                        );
+                        let says = match newer {
+                            true => "Changed on the host. Yours is here, and saving it again replaces that.",
+                            false => "Couldn’t save. Your changes are here.",
+                        };
+                        this.hand_back(&key, written, says, &e, window, cx);
                         crate::frames::notify(cx);
                     }
                 }
@@ -1761,7 +1770,7 @@ impl Main {
         self.lay_comments_on(&key, cx, edit)
     }
 
-    fn lay_comments_on(
+    pub(super) fn lay_comments_on(
         &mut self,
         key: &DetailKey,
         cx: &mut Context<Self>,

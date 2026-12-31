@@ -44,6 +44,8 @@ fn refusal(kind: ProviderKind, verb: usize, status: u16, account: u16, message: 
         vec![
             route(method, path, status, serde_json::json!({"message":message}).to_string()),
             route("GET", "/user", account, USER),
+            // GitHub is asked first which pull request the comment is on.
+            route("GET", "/repos/w/r/pulls/comments/5", 200, r#"{"pull_request_url":"/repos/w/r/pulls/7"}"#),
         ]
     });
     let forge = client(kind, &server.base);

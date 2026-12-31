@@ -484,6 +484,7 @@ pub(super) fn comments(args: &Args) -> Result<()> {
         let all = said((all, down));
         let live: Vec<Comment> = all.into_iter().filter(|c| !c.deleted).collect();
         let all: Vec<&Comment> = live.iter().collect();
+        waiting::printed_comments(&s, id, all.iter().copied().filter(|c| one.is_none_or(|one| c.id == one)));
         let Some(one) = one else {
             return print_json(&talk(&all, &kept_as(in_comments(s.forge.as_ref(), &live).iter().flatten())));
         };
@@ -497,6 +498,7 @@ pub(super) fn comments(args: &Args) -> Result<()> {
         }
     }
     let live: Vec<&Comment> = d.comments.iter().filter(|c| !c.deleted).collect();
+    waiting::printed_comments(&s, id, live.iter().copied().filter(|c| one.is_none_or(|one| c.id == one)));
     if let Some(one) = one {
         let thread = with_comment(&live, id, one)?;
         let page = murdock_core::review::quote::Page { pr: &d.pr, diff: &d.diff, ahead: d.ahead.as_deref() };
@@ -866,14 +868,21 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
         ["draft", "off"] => {
             let pr = forge.get_pr(id)?;
             let waits = s.git().map_or(Ok(Vec::new()), |g| asked::waiting(g, &pr))?;
-            let names = asked::names_of(&waits);
             if pr.draft || !waits.is_empty() || safe::must_ask() {
                 let mut said = Plan::new();
+                let at = pr.source_commit.as_deref().map(murdock_core::git::twelve);
+                let at = at.map(|at| format!(" at {at}")).unwrap_or_default();
+                let mut of = format!("#{id}{at} into {}", pr.goes_to());
                 if pr.draft {
-                    said.say(format!("#{id} is marked ready for review"));
+                    said.say(format!("{of} is marked ready for review"));
+                    of = format!("#{id}");
                 }
-                let who = if waits.is_empty() { "nobody" } else { &names };
-                said.say(format!("#{id} asks {who} to review it"));
+                // On a draft some hosts told nobody yet, so those it asks already are named too.
+                let there = pr.reviewers.iter().filter(|r| pr.draft && r.unanswered());
+                let mut who: Vec<&str> = there.map(|r| r.name.as_str()).collect();
+                who.extend(waits.iter().map(|m| m.name.as_str()));
+                let who = if who.is_empty() { "nobody".into() } else { murdock_core::text::and(&who) };
+                said.say(format!("{of} asks {who} to review it"));
                 let question = if waits.is_empty() { "Mark it ready?" } else { "Ask them?" };
                 if !said.ask(args, question)? {
                     return Ok(());
@@ -915,6 +924,7 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             };
             let c = say(&s, id, &c, Before::Unread)?;
             println!("[{}] {}: {}", c.id, c.author, c.body);
+            waiting::printed_comments(&s, id, [&c]);
             say_left_here(&c.body);
         }
         ["comment", cid, verb @ ("resolve" | "reopen")] => {
@@ -939,7 +949,7 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
             println!("[{comment}] deleted");
         }
         ["comment", cid, "edit", _] => {
-            let c = forge.update_comment(id, comment_id(cid)?, &written)?;
+            let c = waiting::rewrite_comment(&s, id, comment_id(cid)?, &written)?;
             println!("[{}] {}: {}", c.id, c.author, c.body);
             say_left_here(&c.body);
         }
