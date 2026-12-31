@@ -230,7 +230,7 @@ impl Git {
         };
         let checkout = checkout.map_err(|stays| out.stays.push(stays)).ok().flatten();
         let (worktrees, landed) = (log.worktrees(), log.landed());
-        let mend = log.unfinished();
+        let mend = log.unfinished(self, open)?;
         let torn = |it: &Files| Git::open(&it.root).and_then(|at| at.is_torn(it)).unwrap_or(true);
         if !changes.is_empty() || checkout.is_some() || (cut_off && mend.iter().any(torn)) {
             let renamed = self.renames_in(&changes);
@@ -633,8 +633,10 @@ impl Undo {
             plan.head = Some((root.clone(), head.clone()));
         }
         for (n, Trees { went, files }) in index.iter().rev().enumerate() {
-            // The one before it has to be done for this to be known: the undo then says what is in the way.
-            if n == 0 && !plan.mend.iter().any(|m| m.root == *root) {
+            // Files that git left half written have to be whole for this to be known: the undo then says what is in
+            // the way.
+            let torn = |m: &Files| m.root == *root && here.is_torn(m).unwrap_or(true);
+            if n == 0 && !plan.mend.iter().any(torn) {
                 let why = match files {
                     true => Git::cannot_follow(root, &went.left, &went.found)?,
                     false => here.cannot_stage(&went.left, &went.found)?,
@@ -660,8 +662,13 @@ impl Undo {
                 (Some(_), None) => continue,
             };
             let from = match between {
-                Some(m) if !Git::open(path)?.index_is(&m.to, m)? => m.from.clone(),
-                Some(_) => from,
+                Some(m) if !Git::open(path)?.index_went(m)? => m.from.clone(),
+                Some(m) => {
+                    if !Git::open(path)?.is_torn(m)? {
+                        refuse(b, path, Git::cannot_follow(path, &from, &to)?)?;
+                    }
+                    from
+                }
                 None if plan.refs.iter().all(|r| r.name != c.name) => continue,
                 None => {
                     refuse(b, path, Git::cannot_follow(path, &from, &to)?)?;
@@ -866,7 +873,7 @@ impl<'a> Run<'a> {
             if *files {
                 at.mend(it)?;
             }
-            if at.index_is(&it.to, it)? {
+            if at.index_went(it)? {
                 return Ok(());
             }
         }

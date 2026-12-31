@@ -6,3 +6,7 @@
 # everyone who runs the test benefits from these saved cases.
 cc 5861ff191eb15d8d90f349a0998e7f0b412e40a030328f6ccb580259e66f76e3 # shrinks to at = At { on: 2, staged: false, edited: false, loose: false, beside: 1 }, c = Fold(2), cuts = [Cut { kind: Index(0), nth: Index(317195181283), fails: true, written: Index(3380768024866137406) }, Cut { kind: Index(15401625784554308906), nth: Index(16225862788144872087), fails: true, written: Index(67886207444907487) }, Cut { kind: Index(66689253833406650), nth: Index(2703954331686412343), fails: false, written: Index(4426420558922081) }]
 cc 2d1bf19ddc7d6978160b7fd9ffd6321d688005442a0b4f013b33ec2985ad2699 # shrinks to at = At { on: 3, staged: false, edited: false, loose: false, beside: 0 }, c = Rename(2), killed = None, undone = true, end = Index(14569642138624541531), after_a_line = false, zeros = false, left = Lines, lost = Some(Index(6148914691236517206))
+cc f133e532f98115c00eac8327705e47205826c5a81b92349b018655dc7c062f5f # a staged file made a finished checkout look half done, and the undo said it had failed
+cc b4c0653ffcdef172f9084ffe7c3e879c43de7165946398e7facb0fada8680972 # a switch to the branch that was checked out already moved no file, and a read took it for a finished one
+cc 19ad7896093d4ece95bdb36f893df25a70308383ed32848f7504957f9d56385a # the files of a branch that had moved by then were not made whole
+cc 2b1e376679107ee6d79e3ce565d5f0e111e0d8ac96f961a29387fdaf7d1bff35 # what was staged after a cut while lines were taken out of a commit was thrown away

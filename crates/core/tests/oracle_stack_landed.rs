@@ -3,7 +3,7 @@
 //!
 //! Source: `docs/stacking-model.md` decision 5; here, 2026-12-27: a branch moved back behind its base
 //! while its parent stands still counts as landed. One with the only copy of a commit that what it sits on was put back past
-//! stays, decided 2026-12-30.
+//! stays, decided 2026-12-30, also where what sits on it has that commit too (decision 37).
 //! Domain: five branches (a chain of three, one more on its first, one alone) with no pull request. Up to six steps on
 //! any of them or on trunk: a commit, an amend, moved back by one to three commits, put beside its base with a copy of
 //! what the base had, deleted, or landed on its parent by fast-forward, merge, squash or rebase. An amend of the very
@@ -108,6 +108,10 @@ fn replayed(work: &Path, onto: String, range: &str) -> Option<String> {
     })
 }
 
+fn sits_on(b: &str, on: &str) -> bool {
+    STACK.iter().find(|(of, _)| *of == b).is_some_and(|(_, under)| *under == on || sits_on(under, on))
+}
+
 /// A step that cannot be done here is none.
 fn take(work: &Path, n: usize, (which, step): (usize, Step)) -> Option<()> {
     let (b, on) = if which == STACK.len() { ("main", None) } else { (STACK[which].0, Some(STACK[which].1)) };
@@ -200,14 +204,16 @@ fn a_tidy_retires_what_landed(steps: &[(usize, Step)]) -> Result<(), TestCaseErr
     let report = tidy(&git, &FakeForge::new(ProviderKind::Bitbucket)).unwrap();
     prop_assert!(report.stopped.is_none(), "{:?}", report.stopped);
     let after = tips(&work);
-    // What was put back lacks what it had, and a branch with the only copy of that stays.
-    let put_back = steps.iter().any(|(_, step)| matches!(step, Step::Back(_)));
+    // What was put back lacks what it had, and a branch with the only copy of that stays. What sits on it is no other
+    // copy: a restack would take it out of that.
+    let backs = || steps.iter().filter(|(_, step)| matches!(step, Step::Back(_))).map(|(of, _)| *of);
+    let put_back = |b: &str| backs().any(|of| STACK.get(of).is_none_or(|(on, _)| sits_on(b, on)));
     let alone = |b: &String| {
-        let others = after.keys().filter(|o| *o != b).map(|o| format!("^{o}"));
+        let others = after.keys().filter(|o| *o != b && !sits_on(o, b)).map(|o| format!("^{o}"));
         let asks: Vec<String> = ["rev-list".to_string(), b.clone()].into_iter().chain(others).collect();
         !sh(&work, &asks.iter().map(String::as_str).collect::<Vec<_>>()).is_empty()
     };
-    let stays = |b: &String| !landed.contains(b) || put_back && after.contains_key(b) && alone(b);
+    let stays = |b: &String| !landed.contains(b) || put_back(b) && after.contains_key(b) && alone(b);
     let left: Vec<_> = before.iter().filter(|(b, _)| stays(b)).collect();
     prop_assert_eq!(after.iter().collect::<Vec<_>>(), left, "{:?}", report.done);
     Ok(())

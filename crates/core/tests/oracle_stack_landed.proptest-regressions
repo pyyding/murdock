@@ -10,3 +10,4 @@ cc 4be173012434ec8d404fa98c3f128d76b9e4dd877cb9c170139fc3826e9127ca # shrinks to
 cc 5fca7f83292babb6478423e6286e32f58b022899e6ede78084fcbc0fb579ebf7 # trunk put back, and the only copy of what it had is on one that landed
 cc cbe2490781b17ac385967744b72248a63bc409cbcd664f4eb993e560f51e06d8 # the same through a merge into a parent
 cc d7e471f0043ed92b6554ae7cab73550f0dcb6583f7586559c759d9af32ffbb01 # the same where a parent was put back
+cc aacafb7adcb9c4fe1a91d8d6ab6169647365441502d82a72d8dd1b67fdbbaf6d # trunk was put back past a commit that only a branch and the one on it still have, and the law wanted the first gone

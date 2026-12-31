@@ -432,15 +432,34 @@ impl Git {
         self.run_with_stdin(&args!["update-ref", "--stdin"], &format!("start\n{script}commit\n")).map(drop)
     }
 
-    /// Whether the index has what `tree` has in every path that differs between the two of `between`.
-    pub(super) fn index_is(&self, tree: &str, between: &Files) -> Result<bool> {
+    /// Whether git has taken the index from one tree to the other. It writes all of it in one go, so a path with
+    /// neither's is what somebody staged over it, and says nothing.
+    pub(super) fn index_went(&self, between: &Files) -> Result<bool> {
+        let (from, to, _) = self.index_like(between)?;
+        Ok(to > from)
+    }
+
+    /// Whether each path that goes from one to the other has something else staged.
+    pub(super) fn is_staged_over(&self, between: &Files) -> Result<bool> {
+        let (from, to, all) = self.index_like(between)?;
+        Ok(all > 0 && from == 0 && to == 0)
+    }
+
+    /// How many paths the index has as the first has them, as the second has them, and how many differ between the two.
+    fn index_like(&self, between: &Files) -> Result<(usize, usize, usize)> {
         let (from, to) = (not_a_rev(&between.from), not_a_rev(&between.to));
         let moving = self.names(&args!["diff", "--name-only", "--no-renames", from, to, "--"])?;
-        let moving: std::collections::HashSet<String> = moving.into_iter().collect();
-        let tree = not_a_rev(tree);
-        let differs =
-            self.names(&args!["diff-index", "--cached", "--name-only", "--no-renames", tree, "--"])?;
-        Ok(!differs.iter().any(|p| moving.contains(p)))
+        let as_in = |tree: &str| -> Result<usize> {
+            let differs = self.index_beside(tree)?;
+            Ok(moving.iter().filter(|p| !differs.contains(*p)).count())
+        };
+        Ok((as_in(&between.from)?, as_in(&between.to)?, moving.len()))
+    }
+
+    fn index_beside(&self, tree: &str) -> Result<std::collections::HashSet<String>> {
+        let of = not_a_rev(tree);
+        let names = self.names(&args!["diff-index", "--cached", "--name-only", "--no-renames", of, "--"])?;
+        Ok(names.into_iter().collect())
     }
 
     /// Makes the files whole again where git was cut off while it took them from one tree to the other: its
@@ -462,9 +481,10 @@ impl Git {
         Ok(!again.is_empty() || !gone.is_empty())
     }
 
-    /// The files the index has otherwise, each with a zero byte after it, and those it has not.
+    /// The files the index has otherwise, each with a zero byte after it, and those it has not. What a person staged
+    /// over it is whole.
     fn torn(&self, between: &Files) -> Result<(String, Vec<String>)> {
-        let (here, there) = match self.index_is(&between.to, between)? {
+        let (here, there) = match self.index_went(between)? {
             true => (&between.to, &between.from),
             false => (&between.from, &between.to),
         };
@@ -477,13 +497,14 @@ impl Git {
             not_a_rev(there),
             not_a_rev(here)
         ])?;
+        let theirs = self.index_beside(here)?;
         let mut words = listed.split('\0');
         let (mut again, mut gone) = (String::new(), Vec::new());
         while let (Some(what), Some(path)) = (words.next(), words.next()) {
             let what: Vec<&str> = what.trim_start_matches(':').split(' ').collect();
             let [_, mode, was, is, _] = what[..] else { bail!("git diff-tree says {what:?}") };
             // Another repository in this one is not the index's to write.
-            if mode == "160000" {
+            if mode == "160000" || theirs.contains(path) {
                 continue;
             }
             let ours = |id: &str| id.bytes().any(|b| b != b'0');

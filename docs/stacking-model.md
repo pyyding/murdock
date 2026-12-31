@@ -337,6 +337,8 @@ The base is never worked out from history.
       (`read-tree -m -u`, asked first with `-n`). So what was staged is staged again, and what was staged or edited
       since stays. An edit in the way of it refuses the undo, and nothing changes. A commit touched no file, and
       its undo touches none: `HEAD` and the index alone (2026-12-18).
+      How a git that was cut off left the index is worked out from the record, as it may hold what a person staged
+      since. Where the record cannot tell, the undo is refused (2026-12-31).
     - **What the host was told** beside moving a branch is noted where that write is (`Cached::noted`,
       `forge/cache.rs`), also where no answer came. Then, as for a moved trunk or base, there is no undo: it changes
       nothing, and says what was told and how a person puts it right there. A command that only tells the host

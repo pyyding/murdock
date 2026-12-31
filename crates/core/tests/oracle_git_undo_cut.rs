@@ -3,6 +3,10 @@
 //! record the next command is told of, and undoing that, over again where the undo was cut off too, gives back
 //! what was there before.
 //!
+//! Law, staged since: what a person stages between the cut and the undo is as they left it after that, in the index
+//! and in the folder, whether the undo went through or was refused. One that is refused changed nothing, and one where
+//! nothing it moves was staged is not. What was staged is no sign that a command did something.
+//!
 //! Law, one checkout a branch: no command, from either checkout, and no undo of it ends with a branch checked out
 //! in two places, where a commit in one would take back what was committed in the other.
 //!
@@ -49,6 +53,7 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::Git;
 use murdock_core::git::fault::{self, Fate};
 use murdock_core::git::journal::{self, By, Entry, Journal, Recording, State, Way};
+use murdock_core::review::edit::{Pick, delete_patch};
 use murdock_core::stack::{self, Store};
 use proptest::prelude::*;
 use support::*;
@@ -70,6 +75,8 @@ enum Cmd {
     Trunk,
     Sync,
     Track(usize),
+    /// The first line of each file that the last commit changed is taken out of it.
+    Strike,
 }
 
 fn cmd() -> impl Strategy<Value = Cmd> {
@@ -124,6 +131,12 @@ fn act(git: &Recording, c: Cmd) -> Result<()> {
         Cmd::Trunk => git.fast_forward_branch("origin", "main"),
         Cmd::Sync => stack::sync(git, &host).map(drop),
         Cmd::Track(i) => stack::track(git, NAMES[i], "main").map(drop),
+        Cmd::Strike => {
+            let diff = git.diff_range("HEAD~1", "HEAD")?;
+            let picks: Vec<Pick> =
+                diff.files.iter().map(|f| Pick { path: f.path.clone(), new_no: 1 }).collect();
+            git.apply_and_amend(&delete_patch(&diff, &picks)?).map(drop)
+        }
     }
 }
 
@@ -1143,6 +1156,247 @@ proptest! {
         end.remove("here refs/heads/hooked");
         for name in start.keys().chain(end.keys()).filter(|n| !["work status", "work diff"].contains(&n.as_str())) {
             prop_assert_eq!(end.get(name), start.get(name), "{}", name);
+        }
+    }
+}
+
+const STAGED_ON_M: At = At { on: 3, staged: true, edited: false, loose: false, beside: 0 };
+
+/// A command stopped before its step `at`.
+fn cut_in(w: &World, at: usize, c: Cmd) -> Option<Entry> {
+    let mut n = 0;
+    let stops = move |_: &str| {
+        n += 1;
+        if n == at + 1 { Fate::Stop } else { Fate::Go }
+    };
+    assert!(fault::during(stops, || recorded(&w.work, c)).is_none());
+    cut_off(&w.git())
+}
+
+/// The same in a new world, and what the person had before.
+fn cut_before(at: usize, c: Cmd) -> (World, BTreeMap<String, String>, Entry) {
+    let w = World::new(&STAGED_ON_M);
+    let start = w.look();
+    let entry = cut_in(&w, at, c).unwrap();
+    (w, start, entry)
+}
+
+/// A file as it is in the folder and as it is staged.
+fn has(at: &Path, file: &str) -> (String, String) {
+    let folder = std::fs::read_to_string(at.join(file)).unwrap_or_default();
+    (folder.trim_end().to_string(), sh(at, &["show", &format!(":{file}")]))
+}
+
+/// Git had gone from m to main, and the record does not say so yet. The staged file is on neither.
+#[test]
+fn a_staged_file_does_not_make_a_finished_checkout_look_half_done() {
+    let (w, start, entry) = cut_before(6, Cmd::CleanUp);
+    std::fs::write(w.work.join("staged.txt"), "sta").unwrap();
+    journal::undo(&w.git(), &entry).unwrap();
+    assert_eq!(
+        has(&w.work, "staged.txt"),
+        ("sta".into(), "staged".into()),
+        "an edit of it since is taken back"
+    );
+    std::fs::write(w.work.join("staged.txt"), "staged\n").unwrap();
+    assert_eq!(differ(&start, &w.look()), Vec::<String>::new());
+}
+
+#[test]
+fn what_is_staged_after_the_cut_is_not_thrown_away_by_the_undo() {
+    let (w, _, entry) = cut_before(6, Cmd::CleanUp);
+    stage(&w.work, "new.txt", "new\n");
+    stage(&w.work, "a.txt", "one\nmine\n");
+    journal::undo(&w.git(), &entry).unwrap();
+    assert_eq!(w.git().current_branch().unwrap(), "m");
+    for (file, text) in [("new.txt", "new"), ("a.txt", "one\nmine"), ("staged.txt", "staged")] {
+        assert_eq!(has(&w.work, file), (text.into(), text.into()), "{file}");
+    }
+
+    // m does not have it, so it cannot go along.
+    let (w, _, entry) = cut_before(6, Cmd::CleanUp);
+    stage(&w.work, "shared.txt", "shared\nmine\n");
+    let before = w.look();
+    let e = format!("{:#}", journal::undo(&w.git(), &entry).unwrap_err());
+    assert!(e.contains("shared.txt") && e.ends_with("nothing was put back"), "{e}");
+    assert_eq!(differ(&before, &w.look()), Vec::<String>::new());
+}
+
+/// Of the files that differ between m and main, a person has as many as on m as on main.
+#[test]
+fn a_file_put_back_by_hand_does_not_hide_that_the_checkout_finished() {
+    let (w, start, entry) = cut_before(6, Cmd::CleanUp);
+    sh(&w.work, &["checkout", "-q", "m", "--", "m.txt"]);
+    journal::undo(&w.git(), &entry).unwrap();
+    assert_eq!(differ(&start, &w.look()), Vec::<String>::new());
+}
+
+#[test]
+fn a_branch_a_person_went_to_after_the_cut_leaves_none_of_its_files() {
+    let (w, start, entry) = cut_before(6, Cmd::CleanUp);
+    sh(&w.work, &["checkout", "-q", "b"]);
+    journal::undo(&w.git(), &entry).unwrap();
+    assert_eq!(differ(&start, &w.look()), Vec::<String>::new());
+}
+
+/// Git was stopped after the first file, and most of what it was to write was staged before.
+#[test]
+fn what_was_staged_as_main_has_it_does_not_make_a_checkout_look_finished() {
+    let w = World::new(&STAGED_ON_M);
+    sh(&w.work, &["checkout", "-q", "main"]);
+    sh(&w.work, &["merge", "-q", "origin/main"]);
+    commit(&w.work, "two.txt", "two\n", "main: three");
+    commit(&w.work, "three.txt", "three\n", "main: four");
+    sh(&w.work, &["push", "-q", "origin", "main"]);
+    sh(&w.work, &["checkout", "-q", "m"]);
+    stage(&w.work, "shared.txt", "shared\n");
+    stage(&w.work, "two.txt", "two\n");
+    let (start, kept) = (w.look(), w.kept());
+    let (_, steps) = steps_of(|| recorded(&w.work, Cmd::CleanUp));
+    w.again(&kept);
+    let goes = steps.iter().position(|s| s == "checkout").unwrap();
+    assert!(cut_in(&w, goes, Cmd::CleanUp).is_none(), "nothing changed yet");
+    assert_eq!(w.git().current_branch().unwrap(), "m");
+    std::fs::write(w.work.join("three.txt"), "three\n").unwrap();
+    let entry = cut_off(&w.git()).unwrap();
+    journal::undo(&w.git(), &entry).unwrap();
+    assert_eq!(differ(&start, &w.look()), Vec::<String>::new());
+}
+
+#[test]
+fn what_a_hook_staged_in_a_commit_that_was_cut_off_goes_with_it() {
+    let w = World::new(&STAGED_ON_M);
+    let (start, kept) = (w.look(), w.kept());
+    let hook = w.work.join(".git/hooks/pre-commit");
+    let body = "#!/bin/sh\necho hooked > staged.txt\ngit add staged.txt\n";
+    write_hook(&hook, body);
+    let (_, steps) = steps_of(|| recorded(&w.work, Cmd::Create));
+    for at in 0..steps.len() {
+        w.again(&kept);
+        write_hook(&hook, body);
+        let entry = cut_in(&w, at, Cmd::Create);
+        std::fs::remove_file(&hook).unwrap();
+        let Some(entry) = entry else { continue };
+        journal::undo(&w.git(), &entry).unwrap();
+        // The file is the person's, as after any commit.
+        std::fs::write(w.work.join("staged.txt"), "staged\n").unwrap();
+        assert_eq!(differ(&start, &w.look()), Vec::<String>::new(), "before step {at}");
+    }
+}
+
+#[test]
+fn an_edit_staged_in_another_worktree_stops_the_undo_before_it_begins() {
+    let w = World::new(&At { on: 5, staged: false, edited: false, loose: false, beside: 1 });
+    let kept = w.kept();
+    let (_, steps) = steps_of(|| recorded(&w.work, Cmd::Restack(0)));
+    for at in 0..steps.len() {
+        w.again(&kept);
+        let Some(entry) = cut_in(&w, at, Cmd::Restack(0)) else { continue };
+        stage(&w.beside, "a2.txt", "mine\n");
+        let before = w.look();
+        if journal::undo(&w.git(), &entry).is_err() {
+            assert_eq!(differ(&before, &w.look()), Vec::<String>::new(), "before step {at}");
+        }
+        assert_eq!(has(&w.beside, "a2.txt"), ("mine".into(), "mine".into()));
+    }
+}
+
+/// A new commit that adds src.rs, and a command that takes three of its six lines out, stopped before `step`.
+fn strike_cut_before(step: usize) -> World {
+    let w = World::new(&At { on: 0, staged: false, edited: false, loose: false, beside: 0 });
+    let all = "one\ntwo\nthree\nfour\nfive\nsix\n";
+    commit(&w.work, "src.rs", all, "a: src");
+    let strike = |git: &Recording| {
+        let diff = git.diff_range("HEAD~1", "HEAD")?;
+        let picks = [2, 3, 5].map(|new_no| Pick { path: "src.rs".into(), new_no });
+        git.apply_and_amend(&delete_patch(&diff, &picks)?).map(drop)
+    };
+    let run = || journal::recorded(&w.git(), By::Command, "a strike", strike).map(drop);
+    let kept = w.kept();
+    let (_, steps) = steps_of(run);
+    w.again(&kept);
+    let (goes, mut n) = (steps.iter().position(|s| s == "apply").unwrap() + step, 0);
+    let stops = move |_: &str| {
+        n += 1;
+        if n == goes + 1 { Fate::Stop } else { Fate::Go }
+    };
+    assert!(fault::during(stops, run).is_none());
+    w
+}
+
+#[test]
+fn a_strike_that_never_began_leaves_nothing_to_undo_whatever_is_staged_since() {
+    let w = strike_cut_before(0);
+    for file in ["new.txt", "a.txt"] {
+        stage(&w.work, file, "of a person\n");
+        assert!(cut_off(&w.git()).is_none(), "{file} is taken for its doing");
+    }
+}
+
+#[test]
+fn what_is_staged_after_a_strike_was_cut_off_outlives_the_undo() {
+    let w = strike_cut_before(1);
+    let mine = || ("of a person".to_string(), "of a person".to_string());
+    stage(&w.work, "new.txt", "of a person\n");
+    stage(&w.work, "a.txt", "of a person\n");
+    journal::undo(&w.git(), &cut_off(&w.git()).unwrap()).unwrap();
+    assert_eq!((has(&w.work, "new.txt"), has(&w.work, "a.txt")), (mine(), mine()));
+    let whole = "one\ntwo\nthree\nfour\nfive\nsix";
+    assert_eq!(has(&w.work, "src.rs"), (whole.into(), whole.into()));
+
+    // Git writes the files before the index.
+    let w = strike_cut_before(0);
+    std::fs::write(w.work.join("src.rs"), "one\nfour\nsix\n").unwrap();
+    stage(&w.work, "new.txt", "of a person\n");
+    journal::undo(&w.git(), &cut_off(&w.git()).unwrap()).unwrap();
+    assert_eq!((has(&w.work, "src.rs"), has(&w.work, "new.txt")), ((whole.into(), whole.into()), mine()));
+
+    // Over what it changed nobody can tell how far git came.
+    let w = strike_cut_before(1);
+    stage(&w.work, "src.rs", "of a person\n");
+    let before = w.look();
+    let e = format!("{:#}", journal::undo(&w.git(), &cut_off(&w.git()).unwrap()).unwrap_err());
+    assert!(e.contains("src.rs") && e.ends_with("nothing was put back"), "{e}");
+    assert_eq!((has(&w.work, "src.rs"), differ(&before, &w.look())), (mine(), Vec::new()));
+}
+
+proptest! {
+    #![proptest_config(proptest::test_runner::Config { cases: 32, ..oracle::config() })]
+
+    #[test]
+    fn what_a_person_stages_after_a_cut_outlives_the_undo(
+        at in at(), c in prop_oneof![3 => cmd(), 1 => Just(Cmd::Strike)], cuts in prop::collection::vec(cut(), 3),
+        file in prop::sample::select(vec!["new.txt", "a.txt", "a2.txt", "m.txt", "shared.txt", "staged.txt"]),
+        beside in prop::bool::weighted(0.3), read in any::<bool>(),
+    ) {
+        let w = World::new(&at);
+        let (start, kept) = (w.look(), w.kept());
+        let (_, steps) = steps_of(|| recorded(&w.work, c));
+        for cut in cuts.iter().filter(|_| !steps.is_empty()) {
+            w.again(&kept);
+            let _ = cut_at(cut.among(&steps), *cut, || recorded(&w.work, c));
+            let to = if beside && w.beside.exists() { &w.beside } else { &w.work };
+            if read {
+                cut_off(&w.git());
+            }
+            stage(to, file, "of a person\n");
+            let Some(entry) = cut_off(&w.git()) else { continue };
+            let before = w.look();
+            let out = journal::undo(&w.git(), &entry);
+            let mine = ("of a person".to_string(), "of a person".to_string());
+            prop_assert_eq!(has(to, file), mine, "{}: {:?}", file, out);
+            if let Err(e) = &out {
+                prop_assert!(file != "new.txt", "nothing of it is in the way: {:#}", e);
+                prop_assert!(w.look() == before, "refused, and changed: {:#} {:#?}", e, differ(&before, &w.look()));
+            } else {
+                let refs = |all: &BTreeMap<String, String>| {
+                    let is = |name: &String| name.starts_with("here ") || name.ends_with("symbolic-ref");
+                    all.iter().filter(|(n, _)| is(n)).map(|(n, at)| (n.clone(), at.clone())).collect::<BTreeMap<_, _>>()
+                };
+                let (mut start, end) = (refs(&start), refs(&w.look()));
+                start.retain(|name, _| !name.starts_with("beside ") || w.beside.exists());
+                prop_assert!(start == end, "not what it was: {:#?}", differ(&start, &end));
+            }
         }
     }
 }

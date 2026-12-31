@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::{Git, args, is_full_id, journal::Open, not_a_rev, rev::line};
@@ -65,7 +65,19 @@ pub(super) struct Found {
     at: Checkout,
     on: At,
     files: bool,
+    /// None where that is the commit it was on.
+    from: At,
     to: At,
+}
+
+impl Found {
+    /// Whether the checkout is on another branch or commit by now.
+    fn is_left(&self, git: &Git) -> bool {
+        let head = git.head_now();
+        let tip =
+            head.as_ref().filter(|head| head.starts_with(HEADS)).and_then(|head| git.data_ref_tip(head));
+        head != self.at.head || tip != self.on
+    }
 }
 
 /// A checkout whose index and files go from one tree to another.
@@ -141,8 +153,8 @@ impl Log {
         self.lines.iter().filter_map(gone).collect()
     }
 
-    /// The checkouts that may have stopped between two trees.
-    pub fn unfinished(&self) -> Vec<Files> {
+    /// The checkouts that may have stopped between two trees. `open` as for `checkout`.
+    pub fn unfinished(&self, git: &Git, open: bool) -> Result<Vec<Files>> {
         let mut out = Vec::new();
         for (n, line) in self.lines.iter().enumerate() {
             match line {
@@ -156,14 +168,60 @@ impl Log {
             }
         }
         let mut out: Vec<Files> = out.into_iter().map(|(_, files)| files).collect();
-        if let Some((
-            _,
-            Some(Found { at: Checkout { index: Some(from), .. }, files: true, to: Some(to), .. }),
-        )) = self.pending()
+        if let Some((_, Some(found))) = self.pending()
+            && let Some(to) = found.to.as_ref().filter(|_| found.files)
         {
-            out.push(Files { root: self.root.clone(), from: from.clone(), to: to.clone() });
+            // Git writes the files first, then the index, and then where the checkout is.
+            let it = (!found.is_left(git)).then(|| self.between(git, found, to, open)).transpose()?;
+            out.retain(|it| it.root != self.root || it.to != *to);
+            out.extend(it);
         }
-        out
+        Ok(out)
+    }
+
+    /// What a git takes the index and the files here between. What was staged is in both. Who only reads gets the
+    /// commits, as those trees would have to be written.
+    fn between(&self, git: &Git, found: &Found, to: &str, open: bool) -> Result<Files> {
+        let at = &found.at;
+        let detached = at.head.as_ref().filter(|head| !head.starts_with(HEADS));
+        let from = found.from.as_ref().or(found.on.as_ref()).or(detached).or(at.index.as_ref());
+        let from = from.context("no commit to go back to")?;
+        let it = Files { root: self.root.clone(), from: from.clone(), to: to.to_string() };
+        let Some(index) = at.index.as_ref().filter(|_| !open) else { return Ok(it) };
+        // Git does not go where what is staged is in the way.
+        let to = git.staged_onto(index, &it).or_else(|_| git.tree_of(to))?;
+        Ok(Files { from: index.clone(), to, ..it })
+    }
+
+    /// How a git that was cut off left the checkout. What somebody staged since is not its doing: an undo that took it
+    /// for that would throw it away.
+    fn left(&self, git: &Git, found: &Found, open: bool) -> Result<Checkout> {
+        let head = git.head_now();
+        let as_found = || Ok(Checkout { head: head.clone(), index: found.at.index.clone() });
+        // A merge or a rebase that is halfway is only named here: while it is, an undo is refused.
+        if found.files && found.to.is_none() && git.in_progress()?.is_some() {
+            return if open { Ok(git.checkout_seen(&found.at)) } else { git.checkout_now() };
+        }
+        let (moved, asked) = (found.is_left(git), found.to.as_ref().filter(|_| found.files));
+        let to = match (moved, asked) {
+            // One that goes to another branch and touches no file leaves what is staged as it was.
+            (true, None) if !found.files && head != found.at.head => return as_found(),
+            // A commit takes in what its hooks staged too, and a merge or a rebase begins with nothing staged.
+            (true, None) => return Ok(Checkout { head, index: Some(git.tree_of("HEAD")?) }),
+            // A person may have gone on to another branch, and took what was staged along.
+            (true, Some(_)) => git.rev_parse("HEAD")?,
+            (false, Some(to)) => to.clone(),
+            (false, None) => return as_found(),
+        };
+        if found.at.index.is_none() {
+            return as_found();
+        }
+        let it = self.between(git, found, &to, open)?;
+        // Where all it takes along was staged over nobody can tell, and the undo finds that in its way.
+        match moved || git.index_went(&it)? || git.is_staged_over(&it)? {
+            false => as_found(),
+            true => Ok(Checkout { head, index: Some(if open { String::new() } else { it.to }) }),
+        }
     }
 
     /// The checkout, change by change, or none where somebody else changed it between two of them. `open` where
@@ -181,7 +239,7 @@ impl Log {
             }
         }
         if let Some((_, Some(found))) = self.pending() {
-            let left = if open { git.checkout_seen(&found.at) } else { git.checkout_now()? };
+            let left = self.left(git, found, open)?;
             legs.push(Leg { found: found.at.clone(), left, files });
         }
         Ok(legs.windows(2).all(|two| two[0].left == two[1].found).then_some(legs))
@@ -392,6 +450,12 @@ impl Git {
             return run();
         }
         let found = here.then(|| self.checkout_now()).transpose()?;
+        let between = match (after_settings(args), found.as_ref().and_then(|at| at.index.as_deref())) {
+            (["apply", how @ ..], Some(index)) => {
+                (Some(index.to_string()), Some(self.patched(index, how, stdin.unwrap_or_default())?))
+            }
+            _ => files_between(args),
+        };
         let head = found.as_ref().and_then(|at| at.head.as_ref());
         let sent = may.iter().filter_map(|m| Some(&m.sent.as_ref()?.0)).filter(|it| it.starts_with(HEADS));
         let asked = may.iter().filter(|m| m.from.is_none()).map(|m| &m.name);
@@ -414,7 +478,8 @@ impl Git {
                 at: at.clone(),
                 on: on.clone(),
                 files: moves_files(args),
-                to: files_of(args).map(str::to_string),
+                from: between.0.clone(),
+                to: between.1.clone(),
             });
             unleased.iter().try_for_each(|it| watch.about_to(Line::Tells(it.clone())))?;
             watch.about_to(Line::Moves { refs: refs.clone(), checkout })?;
@@ -499,24 +564,48 @@ impl Git {
     /// The tree of the index, read from a copy: writing it must not touch the one a person works with. Whoever
     /// asks has the repository's lock, so that one name does, and a copy left by a kill is written over.
     pub(super) fn index_tree(&self) -> Result<String> {
-        let copy = self.index_copy()?;
+        let copy = self.index_scratch()?;
+        let index = self.git_dir.join("index");
+        if index.exists() {
+            std::fs::copy(&index, &copy)?;
+        }
+        self.written_from(&copy, &[])
+    }
+
+    /// The tree an index of `tree` comes to where its commit goes from one to another, as git takes it.
+    fn staged_onto(&self, tree: &str, it: &Files) -> Result<String> {
+        let copy = self.index_scratch()?;
+        let words: [&[&str]; 2] = [&["read-tree", tree], &["read-tree", "-m", "-i", &it.from, &it.to]];
+        self.written_from(&copy, &words.map(|words| (words, None)))
+    }
+
+    /// The tree an index of `tree` comes to by a `git apply` of these words. Where that fails, so would the real one.
+    fn patched(&self, tree: &str, how: &[&str], patch: &str) -> Result<String> {
+        let copy = self.index_scratch()?;
+        let how = how.iter().filter(|w| **w != "--index");
+        let words: Vec<&str> = ["apply", "--cached"].iter().chain(how).copied().collect();
+        self.written_from(&copy, &[(&["read-tree", tree], None), (&words, Some(patch))])
+    }
+
+    /// The tree of the index at `copy` after `first`. That file goes.
+    fn written_from(&self, copy: &Path, first: &[(&[&str], Option<&str>)]) -> Result<String> {
+        let env = [("GIT_INDEX_FILE", &*copy.to_string_lossy())];
         // A record names it: what it adds to what git has goes to the disk before that does.
-        let words = ["-c", "core.fsync=loose-object", "write-tree"];
-        let tree = self.exec_plain(&words, &[("GIT_INDEX_FILE", &copy.to_string_lossy())], None);
-        let _ = std::fs::remove_file(&copy);
+        let write: &[&str] = &["-c", "core.fsync=loose-object", "write-tree"];
+        let run = |words: &[&str], stdin| self.exec_plain(words, &env, stdin);
+        let begun = first.iter().try_for_each(|(words, stdin)| run(words, *stdin).map(drop));
+        let tree = begun.and_then(|()| run(write, None));
+        let _ = std::fs::remove_file(copy);
         tree.map(|t| t.trim_end().to_string())
     }
 
-    fn index_copy(&self) -> Result<PathBuf> {
+    /// Where a copy of the index goes, with nothing there.
+    fn index_scratch(&self) -> Result<PathBuf> {
         let dir = self.common_dir.join(crate::brand::ID);
         std::fs::create_dir_all(&dir)?;
         let copy = dir.join("index");
         let _ = std::fs::remove_file(copy.with_extension("lock"));
-        let index = self.git_dir.join("index");
-        match index.exists() {
-            true => std::fs::copy(&index, &copy).map(drop)?,
-            false => drop(std::fs::remove_file(&copy)),
-        }
+        let _ = std::fs::remove_file(&copy);
         Ok(copy)
     }
 
@@ -630,16 +719,18 @@ fn moves_files(args: &[&str]) -> bool {
     }
 }
 
-/// Whose files one leaves, where its words say.
-fn files_of<'a>(args: &[&'a str]) -> Option<&'a str> {
-    match after_settings(args) {
+/// Whose files one takes to whose, where its words say.
+fn files_between(args: &[&str]) -> (At, At) {
+    let (from, to) = match after_settings(args) {
         ["checkout", rest @ ..] => {
             let words: Vec<&str> = rest.iter().take_while(|w| **w != "--").copied().collect();
-            words.into_iter().rfind(|w| !w.starts_with('-'))
+            (None, words.into_iter().rfind(|w| !w.starts_with('-')))
         }
-        ["read-tree", "-m", "-u", _, to] | ["merge", "--ff-only", .., to] => Some(to),
-        _ => None,
-    }
+        ["read-tree", "-m", "-u", from, to] => (Some(*from), Some(*to)),
+        ["merge", "--ff-only", .., to] => (None, Some(*to)),
+        _ => (None, None),
+    };
+    (from.map(str::to_string), to.map(str::to_string))
 }
 
 fn after_dashes<'a, 'b>(args: &'a [&'b str]) -> &'a [&'b str] {
