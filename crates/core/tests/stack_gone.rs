@@ -3,7 +3,7 @@
 use murdock_core::forge::{Forge, PrState, ProviderKind, cache::Cached, fake::FakeForge};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::{
-    Store, branch_states, delete_branch, parent_gone, plan, put_on, stack_of, submit_all, sync, track, update,
+    Store, branch_states, parent_gone, plan, put_on, stack_of, submit_all, sync, track, update,
 };
 use std::path::{Path, PathBuf};
 
@@ -63,7 +63,7 @@ fn deleting_a_branch_whose_parent_is_gone_keeps_what_is_nowhere_else() {
     let says = "gamma stacks on main after, and takes 2 commits along that main has not";
     assert!(told.notes.iter().any(|n| n.starts_with(says)), "{told:?}");
 
-    delete_branch(&git, &forge, "beta").unwrap();
+    deletes_here(&git, &forge, "beta").unwrap();
     update(&git, &forge, "gamma").unwrap();
     has(&work, "gamma", &["later", "alpha-1", "beta-1", "gamma-1"]);
 }
@@ -188,7 +188,7 @@ fn deleting_one_that_merged_takes_nothing_along() {
 
     let notes = plan::delete(&git, &forge, "beta").unwrap().notes;
     assert!(notes.contains(&"gamma stacks on main after".to_string()), "{notes:?}");
-    delete_branch(&git, &forge, "beta").unwrap();
+    deletes_here(&git, &forge, "beta").unwrap();
     update(&git, &forge, "gamma").unwrap();
     assert_eq!(sh(&work, &["rev-list", "--count", "main..gamma"]), "1");
     has(&work, "gamma", &["alpha-1", "beta-1", "gamma-1"]);

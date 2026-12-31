@@ -108,6 +108,8 @@ The base is never worked out from history.
        until the person has, and the command asks with its code. The push after they kept theirs asks too (`kept`).
      - **What a push would ask about, Pull offers.** A commit they took off that I reworded or changed since is there to
        take off, though origin has nothing new. A plain `pull` moves nothing and names `--theirs`.
+     - **Only what the plan said goes.** Where somebody takes more off origin after it was read, Pull stops, moves
+       nothing and asks to look again.
      - **Commits never sent have a choice**, theirs first: **Only theirs**, or **Theirs, and my 2 commits on
        top**. It opens with both where they go together, else with only theirs, so a conflict still leaves a way
        on. Only theirs names what leaves the branch, and `undo` brings it back. The command keeps both, or moves
@@ -512,7 +514,9 @@ The base is never worked out from history.
       of that.
     - Where only a branch on it still has the work, deleting it lets that one keep the commits as its own.
     - One that merged and has commits since is a new draft of those alone only where what merged is on a branch that
-      stays. Else all of it is still its own, and it says so (2026-12-30).
+      stays. Else all of it is still its own, and it says so (2026-12-30). One that was declined landed nowhere, so with
+      commits since it keeps all of them, and so does what sits on it, and a sync says so.
+    - A worktree whose branch merged stays with the only copy of its work, as where the merge was taken off again.
     - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
 38. **Where an open pull request goes is the host's word** (2026-12-30, `stack/placed.rs`). After a decline, or a
     change on the host's page, the parent here was old, and the next push of anything above planned to point a pull

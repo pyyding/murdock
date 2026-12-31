@@ -7,7 +7,7 @@
 //! way; the merge done at once, refused, or made and never answered; a GitHub repository that deletes what merged by
 //! itself; up to four runs after it, in any order. Others about and old clutter: `oracle_stack_merge.rs`.
 //! Reference: the names that merged, and what the case says of the host.
-//! Production path: `merge::{plan_as, run, one, sync_after}`, `sync`, `tidy`, `clean_up`, `residue`, `delete_branch`, the
+//! Production path: `merge::{plan_as, run, one, sync_after}`, `sync`, `tidy`, `clean_up`, `residue`, `delete_seen`, the
 //! host moving the refs of a real remote.
 //! Prove it rejects: `the_same_run_without_keeping_deletes_them`.
 
@@ -19,8 +19,7 @@ use murdock_core::config::Commits;
 use murdock_core::forge::{Build, BuildState, Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::stack::effect::{Agreed, There, after_merge, after_plan};
 use murdock_core::stack::{
-    self, Store, branch_status, clean_up, delete_branch, merge, residue, submit_all, sync, sync_agreed, tidy,
-    track,
+    self, Store, branch_status, clean_up, merge, residue, submit_all, sync, sync_agreed, tidy, track,
 };
 use proptest::prelude::*;
 use support::*;
@@ -181,7 +180,7 @@ fn stays(c: &Case) -> Result<(), TestCaseError> {
     prop_assert_eq!(&store.get(&next.source_branch).unwrap().parent, "main");
     // By hand it goes as any other, from this computer.
     let b = &landed[0];
-    delete_branch(git, forge, b).unwrap();
+    deletes_here(git, forge, b).unwrap();
     prop_assert!(!tips(&w.work).contains_key(b), "deleted by hand");
     prop_assert!(!Store::load(git).unwrap().kept.contains_key(b), "nothing is remembered of it");
     Ok(())

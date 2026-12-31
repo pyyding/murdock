@@ -1248,7 +1248,7 @@ fn a_parent_that_merges_without_the_fold_ends_no_wait() {
         let w = unfolded();
         if beta_goes {
             w.forge.set_state("beta", PrState::Declined);
-            murdock_core::stack::delete_branch(&w.git, &w.forge, "beta").unwrap();
+            deletes_here(&w.git, &w.forge, "beta").unwrap();
         }
         w.alpha_merges();
         let how = format!("beta goes: {beta_goes}");
@@ -1325,7 +1325,7 @@ fn ends_no_wait(hows: &[&str]) {
             "deleted" => {
                 let shown = stack::plan::delete(&w.git, &w.forge, "alpha").unwrap().blocked;
                 refused(Err(anyhow::anyhow!(shown.unwrap_or_default())), how);
-                refused(stack::delete_branch(&w.git, &w.forge, "alpha"), how);
+                refused(deletes_here(&w.git, &w.forge, "alpha"), how);
             }
             "cleaned up" => {
                 w.no_folder_holds_alpha();
@@ -1334,7 +1334,10 @@ fn ends_no_wait(hows: &[&str]) {
                 sh(&w.work, &["checkout", "-q", "main"]);
                 refused(stack::cleanup_merged_branch(&w.git, &status), how);
             }
-            "its folder retired" => refused(stack::retire_worktree(&w.git, "alpha"), how),
+            "its folder retired" => refused(
+                stack::retire_worktree(&w.git, &w.forge, "alpha", &w.git.rev_parse("alpha").unwrap()),
+                how,
+            ),
             "deleted by git" => {
                 w.no_folder_holds_alpha();
                 sh(&w.work, &["branch", "-q", "-D", "alpha"]);

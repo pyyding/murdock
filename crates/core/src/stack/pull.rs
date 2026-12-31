@@ -2,13 +2,13 @@
 //! made here and never sent, or meets a conflict, moves nothing until a person picked (`docs/stacking-model.md`
 //! decision 7).
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 
 use super::exact::{Own, accounts, news, own};
 use super::plan::{self, Pin};
 use super::{Store, guard_worktree, lacks_fold, said};
 use crate::git::journal::Recording;
-use crate::git::{Commit, Git, Move, Replay, twelve};
+use crate::git::{Commit, Git, Move, NotThere, Replay, twelve};
 use crate::progress;
 use crate::text::in_quotes;
 
@@ -355,7 +355,11 @@ pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> 
 
 fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {
     guard_worktree(git)?;
-    progress::run(plan::title::fetch(branch), || git.fetch_branch("origin", branch))?;
+    let gone = |e: anyhow::Error| match e.is::<NotThere>() {
+        true => anyhow!("origin/{branch} is gone"),
+        false => e,
+    };
+    progress::run(plan::title::fetch(branch), || git.fetch_branch("origin", branch).map_err(gone))?;
     let mut store = Store::load(git)?;
     let Some(remote) = git.remote_tip("origin", branch) else {
         bail!("origin/{branch} is gone");
@@ -370,6 +374,17 @@ fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) ->
         Pulls::Takes(takes) => takes,
     };
     ensure!(pin.is_none_or(|pin| pin.here(branch) == Some(&takes.from)), plan::Moved);
+    if let Some(was) = pin.and_then(|pin| pin.on_origin(branch)).filter(|was| *was != remote) {
+        // Taken off origin since the plan, which did not say that it goes here too.
+        let gone = |own: &Own| -> Vec<String> {
+            own.gone.iter().chain(own.reworded.iter().map(|c| &c.sha)).cloned().collect()
+        };
+        let told = match worked_out(git, &store, branch, was)? {
+            Pulls::Nothing { .. } => Vec::new(),
+            Pulls::Takes(then) => gone(&then.own),
+        };
+        ensure!(gone(&takes.own).iter().all(|c| told.contains(c)), plan::Moved);
+    }
     if take.is_none() || takes.alone() && take == Some(Take::Both) {
         if let Some(stays) = takes.stays(branch) {
             return Ok(stays);

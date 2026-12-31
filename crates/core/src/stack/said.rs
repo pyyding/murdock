@@ -282,6 +282,12 @@ pub(super) fn since_it_merged(b: &str, id: u64) -> Left {
     Left::of(b, format!("{why}. Push {b}, or delete it if nobody needs them"))
 }
 
+/// `b` has commits that its pull request `id`, which was declined, did not have.
+pub(super) fn since_it_was_declined(b: &str, id: u64) -> Left {
+    let why = format!("#{id} was declined, and {b} has commits since, so all of it stays as it is");
+    Left::of(b, format!("{why}. Push {b} for a new pull request, or delete it"))
+}
+
 /// The checkout is not on the branch it was on, which may be `gone`.
 pub(super) fn on_another(now: &str, gone: Option<&String>) -> String {
     let why = gone.map(|b| went(b)).unwrap_or_default();

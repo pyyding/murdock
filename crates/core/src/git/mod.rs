@@ -2450,8 +2450,8 @@ impl Git {
         Ok(())
     }
 
+    /// To what was fetched last: it asks nobody.
     pub fn fast_forward(&self, remote: &str, branch: &str) -> Result<()> {
-        self.fetch_branch(remote, branch)?;
         self.run(&args![
             "merge",
             "--ff-only",
@@ -2462,13 +2462,39 @@ impl Git {
     }
 
     /// Forced: a squash merge leaves no ancestry for `-d` to check, so the caller checks the content, at `tip`.
-    /// A branch with a commit since then is kept.
+    /// Git holds the branch at that commit while it goes, which `branch -D` does not: one with a commit since is kept.
     pub fn delete_branch(&self, branch: &str, tip: &str) -> Result<()> {
-        if self.rev_parse(branch)? != tip {
-            bail!("{branch} has a commit since");
-        }
-        self.run(&args!["branch", "-D", "--", not_a_rev(branch)])?;
+        let (args, name) = (["update-ref", "--stdin"], format!("refs/heads/{branch}"));
+        let script = format!("option no-deref\ndelete {name} {tip}\n");
+        let goes = || {
+            self.step(&["update-ref", "-d", &name, tip])?;
+            let ready = match self.prepare_refs(&script) {
+                Ok(ready) => ready,
+                Err(_) if self.rev_parse(branch)? != tip => bail!("{branch} has a commit since. Try again"),
+                Err(e) => {
+                    let said = format!("{e:#}");
+                    bail!("git update-ref failed: {}", said.split_once(": ").map_or(&*said, |(_, git)| git))
+                }
+            };
+            if let Some(why) = self.has_it_out(branch)? {
+                bail!("{branch} is {why}");
+            }
+            ready.commits()
+        };
+        self.watched(&args, Some(&script), goes, |()| true)?;
+        // As `branch -D` does: a branch made later under the name follows nothing by itself.
+        self.run(&args!["config", "--remove-section", not_a_rev(format!("branch.{branch}"))]).ok();
         Ok(())
+    }
+
+    /// Why git's own `branch -D` would not delete `branch`.
+    fn has_it_out(&self, branch: &str) -> Result<Option<String>> {
+        let out = self.worktrees()?.into_iter().find(|(_, b)| b.as_deref() == Some(branch));
+        if let Some((path, _)) = out {
+            return Ok(Some(format!("checked out at {}", path.display())));
+        }
+        let rebased = self.rebased_branches().iter().any(|b| b == branch).then_some("rebase");
+        Ok(rebased.or_else(|| self.kept_for(branch)).map(|what| format!("needed by a {what} in progress")))
     }
 
     /// `git branch -m`: the ref, its reflog, its config section and every checkout's HEAD that
@@ -3023,9 +3049,14 @@ impl Prepared {
         bail!("git would not move the branches: {}", said.trim())
     }
 
-    fn commit(mut self) -> Result<()> {
-        use std::io::Write;
+    fn commit(self) -> Result<()> {
         fault::step(|| "git update-ref commit".into())?;
+        self.commits()
+    }
+
+    /// The same where the step was asked about before git held anything.
+    fn commits(mut self) -> Result<()> {
+        use std::io::Write;
         if let Some(mut to) = self.to.take() {
             let _ = to.write_all(b"commit\n");
         }

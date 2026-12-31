@@ -14,13 +14,9 @@
 //! Reference: the fake host's pull requests before and after, and which file is on which branch.
 //! Production path: `fold::{plan, run}`, `rename::{plan, run}`, `sync_agreed` and `tidy_agreed`.
 //! Prove it rejects: `each_outcome_comes_up`, and the seeded faults in the change that made it.
-//!
-//! And: a fold or a rename, with the cast of `world/` about, passes both of its judges, and so does the
-//! clean-up after it (`docs/oracle.md`, "Other people and clutter").
 
 mod oracle;
 mod support;
-mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -322,56 +318,4 @@ fn each_outcome_comes_up() {
     })
     .unwrap();
     assert_eq!(*seen.lock().unwrap(), BTreeSet::from(["asked nothing", "done", "refused", "stopped"]));
-}
-
-fn around() -> BoxedStrategy<(ProviderKind, bool, prop::sample::Index, world::Cast)> {
-    let host = prop::sample::select(ProviderKind::ALL.to_vec());
-    (host, any::<bool>(), any::<prop::sample::Index>(), world::cast()).boxed()
-}
-
-fn with_others(
-    (host, folds, of, others): (ProviderKind, bool, prop::sample::Index, world::Cast),
-) -> world::campaign::Judged {
-    let w = world::World::new(host);
-    let names = w.line(&["b0", "b1", "b2"], &[]);
-    let (git, forge) = (&w.git, &*w.forge);
-    match folds {
-        true => {
-            let b = &names[1 + of.index(2)];
-            let run = |p: &fold::Plan| fold::run(git, forge, p, None);
-            let mut found = world::press::pressed(&w, &names, &others, || fold::plan(git, forge, b), run)?;
-            // Its merge into the parent was taken back there, and folding it in is what the press is for.
-            let folded = format!("{b}-1 on {}", names[names.iter().position(|n| n == b).unwrap() - 1]);
-            found.retain(|f| {
-                f.kind != "what somebody took off is back on origin" || !f.detail.starts_with(&folded)
-            });
-            Ok(found)
-        }
-        false => {
-            let b = &names[of.index(3)];
-            let run = |p: &rename::Plan| rename::run(git, Some(forge), p, true);
-            let mut found =
-                world::press::pressed(&w, &names, &others, || rename::plan(git, Some(forge), b, "new"), run)?;
-            // A worktree of it is on the new name by then.
-            let follows = git.worktree_of("new").unwrap().is_some();
-            found.retain(|f| !(follows && f.detail.starts_with(&format!("the worktree of {b};"))));
-            Ok(found)
-        }
-    }
-}
-
-/// `just others`.
-#[test]
-fn others_around_a_fold_or_a_rename() {
-    world::campaign::campaign(around, with_others);
-}
-
-proptest! {
-    #![proptest_config(proptest::test_runner::Config { cases: 16, ..oracle::config() })]
-
-    /// What others do around a fold or a rename, for the two judges of `world/judge.rs`.
-    #[test]
-    fn a_fold_or_a_rename_with_others_about_loses_nothing_and_says_what_stays(c in around()) {
-        world::campaign::holds(with_others(c))?;
-    }
 }

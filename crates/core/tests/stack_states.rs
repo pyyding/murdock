@@ -7,7 +7,7 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::fake::opens;
 use murdock_core::forge::{CreatePr, Forge, PrState, ProviderKind};
 use murdock_core::stack::newer;
-use murdock_core::stack::{Action, BranchState, PrField, branch_states, delete_branch, set_pr_text};
+use murdock_core::stack::{Action, BranchState, PrField, branch_states, set_pr_text};
 use murdock_core::stack::{Op, Restacked, plan, restack_explain, submit_all, tidy, to_adopt};
 use murdock_core::stack::{Store, base_of, dismiss_offer, track};
 
@@ -215,14 +215,14 @@ fn a_declined_pr_offers_delete_which_moves_children_up() {
     assert_eq!(fa.state.action(), Some(Action::Delete));
     assert_eq!(fa.pr.as_ref().map(|p| p.id), Some(a.id));
 
-    let msg = delete_branch(&git, &forge, "feat-a").unwrap();
+    let msg = deletes_here(&git, &forge, "feat-a").unwrap();
     assert!(msg.contains("feat-b now stacks on main"), "{msg}");
     assert!(!git.branch_exists("feat-a"));
     let store = Store::load(&git).unwrap();
     assert!(store.get("feat-a").is_none());
     assert_eq!(store.get("feat-b").unwrap().parent, "main");
     assert_eq!(forge.pr("feat-b").destination_branch, "main");
-    assert!(delete_branch(&git, &forge, "feat-b").unwrap_err().to_string().contains("still open"));
+    assert!(deletes_here(&git, &forge, "feat-b").unwrap_err().to_string().contains("still open"));
 }
 
 #[test]

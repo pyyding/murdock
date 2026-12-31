@@ -131,6 +131,9 @@ fn in_words(said: &str) -> String {
     if says(&["stale info", "[rejected]", "fetch first"]) {
         return "it has moved on origin since".into();
     }
+    if says(&["cannot lock ref"]) && says(&["but expected"]) {
+        return "a branch here moved in the meantime. Try again".into();
+    }
     let line = said.lines().find_map(|l| l.strip_prefix("fatal: ").or(l.strip_prefix("error: ")));
     match line.or(said.lines().next()).filter(|l| !l.is_empty()) {
         Some(line) => format!("git could not do it: {}", crate::text::truncate(line, 120)),
@@ -279,6 +282,13 @@ pub fn capitalised(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_branch_that_moved_as_it_was_written_is_not_told_in_gits_words() {
+        let said = "git update-ref --stdin failed: fatal: commit: cannot lock ref 'refs/heads/beta': is at 7bcffc7 but \
+                    expected 53e2f68";
+        assert_eq!(plain(said), "a branch here moved in the meantime. Try again");
+    }
 
     /// Whichever host, whatever it was asked for and whatever was being done: its own sentence stands, and neither the
     /// code nor the address does.

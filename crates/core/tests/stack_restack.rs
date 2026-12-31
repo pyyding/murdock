@@ -371,7 +371,7 @@ fn nothing_leaves_a_branch_with_a_merge_or_a_cherry_pick_unfinished() {
         for refused in [
             murdock_core::stack::hop(&git, "main"),
             murdock_core::stack::pull_remote(&git, "feat-a"),
-            murdock_core::stack::delete_branch(&git, &forge, "feat-a"),
+            deletes_here(&git, &forge, "feat-a"),
         ] {
             assert_eq!(refused.unwrap_err().to_string(), says);
         }

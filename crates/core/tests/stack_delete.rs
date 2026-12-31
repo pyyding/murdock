@@ -3,10 +3,11 @@
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::Rebase;
+use murdock_core::git::fault::{Fate, during};
 use murdock_core::stack::{
     Action, BranchState, Store, branch_states, branch_status, clean_up, clean_up_shown,
     cleanup::{Hold, Why, survey},
-    delete_branch, plan, residue, submit_current_branch, track, untrack,
+    delete_seen, plan, residue, submit_current_branch, track, untrack,
 };
 
 mod support;
@@ -54,7 +55,7 @@ fn a_branch_trunk_holds_whole_reads_as_merged_with_delete_its_only_action() {
     assert_eq!((&*left.kept[0].0, &*left.kept[0].1.source_branch), ("done", "theirs"));
     untrack(&git, "theirs").unwrap();
 
-    let msg = delete_branch(&git, &forge, "done").unwrap();
+    let msg = deletes_here(&git, &forge, "done").unwrap();
     assert!(msg.contains("Deleted done"), "{msg}");
     assert_eq!(sh(&work, &["branch", "--show-current"]), "main");
 }
@@ -173,7 +174,7 @@ fn delete_branch_refuses_an_open_pull_request_and_plans_what_it_would_lose() {
     commit(&work, "o.txt", "o\n", "open");
     submit_current_branch(&git, &forge, None, false, &asks_nobody(&git)).unwrap();
     assert!(forge.list_open_prs().unwrap().iter().any(|p| p.source_branch == "open"));
-    assert!(delete_branch(&git, &forge, "open").unwrap_err().to_string().contains("still open"));
+    assert!(deletes_here(&git, &forge, "open").unwrap_err().to_string().contains("still open"));
 
     sh(&work, &["checkout", "-q", "-b", "local", "main"]);
     commit(&work, "l.txt", "l\n", "only here");
@@ -194,7 +195,7 @@ fn another_branch_can_be_deleted_from_a_detached_head_and_during_a_rebase() {
     let deletes = |branch: &str| {
         let shown = plan::delete(&git, &forge, branch).unwrap();
         assert!(shown.blocked.is_none(), "{shown:?}");
-        delete_branch(&git, &forge, branch).unwrap();
+        deletes_here(&git, &forge, branch).unwrap();
         assert!(!git.branch_exists(branch));
     };
     deletes("other");
@@ -234,7 +235,7 @@ fn a_branch_git_would_not_delete_is_refused_before_anything_moves() {
         }
         let shown = plan::delete(&git, &forge, "under").unwrap();
         assert!(shown.blocked.is_some(), "{shown:?}");
-        assert!(delete_branch(&git, &forge, "under").is_err());
+        assert!(deletes_here(&git, &forge, "under").is_err());
         assert_eq!(Store::load(&git).unwrap().get("over").unwrap().parent, "under");
     }
 }
@@ -252,7 +253,7 @@ fn a_commit_made_meanwhile_keeps_the_branch_that_would_go() {
         let made = git_.commit_tree("feat-a^{tree}", "feat-a", "late").unwrap();
         sh(&work_, &["update-ref", "refs/heads/feat-a", &made]);
     });
-    let said = delete_branch(&git, &forge, "feat-a").unwrap_err().to_string();
+    let said = deletes_here(&git, &forge, "feat-a").unwrap_err().to_string();
     assert!(said.contains("feat-a was kept") && said.contains("feat-b now stacks on main"), "{said}");
     assert_eq!(Store::load(&git).unwrap().get("feat-b").unwrap().parent, "main", "as the host has it");
     assert_eq!(git.subjects("main", "feat-a").unwrap()[0], "late");
@@ -278,6 +279,75 @@ fn a_base_stays_once_it_merged() {
     );
     murdock_core::stack::cleanup_merged_branch(&git, &status).unwrap();
     assert!(git.branch_exists("develop") && git.current_branch().unwrap() == "main");
+}
+
+/// It merged, and somebody took that off trunk again, so that its row still says merged.
+#[test]
+fn a_worktree_stays_with_the_only_copy() {
+    own_home();
+    let (t, work, git) = repo();
+    let (origin, forge) = (t.path().join("origin.git"), FakeForge::new(ProviderKind::Bitbucket));
+    sh(&work, &["branch", "feat"]);
+    let at = t.path().join("tree");
+    sh(&work, &["worktree", "add", "-q", at.to_str().unwrap(), "feat"]);
+    adds(&at, "feat-1");
+    track(&git, "feat", "main").unwrap();
+    sh(&work, &["push", "-q", "origin", "feat"]);
+    forge.create_pr(&murdock_core::forge::fake::opens("feat", "main")).unwrap();
+    merges(&origin, &forge, "feat");
+    sh(&origin, &["update-ref", "refs/heads/main", "main^"]);
+    sh(&origin, &["update-ref", "-d", "refs/heads/feat"]);
+    let seen = git.rev_parse("feat").unwrap();
+    let why = murdock_core::stack::retire_worktree(&git, &forge, "feat", &seen).unwrap_err().to_string();
+    assert!(why.contains("feat is kept") && why.contains("its work is nowhere else"), "{why}");
+    assert!(git.branch_exists("feat") && at.exists());
+}
+
+/// A line that says what keeps the work of a branch is of all that it has, also of a commit since.
+#[test]
+fn what_sits_on_a_branch_is_not_said_to_keep_a_commit_it_lacks() {
+    let (t, work, git) = repo();
+    let (origin, forge) = (t.path().join("origin.git"), FakeForge::new(ProviderKind::Bitbucket));
+    for (b, on) in [("low", "main"), ("high", "low")] {
+        sh(&work, &["checkout", "-qb", b, on]);
+        adds(&work, &format!("{b}-1"));
+        track(&git, b, on).unwrap();
+        sh(&work, &["push", "-q", "origin", b]);
+        forge.create_pr(&murdock_core::forge::fake::opens(b, on)).unwrap();
+    }
+    merges(&origin, &forge, "low");
+    sh(&origin, &["update-ref", "refs/heads/main", "main^"]);
+    sh(&origin, &["update-ref", "-d", "refs/heads/low"]);
+    sh(&origin, &["update-ref", "-d", "refs/heads/high"]);
+    sh(&work, &["checkout", "-q", "low"]);
+    adds(&work, "since");
+    sh(&work, &["checkout", "-q", "main"]);
+    let log = murdock_core::stack::sync(&git, &forge).unwrap();
+    let said: Vec<String> = log.left.iter().filter(|l| l.branch == "low").map(|l| l.typed()).collect();
+    assert!(said.len() == 1 && said[0].contains("its work is nowhere else"), "{log:?}");
+}
+
+/// Trunk moved on since the merge. The plan said that it is kept then, and that the checkout goes to trunk.
+#[test]
+fn leaving_a_merged_branch_goes_to_trunk_also_where_the_branch_stays() {
+    own_home();
+    let (t, work, git) = repo();
+    let (origin, forge) = (t.path().join("origin.git"), FakeForge::new(ProviderKind::Bitbucket));
+    sh(&work, &["checkout", "-qb", "feat"]);
+    adds(&work, "feat-1");
+    track(&git, "feat", "main").unwrap();
+    sh(&work, &["push", "-q", "origin", "feat"]);
+    forge.create_pr(&murdock_core::forge::fake::opens("feat", "main")).unwrap();
+    merges(&origin, &forge, "feat");
+    puts_on(&origin, "main", "later");
+    let status = branch_status(&git, &forge).unwrap();
+    let said = murdock_core::stack::cleanup_merged_branch(&git, &status).unwrap();
+    let want = "on main; feat stays, as its files are not the same as main's. A sync deletes it if main has its work";
+    assert_eq!(said, want);
+    assert!(git.branch_exists("feat") && git.current_branch().unwrap() == "main");
+    assert_eq!(git.rev_parse("main").unwrap(), sh(&origin, &["rev-parse", "main"]));
+    let log = murdock_core::stack::sync(&git, &forge).unwrap();
+    assert!(!git.branch_exists("feat"), "{log:?}");
 }
 
 /// What the window and the command say before anybody presses, of one branch of each kind.
@@ -338,4 +408,88 @@ fn a_survey_says_why_each_may_go_and_where_its_work_is() {
     assert!(report.left[0].says.starts_with("plain is kept: it has moved"), "{report:?}");
     assert!(!git.branch_exists("squashed"));
     assert!(names.iter().filter(|b| *b != "squashed").all(|b| git.branch_exists(b)));
+}
+
+/// Between the last look and git's own delete, `does` once.
+fn as_it_goes<T>(does: impl Fn() + 'static, run: impl FnOnce() -> T) -> T {
+    let mut done = false;
+    let fate = move |step: &str| {
+        if !done && step.contains("feat") && (step.contains("branch -D") || step.contains("update-ref -d")) {
+            done = true;
+            does();
+        }
+        Fate::Go
+    };
+    during(fate, run).unwrap()
+}
+
+#[test]
+fn a_branch_that_got_a_commit_or_a_checkout_as_it_was_deleted_stays() {
+    for late in ["commit", "worktree", "nothing"] {
+        let (t, work, git) = repo();
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        sh(&work, &["checkout", "-q", "-b", "feat"]);
+        adds(&work, "f.txt");
+        track(&git, "feat", "main").unwrap();
+        murdock_core::stack::submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+        sh(&work, &["checkout", "-q", "main"]);
+        merges(&t.path().join("origin.git"), &forge, "feat");
+        let (at, side) = (work.clone(), t.path().join("side"));
+        let does = move || match late {
+            "commit" => {
+                let made = sh(&at, &["commit-tree", "feat^{tree}", "-p", "feat", "-m", "late"]);
+                sh(&at, &["update-ref", "refs/heads/feat", &made]);
+            }
+            "worktree" => drop(sh(&at, &["worktree", "add", "-q", side.to_str().unwrap(), "feat"])),
+            _ => {}
+        };
+        let said = as_it_goes(does, || murdock_core::stack::sync(&git, &forge)).unwrap();
+        let said = format!("{said:?}");
+        assert_eq!(git.branch_exists("feat"), late != "nothing", "{late}: {said}");
+        if late == "nothing" {
+            assert!(
+                !git_ok(&work, &["config", "--get-regexp", "^branch\\.feat\\."]),
+                "it follows origin still"
+            );
+        } else {
+            assert!(said.contains("feat stays"), "{late}: {said}");
+        }
+    }
+}
+
+#[test]
+fn a_delete_names_the_commit_that_was_shown() {
+    let (_t, work, git) = repo();
+    let forge = FakeForge::new(ProviderKind::Bitbucket);
+    sh(&work, &["checkout", "-q", "-b", "feat"]);
+    adds(&work, "f.txt");
+    let shown = plan::delete(&git, &forge, "feat").unwrap().pin.unwrap();
+    adds(&work, "late");
+    let said = delete_seen(&git, &forge, "feat", shown.here("feat").unwrap()).unwrap_err().to_string();
+    assert_eq!(said, "feat has a commit since. Try again");
+    assert_eq!(sh(&work, &["log", "-1", "--format=%s", "feat"]), "late");
+}
+
+/// A name that stands for another branch goes by itself.
+#[test]
+fn deleting_a_name_for_another_branch_leaves_that_branch() {
+    let (_t, work, git) = repo();
+    sh(&work, &["branch", "real"]);
+    sh(&work, &["symbolic-ref", "refs/heads/alias", "refs/heads/real"]);
+    git.delete_branch("alias", &git.rev_parse("alias").unwrap()).unwrap();
+    assert!(git.branch_exists("real") && !git.branch_exists("alias"));
+}
+
+/// Another git holds the name.
+#[test]
+fn a_locked_branch_stays_in_words_that_are_not_only_gits() {
+    let (_t, work, git) = repo();
+    sh(&work, &["branch", "feat"]);
+    let tables = work.join(".git/reftable");
+    let lock = if tables.is_dir() { tables.join("tables.list") } else { work.join(".git/refs/heads/feat") };
+    std::fs::write(lock.with_added_extension("lock"), "").unwrap();
+    let said = format!("{:#}", git.delete_branch("feat", &git.rev_parse("feat").unwrap()).unwrap_err());
+    assert!(git.branch_exists("feat"));
+    assert!(said.starts_with("git update-ref failed: "), "{said}");
+    assert_ne!(murdock_core::notice::plain(&said), said);
 }

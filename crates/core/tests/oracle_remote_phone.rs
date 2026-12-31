@@ -1687,7 +1687,7 @@ fn what_was_declined_is_under_other_branches() {
     for alone in [true, false] {
         let w = World::new(false);
         if alone {
-            murdock_core::stack::delete_branch(&unkept(&w.work), w.forge.as_ref(), "high").unwrap();
+            deletes_here(&unkept(&w.work), w.forge.as_ref(), "high").unwrap();
         }
         w.forge.set_state("low", PrState::Declined);
         let has = |rows: &Value| rows.as_array().unwrap().iter().any(|r| r["branch"] == "low");

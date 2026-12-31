@@ -13,3 +13,5 @@ cc 05de71f2e4ebbc5a28db65b1a6bad6abacccaa86940529f5f78e95994d8cc689 # shrinks to
 cc 3afd236dba1af904eeed6881d1d6dd6dbbfc8968c779f158ba3e5d639182c385 # shrinks to line = (3, 1), (host, carried) = (Bitbucket, true), first = Lost, refused = false
 cc 44da95d4c16e474e3bac1de22b271e8dfbc495b778bcc6c36a753b04042a7aa1 # shrinks to line = (2, 0, 1), kind = (Linking, false), way = Rebase, change = Retargeted
 cc a3beae1caaa65ce85d8e64227f9ab22f14060c843523baabed8d112faffaa1fc # shrinks to (conds, target) = ([Fine, Fine, Retargeted], 2), trunk_moved = true, host_rebases = true, on_release = false, bottom_merged = true, links = true
+# The host's rebase put b0-1 on trunk twice, which is no fault of ours.
+cc d12902c50cf981a6897efe8ad9da4dd5065d1b90b28120655da6fba8a8ed3a3e

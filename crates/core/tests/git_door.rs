@@ -4,6 +4,9 @@
 //! Where git keeps refs, HEAD and reflogs is known in one place too, `git/layout.rs`: a file read anywhere
 //! else is missing, or never moves, in a repository that keeps them in tables.
 
+#[allow(dead_code)] // A line here is a driver there: `oracle_stack_others.rs`.
+#[path = "world/operation.rs"]
+mod operation;
 mod support;
 
 use murdock_core as _;
@@ -40,7 +43,24 @@ const MOVERS: &[&str] = &[
     ".delete_remote_branch(",
     ".commit_data_ref(",
     "store.save(git",
+    "git.delete_branch(",
+    "git.fast_forward(",
+    "git.commit(",
 ];
+
+/// What merges, declines or points a pull request elsewhere at the host.
+const TELLS_THE_HOST: &[&str] = &[
+    "rules::merge",
+    "rules::schedule",
+    ".merge_stack(",
+    ".schedule_merge(",
+    ".delete_merged(",
+    ".decline(",
+    ".update_pr_destination(",
+];
+
+/// Functions of the stack that write no more than whom a pull request asks for a review.
+const ASKS_PEOPLE: [&str; 3] = ["asked::change", "asked::choose", "asked::ready"];
 
 /// What names a place git keeps refs in, beside a path.
 const PLACES: &[&str] = &[
@@ -161,4 +181,61 @@ fn an_operation_of_the_stack_is_handed_its_record() {
         ["core/src/stack/rehearse.rs"],
         "run it in `journal::recorded`: only a copy that is thrown away has no record"
     );
+}
+
+/// The functions of `code` that a caller elsewhere can reach, each with its head and its body.
+fn entries(code: &str) -> impl Iterator<Item = (&str, &str, &str)> {
+    let one = |at: usize| {
+        let one = code[at + 1..].split("\n}\n").next().unwrap();
+        let (head, body) = one.split_once(" {\n").unwrap_or((one, ""));
+        (head["pub fn ".len()..].split(['(', '<']).next().unwrap(), head, body)
+    };
+    code.match_indices("\npub fn ").map(move |(at, _)| one(at))
+}
+
+/// One that is in no line has no law that it leaves other people's work alone.
+#[test]
+fn every_function_that_writes_is_in_the_table_of_operations() {
+    let mut found = Vec::new();
+    for (file, code) in code() {
+        let file = file.to_str().unwrap().replace('\\', "/");
+        if let Some((_, name)) = file.split_once("core/src/stack/") {
+            let of = match name.split(['/', '.']).next().unwrap() {
+                "mod" => "stack",
+                of => of,
+            };
+            let writes = |head: &str, body: &str| {
+                head.contains("&Recording") || MOVERS.iter().chain(TELLS_THE_HOST).any(|m| body.contains(m))
+            };
+            let all = entries(&code).filter(|(_, head, body)| writes(head, body));
+            found.extend(all.map(|(called, ..)| format!("{of}::{called}")));
+        }
+        // What a record is handed to a window or the command line for.
+        if file.ends_with("core/src/git/journal.rs") {
+            let own = code.split_once("\nimpl Recording {").unwrap().1.split("\n}\n").next().unwrap();
+            let all = own.split("    pub fn ").skip(1).filter(|one| one.contains("self.0."));
+            found.extend(all.map(|one| format!("git::{}", one.split('(').next().unwrap())));
+            found.extend(entries(&code).filter(|e| e.0 == "undo").map(|_| "journal::undo".to_string()));
+        }
+    }
+    found.retain(|f| !ASKS_PEOPLE.contains(&f.as_str()) && f != "git::at");
+    let mut table: Vec<&str> = operation::Operation::ALL.iter().flat_map(|o| o.doors()).copied().collect();
+    found.sort_unstable();
+    table.sort_unstable();
+    found.dedup();
+    table.dedup();
+    assert_eq!(
+        found, table,
+        "give it a line in `world/operation.rs` and a driver in `oracle_stack_others.rs`"
+    );
+}
+
+#[test]
+fn only_the_stack_tells_the_host_what_becomes_of_a_pull_request() {
+    let tells = |line: &str| TELLS_THE_HOST.iter().any(|m| line.contains(m)) && !line.contains("fake.");
+    let elsewhere: Vec<String> = files_that(tells)
+        .into_iter()
+        .filter(|f| !f.starts_with("core/src/forge/") && !f.starts_with("core/src/stack/"))
+        .collect();
+    assert!(elsewhere.is_empty(), "{elsewhere:?} tell it themselves: that is an operation of `stack`");
 }

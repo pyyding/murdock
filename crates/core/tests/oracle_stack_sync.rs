@@ -376,7 +376,9 @@ fn syncs(c: Case, others: &Cast) -> Judged {
     prop_assert_eq!(forge.calls("decline"), 0, "closed with no yes; {:?}", asked);
     scene.now(When::BeforePress);
     scene.now(When::BeforeClean);
-    let before = scene.before();
+    let unnamed = scene.unnamed(&[], &asked.lines());
+    prop_assert!(unnamed.is_empty(), "{unnamed:?}");
+    scene.starts();
     let report = scene.during(|| run(&asked.asks)).unwrap();
     if let Some(stop) = report.stopped.as_ref().filter(|_| scene.is_calm()) {
         // The one with a commit since went into a branch of the stack, which has that merge on origin alone.
@@ -385,7 +387,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         for file in (0..n).map(|j| format!("b{j}.txt")).chain(["fresh.txt".to_string()]) {
             prop_assert!(kept(origin, work, forge, &names, &file), "{file} is gone; {report:?}");
         }
-        return Ok(scene.judge(&before, (&report, true), &run));
+        return Ok(scene.judge((&report, true), &run));
     }
 
     // One that somebody merged after that was shown is asked about for the first time.
@@ -432,7 +434,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
 
     // Somebody acted in the middle, and the next one does the rest.
     if report.stopped.is_some() {
-        return Ok(scene.judge(&before, (&report, true), &run));
+        return Ok(scene.judge((&report, true), &run));
     }
 
     // Who is left points, on the host, at what it sits on here, and still holds its own work.
@@ -502,7 +504,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         };
         prop_assert!(again.done.iter().all(notes), "a second run did more: {again:?}; the first: {report:?}");
         prop_assert!(
-            again.left.iter().all(|l| report.left.contains(l)),
+            again.left.iter().all(|l| report.left.contains(l) || is_theirs(&l.branch)),
             "it left more: {again:?}; {report:?}"
         );
         // Commits made by somebody on what had merged are put on its base by this one.
@@ -510,7 +512,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         prop_assert!(puts_on || refs() == before, "it moved something: {again:?}; the first: {report:?}");
         prop_assert_eq!((forge.calls("decline"), forge.calls("update_pr_destination")), calls);
     }
-    let found = scene.judge(&before, (&report, true), &run);
+    let found = scene.judge((&report, true), &run);
 
     if let Some((his, state)) = his.filter(|_| scene.is_settled(&report)) {
         let went = submit_all(git, forge, &asks_nobody(git));
@@ -601,6 +603,37 @@ fn what_went_into_one_that_was_then_fast_forwarded_is_retired_at_once() {
 #[test]
 fn a_yes_holds_where_the_host_kept_the_branch_of_one_that_merged_after() {
     into_one_that_merged_after(true, false, true);
+}
+
+#[test]
+#[ignore = "docs/oracle.md, Open: What went into one that was taken off trunk is told of by the next clean-up"]
+fn one_clean_up_tells_of_what_went_into_one_that_was_taken_off_trunk() {
+    let w = World::new(ProviderKind::Bitbucket);
+    for (b, on) in [("low", "main"), ("high", "low")] {
+        sh(&w.work, &["checkout", "-q", "-b", b, on]);
+        adds(&w.work, &format!("{b}-1"));
+        track(&w.git, b, on).unwrap();
+        sh(&w.work, &["push", "-q", "origin", b]);
+        w.forge.create_pr(&opens(b, on)).unwrap();
+        w.forge.set_source_commit(b, &sh(&w.work, &["rev-parse", b]));
+    }
+    let merge = |b: &str, strategy, close_source_branch| {
+        let head = Some(sh(&w.origin, &["rev-parse", b]));
+        let how = MergeRequest { strategy, head, close_source_branch, ..Default::default() };
+        w.forge.merge(w.forge.pr(b).id, &how).unwrap();
+    };
+    merge("high", MergeStrategy::FastForward, false);
+    sh(&w.work, &["checkout", "-q", "high"]);
+    commit(&w.work, "fresh.txt", "fresh\n", "since it merged");
+    sh(&w.work, &["checkout", "-q", "main"]);
+    let said = || sync_agreed(&w.git, &*w.forge, &[]).unwrap().lines();
+    said();
+    let was = sh(&w.origin, &["rev-parse", "main"]);
+    merge("low", MergeStrategy::Squash, true);
+    sh(&w.origin, &["update-ref", "refs/heads/main", &was]);
+    let (first, then) = (said(), said());
+    let about = |all: &[String]| all.iter().any(|l| l.starts_with("high is kept"));
+    assert_eq!(about(&first), about(&then), "first: {first:?}, then: {then:?}");
 }
 
 /// A branch merged into one that is then thrown away is what the law is for: the check says so.

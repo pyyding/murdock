@@ -22,7 +22,7 @@ use murdock_core::config::Commits;
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::stack::effect::{Effect, There, after_merge, after_plan};
 use murdock_core::stack::{
-    self, branch_status, clean_up, clean_up_shown, cleanup, delete_branch, merge, residue, sync, tidy,
+    self, branch_status, clean_up, clean_up_shown, cleanup, merge, residue, sync, tidy,
 };
 use proptest::prelude::*;
 use support::*;
@@ -287,7 +287,7 @@ fn the_delete_that_names_it_takes_the_folder() {
     let (git, forge, b) = (&r.w.git, &*r.w.forge, &r.names[0]);
     let plan = stack::plan::delete(git, forge, b).unwrap();
     assert!(plan.steps[0].contains("tree-b2"), "{:?}", plan.steps);
-    delete_branch(git, forge, b).unwrap();
+    deletes_here(git, forge, b).unwrap();
     assert!(stands(&r, b).is_err());
 }
 

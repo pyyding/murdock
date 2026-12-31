@@ -60,15 +60,28 @@ draws beside the law's own shape. Somebody pushes, takes a commit off, deletes, 
 worktree, or merges on the host's page (over a commit never fetched here, after mine was pushed away, a stack from the
 top, or one that is then taken off again): before the plan, before the press, in the middle of it, or after. Files, worktrees, old branches and
 a half-done rebase lie about. It is quiet in a quarter of the cases. The law holds what it says for the branches
-nobody touched, and two judges hold the rest: *outcome* (no work gone, nothing back that somebody took away, the
-clutter as it lay) and *said* (no words of git, each thing that stays said once and with a step, a second clean-up
-quiet, and the step a line names clears it: the judge does it). `just others 10m` draws for that long outside the
-check, counts what it finds by kind and gives a seed line for each; with `keep` those go into the law's
-`.proptest-regressions`. A case that has not ended half a minute after the time is up is counted as one that never ends.
+nobody touched, and the judges of `world/judge.rs` hold the rest. *Others*: no commit leaves origin, comes back to origin,
+or leaves or comes back here, unless what the person saw first named it, and what a refused operation wrote is nothing;
+`world/history.rs` reads both sides before and after each thing anybody does, so it knows whose a change is. A clean-up
+asks nothing, so its report is what names. But a commit that is on no branch at the end, here or on origin, is a fault
+whoever took it off elsewhere and whatever the report says: only the plan excuses that, or a person who dropped it
+here. *Said*: no words of git, each thing that stays said once and with a step, a second clean-up quiet, and the step a
+line names clears it: the judge does it. The clutter is as it lay.
 
-A merge, a fold, a rename, a restack and a push take the cast through `world/press.rs`: the plan writes nothing, a press
-that is refused changed nothing, a merge calls merged what the host merged, and a clean-up follows, which the judges
-take with it.
+`world/operation.rs` is the one table of operations, each with the functions that do it. A new one is a line there and a
+driver in `oracle_stack_others.rs`: without the line `git_door` fails, without the driver nothing compiles, and one that
+does nothing in a quiet run fails too.
+
+What a check of that law finds every time are its fixed cases: the 32 ways to push over what a teammate did, one for
+each bug that was put in on purpose, and what it found before. The rest is by chance, as a check draws 384 cases, 192
+for each way git keeps refs: a bug that shows in one case of a hundred is found by 98 checks of 100, one in a thousand
+by 32. A push is held beside it by `oracle_stack_exact`, and so is a restack over commits that are not here, which loses
+nothing by itself.
+
+`just others 10m` draws for that long outside the check, counts what it finds by kind and gives a seed line for each; with
+`keep` those go into the law's `.proptest-regressions`. A case that has not ended half a minute after the time is up is
+counted as one that never ends. A press takes the cast through `world/press.rs`: the plan writes nothing, a merge calls
+merged what the host merged, and a clean-up follows, which the judges take with it.
 
 ## Laws
 
@@ -113,8 +126,8 @@ the laws that live beside their code.
 | On each host, after one merge or two there, which may keep the branch or delete it, sync and tidy, once told yes, decline exactly what the merge carried onto the base, lose nobody's work, point every pull request at what its branch sits on or say which does not, leave one where a person moved it, leave a stranger's from a fork's branch of the same name, leave a stranger's branch that is checked out here, and move nothing the second time; a refresh moves only a pull request that goes to a branch that landed | `core/tests/oracle_stack_sync.rs` | `stacking-model.md` 5, 6 | a restack that conflicts; a branch fast-forwarded into its parent by hand (then empty, and kept); one a person moved to where the host would have |
 | After a merge into a base that is not trunk, that base is here where origin has it, or one line says why not and it stands where it stood; trunk here never moves and is not spoken of, and none of it is a failure | `core/tests/oracle_stack_merge_base.rs` | `stacking-model.md` 5 | a tracked base, a level of a stack (`oracle_stack_sync`); one with uncommitted edits (`oracle_stack_dirty`); one the host does not answer for |
 | A push of my own branch is never refused over a stranger's pull request from a repository of their own, and asks first exactly where that one is open and goes elsewhere, and has the name of a branch the push makes on origin or a commit that goes up; the plan names it and counts the commits by others; with no yes nothing changes, and it is not asked twice | `core/tests/oracle_stack_strangers.rs` | `stacking-model.md` 7 ("A stranger's work is asked about") | a commit of theirs that got another ID here; the project's remote under another name than `upstream`; a partial clone with a git too old to know `GIT_NO_LAZY_FETCH`, which fetches; a fold (`oracle_stack_fold`) |
-| A push never loses a commit a teammate pushed, and makes a branch they deleted there again only where the person was told | `core/tests/oracle_stack_push.rs` | `stacking-model.md` 7 | — |
 | The push of named branches is the push of each by itself, those under others first, or of none where one of them could not go; in whichever order they are named; it does what its plan said, and nothing checked out moves, here or in another worktree | `core/tests/oracle_stack_push_named.rs`, and by the program `desktop/tests/oracle_cli_yes.rs` (`a_named_branch_goes_…`) | `stacking-model.md` 38, 2026-12-30 | a teammate's pull request among several, which is refused |
+| Around every operation of `core/tests/world/operation.rs` (each push, pull, restack, fold, rename, merge, decline, delete, sync, amend and undo), whatever somebody does on origin or here before the plan, before the press, in the middle of it or after: no commit leaves origin, comes back to origin, or leaves or comes back here, unless what the person saw first named it; none is on no branch at the end but by that; and what a refused operation wrote is nothing | `core/tests/oracle_stack_others.rs` | the owner, 2026-12-30; `stacking-model.md` 7 | a commit that changes nothing; one reworded with the same lines; what is taken off in the middle of a press and made again here, or was only there |
 | A restack moves every branch or none: a stop changes no branch, store, checkout or rebase state, `--explain` agrees with it, and the brief's fix by hand then Restack ends where one without conflicts would | `core/tests/oracle_stack_conflict.rs` | `stacking-model.md` 29 | — |
 | The tag another is compared with by itself is the nearest behind it of the same letters, else the nearest behind it, else none | `core/tests/oracle_tags_behind.rs` | `ui-flow.md` "Tags" | — |
 | What origin no longer has is forgotten after a refresh or a sync, but for a name a branch here has; no commit is let go and no branch here moves; an origin that is away, empty or fetched under other names forgets nothing; a commit kept for its sake goes after 90 days and no sooner | `core/tests/oracle_git_gone.rs` | `stacking-model.md` 33 | — |
@@ -227,10 +240,27 @@ Limits the gap check shows (2026-12-05) — changes no law notices yet, the next
   written at the host, where everybody sees it. `core/tests/oracle_stack_kept.rs`,
   `another_clone_keeps_its_own_copy_of_what_was_kept` (ignored).
 
+- **What was kept for a commit under it goes with the next clean-up** (2026-12-30): `a ← b ← c` were merged from the top on
+  the host's page, and `a` had a commit here that was not sent, which `b` got by a restack. The first clean-up keeps `b`,
+  as it merged without that, and makes `a` a new draft; the second deletes `b`, whose work `c` keeps. No work is lost.
+  For doing it at once: one clean-up is enough. Against: it reads what each one needs once. The judge gives it that
+  second run, and one where a pull request merged with commits that are not here: only the next one says what became
+  of the branch it went into. So it is where a merge was taken off again and the first keeps the branch, as its work is
+  nowhere else, while a teammate's push that is not fetched yet has it: the next one deletes it.
+  `core/tests/oracle_stack_others.rs`,
+  `one_clean_up_is_enough_after_a_merge_from_the_top_under_a_commit_of_mine` (ignored).
+
 - **A clean-up over a base that others build on** (2026-12-30): it lets go of the base's record, so that what sat under
   it is only looked at by the next one, and an offer to close one that went in with that base is not made again. Nothing
   is lost. The judge gives it that second run. `core/tests/oracle_stack_gone.rs`,
   `one_clean_up_is_enough_over_a_base_that_others_build_on` (ignored).
+
+- **What went into one that was taken off trunk is told of by the next clean-up** (2026-12-30): `high` merged into `low`
+  and got a commit since here; after a sync `low` merged, and a teammate took that off trunk. The next clean-up names
+  `high` only as what still has the work of `low`; the one after says that `high` is kept too, as its base was brought up
+  to date in between. Nothing is lost. For saying it at once: a person may delete `low` by the first. Against: what
+  stays would have to be read again once the records are. The judge lets it be. `core/tests/oracle_stack_sync.rs`,
+  `one_clean_up_tells_of_what_went_into_one_that_was_taken_off_trunk` (ignored).
 
 - **A stack on a base that the settings or the host name** (2026-12-30): `release/2` is tracked onto trunk and `fix` onto
   it, and the host's branching model has `release/`. The window ends the stack at `release/2` (`stacking-model.md` 17), and

@@ -179,7 +179,11 @@ pub(super) fn plan(
             Err(e) => stuck("Fold into the branch under it", &format!("{e:#}")),
             Ok(f) => folding(f, told),
         },
-        OpKind::Delete => (format!("Delete {branch}"), plans::delete(git, forge, branch)?, Run::Delete),
+        OpKind::Delete => {
+            let made = plans::delete(git, forge, branch)?;
+            let seen = made.pin.as_ref().and_then(|p| p.here(branch)).cloned().unwrap_or_default();
+            (format!("Delete {branch}"), made, Run::Delete { seen })
+        }
         OpKind::Untrack => {
             let above = offers::untracked_with(&all, branch)
                 .ok_or_else(|| moved("a pull request is open on a branch above it"))?;

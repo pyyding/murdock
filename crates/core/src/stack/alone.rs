@@ -401,6 +401,12 @@ impl<'a> Branches<'a> {
     /// Why `b` is kept and what clears it, where it merged into a branch that has it no more, or its commits are
     /// nowhere else.
     pub fn kept(&self, b: &str, work: &Work) -> Result<Left> {
+        // What sits on it does not keep a commit that it got since.
+        let whole = match work {
+            Work::Above(_) => Some(self.work_of(b, &self.git.rev_parse(b)?)?),
+            _ => None,
+        };
+        let work = whole.as_ref().filter(|w| matches!(w, Work::Alone(_))).unwrap_or(work);
         let left = |says: String, long: String| Left { at_length: Some(long), ..Left::of(b, says) };
         let silent = |of: &str| {
             let why = format!("{b} is kept: origin did not answer, so nobody can tell that {of}");
@@ -571,6 +577,8 @@ pub(super) struct Cleans {
     pub places: BTreeMap<String, String>,
     /// Origin did not answer.
     pub unheard: bool,
+    /// The commit each was looked at.
+    pub at: BTreeMap<String, String>,
 }
 
 fn on_origin(git: &Git) -> Result<Option<HashMap<String, String>>> {
@@ -629,6 +637,7 @@ fn cleans_of(git: &Git, forge: &dyn Forge, branches: &[String], places: bool) ->
     let mut goes = Vec::new();
     for (_, b) in order {
         let tip = tips[b].clone();
+        out.at.insert(b.clone(), tip.clone());
         match all.work_of(b, &tip)? {
             Work::Elsewhere => goes.push((b, tip)),
             // Where origin does not answer nobody can tell, and it stays, as with a sync.

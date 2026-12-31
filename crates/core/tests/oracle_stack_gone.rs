@@ -327,7 +327,7 @@ fn after_a_merge((of, untracked): Merge, others: &Cast) -> Judged {
 
     scene.now(When::BeforePress);
     scene.now(When::BeforeClean);
-    let start = scene.before();
+    scene.starts();
     let said = scene.during(|| stack::sync_after_merge(git, forge, &agreed, true)).unwrap();
     let is_under =
         |a: &str, b: &str| (0..of.len()).any(|n| name(n) == b && below(n).into_iter().any(|b| name(b) == a));
@@ -340,7 +340,7 @@ fn after_a_merge((of, untracked): Merge, others: &Cast) -> Judged {
         prop_assert_eq!(after.get(&name(n)), before.get(&name(n)), "{} moved", name(n));
         prop_assert_eq!(store.is_tracked(&name(n)), tracked(n), "{}", name(n));
     }
-    Ok(scene.judge(&start, (&said, false), &again))
+    Ok(scene.judge((&said, false), &again))
 }
 
 #[test]

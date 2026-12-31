@@ -107,7 +107,7 @@ fn act(git: &Recording, c: Cmd) -> Result<()> {
             let staged = git.staged_files()? > 0;
             stack::hop::create(git, "n", staged.then_some("made")).map(drop)
         }
-        Cmd::Delete(i) => stack::delete_branch(git, &host, NAMES[i]).map(drop),
+        Cmd::Delete(i) => deletes_here(git, &host, NAMES[i]).map(drop),
         Cmd::Rename(i) => {
             let plan = stack::rename::plan(git, None, NAMES[i], "r")?;
             stack::rename::run(git, None, &plan, false).map(drop)

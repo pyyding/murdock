@@ -105,7 +105,9 @@ pub(super) enum Run {
     },
     PushTrunk,
     Fold(Box<fold::Plan>, Option<String>),
-    Delete,
+    Delete {
+        seen: String,
+    },
     Hide,
     Untrack {
         above: Vec<String>,
@@ -1437,7 +1439,7 @@ fn carry_out(
             stack::adopt(&git, forge)?;
             Ok(plan.told(fold::run(&git, forge, &plan, words.as_deref())?))
         }
-        Run::Delete => Ok(Report::ok(vec![stack::delete_branch(&own()?, forge, branch)?])),
+        Run::Delete { seen } => Ok(Report::ok(vec![stack::delete_seen(&own()?, forge, branch, &seen)?])),
         Run::Hide => {
             stack::dismiss_offer(&own()?, branch)?;
             Ok(Report::ok(vec![format!("Hid {branch} until its next commit")]))

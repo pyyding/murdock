@@ -9,7 +9,7 @@
 //! request retitled, retargeted, opened on top, merged or declined, a build that ends another way, a
 //! comment written, answered or held back, a branch stacked here, another command run. Held apart:
 //! what changes between the plan of the second run and its last write (each command's own checks and
-//! the host's: `oracle_stack_merge`, `oracle_stack_push`, `oracle_forge_schedule`); what `push --over`
+//! the host's: `oracle_stack_merge`, `oracle_stack_others`, `oracle_forge_schedule`); what `push --over`
 //! rewrites, whose plan names the commits that go instead; `--dry-run`; a
 //! bare `--yes`, which is Open for all but a push; what needs a release or the network (`APART`).
 //! Reference: `judge`, over the texts alone: what was printed then, and what the same command prints

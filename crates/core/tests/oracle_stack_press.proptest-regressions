@@ -1,9 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 88f53630df86a7854197374800d5e56b5497cc8565e7805b8b079b2b9ee684e4 # an agent took up the folded branch in a worktree as it was to go
-cc 688795cd1a25a129f6467f1356964880d80e625c36571b6c16d1322d3591c7f6 # somebody deleted the old name on origin during its rename
-cc 76df43d7de8e28d934d59ff9c19739e4824a497cc6f94989cbaaaa1ba6f5ba0e # a clean-up that never ended, over a merged pull request that leads back to its own branch

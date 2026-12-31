@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use murdock_core::flow::Report;
 use murdock_core::forge::PrState;
+use murdock_core::notice::plain as plainly;
 use murdock_core::stack::deed::Deed;
 use murdock_core::stack::effect::after_plan;
 use murdock_core::stack::{merge, sync_agreed, track};
@@ -49,7 +50,7 @@ pub fn pressed<P>(
     w: &World,
     names: &[String],
     others: &Cast,
-    plan: impl Fn() -> anyhow::Result<P>,
+    plan: impl Fn() -> anyhow::Result<(Vec<String>, P)>,
     press: impl FnOnce(&P) -> anyhow::Result<Report>,
 ) -> Judged {
     Ok(pressed_by(w, names, others, plan, press)?.0)
@@ -60,16 +61,18 @@ fn pressed_by<P>(
     w: &World,
     names: &[String],
     others: &Cast,
-    plan: impl Fn() -> anyhow::Result<P>,
+    plan: impl Fn() -> anyhow::Result<(Vec<String>, P)>,
     press: impl FnOnce(&P) -> anyhow::Result<Report>,
 ) -> Result<(Vec<Found>, BTreeSet<String>), TestCaseError> {
     let scene = others.on(w, names);
     let again = |agreed: &[Deed]| sync_agreed(&w.git, &*w.forge, agreed);
     scene.half_done(|| again(&[]))?;
     scene.now(When::BeforePlan);
-    let refused = |e: anyhow::Error| Report::ok(vec![format!("refused: {e:#}")]);
+    // As a person reads it.
+    let refused = |e: anyhow::Error| Report::ok(vec![format!("refused: {}", plainly(&format!("{e:#}")))]);
     let was = w.all();
-    let plan = match plan() {
+    scene.history().plans();
+    let (says, plan) = match plan() {
         Ok(plan) => plan,
         Err(e) => {
             prop_assert!(!scene.is_calm() || !others.clutter.is_empty(), "refused with nobody about: {e:#}");
@@ -79,21 +82,35 @@ fn pressed_by<P>(
     };
     prop_assert_eq!(w.all(), was, "a plan changed something");
     scene.now(When::BeforePress);
-    let (before, was) = (scene.before(), w.all());
+    scene.starts();
     let ran = scene.during(|| press(&plan));
-    let late = scene.acts().late;
     let report = match ran {
         Ok(report) => report,
         Err(e) => {
             prop_assert!(!scene.is_calm() || !others.clutter.is_empty(), "refused with nobody about: {e:#}");
-            prop_assert!(late || w.all() == was, "it was refused and changed something: {e:#}");
+            let mut history = scene.history();
+            history.ours();
+            prop_assert!(history.wrote.is_empty(), "refused, and wrote {:?}: {e:#}", history.wrote);
+            drop(history);
             refused(e)
         }
     };
+    // A sync has no plan, and says as it goes what it takes from origin.
+    let mut told = report.lines();
+    told.retain(|l| says.is_empty() && l.contains("brought up to origin"));
+    let mut found = scene.unnamed(&says, &told);
     scene.now(When::BeforeClean);
-    let mut found = scene.judge(&before, (&report, false), &again);
-    let deleted = scene.acts().deleted.clone();
+    found.extend(scene.judge((&report, false), &again));
+    let deleted = scene.history().deleted.clone();
     found.extend(goes_nowhere(w, &report, &deleted));
+    // A worktree that was to go, or that is on the new name by then.
+    let meant = |(at, b): &(std::path::PathBuf, String)| {
+        let on = at.join(".git").exists().then(|| sh(at, &["rev-parse", "--abbrev-ref", "HEAD"]));
+        let name = on.unwrap_or_else(|| at.file_name().unwrap().to_string_lossy().into_owned());
+        (name != *b && says.iter().any(|l| l.contains(&name))).then(|| format!("the worktree of {b};"))
+    };
+    let meant: Vec<String> = scene.laid.worktrees.iter().filter_map(meant).collect();
+    found.retain(|f| !meant.iter().any(|m| f.detail.starts_with(m)));
     Ok((found, deleted))
 }
 
@@ -111,7 +128,10 @@ pub fn merged(
         let rows = infos(git, forge);
         let plan = merge::Plan { keep, ..merge::plan_as(git, forge, &rows, top, way)? };
         let after = after_plan(git, forge, &rows, &plan)?;
-        Ok((plan, after))
+        let sync = after.effects.iter().map(|e| e.will()).chain(after.notes.iter().cloned());
+        let commits = plan.steps.iter().flat_map(|s| s.lands.clone());
+        let says = plan.titles().into_iter().chain([plan.promise(&after)]).chain(sync).chain(commits);
+        Ok((says.collect(), (plan, after)))
     };
     let landed = std::cell::RefCell::new(None);
     let (mut found, deleted) = pressed_by(w, names, others, plan, |(plan, after)| {

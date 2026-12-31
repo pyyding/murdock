@@ -1,6 +1,6 @@
 //! Who else is about, what they do and when, and what lies in the clone from before.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +12,8 @@ use proptest::prelude::*;
 use proptest::sample::Index;
 
 use super::super::support::*;
-use super::{World, files};
+use super::World;
+use super::history::History;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Who {
@@ -47,6 +48,12 @@ pub enum Does {
     MergesFromTheTop,
     /// It merges, and a teammate pushes the branch it went into back past that.
     MergesAndIsTakenOff,
+    /// They push over it on origin with a commit of their own, so that what it had is gone there. Its pull request stays.
+    Replaces,
+    /// I drop its newest commit here with plain git, and send nothing. Not where a checkout is on it.
+    DropsHere,
+    /// The same, and I make it again with another message.
+    RewordsHere,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -153,14 +160,6 @@ pub(super) struct Acts {
     pub trunk: bool,
     pub retargeted: bool,
     pub declined: bool,
-    /// The files somebody put on a branch at origin, or took off it.
-    pub on: Vec<(String, String)>,
-    pub off: Vec<(String, String)>,
-    pub deleted: BTreeSet<String>,
-    /// The files somebody took off, or deleted with their branch, since the press began, which it may have read as there.
-    pub went: BTreeSet<String>,
-    /// Where they left origin's branches.
-    pub left: BTreeMap<String, String>,
     /// Something was done since the press began.
     pub late: bool,
     pressed: bool,
@@ -174,10 +173,17 @@ struct Actor {
     forge: Arc<FakeForge>,
     names: Vec<String>,
     acts: Arc<Mutex<Acts>>,
+    history: Arc<Mutex<History>>,
 }
 
 impl Actor {
     fn acts(&self, n: usize, m: Move) {
+        self.history.lock().unwrap().ours();
+        self.does(n, m);
+        self.history.lock().unwrap().theirs();
+    }
+
+    fn does(&self, n: usize, m: Move) {
         let there = tips(&self.origin);
         let names: Vec<&String> = self.names.iter().filter(|b| there.contains_key(*b)).collect();
         let b = match m.does {
@@ -186,7 +192,6 @@ impl Actor {
             _ => m.of.get(&names).to_string(),
         };
         let at = there[&b].clone();
-        let had = files(&self.origin, &at);
         let mut open = self.forge.all_now().into_iter();
         let open = open.rfind(|p| p.is_of(&b) && !p.from_fork && p.state == PrState::Open);
         match m.does {
@@ -241,9 +246,6 @@ impl Actor {
                 sh(&self.origin, &["branch", &name, &b]);
                 signs_on(&self.origin, &name, &format!("on-{b}-{n}"), m.who);
                 self.forge.open_as("carol", &name, &b);
-                let mut acts = self.acts.lock().unwrap();
-                acts.on.push((name.clone(), format!("on-{b}-{n}")));
-                acts.left.insert(name, sh(&self.origin, &["rev-parse", &format!("carols-{n}")]));
             }
             Does::CommitsHere => {
                 let at = self.work.with_file_name(format!("agent-{n}"));
@@ -271,15 +273,28 @@ impl Actor {
                     return;
                 }
                 sh(&self.origin, &["update-ref", &format!("refs/heads/{to}"), was]);
-                let (has, has_not) = (files(&self.origin, &made), files(&self.origin, was));
-                let mut acts = self.acts.lock().unwrap();
-                acts.left.insert(to.clone(), was.clone());
-                acts.on.retain(|(of, f)| *of != to || has_not.contains(f));
-                for f in has.difference(&has_not) {
-                    acts.off.push((to.clone(), f.clone()));
-                    if acts.pressed {
-                        acts.went.insert(f.clone());
-                    }
+            }
+            Does::Replaces => {
+                let Some(to) = open.and_then(|p| there.get(&p.destination_branch).cloned()) else { return };
+                let base = sh(&self.origin, &["merge-base", &to, &b]);
+                sh(&self.origin, &["update-ref", &format!("refs/heads/{b}"), &base]);
+                signs_on(&self.origin, &b, &format!("theirs-{n}"), m.who);
+            }
+            Does::DropsHere | Does::RewordsHere => {
+                if !tips(&self.work).contains_key(&b)
+                    || sh(&self.work, &["worktree", "list"]).contains(&format!("[{b}]"))
+                    || git_ok(&self.work, &["merge-base", "--is-ancestor", &b, "main"])
+                {
+                    return;
+                }
+                let mut to = format!("{b}^");
+                if m.does == Does::RewordsHere {
+                    let tree = format!("{b}^{{tree}}");
+                    to = sh(&self.work, &["commit-tree", &tree, "-p", &to, "-m", &format!("reworded-{n}")]);
+                }
+                // Git refuses them while the press holds that branch.
+                if !git_ok(&self.work, &["update-ref", &format!("refs/heads/{b}"), &to]) {
+                    return;
                 }
             }
             Does::MergesFromTheTop => {
@@ -299,34 +314,13 @@ impl Actor {
                 acts.trunk |= !tips(&self.origin).contains_key(&b);
             }
         }
-        let now = tips(&self.origin).get(&b).cloned();
-        let has = now.as_ref().map(|at| files(&self.origin, at)).unwrap_or_default();
         ACTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut acts = self.acts.lock().unwrap();
         acts.late |= acts.pressed;
         if m.does == Does::PushesTrunk {
             acts.trunk = true;
         } else {
-            acts.about.insert(b.clone());
-        }
-        acts.on.retain(|(of, f)| *of != b || has.contains(f));
-        acts.on.extend(has.difference(&had).map(|f| (b.clone(), f.clone())));
-        match now {
-            Some(at) => {
-                let off: Vec<String> = had.difference(&has).cloned().collect();
-                if acts.pressed {
-                    acts.went.extend(off.iter().cloned());
-                }
-                acts.off.extend(off.into_iter().map(|f| (b.clone(), f)));
-                acts.left.insert(b, at);
-            }
-            None => {
-                acts.left.remove(&b);
-                if acts.pressed {
-                    acts.went.extend(had);
-                }
-                acts.deleted.insert(b);
-            }
+            acts.about.insert(b);
         }
     }
 }
@@ -342,7 +336,6 @@ impl Actor {
     /// The host squashes what origin has of `b` into where its pull request goes, and deletes it.
     fn merges(&self, b: &str) {
         let Some(head) = tips(&self.origin).remove(b) else { return };
-        let had = files(&self.origin, &head);
         let mut all = self.forge.all_now().into_iter();
         let Some(pr) = all.rfind(|p| p.is_of(b) && !p.from_fork && p.state == PrState::Open) else { return };
         let how = MergeRequest {
@@ -357,19 +350,8 @@ impl Actor {
         }
         let mut acts = self.acts.lock().unwrap();
         let to = pr.destination_branch;
-        if let Some(at) = tips(&self.origin).get(&to) {
-            acts.on.extend(files(&self.origin, at).intersection(&had).map(|f| (to.clone(), f.clone())));
-            acts.left.insert(to.clone(), at.clone());
-            // What was taken off there is back by this, and by nothing of ours.
-            let has = files(&self.origin, at);
-            acts.off.retain(|(of, f)| *of != to || !has.contains(f));
-        }
         acts.trunk |= to == "main";
         acts.about.extend([b.to_string(), to]);
-        acts.left.remove(b);
-        if !tips(&self.origin).contains_key(b) {
-            acts.deleted.insert(b.to_string());
-        }
     }
 }
 
@@ -416,11 +398,13 @@ impl Cast {
             forge: w.forge.clone(),
             names: names.to_vec(),
             acts: Arc::default(),
+            history: Arc::new(Mutex::new(History::new(&w.work, &w.origin, w.forge.clone(), names))),
         };
         let mut scene = Scene { w, laid: Laid::default(), cast: self.clone(), actor, held: BTreeSet::new() };
         for (i, c) in self.clutter.iter().enumerate() {
             scene.lays(i, *c, names);
         }
+        scene.history().begins();
         scene
     }
 }
@@ -495,6 +479,7 @@ impl Scene<'_> {
         sh(work, &["rebase", "--abort"]);
         sh(work, &["checkout", "-q", &was]);
         sh(work, &["branch", "-q", "-D", "half-a", "half-b"]);
+        self.history().begins();
         Ok(())
     }
 
@@ -532,6 +517,10 @@ impl Scene<'_> {
 
     pub(super) fn acts(&self) -> std::sync::MutexGuard<'_, Acts> {
         self.actor.acts.lock().unwrap()
+    }
+
+    pub fn history(&self) -> std::sync::MutexGuard<'_, History> {
+        self.actor.history.lock().unwrap()
     }
 
     /// Nobody did a thing, whatever lies about.

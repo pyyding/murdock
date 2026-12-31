@@ -22,7 +22,7 @@ use murdock_core::{
         branch_states, cleanup,
         decline::{self, First, Picks},
         deed::Deed,
-        delete_branch, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
+        delete_seen, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
         pr_of, pr_text, pull_as, pull_remote, push_chain, push_chains, rename, residue, restack_explain,
         restack_seen,
@@ -389,7 +389,8 @@ pub(super) fn delete_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     let plan = plan::delete(git, s.forge.as_ref(), branch)?;
     say_plan(&mut said, &plan, git, &[branch.to_string()])?;
     if said.ask(args, &format!("Delete {branch}?"))? {
-        println!("{}", delete_branch(git, s.forge.as_ref(), branch)?);
+        let seen = plan.pin.as_ref().and_then(|p| p.here(branch));
+        println!("{}", delete_seen(git, s.forge.as_ref(), branch, seen.map_or("", String::as_str))?);
     }
     Ok(())
 }

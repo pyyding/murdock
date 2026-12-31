@@ -418,7 +418,7 @@ fn an_undo_gives_a_branch_that_is_gone_no_parent() {
     let (_, record) =
         journal::recorded(&git, By::Command, "untrack a", |git| untrack(git, "a").unwrap()).unwrap();
     let host = FakeForge::new(ProviderKind::Bitbucket);
-    stack::delete_branch(&git, &host, "a").unwrap();
+    deletes_here(&git, &host, "a").unwrap();
     let was = sh(&work, &["rev-parse", DATA_REF]);
     let why = journal::undo(&git, &record.entry.unwrap()).unwrap_err().to_string();
     assert_eq!(why, "the stack's own record of it has moved since; nothing was undone");
@@ -779,7 +779,7 @@ fn a_worktrees_ignored_files_are_named_before_they_go() {
     let host = FakeForge::new(ProviderKind::Bitbucket);
     let plan = stack::plan::delete(&git, &host, "a").unwrap();
     assert!(plan.notes.iter().any(|n| n.contains(".env, target/")), "{:?}", plan.notes);
-    let deleted = |git: &Recording| stack::delete_branch(git, &host, "a");
+    let deleted = |git: &Recording| deletes_here(git, &host, "a");
     let (out, record) = journal::recorded(&git, By::Command, "delete a", deleted).unwrap();
     out.unwrap();
     let Way::Back(undo) = record.entry.unwrap().way else { panic!("no way back") };

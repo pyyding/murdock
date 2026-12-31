@@ -396,6 +396,15 @@ pub fn puts_on(origin: &Path, branch: &str, name: &str) {
     sh(origin, &["update-ref", &format!("refs/heads/{branch}"), &made]);
 }
 
+/// `branch` is deleted as it is now.
+pub fn deletes_here(
+    git: &Recording,
+    forge: &dyn murdock_core::forge::Forge,
+    branch: &str,
+) -> anyhow::Result<String> {
+    murdock_core::stack::delete_seen(git, forge, branch, &git.rev_parse(&format!("refs/heads/{branch}"))?)
+}
+
 /// Somebody else's clone of `origin` beside it, called `name`, with `branch` checked out.
 pub fn clone_at(origin: &Path, name: &str, branch: &str) -> PathBuf {
     let at = origin.with_file_name(name);

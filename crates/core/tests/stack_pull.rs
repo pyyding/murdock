@@ -901,3 +901,35 @@ fn a_rename_forgets_all_that_was_noted_of_origin_together() {
     let t = store.get("other").unwrap();
     assert_eq!((&t.upstream, &t.seen, &t.kept), (&None, &Vec::new(), &None));
 }
+
+/// Deleted on origin after the plan was read.
+#[test]
+fn a_pull_of_a_branch_that_is_gone_on_origin_says_so_and_moves_nothing() {
+    let (t, work, git, _, _) = pushed();
+    let was = heads(&work);
+    sh(&t.path().join("origin.git"), &["update-ref", "-d", "refs/heads/feat-b"]);
+    assert_eq!(pull_remote(&git, "feat-b").unwrap_err().to_string(), "origin/feat-b is gone");
+    assert_eq!(heads(&work), was);
+}
+
+/// Taken off on origin after the plan was read, which did not name it.
+#[test]
+fn a_pull_takes_off_only_what_its_plan_said() {
+    let (t, work, git, _, mate) = pushed();
+    commit(&work, "newest", "newest\n", "b: newest");
+    push_branch(&git, "feat-b").unwrap();
+    sh(&mate, &["pull", "-q"]);
+    mate_adds(&mate, "hers", "hers\n", "mate: hers");
+    sh(&work, &["fetch", "-q"]);
+    let read = plan::pull(&git, "feat-b").unwrap();
+    let origin = t.path().join("origin.git");
+    sh(&origin, &["update-ref", "refs/heads/feat-b", "feat-b~2"]);
+    support::puts_on(&origin, "feat-b", "instead");
+    let was = heads(&work);
+    let ran = pull_as(&git, "feat-b", Take::Both, read.pin.as_ref());
+    assert!(ran.unwrap_err().is::<plan::Moved>());
+    assert_eq!(heads(&work), was);
+    let again = plan::pull(&git, "feat-b").unwrap();
+    assert!(again.notes.iter().any(|n| n.contains("b: newest")), "{:?}", again.notes);
+    pull_as(&git, "feat-b", Take::Both, again.pin.as_ref()).unwrap();
+}

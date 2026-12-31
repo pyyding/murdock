@@ -3,11 +3,13 @@
 //!
 //! A law builds its shape in a [`World`], lets a [`Cast`] in, runs its press through the [`Scene`] and has that judged.
 
-#![allow(dead_code)] // Each law uses the part it needs.
+#![allow(dead_code, unused_imports)] // Each law uses the part it needs.
 
 pub mod campaign;
 pub mod cast;
+pub mod history;
 pub mod judge;
+pub mod operation;
 pub mod press;
 
 use std::collections::BTreeSet;

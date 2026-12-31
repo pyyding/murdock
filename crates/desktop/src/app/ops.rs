@@ -35,7 +35,7 @@ use murdock_core::{
     stack::{
         BranchInfo, Op, Opened, PutsBack, Submitted, Take, Yes, clean_up_shown,
         cleanup::{Shown, Stay},
-        cleanup_merged_branch, delete_branch, dismiss_offer, hop, hop_back, new_pr, pull_as, pull_remote,
+        cleanup_merged_branch, delete_seen, dismiss_offer, hop, hop_back, new_pr, pull_as, pull_remote,
         push_trunk, pushed, resubmit, retire_worktree, sync_after_merge, sync_agreed, tidy_agreed, tops,
         untrack_with, update_seen, uploaded,
     },
@@ -1225,6 +1225,10 @@ impl Main {
         cx: &mut Context<Self>,
     ) {
         let Some(session) = self.repos.session(repo) else { return };
+        // The commit of one that is deleted: as its card had it, or its row where none was shown.
+        let row = self.info_of(repo, which.branch()).and_then(|i| i.facts.head.clone());
+        let seen = pin.as_ref().and_then(|p| p.here(which.branch())).cloned().or(row);
+        let seen = seen.unwrap_or_default();
         if let StackOp::SyncPr { how, .. } = &which {
             let how = *how;
             let changed = {
@@ -1340,7 +1344,7 @@ impl Main {
                         vec![murdock_core::stack::retarget(git, session.forge.as_ref(), &branch, &parent)?]
                     }
                     StackOp::Delete(branch) | StackOp::DeleteMerged(branch) => {
-                        vec![delete_branch(git, session.forge.as_ref(), &branch)?]
+                        vec![delete_seen(git, session.forge.as_ref(), &branch, &seen)?]
                     }
                     StackOp::Pull { branch, take } => {
                         vec![match take {
@@ -1370,7 +1374,7 @@ impl Main {
                     }
                     StackOp::Undismiss(branch) => murdock_core::stack::undismiss(git, &branch)
                         .map(|_| vec![format!("Put {branch} back in the list")])?,
-                    StackOp::RemoveWorktree(branch) => vec![retire_worktree(git, &branch)?],
+                    StackOp::RemoveWorktree(branch) => vec![retire_worktree(git, session.forge.as_ref(), &branch, &seen)?],
                     StackOp::Untrack { branch, above } => {
                         untrack_with(git, &branch, &above)?;
                         vec![if above.is_empty() {

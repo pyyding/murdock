@@ -116,15 +116,15 @@ fn check(c: Case, others: &Cast) -> Judged {
     }
     let was = (at("main"), follows(c).map(|_| at("test")));
     scene.now(When::BeforePress);
-    let (ran, before, synced) = scene.during(|| {
+    let (ran, synced) = scene.during(|| {
         let ran = merge::run(git, forge, &plan).unwrap();
         scene.now(When::BeforeClean);
-        let before = scene.before();
+        scene.starts();
         let synced = merge::sync_after(git, forge, &ran, &after.agreed).unwrap();
-        (ran, before, synced)
+        (ran, synced)
     });
     if !scene.is_calm() {
-        return Ok(scene.judge(&before, (&synced, false), &again));
+        return Ok(scene.judge((&synced, false), &again));
     }
 
     let told = synced.lines();
@@ -143,7 +143,7 @@ fn check(c: Case, others: &Cast) -> Judged {
             prop_assert_eq!(says, 1, "{:?}", told);
         }
     }
-    Ok(scene.judge(&before, (&synced, false), &again))
+    Ok(scene.judge((&synced, false), &again))
 }
 
 fn case() -> impl Strategy<Value = Case> {

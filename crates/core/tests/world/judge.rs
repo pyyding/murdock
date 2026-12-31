@@ -5,30 +5,20 @@
 //! *Said*: no words of git; what stays is said once, with a step; a second clean-up with nobody about moves nothing and says
 //! nothing new; the step it names is done here, and then it is not said any more.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use murdock_core::flow::Report;
 use murdock_core::forge::{PrState, PullRequest};
 use murdock_core::stack::deed::Deed;
-use murdock_core::stack::{Action, branch_states, delete_branch, pull_remote};
+use murdock_core::stack::{Action, branch_states, plan, pull_remote};
 
 use super::super::support::*;
+use super::World;
 use super::cast::{Scene, When};
-use super::{World, files};
 
 /// Something a judge holds against the run: its kind, the same for each case of it, and what it was here.
 #[derive(Debug, Clone)]
 pub struct Found {
     pub kind: String,
     pub detail: String,
-}
-
-/// How things stood as the press began.
-#[derive(Debug)]
-pub struct Before {
-    origin: BTreeMap<String, String>,
-    /// Every file on a branch here.
-    mine: BTreeSet<String>,
 }
 
 pub type Again<'a> = &'a dyn Fn(&[Deed]) -> anyhow::Result<Report>;
@@ -79,17 +69,33 @@ fn step(line: &str) -> Option<Step> {
 }
 
 impl Scene<'_> {
-    pub fn before(&self) -> Before {
-        let here = tips(&self.w.work);
-        let mine = here.values().flat_map(|at| files(&self.w.work, at)).collect();
-        Before { origin: tips(&self.w.origin), mine }
+    /// The press begins: what ours did before it was for its plan, which said so.
+    pub fn starts(&self) {
+        let mut history = self.history();
+        history.ours();
+        history.starts();
+    }
+
+    /// The one rule of who may move what (`history.rs`): no commit leaves origin or comes back to it, or leaves or
+    /// comes back here, unless the plan that the person saw first names it, or what a clean-up `told`, which asks nothing.
+    /// And none is nowhere at the end but by the plan.
+    pub fn unnamed(&self, plan: &[String], told: &[String]) -> Vec<Found> {
+        let did = self.history().unnamed(plan, told).into_iter();
+        let says = [plan, told].concat();
+        did.map(|d| Found {
+            kind: d.kind.into(),
+            detail: format!("{} on {}; what was said first:\n{}", d.title, d.branch, says.join("\n")),
+        })
+        .collect()
     }
 
     /// Both judges on `report`. `again`: the whole clean-up once more, with what a person says yes to. `whole`: whether
-    /// the one judged was that too, and not one of what a merge was shown with.
-    pub fn judge(&self, before: &Before, (report, whole): (&Report, bool), again: Again) -> Vec<Found> {
-        let mut found = self.outcome(before, report);
-        found.extend(self.said(before, report, whole, again));
+    /// the one judged was that too, and not one of what a merge was shown with. A clean-up asks nothing, so its report
+    /// is what names.
+    pub fn judge(&self, (report, whole): (&Report, bool), again: Again) -> Vec<Found> {
+        let mut found = self.unnamed(&[], &report.lines());
+        found.extend(self.outcome(report));
+        found.extend(self.said(report, whole, again));
         found
     }
 
@@ -98,77 +104,26 @@ impl Scene<'_> {
     pub fn is_settled(&self, report: &Report) -> bool {
         let acts = self.acts();
         let more = |l: &String| l.contains("brought up to origin") || l.ends_with("done already");
-        let took_off = !acts.off.is_empty() || acts.retargeted || acts.declined;
+        let took_off = self.history().took_off || acts.retargeted || acts.declined;
         !acts.late && !took_off && report.stopped.is_none() && !report.done.iter().any(more)
     }
 
-    /// Work that was on a branch before the press and is on none now, or somebody else's that origin has no more.
-    fn lost(&self, before: &Before, report: &Report) -> Vec<Found> {
-        let told = report.lines().join("\n");
-        let found = |kind: &str, detail: String| Found {
-            kind: kind.into(),
-            detail: format!("{detail}; it said:\n{told}"),
-        };
-        let all = |at: &std::path::Path| -> BTreeSet<String> {
-            tips(at).values().flat_map(|tip| files(at, tip)).collect()
-        };
-        let (on_mine, on_origin) = (all(&self.w.work), all(&self.w.origin));
-        let acts = self.acts();
-        // What they took off or deleted while this ran is theirs to answer for. What was off before, this could see.
-        let gone = before
-            .mine
-            .iter()
-            .filter(|f| !on_mine.contains(*f) && !on_origin.contains(*f) && !acts.went.contains(*f));
-        let gone = gone.map(|f| found("my work is on no branch any more", f.clone()));
-        let theirs = acts.on.iter().filter(|(b, f)| !acts.deleted.contains(b) && !on_origin.contains(f));
-        let theirs = theirs.map(|(b, f)| {
-            found("somebody else's work is on no branch of origin any more", format!("{f} on {b}"))
-        });
-        gone.chain(theirs).collect()
-    }
-
-    fn outcome(&self, before: &Before, report: &Report) -> Vec<Found> {
-        let mut out = self.lost(before, report);
+    fn outcome(&self, report: &Report) -> Vec<Found> {
+        let mut out = Vec::new();
         let told = report.lines().join("\n");
         let mut hold = |kind: &str, detail: String| {
             out.push(Found { kind: kind.into(), detail: format!("{detail}; it said:\n{told}") });
         };
-        let there = tips(&self.w.origin);
-        let there_has: BTreeMap<&String, BTreeSet<String>> =
-            there.iter().map(|(b, at)| (b, files(&self.w.origin, at))).collect();
-        let acts = self.acts();
-
-        let store = self.store();
-        // One that merged and is sent again on purpose gets a pull request of its own.
-        let opened = |b: &String| {
-            let all = self.w.forge.all_now().into_iter().filter(|p| p.source_branch == *b && !p.from_fork);
-            let [.., was, new] = &all.collect::<Vec<_>>()[..] else { return false };
-            acts.deleted.contains(b)
-                && was.state == PrState::Merged
-                && told.contains(&format!("Opened #{} ", new.id))
-        };
-        for (b, f) in &acts.off {
-            let under = store.ancestors(b).into_iter().chain(["main".to_string()]);
-            let has = |b: &String| there_has.get(b).is_some_and(|all| all.contains(f));
-            if has(b) && !opened(b) && !under.into_iter().any(|u| has(&u)) {
-                hold("what somebody took off is back on origin", format!("{f} on {b}"));
-            }
-        }
-        for b in acts.deleted.iter().filter(|b| there.contains_key(*b) && !opened(b)) {
-            hold("a branch that somebody deleted is on origin again", b.clone());
-        }
-        for (b, at) in &there {
-            let ours = before.origin.get(b) != Some(at) && acts.left.get(b) != Some(at);
+        for b in self.history().moved.iter().filter(|b| *b != "main" && !told.contains(b.as_str())) {
             let named = self.w.forge.all_now().iter().rfind(|p| p.source_branch == *b).is_some_and(|p| {
                 let of = format!("#{}", p.id);
                 told.match_indices(&of)
                     .any(|(at, _)| !told[at + of.len()..].starts_with(|c: char| c.is_numeric()))
             });
-            if ours && b != "main" && !told.contains(b.as_str()) && !named {
+            if !named {
                 hold("a branch of origin moved with no word", b.clone());
             }
         }
-        drop(acts);
         for b in self.offered_again() {
             hold("a branch whose pull request merged with all of it is offered for a new one", b);
         }
@@ -220,12 +175,19 @@ impl Scene<'_> {
         out
     }
 
-    fn said(&self, before: &Before, report: &Report, whole: bool, again: Again) -> Vec<Found> {
+    fn said(&self, report: &Report, whole: bool, again: Again) -> Vec<Found> {
         let mut out = words(report);
         self.now(When::BeforeAgain);
         let all = || (heads(&self.w.work), heads(&self.w.origin), self.w.forge.writes().len());
+        let again = |agreed: &[Deed]| {
+            self.history().plans();
+            again(agreed)
+        };
         let run = |which: &str, out: &mut Vec<Found>| match again(&[]) {
-            Ok(r) => Some(r),
+            Ok(r) => {
+                out.extend(self.unnamed(&[], &r.lines()));
+                Some(r)
+            }
             Err(e) => {
                 let says = format!("{e:#}");
                 out.push(Found { kind: format!("{which} fails: {}", plain(&says)), detail: says });
@@ -243,25 +205,25 @@ impl Scene<'_> {
         // child took along while its own pull request goes elsewhere. What sat under a base is looked at once that has no
         // record any more.
         let acts = self.acts();
-        let took_off = !acts.off.is_empty() || acts.retargeted || acts.declined;
+        let took_off = self.history().took_off || acts.retargeted || acts.declined;
         drop(acts);
+        // All under Open in `docs/oracle.md`: a base's record, what was kept for a commit under it, and what merged with
+        // more than is here.
+        let goes_on = ["others build on it", "merged without what", "somebody took that off"];
         // One deleted on origin may read as landed once what it sat on went.
         let deleted = |r: &Report| r.left.iter().any(|l| l.says.starts_with("Somebody deleted "));
+        let has_more =
+            |r: &Report| r.left.iter().any(|l| l.says.contains("merged with commits that are not here"));
         let went = |l: &str| l.ends_with("merged, branch deleted");
         let (mut was, mut quiet) = (all(), None);
         for _ in 0..3 {
             let Some(next) = run("a second clean-up", &mut out) else { return out };
-            // One that is allowed to move something loses nothing either.
-            let lost = self.lost(before, &next);
-            if !lost.is_empty() {
-                out.extend(lost);
-                return out;
-            }
             let more =
                 last.done.iter().any(|l| l.contains("brought up to origin") || l.ends_with("done already"))
+                    || (has_more(&last) && !has_more(&next))
                     || (all() != was
                         && (last.stopped.is_some()
-                            || last.left.iter().any(|l| l.says.contains("others build on it"))
+                            || last.left.iter().any(|l| goes_on.iter().any(|w| l.typed().contains(w)))
                             || next.done.iter().any(|l| l.contains("a new draft"))))
                     || ((took_off || (all() != was && deleted(&last))) && last.done.iter().any(|l| went(l)));
             if !more {
@@ -301,7 +263,10 @@ impl Scene<'_> {
             let mut of = quiet.left.iter().filter(|q| q.typed() == *l);
             // Nor is it where origin has it once the last one restacked it here.
             let moved = |b: &str| last.done.contains(&format!("{b}: restacked"));
-            of.any(|q| moved(&q.branch) || last.left.iter().any(|was| was.branch == q.branch))
+            // Nor is one that went along with another that stays.
+            let along =
+                |b: &str| last.left.iter().any(|was| was.typed().split([' ', ',', ':']).any(|w| w == b));
+            of.any(|q| moved(&q.branch) || along(&q.branch))
         };
         // Two that stopped by themselves may stop in one by now: each is not restacked for the same reason.
         let was_stopped = last.stopped.as_ref().map(|s| s.reason.replace('\n', ". ")).unwrap_or_default();
@@ -322,7 +287,7 @@ impl Scene<'_> {
                 detail: both(),
             });
         }
-        out.extend(self.does_as_told(&quiet, again));
+        out.extend(self.does_as_told(&quiet, &again));
         out
     }
 
@@ -334,38 +299,62 @@ impl Scene<'_> {
             return Vec::new();
         };
         let git = &self.w.git;
+        self.history().plans();
+        let mut plan = Vec::new();
+        if let Step::Pulls(all) = &step {
+            let all = all.iter().filter_map(|b| plan::pull(git, b).ok());
+            plan.extend(all.flat_map(|p| [p.steps, p.notes].concat()));
+        }
         let did: anyhow::Result<()> = match &step {
             Step::Pulls(all) => all.iter().try_for_each(|b| pull_remote(git, b).map(drop)),
             Step::PutsBack(all) => all.iter().try_for_each(|b| puts_back(git, b).map(drop)),
-            Step::Deletes(b) => delete_branch(git, &*self.w.forge, b).map(drop),
+            Step::Deletes(b) => deletes_here(git, &*self.w.forge, b).map(drop),
         };
-        let found = |what: &str, more: String| {
-            vec![Found {
-                kind: format!("{what}: {}", plain(&line)),
-                detail: format!("{line}\n{step:?}\n{more}"),
-            }]
-        };
-        if let Err(e) = did {
+        plan.push(line.clone());
+        let mut out = self.unnamed(&plan, &[]);
+        let then = did.map(|()| again(&[]));
+        let (what, more) = match then {
             // A pull that takes nothing over, as it would lose a message, names the step after it.
-            if format!("{e:#}").contains("then force push") {
-                return Vec::new();
+            Err(e)
+                if matches!(step, Step::Pulls(_))
+                    && ["then force push", "or force push to keep yours"]
+                        .iter()
+                        .any(|w| format!("{e:#}").contains(w)) =>
+            {
+                return out;
             }
-            return found("the step it names does not go", format!("{e:#}"));
-        }
-        match again(&[]) {
-            Err(e) => found("the step it names leaves a clean-up that fails", format!("{e:#}")),
-            Ok(then) if then.lines().iter().any(|l| l.contains(&line)) => {
-                found("the step it names does not clear it", then.lines().join("\n"))
+            Err(e) => ("the step it names does not go", format!("{e:#}")),
+            Ok(Err(e)) => ("the step it names leaves a clean-up that fails", format!("{e:#}")),
+            Ok(Ok(then)) => {
+                out.extend(self.unnamed(&[], &then.lines()));
+                if !then.lines().iter().any(|l| l.contains(&line)) {
+                    return out;
+                }
+                ("the step it names does not clear it", then.lines().join("\n"))
             }
-            Ok(_) => Vec::new(),
-        }
+        };
+        out.push(Found {
+            kind: format!("{what}: {}", plain(&line)),
+            detail: format!("{line}\n{step:?}\n{more}"),
+        });
+        out
     }
 }
 
 /// Whether a sentence of it tells a person what to do, or which command does it.
 fn names_a_step(line: &str) -> bool {
-    let does =
-        ["Push ", "Pull ", "Delete ", "Sync ", "Remove ", "Check out ", "Commit ", "Move ", "Try again"];
+    let does = [
+        "Push ",
+        "Pull ",
+        "Delete ",
+        "Sync ",
+        "Remove ",
+        "Check out ",
+        "Commit ",
+        "Move ",
+        "Try again",
+        "Clean up again",
+    ];
     // A base is there for good, and a worktree is the person's own.
     line.contains("others build on it")
         || line.ends_with("it is open in a worktree")
@@ -382,7 +371,10 @@ pub(super) fn words(report: &Report) -> Vec<Found> {
     for l in report.left.iter().map(|l| l.typed()).chain(gone).filter(|l| !names_a_step(l)) {
         out.push(Found { kind: format!("a line that stays names no step: {}", plain(&l)), detail: l });
     }
-    let mut stays: Vec<&str> = report.left.iter().map(|l| l.branch.as_str()).collect();
+    // Where its pull request goes on the host is another question than why it stays.
+    let asks = |says: &str| says.starts_with('#') && says.contains(" on the host, and ");
+    let mut stays: Vec<&str> =
+        report.left.iter().filter(|l| !asks(&l.typed())).map(|l| l.branch.as_str()).collect();
     stays.sort_unstable();
     for two in stays.windows(2).filter(|two| two[0] == two[1]) {
         let kind = "a branch that stays is said twice".to_string();

@@ -29,7 +29,7 @@ use murdock_core::review::Diff;
 use murdock_core::session::Session;
 use murdock_core::stack;
 use proptest::prelude::*;
-use support::{commit, own_home, sh};
+use support::{commit, deletes_here, own_home, sh};
 
 static ENV: Once = Once::new();
 
@@ -371,7 +371,7 @@ fn run(names: &[String; 2], files: &[(String, There)], tags: &[String]) -> Seen<
     let before = git.tips();
     seen.got("checkout main again", git.checkout("main"));
     let forge = FakeForge::new(ProviderKind::Bitbucket);
-    seen.got("delete B", stack::delete_branch(&git, &forge, b).map(|_| ()));
+    seen.got("delete B", deletes_here(&git, &forge, b).map(|_| ()));
     seen.refs_by("tree", "deleted", &work);
     let undone = git.written_since(&before, &["main".into()]).and_then(|w| match w.undo {
         Some(u) => u.apply(&git).map(|_| ()),

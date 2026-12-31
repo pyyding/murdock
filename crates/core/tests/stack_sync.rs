@@ -178,15 +178,16 @@ fn tidy_keeps_a_merged_branch_a_worktree_holds_and_retires_the_rest() {
     assert!(!row(&live).offer);
 
     std::fs::write(held.join("a2.txt"), "edited, not committed\n").unwrap();
+    let at = git.rev_parse("feat-a").unwrap();
     let blocked = plan::remove_worktree(&git, "feat-a").unwrap().blocked.unwrap_or_default();
     assert!(blocked.contains("a2.txt"), "{blocked}");
-    let err = retire_worktree(&git, "feat-a").unwrap_err().to_string();
+    let err = retire_worktree(&git, &forge, "feat-a", &at).unwrap_err().to_string();
     assert!(err.contains("a2.txt") && err.contains("nobody committed"), "{err}");
     assert!(git.branch_exists("feat-a"));
     assert!(held.join("a2.txt").exists());
     sh(&held, &["checkout", "-q", "--", "a2.txt"]);
     assert_eq!(plan::remove_worktree(&git, "feat-a").unwrap().blocked, None);
-    let said = retire_worktree(&git, "feat-a").unwrap();
+    let said = retire_worktree(&git, &forge, "feat-a", &at).unwrap();
     assert!(said.starts_with("feat-a: worktree at ") && said.ends_with("removed, branch deleted"), "{said}");
     assert!(!held.exists());
     assert!(!git.branch_exists("feat-a"));
@@ -231,6 +232,26 @@ fn sync_carries_on_when_trunk_has_commits_of_its_own() {
     assert!(!git.branch_exists("feat-a"));
     assert!(Store::load(&git).unwrap().get("feat-a").is_none());
     assert_eq!(sh(&work, &["log", "-1", "--format=%s", "main"]), "on trunk");
+}
+
+/// It landed nowhere, so its commits stay on it and on what sits on it, here and on origin.
+#[test]
+fn a_declined_branch_with_a_commit_since_keeps_all_of_its_commits() {
+    let (_t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    forge.set_source_commit("feat-a", &sh(&work, &["rev-parse", "feat-a"]));
+    let titles = |of: &str| sh(&work, &["log", "--format=%s", &format!("origin/main..{of}")]);
+    let was = titles("feat-a");
+    forge.set_state("feat-a", PrState::Declined);
+    sh(&work, &["checkout", "-q", "feat-a"]);
+    commit(&work, "late.txt", "late\n", "a: late commit");
+    sh(&work, &["checkout", "-q", "main"]);
+
+    let log = sync(&git, &forge).unwrap();
+    assert_eq!(titles("feat-a"), format!("a: late commit\n{was}"), "{log:?}");
+    assert!(titles("feat-b").ends_with(&was) && titles("origin/feat-b").ends_with(&was), "{log:?}");
+    let says = "#1 was declined, and feat-a has commits since, so all of it stays as it is. Push feat-a for a new \
+                pull request, or delete it";
+    assert_eq!(log.left.iter().map(|l| l.typed()).collect::<Vec<_>>(), [says]);
 }
 
 #[test]
@@ -981,7 +1002,7 @@ fn a_merged_branch_whose_work_is_gone_again_is_kept() {
         // A refresh leaves it too, and nobody asked it to speak.
         let quiet = tidy(&m.git, &m.forge).unwrap();
         assert!(!says(&quiet).iter().any(|l| l.starts_with("beta")) && tips(&m.work) == was, "{quiet:?}");
-        murdock_core::stack::delete_branch(&m.git, &m.forge, "beta").unwrap();
+        deletes_here(&m.git, &m.forge, "beta").unwrap();
         sync(&m.git, &m.forge).unwrap();
         let has = sh(&m.work, &["ls-tree", "--name-only", "gamma"]);
         assert!(has.lines().any(|f| f == "beta-1"), "{has}");
@@ -1014,6 +1035,25 @@ fn host_merges(m: &Merged, branch: &str) {
         ..Default::default()
     };
     m.forge.merge(m.forge.pr(branch).id, &how).unwrap();
+}
+
+/// Its pull request was sent to one above it and merged there, while trunk moved. The commit was dropped from every
+/// branch, as if trunk had it.
+#[test]
+fn what_merged_into_a_branch_above_it_stays_on_that() {
+    for into in ["beta", "gamma"] {
+        let m = pushed_plainly();
+        let own = sh(&m.work, &["log", "-1", "--format=%s", "alpha"]);
+        puts_on(&m.origin, "main", "news-on-main");
+        m.forge.set_destination("alpha", into);
+        host_merges(&m, "alpha");
+        let said = sync(&m.git, &m.forge).unwrap();
+        assert!(!m.git.branch_exists("alpha"), "{said:?}");
+        for (at, b) in [(&m.work, "beta"), (&m.work, "gamma"), (&m.origin, "beta"), (&m.origin, "gamma")] {
+            let has = sh(at, &["log", "--format=%s", &format!("main..{b}")]);
+            assert_eq!(has.lines().filter(|l| *l == own).count(), 1, "into {into}: {b} has {has}; {said:?}");
+        }
+    }
 }
 
 /// The host's page merged mine with a commit a teammate had just put on it, and deleted the branch. The commit it
@@ -1771,7 +1811,7 @@ fn a_branch_deleted_on_origin_is_offered_nothing_that_is_refused() {
     let why = update(&m.git, &m.forge, "beta").unwrap().stopped.unwrap().reason;
     assert!(why.contains("or delete it here once no pull request is open from it"), "{why}");
     m.forge.set_state("beta", PrState::Declined);
-    murdock_core::stack::delete_branch(&m.git, &m.forge, "beta").unwrap();
+    deletes_here(&m.git, &m.forge, "beta").unwrap();
 }
 
 /// A clone that fetches trunk alone keeps no `origin/x` of what it pushed, which is no sign that somebody deleted it.
