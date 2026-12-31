@@ -231,7 +231,8 @@ impl World {
             Way::Over => {
                 let plan = plan::push_over(git, Some(forge), "feat-b").unwrap();
                 assert_eq!(named(&plan.steps), step, "the plan says it");
-                push_over_seen(git, Some(forge), "feat-b", None, &Default::default()).unwrap();
+                push_over_seen(git, Some(forge), "feat-b", &origin_at(git, "feat-b"), &Default::default())
+                    .unwrap();
             }
             Way::Restack => {
                 // The parent moved, so there is something to restack.

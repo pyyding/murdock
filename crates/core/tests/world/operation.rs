@@ -52,5 +52,5 @@ operations! {
     MergeOne: "merge::one";
     MergeStack: "merge::run_as", "merge::sync_after";
     Schedule: "merge::schedule";
-    Undo: "journal::undo";
+    Undo: "undo::undo", "undo::undo_met", "journal::undo";
 }

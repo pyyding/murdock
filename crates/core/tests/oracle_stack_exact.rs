@@ -424,10 +424,15 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
         }
         out.refused = said.is_some();
     }
-    if c.press == Press::Restack && c.race == Race::CommitsHere && c.when == When::First && of != "x" {
-        // It came under the restack, which then moves nothing.
+    if c.press == Press::Restack
+        && c.race == Race::CommitsHere
+        && !matches!(c.when, When::Push(_))
+        && of != "x"
+    {
+        // It came after the plan was shown, or under the restack, which then moves nothing.
         let said = said.unwrap_or_default();
-        prop_assert!(said.contains("The restack changed nothing"), "{said:?}");
+        let told = ["The restack changed nothing", "so nothing was done"];
+        prop_assert!(told.iter().any(|t| said.contains(t)), "{said:?}");
         prop_assert_eq!((there, seen.pushes.len()), (was, 0));
         return Ok(Was::default());
     }

@@ -369,7 +369,7 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
         }
         (Press::Sync, _) => sync(&git, &forge),
         (Press::Restack, _) => update(&git, &forge, "alpha"),
-        (Press::MergeIn, _) => sync_pr(&git, &forge, "alpha", SyncHow::Merge, None),
+        (Press::MergeIn, _) => sync_pr(&git, &forge, "alpha", SyncHow::Merge, &pin_of(&git, "alpha")),
         (Press::Fold, plan) => fold::run(&git, &forge, plan.as_ref().unwrap(), None),
     };
     let went = during(fate, press).unwrap();

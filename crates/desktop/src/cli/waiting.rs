@@ -119,7 +119,8 @@ pub(super) fn rewrite_comment(s: &Session, id: u64, comment: u64, text: &str) ->
     let git = s.review_git().ok();
     let read =
         git.as_ref().map(|g| words::last_printed_comment(g, forge, id, comment)).transpose()?.flatten();
-    let done = words::rewrite_comment(forge, id, comment, read.as_deref(), text);
+    let was = read.as_deref().map_or(words::Was::Unread, words::Was::Read);
+    let done = words::rewrite_comment(forge, id, comment, was, text);
     let changed = match done {
         Ok(c) => {
             printed_comments(s, id, [&c]);

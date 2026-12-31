@@ -431,6 +431,9 @@ The base is never worked out from history.
     - That list is of pull requests alone. The branches a fold moves are a list of their own, in its plan (24).
     - A fold and a rename also plan again at the press. If anything differs they write nothing, and the new plan
       is shown.
+    - **What was shown cannot be left out** (2026-12-31, `git_door.rs`). Every function that writes to a branch takes
+      it as a required value. Where nobody is shown anything, as with a refresh, the function is named in
+      `SHOWN_NOTHING` with what holds instead.
     - **Mine that follows its merged parent does not ask**, for it has nowhere else to go. Every close asks, and
       every move of somebody else's.
     - A refresh writes only the first kind to the host. The rest it offers, once each, and a yes does only that

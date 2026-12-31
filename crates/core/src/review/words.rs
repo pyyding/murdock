@@ -532,34 +532,28 @@ impl std::fmt::Display for CommentChanged {
 
 impl std::error::Error for CommentChanged {}
 
-/// Writes `body` over my comment, which said `was` as that was read, `None` where nobody read it here. Words nobody
-/// saw stay.
-pub fn rewrite_comment(
-    forge: &dyn Forge,
-    pr: u64,
-    comment: u64,
-    was: Option<&str>,
-    body: &str,
-) -> Result<Comment> {
+/// What a comment said to whoever edits it.
+#[derive(Debug, Clone, Copy)]
+pub enum Was<'a> {
+    Read(&'a str),
+    /// Nobody read it here: nothing is written, and [`CommentChanged`] has what it says.
+    Unread,
+}
+
+/// Writes `body` over my comment, which said `was`. Words nobody saw stay.
+pub fn rewrite_comment(forge: &dyn Forge, pr: u64, comment: u64, was: Was, body: &str) -> Result<Comment> {
     forge.invalidate_pr(pr);
     let now = forge.comments(pr)?.into_iter().find(|c| c.id == comment && !c.deleted);
     rewrite_read(forge, pr, now.with_context(|| format!("#{pr} has no comment {comment}"))?, was, body)
 }
 
 /// The same on `now`, which was read for this.
-pub fn rewrite_read(
-    forge: &dyn Forge,
-    pr: u64,
-    mut now: Comment,
-    was: Option<&str>,
-    body: &str,
-) -> Result<Comment> {
-    let read = |now: &Comment| was.is_some_and(|was| same(was, &now.body));
+pub fn rewrite_read(forge: &dyn Forge, pr: u64, mut now: Comment, was: Was, body: &str) -> Result<Comment> {
+    let is = |said: &str| matches!(was, Was::Read(was) if same(was, said));
     // The line that names its artifact is not shown everywhere, and stays.
-    let said =
-        crate::forge::artifacts::without_marker(&now).filter(|said| was.is_some_and(|was| same(was, said)));
+    let said = crate::forge::artifacts::without_marker(&now).filter(|said| is(said));
     let whole = said.map(|said| format!("{}{}", body.trim_end(), &now.body[said.len()..]));
-    if whole.is_none() && !read(&now) {
+    if whole.is_none() && !is(&now.body) {
         // The page shows a chart as what it was drawn from.
         charts::read_in(forge, pr, std::slice::from_mut(&mut now));
     }
@@ -568,8 +562,8 @@ pub fn rewrite_read(
     if same(body, &now.body) {
         return Ok(now);
     }
-    if whole.is_none() && !read(&now) {
-        return Err(CommentChanged { now: now.body, was_read: was.is_some() }.into());
+    if whole.is_none() && !is(&now.body) {
+        return Err(CommentChanged { now: now.body, was_read: matches!(was, Was::Read(_)) }.into());
     }
     forge.update_comment(pr, now.id, body)
 }

@@ -331,7 +331,8 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
         return Ok(());
     }
     let take = case.picked.or(shown.keeps.and_then(|k| k.take)).unwrap_or(Take::Both);
-    let pulled = pull_as(&git, "feat", Some(take), shown.pin.as_ref());
+    let pin = shown.pin.clone().unwrap_or_else(|| pin_of(&git, "feat"));
+    let pulled = pull_as(&git, "feat", Some(take), &pin);
     let said = pulled.as_ref().map_or_else(|e| format!("{e:#}"), Clone::clone);
     let told = format!(
         "{:?} {:?}\n{said}\n{old}\nthen\n{}",

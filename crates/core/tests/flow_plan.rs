@@ -6,7 +6,7 @@ use std::sync::Arc;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::progress::{CHECKING, Progress, State};
-use murdock_core::stack::{plan, submit_local};
+use murdock_core::stack::{plan, submit_local, update_seen};
 
 mod support;
 use support::*;
@@ -47,7 +47,9 @@ fn a_restack_runs_the_steps_its_plan_named() {
         ]
     );
 
-    let (_, progress) = runs_as_planned(&planned.steps, || update(&git, &forge, "feat-a").unwrap());
+    let (_, progress) = runs_as_planned(&planned.steps, || {
+        update_seen(&git, &forge, "feat-a", planned.shown().unwrap()).unwrap()
+    });
     let steps = progress.snapshot().1;
     let rebase = steps.iter().find(|s| s.title == "Replay the commits from feat-a on top of main").unwrap();
     assert!(
@@ -74,7 +76,9 @@ fn a_restack_onto_origins_copy_of_the_parent_names_it_and_what_it_brings() {
     assert_eq!(planned.steps, ["Rebase feat-b onto origin/feat-a", "Force push feat-b to origin"]);
     let brings = "feat-b gets 4 commits from origin/feat-a: Theirs 4 · Theirs 3 · Theirs 2 · and 1 more";
     assert!(planned.notes.iter().any(|n| n == brings), "{:?}", planned.notes);
-    runs_as_planned(&planned.steps, || update(&git, &forge, "feat-b").unwrap());
+    runs_as_planned(&planned.steps, || {
+        update_seen(&git, &forge, "feat-b", planned.shown().unwrap()).unwrap()
+    });
 
     // What an earlier restack put under it is no news, with the parent here or only on origin.
     commit(&other, "theirs.txt", "5\n", "Theirs 5");

@@ -50,7 +50,7 @@ use murdock_core::stack::merge::{self as stack_merge, Plan as MergePlan};
 use murdock_core::stack::offers;
 use murdock_core::stack::said::{Landed, NOTHING_NEW, push_sentence};
 
-use murdock_core::stack::plan::{Moved, Pin, title};
+use murdock_core::stack::plan::{self, Moved, Pin, title};
 
 use super::detail::build_tone;
 use super::flowcard::Work;
@@ -1318,9 +1318,10 @@ impl Main {
                 if let Some(pin) = &pin {
                     pin.check(git)?;
                 }
+                let shown = || plan::shown(pin.as_ref());
                 let log = match op {
                     StackOp::Update(branch) => {
-                        return update_seen(git, session.forge.as_ref(), &branch, pin.as_ref());
+                        return update_seen(git, session.forge.as_ref(), &branch, shown()?);
                     }
                     StackOp::Sync { agreed, .. } => {
                         let forge = session.forge.as_ref();
@@ -1331,11 +1332,11 @@ impl Main {
                     }
                     StackOp::Agree(deed) => return tidy_agreed(git, session.forge.as_ref(), &[deed]),
                     StackOp::SyncPr { branch, how, .. } => {
-                        return murdock_core::stack::sync_pr(git, session.forge.as_ref(), &branch, how, pin.as_ref());
+                        return murdock_core::stack::sync_pr(git, session.forge.as_ref(), &branch, how, shown()?);
                     }
                     StackOp::PutOn { branch, onto } => {
                         let forge = session.forge.as_ref();
-                        return murdock_core::stack::put_on(git, forge, &branch, &onto, pin.as_ref());
+                        return murdock_core::stack::put_on(git, forge, &branch, &onto, shown()?);
                     }
                     StackOp::CleanUp { shown, .. } => {
                         return clean_up_shown(git, session.forge.as_ref(), &shown.unwrap_or_default());
@@ -1343,16 +1344,16 @@ impl Main {
                     StackOp::NewPr { branch, onto } => new_pr(git, &branch, Some(&onto))
                         .map(|t| vec![format!("Local PR made: {branch} onto {}, not pushed", t.parent)])?,
                     StackOp::Retrack { branch, parent } => {
-                        vec![murdock_core::stack::retarget(git, session.forge.as_ref(), &branch, &parent, goes.as_ref())?]
+                        vec![murdock_core::stack::retarget(git, session.forge.as_ref(), &branch, &parent, plan::shown(goes.as_ref())?)?]
                     }
                     StackOp::Delete(branch) | StackOp::DeleteMerged(branch) => {
                         vec![delete_seen(git, session.forge.as_ref(), &branch, &seen)?]
                     }
                     StackOp::Pull { branch, take } => {
-                        vec![pull_as(git, &branch, take, pin.as_ref())?]
+                        vec![pull_as(git, &branch, take, shown()?)?]
                     }
                     StackOp::PushOver(branch) => {
-                        let seen = pin.as_ref().and_then(|p| p.on_origin(&branch));
+                        let seen = shown()?.on_origin(&branch).unwrap_or_default();
                         let yes = Yes { rewrite: &rewrite, puts_back: &asks.puts_back, ..Yes::default() };
                         let forge = Some(session.forge.as_ref());
                         vec![murdock_core::stack::push_over_seen(git, forge, &branch, seen, &yes)?]
@@ -2602,7 +2603,7 @@ impl Main {
         // As it is on the screen, before the guess: the press was about that.
         let shown = self.shown_pr(repo, id).or_else(|| {
             let rows = self.repos.get(repo)?.read.ready()?;
-            rows.iter().find_map(|i| i.pr.clone().filter(|p| p.id == id && !p.partial))
+            rows.iter().find_map(|i| i.pr.clone().filter(|p| p.id == id))
         });
         let spec = OpSpec::on_pr(
             repo,
@@ -2628,7 +2629,7 @@ impl Main {
                     return Ok(Opened { pr: forge.set_draft(id, true)?, unasked: Vec::new() });
                 }
                 let named: Vec<&str> = to_ask.iter().map(|m| m.id.as_str()).collect();
-                let pr = shown.map_or_else(|| forge.get_pr(id), Ok)?;
+                let pr = plan::shown(shown)?;
                 match session.git() {
                     Ok(git) => undo::recorded(git, format!("mark #{id} ready"), |git| {
                         asked::ready(Some(git), forge, &pr, &named)

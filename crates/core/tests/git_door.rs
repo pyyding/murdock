@@ -65,6 +65,55 @@ const TELLS_THE_HOST: &[&str] = &[
 /// Functions of the stack that write no more than whom a pull request asks for a review.
 const ASKS_PEOPLE: [&str; 2] = ["asked::change", "asked::choose"];
 
+/// How a function takes what a person was shown. What a yes does not name in one of these is refused.
+const SHOWN: &[&str] = &[
+    "&Pin",
+    "&plan::Pin",
+    "&Plan",
+    "&Yes",
+    "&Asks",
+    "&[Back]",
+    "&[Deed]",
+    "&Agreed",
+    "&effect::Agreed",
+    "&cleanup::Shown",
+    "&MergeRequest",
+    "&Entry",
+    "&[Meets]",
+    "&WentTo",
+    "pr: &PullRequest",
+    "was: Was",
+    "seen: &str",
+];
+
+/// Those that take none, and what holds instead.
+const SHOWN_NOTHING: &[(&str, &str)] = &[
+    ("hop::create", "makes a branch, and git refuses a name that is taken"),
+    ("hop::go", "only checks out, and git refuses where that writes over a change"),
+    ("hop::hop", "the same"),
+    ("hop::hop_back", "the same"),
+    ("placed::follow", "writes down where the host has a pull request, and moves no branch"),
+    (
+        "pull::pull_remote",
+        "typed: drops only what somebody took off origin, and stops where a person has to pick",
+    ),
+    ("stack::amend", "the patch is the lines that were struck, and applies whole or not at all"),
+    ("stack::clean_up", "a branch goes only where one that stays has its work"),
+    ("stack::cleanup_merged_branch", "the branch goes only where trunk has the same files"),
+    ("stack::dismiss_offer", "the record alone"),
+    ("stack::new_pr", "the record alone"),
+    ("stack::pull_trunk", "only fast-forwards"),
+    ("stack::set_pr_text", "the record alone"),
+    ("stack::sync", "what needs a yes is asked and left"),
+    ("stack::tidy", "the same"),
+    ("stack::tidy_heard", "the same"),
+    ("stack::track", "the record alone"),
+    ("stack::track_known", "the record alone"),
+    ("stack::undismiss", "the record alone"),
+    ("stack::untrack", "the record alone"),
+    ("stack::untrack_with", "the record alone"),
+];
+
 /// What names a place git keeps refs in, beside a path.
 const PLACES: &[&str] = &[
     "packed-refs",
@@ -201,11 +250,10 @@ fn entries(code: &str) -> impl Iterator<Item = (&str, &str, &str)> {
     code.match_indices("\npub fn ").map(move |(at, _)| one(at))
 }
 
-/// One that is in no line has no law that it leaves other people's work alone.
-#[test]
-fn every_function_that_writes_is_in_the_table_of_operations() {
+/// Every function that writes heads, origin or a merge, as the table names it, with its head.
+fn writers(code: &[(PathBuf, String)]) -> Vec<(String, &str)> {
     let mut found = Vec::new();
-    for (file, code) in code() {
+    for (file, code) in code {
         let file = file.to_str().unwrap().replace('\\', "/");
         if let Some((_, name)) = file.split_once("core/src/stack/") {
             let of = match name.split(['/', '.']).next().unwrap() {
@@ -213,20 +261,30 @@ fn every_function_that_writes_is_in_the_table_of_operations() {
                 of => of,
             };
             let writes = |head: &str, body: &str| {
-                head.contains("&Recording") || MOVERS.iter().chain(TELLS_THE_HOST).any(|m| body.contains(m))
+                head.contains("&Recording")
+                    || body.contains("journal::undo(")
+                    || MOVERS.iter().chain(TELLS_THE_HOST).any(|m| body.contains(m))
             };
-            let all = entries(&code).filter(|(_, head, body)| writes(head, body));
-            found.extend(all.map(|(called, ..)| format!("{of}::{called}")));
+            let all = entries(code).filter(|(_, head, body)| writes(head, body));
+            found.extend(all.map(|(called, head, _)| (format!("{of}::{called}"), head)));
         }
         if file.ends_with("core/src/review/words.rs") {
-            let writes = entries(&code).filter(|(.., body)| body.contains(".update_comment("));
-            found.extend(writes.map(|(called, ..)| format!("words::{called}")));
+            let writes = entries(code).filter(|(.., body)| body.contains(".update_comment("));
+            found.extend(writes.map(|(called, head, _)| (format!("words::{called}"), head)));
         }
         if file.ends_with("core/src/git/journal.rs") {
-            found.extend(entries(&code).filter(|e| e.0 == "undo").map(|_| "journal::undo".to_string()));
+            found.extend(entries(code).filter(|e| e.0 == "undo").map(|e| ("journal::undo".to_string(), e.1)));
         }
     }
-    found.retain(|f| !ASKS_PEOPLE.contains(&f.as_str()));
+    found.retain(|(f, _)| !ASKS_PEOPLE.contains(&f.as_str()));
+    found
+}
+
+/// One that is in no line has no law that it leaves other people's work alone.
+#[test]
+fn every_function_that_writes_is_in_the_table_of_operations() {
+    let code = code();
+    let mut found: Vec<String> = writers(&code).into_iter().map(|(called, _)| called).collect();
     let mut table: Vec<&str> = operation::Operation::ALL.iter().flat_map(|o| o.doors()).copied().collect();
     found.sort_unstable();
     table.sort_unstable();
@@ -243,6 +301,32 @@ fn every_function_that_writes_is_in_the_table_of_operations() {
 fn an_undo_is_held_against_the_pull_requests() {
     let undoes = |line: &str| line.contains("journal::undo(");
     assert_eq!(files_that(undoes), ["core/src/stack/undo.rs"], "call `stack::undo::undo`");
+}
+
+/// A pull once left its plan out, which its type allowed, and deleted what the plan had not said.
+#[test]
+fn every_function_that_writes_takes_what_was_shown() {
+    let code = code();
+    let (mut without, mut may_leave_out) = (Vec::new(), Vec::new());
+    for (called, head) in writers(&code) {
+        // An optional one is none: whoever has nothing to hand over is not stopped.
+        let takes = |s: &&str| head.match_indices(*s).any(|(at, _)| !head[..at].ends_with("Option<"));
+        if !SHOWN.iter().any(takes) {
+            without.push(called.clone());
+        }
+        let left_out = |s: &&str| head.contains(&format!("Option<{s}"));
+        if SHOWN.iter().any(left_out) || ["seen: Option<", "was: Option<"].iter().any(|s| head.contains(s)) {
+            may_leave_out.push(called);
+        }
+    }
+    assert!(may_leave_out.is_empty(), "{may_leave_out:?}: take it, not an option of it");
+    let mut known: Vec<&str> = SHOWN_NOTHING.iter().map(|(called, _)| *called).collect();
+    without.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(
+        without, known,
+        "take what the person was shown, or say in SHOWN_NOTHING what holds where nothing was"
+    );
 }
 
 #[test]

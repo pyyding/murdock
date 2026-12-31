@@ -239,7 +239,7 @@ fn a_restack_stops_at_a_branch_that_lacks_what_origin_has() {
         for how in [SyncHow::Rebase, SyncHow::Merge] {
             let plan = flow_plan::sync_pr(&git, &forge, "feat-a", how).unwrap();
             assert!(plan.blocked.is_some_and(|w| w.contains("Pull feat-a first")), "{how:?}");
-            match sync_pr(&git, &forge, "feat-a", how, None) {
+            match sync_pr(&git, &forge, "feat-a", how, &pin_of(&git, "feat-a")) {
                 Ok(r) => assert!(r.stopped.unwrap().reason.contains("Pull feat-a first")),
                 Err(e) => assert!(format!("{e:#}").contains("Pull feat-a first"), "{e:#}"),
             }

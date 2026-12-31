@@ -315,7 +315,7 @@ pub fn change(
 
 /// Takes `pr` out of draft, where it is one, and asks the ones `waiting` for it: those a person was
 /// shown, whose ids are `named`, or it changes nothing. `pr` as it was shown: where it has other commits by now, goes
-/// elsewhere or asks others, nobody said yes to that.
+/// elsewhere or asks others, nobody said yes to that. A list row that does not know who answered is not held to whom it asks.
 pub fn ready(git: Option<&Recording>, forge: &dyn Forge, pr: &PullRequest, named: &[&str]) -> Result<Opened> {
     let waits = git.map_or(Ok(Vec::new()), |g| waiting(g, pr))?;
     let names = if waits.is_empty() { "nobody".into() } else { names_of(&waits) };
@@ -324,7 +324,9 @@ pub fn ready(git: Option<&Recording>, forge: &dyn Forge, pr: &PullRequest, named
         "marking #{} ready asks {names}, which is not what was shown; open it and look again",
         pr.id
     );
-    let read = super::still::read(forge, pr, &[Part::Onto, Part::Head, Part::Draft, Part::Asks])?;
+    let mut parts = vec![Part::Onto, Part::Head, Part::Draft];
+    parts.extend((!pr.partial).then_some(Part::Asks));
+    let read = super::still::read(forge, pr, &parts)?;
     let now = if pr.draft { forge.set_draft(pr.id, false)? } else { read };
     let (Some(git), false) = (git, waits.is_empty()) else {
         return Ok(Opened { pr: now, unasked: Vec::new() });

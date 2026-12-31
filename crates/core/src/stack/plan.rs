@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use super::asked::{Asks, Does, Stays};
 use super::placed::{self, Followed, OnHost, Question};
@@ -103,6 +103,11 @@ impl std::fmt::Display for Moved {
 
 impl std::error::Error for Moved {}
 
+/// `what` a person saw. With none nobody saw anything, and nothing runs.
+pub fn shown<T>(what: Option<T>) -> Result<T> {
+    what.context("nobody was shown what this does, so nothing was done; look again")
+}
+
 impl Stood {
     fn of(git: &Git, branch: String) -> Stood {
         Stood {
@@ -203,6 +208,14 @@ impl Plan {
     pub fn says(&self, draft: bool) -> Vec<String> {
         let asks = self.asks.iter().filter_map(|(branch, a)| a.note(branch, draft));
         self.notes.iter().cloned().chain(asks).collect()
+    }
+
+    /// Where the branches stood in it, which what runs it is held to. An error with why, where nothing was planned.
+    pub fn shown(&self) -> Result<&Pin> {
+        match &self.blocked {
+            Some(why) => Err(anyhow::anyhow!("{why}")),
+            None => shown(self.pin.as_ref()),
+        }
     }
 
     pub(super) fn blocked(reason: impl Into<String>) -> Self {

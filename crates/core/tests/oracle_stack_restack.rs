@@ -378,8 +378,8 @@ proptest! {
                 }.unwrap();
                 prop_assert!(planned.blocked.is_none(), "{:?}", planned);
                 let ran = match asked {
-                    Asked::Sync(how) => sync_pr(&git, &forge, branch, how, planned.pin.as_ref()),
-                    _ => update_seen(&git, &forge, branch, planned.pin.as_ref()),
+                    Asked::Sync(how) => sync_pr(&git, &forge, branch, how, planned.shown().unwrap()),
+                    _ => update_seen(&git, &forge, branch, planned.shown().unwrap()),
                 };
                 (vec![planned.notes], ran.unwrap())
             }

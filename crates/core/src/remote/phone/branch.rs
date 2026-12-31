@@ -138,8 +138,7 @@ pub(super) fn plan(
             if info.facts.parent_gone.is_some() && again.as_ref() == Some(&parent) {
                 let mut made = plans::put_on(git, forge, branch, &parent)?;
                 made.blocked = made.blocked.or(refused(git, info, &parent)?);
-                let seen = made.pin.clone();
-                return Ok((format!("Put {branch} on {parent}"), made, Run::PutOn { onto: parent, seen }));
+                return Ok((format!("Put {branch} on {parent}"), made, Run::PutOn { onto: parent }));
             }
             let mut made = plans::Plan {
                 steps: vec![title::track(branch, &parent)],

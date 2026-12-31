@@ -33,8 +33,8 @@ use murdock_core::forge::{Forge, ProviderKind, fake::FakeForge};
 use murdock_core::git::Reach;
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::{
-    BranchInfo, BranchState, Store, branch_states, destinations, offers, plan, resubmit, retarget, swallowed,
-    track,
+    BranchInfo, BranchState, Store, WentTo, branch_states, destinations, offers, plan, resubmit, retarget,
+    swallowed, track,
 };
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -359,7 +359,7 @@ proptest! {
         for row in &rows {
             let offered = offers::targets(&git, &all, &row.branch).unwrap();
             for to in &known {
-                let went = retarget(&git, &forge, &row.branch, to, None);
+                let went = retarget(&git, &forge, &row.branch, to, &WentTo::of(row.pr.as_ref()));
                 match data.is_empty() {
                     true => sh(&work, &["update-ref", "-d", "refs/murdock/data"]),
                     false => sh(&work, &["update-ref", "refs/murdock/data", &data]),

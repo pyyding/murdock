@@ -504,10 +504,10 @@ pub fn retarget(
     forge: &dyn Forge,
     branch: &str,
     parent: &str,
-    shown: Option<&WentTo>,
+    shown: &WentTo,
 ) -> Result<String> {
     let pr = forge.pr_for_branch(branch)?.filter(|p| p.state == PrState::Open);
-    if let Some(p) = pr.as_ref().filter(|p| shown.is_some_and(|s| !s.is_still(p))) {
+    if let Some(p) = pr.as_ref().filter(|p| !shown.is_still(p)) {
         let (id, who, onto) = (p.id, &p.author, &p.destination_branch);
         bail!(deed::Changed(format!(
             "{branch}'s pull request changed on the host since this was shown: it is {who}'s #{id} onto {onto} now. \
@@ -537,24 +537,22 @@ pub fn put_on(
     forge: &dyn Forge,
     branch: &str,
     onto: &str,
-    seen: Option<&plan::Pin>,
+    seen: &plan::Pin,
 ) -> Result<Report> {
     guard_rebase(git)?;
-    if let Some(seen) = seen {
-        seen.check(git)?;
-    }
+    seen.check(git)?;
     let gone = gone::on(git, forge, &Store::load(git)?, branch, onto)?;
     // The host may have answered since, and it is another plan then.
-    if seen.is_some_and(|seen| seen.puts() != Some(&gone)) {
+    if seen.puts() != Some(&gone) {
         return Err(plan::Moved.into());
     }
-    let mut report = Report::ok(vec![retarget(git, forge, branch, onto, seen.and_then(|s| s.goes()))?]);
+    let mut report = Report::ok(vec![retarget(git, forge, branch, onto, seen.goes().ok_or(plan::Moved)?)?]);
     if gone.landed {
         let now = plan::Pin::of(git, branch, None)?;
-        if seen.is_some_and(|seen| !seen.agrees(&now)) {
+        if !seen.agrees(&now) {
             return Err(plan::Moved.into());
         }
-        let mut after = update_seen(git, forge, branch, Some(&now))?;
+        let mut after = update_seen(git, forge, branch, &now)?;
         if let Some(stopped) = &mut after.stopped {
             // Where it goes has.
             stopped.reason = stopped.reason.replacen(" Nothing changed.", " The restack changed nothing.", 1);
@@ -953,18 +951,13 @@ pub fn restack_seen(
     seen: &plan::Pin,
 ) -> Result<(Restacked, Option<String>)> {
     let (restacked, look) =
-        while_it_stands(git, Some(seen), |may| restack_if(git, forge, from, may, &no_marks, None))?;
+        while_it_stands(git, seen, |may| restack_if(git, forge, from, may, &no_marks, None))?;
     Ok((restacked, look.unasked().map(str::to_string)))
 }
 
 /// Runs `go` on what `seen` was read from. The branches are looked at once more when `go` has worked
 /// out where they go and before any of them moves, so all it read in between is what was shown.
-fn while_it_stands<T>(
-    git: &Git,
-    seen: Option<&plan::Pin>,
-    go: impl FnOnce(&mut May) -> Result<T>,
-) -> Result<T> {
-    let Some(seen) = seen else { return go(&mut |_| Ok(())) };
+fn while_it_stands<T>(git: &Git, seen: &plan::Pin, go: impl FnOnce(&mut May) -> Result<T>) -> Result<T> {
     seen.check(git)?;
     let mut moved = None;
     let out = go(&mut |_| match seen.check(git) {
@@ -1917,12 +1910,7 @@ pub fn local_pr(git: &Git, store: &Store, branch: &str, parent: Option<&str>) ->
 }
 
 /// The restack and push that was shown, or nothing ([`plan::Moved`]).
-pub fn update_seen(
-    git: &Recording,
-    forge: &dyn Forge,
-    branch: &str,
-    seen: Option<&plan::Pin>,
-) -> Result<Report> {
+pub fn update_seen(git: &Recording, forge: &dyn Forge, branch: &str, seen: &plan::Pin) -> Result<Report> {
     let followed = placed::follow(git, forge, branch)?;
     let ran = while_it_stands(git, seen, |may| update_if(git, forge, branch, may, &no_marks, None))?;
     Ok(said::first(&followed, ran))
@@ -1960,7 +1948,7 @@ pub fn sync_pr(
     forge: &dyn Forge,
     branch: &str,
     how: crate::config::SyncHow,
-    seen: Option<&plan::Pin>,
+    seen: &plan::Pin,
 ) -> Result<Report> {
     match how {
         crate::config::SyncHow::Rebase => update_seen(git, forge, branch, seen),
@@ -3365,11 +3353,12 @@ pub fn only_behind(git: &Git, branch: &str, there: &str) -> Option<String> {
     })
 }
 
+/// `seen`: the commit of origin that was shown to go. Another one there now stops it.
 pub fn push_over_seen(
     git: &Recording,
     forge: Option<&dyn Forge>,
     branch: &str,
-    seen: Option<&str>,
+    seen: &str,
     yes: &Yes,
 ) -> Result<String> {
     let mut look = progress::run(plan::title::fetch(branch), || Look::ask(git, &[branch]))?;
@@ -3379,7 +3368,7 @@ pub fn push_over_seen(
     if yes.commit.is_some_and(|shown| look.pair(branch).is_none_or(|(now, _)| now != shown)) {
         return Err(plan::Moved.into());
     }
-    if seen.is_some_and(|s| s != remote) {
+    if seen != remote {
         bail!("someone pushed to {branch} while you were looking; nothing was pushed. Look again");
     }
     if let Some(why) = only_behind(git, branch, &remote) {

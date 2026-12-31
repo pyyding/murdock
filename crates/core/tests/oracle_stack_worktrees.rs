@@ -193,7 +193,8 @@ fn runs(r: &Run, then: Then) -> anyhow::Result<()> {
         Then::Decline(i) => forge.decline(forge.pr(name(i)).id, None).map(drop),
         Then::Untrack(i) => stack::untrack(git, name(i)),
         Then::SyncPr(i) => {
-            stack::sync_pr(git, forge, name(i), murdock_core::config::SyncHow::Rebase, None).map(drop)
+            stack::sync_pr(git, forge, name(i), murdock_core::config::SyncHow::Rebase, &pin_of(git, name(i)))
+                .map(drop)
         }
         Then::Switch(i) => stack::hop::go(git, name(i)),
     }

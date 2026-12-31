@@ -356,21 +356,23 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
             let pr = forge.pr_for_branch(b)?;
             let shown = WentTo::of(pr.as_ref());
             let says = pr.map(|p| title::retarget(p.id, "main")).into_iter().collect();
-            (says, Box::new(move || retarget(git, forge, b, "main", Some(&shown)).map(one)))
+            (says, Box::new(move || retarget(git, forge, b, "main", &shown).map(one)))
         }
         PutOn => {
             let gone = parent_gone(git, Some(forge), &Store::load(git)?, b)?;
             let onto = gone.context("what it sits on is there")?.onto;
             let (says, _, pin) = of(plan::put_on(git, forge, b, &onto)?)?;
-            (says, Box::new(move || put_on(git, forge, b, &onto, pin.as_ref())))
+            let pin = pin.context("its plan is pinned")?;
+            (says, Box::new(move || put_on(git, forge, b, &onto, &pin)))
         }
         Pull => {
             let made = plan::pull(git, b)?;
             // Nothing is picked where there is nothing of mine.
             let take = made.keeps.map(|k| k.take.unwrap_or(Take::Both));
             let (says, _, pin) = of(made)?;
+            let pin = pin.context("its plan is pinned")?;
             match *door {
-                "pull::pull_as" => (says, Box::new(move || pull_as(git, b, take, pin.as_ref()).map(one))),
+                "pull::pull_as" => (says, Box::new(move || pull_as(git, b, take, &pin).map(one))),
                 // Typed, with no plan before it.
                 "pull::pull_remote" => {
                     let run = move || {
@@ -438,12 +440,13 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         PushOver => {
             let (says, asks, _) = of(plan::push_over(git, Some(forge), b)?)?;
-            let (over, here) = (git.remote_tip("origin", b), git.rev_parse(b)?);
+            let over = git.remote_tip("origin", b).context("origin has it")?;
+            let here = git.rev_parse(b)?;
             (
                 says,
                 Box::new(move || {
                     let yes = Yes { rewrite: &[], puts_back: &asks.puts_back, commit: Some(&here) };
-                    push_over_seen(git, Some(forge), b, over.as_deref(), &yes).map(one)
+                    push_over_seen(git, Some(forge), b, &over, &yes).map(one)
                 }),
             )
         }
@@ -470,11 +473,13 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         Update => {
             let (says, _, pin) = of(plan::restack(git, forge, b)?)?;
-            (says, Box::new(move || update_seen(git, forge, b, pin.as_ref())))
+            let pin = pin.context("its plan is pinned")?;
+            (says, Box::new(move || update_seen(git, forge, b, &pin)))
         }
         MergeIn => {
             let (says, _, pin) = of(plan::sync_pr(git, forge, b, SyncHow::Merge)?)?;
-            (says, Box::new(move || sync_pr(git, forge, b, SyncHow::Merge, pin.as_ref())))
+            let pin = pin.context("its plan is pinned")?;
+            (says, Box::new(move || sync_pr(git, forge, b, SyncHow::Merge, &pin)))
         }
         Fold => {
             let plan = fold::plan(git, forge, b)?;
@@ -554,8 +559,15 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         EditComment => {
             let pr = forge.pr(b).id;
             let c = forge.comments(pr)?.into_iter().next().context("it has a comment")?;
-            let edit =
-                move || murdock_core::review::words::rewrite_comment(forge, pr, c.id, Some(&c.body), "Mine");
+            let edit = move || {
+                murdock_core::review::words::rewrite_comment(
+                    forge,
+                    pr,
+                    c.id,
+                    murdock_core::review::words::Was::Read(&c.body),
+                    "Mine",
+                )
+            };
             (vec!["Save the comment".into()], Box::new(move || edit().map(|_| one("comment saved".into()))))
         }
         MergeOne => {

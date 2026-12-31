@@ -47,7 +47,14 @@ fn one_merged_into_a_branch_that_had_landed_before_is_not_called_landed() {
 
     let gone = parent_gone(&git, Some(&forge), &Store::load(&git).unwrap(), "gamma").unwrap().unwrap();
     assert_eq!((gone.onto.as_str(), gone.landed), ("main", false));
-    put_on(&git, &forge, "gamma", "main", None).unwrap();
+    put_on(
+        &git,
+        &forge,
+        "gamma",
+        "main",
+        plan::put_on(&git, &forge, "gamma", "main").unwrap().shown().unwrap(),
+    )
+    .unwrap();
     has(&work, "gamma", &["alpha-1", "beta-1", "gamma-1"]);
     has(&work, "delta", &["alpha-1", "beta-1", "gamma-1", "delta-1"]);
 }
@@ -81,7 +88,7 @@ fn what_was_shown_is_put_or_nothing_is() {
     forge.set_merge_commit("alpha", &sh(&work, &["rev-parse", "main"]));
     forge.set_state("alpha", PrState::Merged);
     let at = sh(&work, &["for-each-ref"]);
-    let e = put_on(&git, &forge, "beta", "main", shown.pin.as_ref()).unwrap_err();
+    let e = put_on(&git, &forge, "beta", "main", shown.shown().unwrap()).unwrap_err();
     assert!(e.is::<plan::Moved>(), "{e:#}");
     assert_eq!(sh(&work, &["for-each-ref"]), at);
 }
@@ -92,7 +99,7 @@ fn a_commit_that_came_to_where_it_goes_is_another_plan() {
     deletes(&work, "alpha");
     let shown = plan::put_on(&git, &forge, "beta", "main").unwrap();
     adds(&work, "later");
-    let e = put_on(&git, &forge, "beta", "main", shown.pin.as_ref()).unwrap_err();
+    let e = put_on(&git, &forge, "beta", "main", shown.shown().unwrap()).unwrap_err();
     assert!(e.is::<plan::Moved>(), "{e:#}");
 }
 
@@ -149,7 +156,7 @@ fn a_rebase_by_hand_makes_nothing_landed() {
     let plan = plan::put_on(&git, &forge, "beta", "main").unwrap();
     let says = "What beta had of alpha cannot be told, so all 2 commits count as its own";
     assert_eq!(plan.notes, [says]);
-    put_on(&git, &forge, "beta", "main", plan.pin.as_ref()).unwrap();
+    put_on(&git, &forge, "beta", "main", plan.shown().unwrap()).unwrap();
     has(&work, "beta", &["alpha-1", "beta-1"]);
 }
 

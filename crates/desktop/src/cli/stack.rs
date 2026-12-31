@@ -361,7 +361,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
             return Ok(());
         }
     }
-    println!("{}", pull_as(git, &branch, Some(Take::Theirs), plan.pin.as_ref())?);
+    println!("{}", pull_as(git, &branch, Some(Take::Theirs), plan.shown()?)?);
     Ok(())
 }
 
@@ -379,7 +379,7 @@ fn on_top(git: &Recording, branch: &str, args: &Args) -> Result<()> {
         said.say(format!("  `{CLI} pull {branch} --theirs` gets only theirs"));
     }
     if said.ask(args, &format!("Pull {branch} and keep mine?"))? {
-        println!("{}", pull_as(git, branch, Some(Take::Both), plan.pin.as_ref())?);
+        println!("{}", pull_as(git, branch, Some(Take::Both), plan.shown()?)?);
     }
     Ok(())
 }
@@ -961,13 +961,7 @@ fn push_over_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()
         return Ok(());
     }
     let push = |rewrite: &[String]| {
-        push_over_seen(
-            git,
-            forge,
-            &branch,
-            Some(&remote),
-            &Yes { rewrite, puts_back: &back, commit: Some(&here) },
-        )
+        push_over_seen(git, forge, &branch, &remote, &Yes { rewrite, puts_back: &back, commit: Some(&here) })
     };
     let said = match push(&rewrite) {
         Err(e) => {

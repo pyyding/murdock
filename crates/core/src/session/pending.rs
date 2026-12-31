@@ -379,8 +379,9 @@ impl Session {
 
     /// `was`: what the comment said as its edit was opened.
     pub fn rewrite(&self, id: u64, comment: u64, was: &str, body: &str) -> Result<Comment> {
+        use crate::review::words::{Was, rewrite_comment};
         let body = self.with_pictures_up(body)?;
-        crate::review::words::rewrite_comment(self.forge.as_ref(), id, comment, Some(was), &body)
+        rewrite_comment(self.forge.as_ref(), id, comment, Was::Read(was), &body)
     }
 
     fn with_pictures_up(&self, text: &str) -> Result<String> {

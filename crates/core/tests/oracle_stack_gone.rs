@@ -493,12 +493,12 @@ proptest! {
                 let up = w.git.remote_tip("origin", &gone.onto).is_some();
                 prop_assert!(row.pr.is_some() && !up, "{} is blocked: {why}", row.branch);
                 prop_assert!(why.contains("push it first"), "{why}");
-                prop_assert!(stack::put_on(&w.git, &w.forge, &row.branch, &gone.onto, None).is_err());
+                prop_assert!(stack::put_on(&w.git, &w.forge, &row.branch, &gone.onto, &pin_of(&w.git, &row.branch)).is_err());
                 break;
             }
             let here = w.here();
             let had: Vec<_> = here.keys().map(|b| (b.clone(), w.files(b))).collect();
-            let went = stack::put_on(&w.git, &w.forge, &row.branch, &gone.onto, plan.pin.as_ref());
+            let went = stack::put_on(&w.git, &w.forge, &row.branch, &gone.onto, plan.shown().unwrap());
             prop_assert!(went.is_ok(), "{} on {}: {:#}", row.branch, gone.onto, went.unwrap_err());
             for (b, had) in had {
                 let lost: Vec<_> = had.difference(&w.files(&b)).cloned().collect();

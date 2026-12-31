@@ -1550,8 +1550,12 @@ fn no_restack_puts_back_what_was_taken_off() {
     type Press = fn(&Merged) -> anyhow::Result<murdock_core::flow::Report>;
     let each: [(&str, Press); 3] = [
         ("restack and push", |m| update(&m.git, &m.forge, "alpha")),
-        ("sync of one, by rebase", |m| sync_pr(&m.git, &m.forge, "alpha", SyncHow::Rebase, None)),
-        ("sync of one, by merge", |m| sync_pr(&m.git, &m.forge, "alpha", SyncHow::Merge, None)),
+        ("sync of one, by rebase", |m| {
+            sync_pr(&m.git, &m.forge, "alpha", SyncHow::Rebase, &pin_of(&m.git, "alpha"))
+        }),
+        ("sync of one, by merge", |m| {
+            sync_pr(&m.git, &m.forge, "alpha", SyncHow::Merge, &pin_of(&m.git, "alpha"))
+        }),
     ];
     for (how, press) in each {
         let m = all_open();

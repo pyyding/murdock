@@ -5,7 +5,7 @@ use std::sync::Arc;
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, NewComment, PrState, ProviderKind, PullRequest, Reviewer};
 use murdock_core::git::journal::{By, Entry, recorded};
-use murdock_core::review::words::{CommentChanged, rewrite_comment};
+use murdock_core::review::words::{CommentChanged, Was, rewrite_comment};
 use murdock_core::stack::deed::Changed;
 use murdock_core::stack::{Store, WentTo, asked, plan, rename, retarget, submit_onto, undo};
 
@@ -155,7 +155,7 @@ fn a_target_that_is_refused_is_not_noted_here_either() {
     sh(&work, &["push", "-q", "origin", "low"]);
     let pr = forge.pr("feat-b");
     let forge = as_it_is_read(forge, (pr.id, 1), |p| p.destination_branch = "release".into());
-    let e = retarget(&git, &*forge, "feat-b", "low", Some(&WentTo::of(Some(&pr)))).unwrap_err();
+    let e = retarget(&git, &*forge, "feat-b", "low", &WentTo::of(Some(&pr))).unwrap_err();
     assert!(e.is::<Changed>(), "{e:#}");
     assert_eq!(Store::load(&git).unwrap().get("feat-b").unwrap().parent, "feat-a");
     assert_eq!(forge.pr("feat-b").destination_branch, "release");
@@ -240,7 +240,12 @@ fn ready_for_review_is_of_what_was_shown() {
         forge.edits(id, edit);
         let e = asked::ready(None, &forge, &shown, &[]).unwrap_err();
         assert!(e.is::<Changed>() && e.to_string().contains(says), "{e:#}");
-        assert_eq!(forge.calls("set_draft"), 0, "{says}");
+        // A row of the list that does not know who answered is held to the rest.
+        let row = PullRequest { partial: true, ..shown };
+        let ready = asked::ready(None, &forge, &row, &[]);
+        assert_eq!(ready.is_ok(), says == "whom it asks", "{says}");
+        assert_eq!(forge.calls("set_draft"), usize::from(ready.is_ok()), "{says}");
+        forge.edits(id, |p| p.draft = true);
         // A new title is no reason to ask again.
         let shown = forge.get_pr(id).unwrap();
         forge.edits(id, |p| p.title = "Another".into());
@@ -262,16 +267,16 @@ fn a_comment_is_written_over_only_where_it_says_what_was_read() {
     .unwrap()
     .id;
     let says = || forge.comments_of(id)[0].body.clone();
-    rewrite_comment(&forge, id, c, Some("old\r\n"), "newer").unwrap();
-    let e = rewrite_comment(&forge, id, c, Some("old"), "mine").unwrap_err();
+    rewrite_comment(&forge, id, c, Was::Read("old\r\n"), "newer").unwrap();
+    let e = rewrite_comment(&forge, id, c, Was::Read("old"), "mine").unwrap_err();
     assert_eq!(e.downcast_ref::<CommentChanged>().unwrap().now, "newer");
     assert_eq!(says(), "newer");
-    rewrite_comment(&forge, id, c, Some("newer"), "mine").unwrap();
+    rewrite_comment(&forge, id, c, Was::Read("newer"), "mine").unwrap();
     assert_eq!(says(), "mine");
     // Saved again after an answer that was lost.
-    rewrite_comment(&forge, id, c, Some("newer"), "mine").unwrap();
+    rewrite_comment(&forge, id, c, Was::Read("newer"), "mine").unwrap();
     let other = forge.create_pr(&opens("high", "main")).unwrap().id;
-    assert!(rewrite_comment(&forge, other, c, Some("mine"), "lost").is_err());
+    assert!(rewrite_comment(&forge, other, c, Was::Read("mine"), "lost").is_err());
     assert_eq!(says(), "mine");
 }
 
@@ -283,10 +288,10 @@ fn a_comment_that_was_never_read_is_shown_before_it_is_written_over() {
     let new = NewComment::general("from elsewhere");
     let c =
         murdock_core::forge::post::post(&forge, id, &new, murdock_core::forge::Before::Unread).unwrap().id;
-    let e = rewrite_comment(&forge, id, c, None, "mine").unwrap_err();
+    let e = rewrite_comment(&forge, id, c, Was::Unread, "mine").unwrap_err();
     assert!(e.to_string().contains("was not read here yet. It says:\nfrom elsewhere"), "{e}");
     assert_eq!(e.downcast_ref::<CommentChanged>().unwrap().now, "from elsewhere");
     assert_eq!(forge.comments_of(id)[0].body, "from elsewhere");
     // It says that already.
-    rewrite_comment(&forge, id, c, None, "from elsewhere").unwrap();
+    rewrite_comment(&forge, id, c, Was::Unread, "from elsewhere").unwrap();
 }

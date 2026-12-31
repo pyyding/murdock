@@ -545,7 +545,7 @@ fn sync_and_push_by_merging_takes_trunk_in_and_the_unpushed_commit_up() {
         plan.notes.iter().any(|n| n.starts_with("main stays as it is. If there’s a conflict")),
         "{plan:?}"
     );
-    murdock_core::stack::sync_pr(&git, &forge, "mine", SyncHow::Merge, None).unwrap();
+    murdock_core::stack::sync_pr(&git, &forge, "mine", SyncHow::Merge, &pin_of(&git, "mine")).unwrap();
     assert!(git.is_ancestor(&pushed, "mine"), "a merge rewrites nothing");
     assert!(git.is_ancestor("origin/main", "mine"), "trunk is in");
     assert_eq!(git.rev_parse("origin/mine").unwrap(), git.rev_parse("mine").unwrap(), "and pushed");
@@ -598,7 +598,8 @@ fn a_merge_in_that_conflicts_names_the_file() {
     sh(&work, &["push", "-q", "origin", "main"]);
     sh(&work, &["checkout", "-q", "mine"]);
     let was = git.rev_parse("mine").unwrap();
-    let ran = murdock_core::stack::sync_pr(&git, &forge, "mine", SyncHow::Merge, None).unwrap();
+    let ran =
+        murdock_core::stack::sync_pr(&git, &forge, "mine", SyncHow::Merge, &pin_of(&git, "mine")).unwrap();
     let why = ran.stopped.expect("it conflicts").reason;
     assert!(
         why.starts_with("Couldn’t merge main into mine. Nothing changed. Conflict in mine.txt."),

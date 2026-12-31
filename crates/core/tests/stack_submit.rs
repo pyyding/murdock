@@ -458,11 +458,11 @@ fn a_push_over_that_was_stopped_is_planned_anew_on_what_origin_has() {
     sh(&origin, &["update-ref", "refs/heads/feat", &theirs]);
     commit(&work, "g.txt", "g\n", "feat: two");
     let shown = git.rev_parse("origin/feat").unwrap();
-    let why = push_over_seen(&git, None, "feat", Some(&shown), &Yes::default()).unwrap_err().to_string();
+    let why = push_over_seen(&git, None, "feat", &shown, &Yes::default()).unwrap_err().to_string();
     assert!(why.contains("Look again"), "{why}");
     let shown = git.rev_parse("origin/feat").unwrap();
     assert_eq!(shown, theirs);
-    push_over_seen(&git, None, "feat", Some(&shown), &Yes::default()).unwrap();
+    push_over_seen(&git, None, "feat", &shown, &Yes::default()).unwrap();
 }
 
 /// Origin had `team` once and has `team/one` now, which cannot be noted here beside it.
@@ -790,7 +790,14 @@ fn a_branch_someone_else_pushed_to_is_pulled_or_pushed_over() {
     let mine = push_over(&git, "feat-b").unwrap_err().to_string();
     assert!(mine.contains("\"b: mine\""), "{mine}");
     let told = plan::back_by(&git, None, "feat-b").unwrap();
-    push_over_seen(&git, None, "feat-b", None, &Yes { puts_back: &told, ..Yes::default() }).unwrap();
+    push_over_seen(
+        &git,
+        None,
+        "feat-b",
+        &origin_at(&git, "feat-b"),
+        &Yes { puts_back: &told, ..Yes::default() },
+    )
+    .unwrap();
     assert_eq!(sh(&work, &["rev-parse", "origin/feat-b"]), sh(&work, &["rev-parse", "feat-b"]));
     assert_eq!(by_branch("feat-b"), BranchState::Open { approved: false, draft: false });
 }
@@ -1603,7 +1610,7 @@ fn a_sync_with_nothing_to_catch_up_promises_nothing() {
         let p = plan::sync_pr(&git, &forge, "feat-a", how).unwrap();
         assert!(p.steps.is_empty() && p.blocked.is_none(), "{p:?}");
         assert_eq!(p.notes, ["feat-a has all of main already, so nothing changes"]);
-        let ran = murdock_core::stack::sync_pr(&git, &forge, "feat-a", how, p.pin.as_ref()).unwrap();
+        let ran = murdock_core::stack::sync_pr(&git, &forge, "feat-a", how, p.shown().unwrap()).unwrap();
         assert!(ran.is_nothing(), "{ran:?}");
         assert_eq!(sh(&work, &["for-each-ref", "refs/heads", "refs/remotes"]), was);
 
@@ -1616,7 +1623,7 @@ fn a_sync_with_nothing_to_catch_up_promises_nothing() {
         untrack(&git, "feat-b").unwrap();
         let p = plan::sync_pr(&git, &forge, "feat-a", how).unwrap();
         assert!(p.steps.is_empty(), "{p:?}");
-        let ran = murdock_core::stack::sync_pr(&git, &forge, "feat-a", how, p.pin.as_ref()).unwrap();
+        let ran = murdock_core::stack::sync_pr(&git, &forge, "feat-a", how, p.shown().unwrap()).unwrap();
         assert!(ran.is_nothing(), "{ran:?}");
 
         // And once more, not sent yet: that replaces what origin has.

@@ -341,10 +341,20 @@ fn refuse_wordless(git: &Git, left_out: &[String], (from, remote): (&str, &str))
     }
 }
 
+/// What a person saw before a pull.
+#[derive(Clone, Copy)]
+enum Saw<'a> {
+    /// Where the branch stood in the plan: that runs, or nothing.
+    Plan(&'a Pin),
+    /// Nothing, as the pull was typed. It drops only what somebody took off origin, says which after, and stops with
+    /// [`Unpicked`] where only a person can say what becomes of mine.
+    Nothing,
+}
+
 /// Takes in what origin has, and keeps every commit that was made here and never sent, or moves nothing.
 /// Where only a person can say what becomes of mine it stops with [`Unpicked`].
 pub fn pull_remote(git: &Recording, branch: &str) -> Result<String> {
-    pull(git, branch, None, None)
+    pull(git, branch, None, Saw::Nothing)
 }
 
 /// What [`pull_remote`] says where it would move nothing, without a fetch.
@@ -356,12 +366,12 @@ pub fn stays(git: &Git, branch: &str) -> Result<Option<String>> {
     })
 }
 
-/// The same as a person picked, or was shown with nothing to pick. `pin`: where the branch stood then.
-pub fn pull_as(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {
-    pull(git, branch, take, pin)
+/// The same as a person picked, or was shown with nothing to pick. `seen`: where the branch stood then.
+pub fn pull_as(git: &Recording, branch: &str, take: Option<Take>, seen: &Pin) -> Result<String> {
+    pull(git, branch, take, Saw::Plan(seen))
 }
 
-fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {
+fn pull(git: &Recording, branch: &str, take: Option<Take>, saw: Saw) -> Result<String> {
     guard_worktree(git)?;
     let gone = |e: anyhow::Error| match e.is::<NotThere>() {
         true => anyhow!("origin/{branch} is gone"),
@@ -382,10 +392,14 @@ fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) ->
         }
         Pulls::Takes(takes) => takes,
     };
-    ensure!(pin.is_none_or(|pin| pin.here(branch) == Some(&takes.from)), plan::Moved);
-    // The plan did not say so.
-    ensure!(pin.is_none() || knew || takes.another.is_none() || takes.both.is_none(), plan::Moved);
-    if let Some(was) = pin.and_then(|pin| pin.on_origin(branch)).filter(|was| *was != remote) {
+    if let Saw::Plan(seen) = saw {
+        ensure!(seen.here(branch) == Some(&takes.from), plan::Moved);
+        // The plan did not say so.
+        ensure!(knew || takes.another.is_none() || takes.both.is_none(), plan::Moved);
+    }
+    if let Saw::Plan(seen) = saw
+        && let Some(was) = seen.on_origin(branch).filter(|was| *was != remote)
+    {
         // Taken off origin since the plan, which did not say that it goes here too.
         let gone = |own: &Own| -> Vec<String> {
             own.gone.iter().chain(own.reworded.iter().map(|c| &c.sha)).cloned().collect()

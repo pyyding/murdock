@@ -93,7 +93,6 @@ pub(super) enum Run {
     },
     PutOn {
         onto: String,
-        seen: Option<Pin>,
     },
     PushDraft {
         parent: String,
@@ -1419,18 +1418,20 @@ fn carry_out(
             Ok(pushed(stack::submit_local(&own()?, forge, branch, &parent, false, asks)?))
         }
         Run::Push { parent: None } => Ok(pushed(stack::resubmit(&own()?, forge, branch, false, asks)?)),
-        Run::Restack => stack::update_seen(&there()?, forge, branch, pin),
+        Run::Restack => stack::update_seen(&there()?, forge, branch, plans::shown(pin)?),
         Run::Tidy => stack::sync(&own()?, forge),
-        Run::Sync => stack::sync_pr(&there()?, forge, branch, s.sync_how(), pin),
-        Run::Pull { take } => Ok(Report::ok(vec![stack::pull_as(&there()?, branch, Some(take), pin)?])),
+        Run::Sync => stack::sync_pr(&there()?, forge, branch, s.sync_how(), plans::shown(pin)?),
+        Run::Pull { take } => {
+            Ok(Report::ok(vec![stack::pull_as(&there()?, branch, Some(take), plans::shown(pin)?)?]))
+        }
         Run::Open { parent } => {
             stack::new_pr(&own()?, branch, Some(&parent))?;
             Ok(Report::ok(vec![format!("{branch} goes to {parent}. It is not pushed yet")]))
         }
         Run::Retarget { parent, shown } => {
-            Ok(Report::ok(vec![stack::retarget(&there()?, forge, branch, &parent, Some(&shown))?]))
+            Ok(Report::ok(vec![stack::retarget(&there()?, forge, branch, &parent, &shown)?]))
         }
-        Run::PutOn { onto, seen } => stack::put_on(&there()?, forge, branch, &onto, seen.as_ref()),
+        Run::PutOn { onto } => stack::put_on(&there()?, forge, branch, &onto, plans::shown(pin)?),
         Run::PushDraft { parent } => {
             Ok(pushed(stack::submit_local(&own()?, forge, branch, &parent, true, asks)?))
         }
@@ -1439,7 +1440,7 @@ fn carry_out(
         }
         Run::PushOver { seen } => {
             let yes = stack::Yes { puts_back: &asks.puts_back, ..stack::Yes::default() };
-            let said = stack::push_over_seen(&there()?, Some(forge), branch, Some(&seen), &yes);
+            let said = stack::push_over_seen(&there()?, Some(forge), branch, &seen, &yes);
             Ok(Report::ok(vec![said.map_err(branch::shared)?]))
         }
         Run::PushTrunk => Ok(Report::ok(vec![stack::push_trunk(&own()?, branch, &asks.puts_back)?])),
@@ -1895,7 +1896,7 @@ pub(super) fn edit(s: &Session, q: EditRequest) -> Result<Done> {
         Edit::Comment { comment, was, now } => {
             let now = filled(&now, "the comment")?;
             let is = mine(s, id, comment)?;
-            words::rewrite_read(f, id, is, Some(&was), &named(s, now)).map_err(moved_text)?;
+            words::rewrite_read(f, id, is, words::Was::Read(&was), &named(s, now)).map_err(moved_text)?;
             "Comment saved".into()
         }
         Edit::DeleteComment { comment } => {

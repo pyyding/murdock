@@ -6,7 +6,22 @@ use murdock_core::forge::Forge;
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::asked::Asks;
 use murdock_core::stack::plan::Pin;
-use murdock_core::stack::{self, Restacked, Store, Submitted, Yes};
+use murdock_core::stack::{self, Restacked, Store, Submitted, WentTo, Yes};
+
+/// Where a branch and its stack stand, for what a plan of now would have shown.
+pub fn pin_of(git: &Recording, branch: &str) -> Pin {
+    Pin::of(git, branch, None).unwrap()
+}
+
+/// Where its pull request goes, the same way.
+pub fn goes_now(forge: &dyn Forge, branch: &str) -> WentTo {
+    WentTo::of(forge.pr_for_branch(branch).unwrap().as_ref())
+}
+
+/// Where origin has it, the same way.
+pub fn origin_at(git: &Recording, branch: &str) -> String {
+    git.remote_heads("origin", &[branch]).unwrap().remove(branch).unwrap_or_default()
+}
 
 pub fn push_branch(git: &Recording, branch: &str) -> Result<String> {
     stack::push_branch_with(git, None, branch, &Yes::default())
@@ -17,7 +32,7 @@ pub fn push_over(git: &Recording, branch: &str) -> Result<String> {
 }
 
 pub fn push_over_rewriting(git: &Recording, branch: &str, rewrite: &[String]) -> Result<String> {
-    stack::push_over_seen(git, None, branch, None, &Yes { rewrite, ..Yes::default() })
+    stack::push_over_seen(git, None, branch, &origin_at(git, branch), &Yes { rewrite, ..Yes::default() })
 }
 
 pub fn submit_all(git: &Recording, forge: &dyn Forge, asks: &Asks) -> Result<Report<Submitted>> {
@@ -47,11 +62,12 @@ pub fn submit_up_to(
 }
 
 pub fn restack(git: &Recording, from: &str) -> Result<Restacked> {
-    Ok(stack::restack_seen(git, None, from, &Pin::of(git, from, None)?)?.0)
+    Ok(stack::restack_seen(git, None, from, &pin_of(git, from))?.0)
 }
 
 pub fn update(git: &Recording, forge: &dyn Forge, branch: &str) -> Result<Report> {
-    stack::update_seen(git, forge, branch, None)
+    let seen = stack::plan::restack(git, forge, branch)?.pin;
+    stack::update_seen(git, forge, branch, &seen.unwrap_or_else(|| pin_of(git, branch)))
 }
 
 /// Into the newest commit of the branch that is checked out.
