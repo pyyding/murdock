@@ -67,7 +67,8 @@ The base is never worked out from history.
    - **A push is held against the pull request too** (2026-12-31). A commit can be the one that was shown and its pull
      request somebody else's by now. So a force push reads what is open right before it writes, and asks where somebody
      else has one from the branch, or one into it that shows other commits then. A plain push and a restack do not
-     ask for that, as they are the everyday case. An undo that pushes reads the same (`stack/undo.rs`): it asks for somebody else's from the
+     ask for that, as they are the everyday case: one of my own rewritten commits names the one into the branch in its
+     plan, and `push` prints it. An undo that pushes reads the same (`stack/undo.rs`): it asks for somebody else's from the
      branch, and refuses, with what to do, where it would delete the branch that an open one goes into, or take off
      commits that one has, or where the host does not say whether it has them. A yes brings its plan made anew, so it asks
      the host once.

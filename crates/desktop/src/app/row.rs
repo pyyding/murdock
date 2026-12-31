@@ -161,13 +161,7 @@ pub(super) fn row(t: &Theme, ix: usize, look: Look<'_>) -> Stateful<Div> {
     let links = look.links.or_else(|| first.pr.as_ref().and_then(|p| p.tracker.as_ref()));
     let newest = look.members.iter().map(|i| i.updated.as_str()).max().unwrap_or("");
 
-    let word = word_column()
-        .child(match short {
-            // Beside the longest words there is no room for the mark.
-            Short::Word(Word::NotKnown | Word::Rebasing) if stacked => glyph_face(t, Icon::Stacks, FACE),
-            _ => who(t, says.about, FACE),
-        })
-        .child(where_it_stands(t, &says, short, stacked, in_full));
+    let word = word_of(t, &says, short, stacked, in_full);
     let number = look.numbered.map(|id| {
         let el = div().flex_none().type_size(Size::Body).font_weight(FontWeight::MEDIUM);
         el.text_color(t.text_accent).child(format!("#{id}"))
@@ -361,6 +355,20 @@ fn late_draft(says: &Stands<'_>, short: Short) -> bool {
     short == Short::Word(Word::Draft) && matches!(says.about.state, BranchState::Outdated { .. })
 }
 
+/// Whose it is, and where it stands.
+fn word_of(t: &Theme, says: &Stands<'_>, short: Short, stacked: bool, in_full: Option<String>) -> Div {
+    let face = match short {
+        Short::Word(of) if stacked && is_long(of) => glyph_face(t, Icon::Stacks, FACE),
+        _ => who(t, says.about, FACE),
+    };
+    word_column().child(face).child(where_it_stands(t, says, short, stacked, in_full))
+}
+
+/// Beside these there is no room for the stack's mark, which then stands where the face does.
+fn is_long(word: Word) -> bool {
+    matches!(word, Word::NotKnown | Word::Rebasing | Word::ParentGone)
+}
+
 /// Where it stands, as short as it goes. What is said of a stack has the stack's mark before it, and in full in
 /// its tooltip.
 fn where_it_stands(
@@ -381,7 +389,7 @@ fn where_it_stands(
     let of_stack = |ink| icon::draw(Icon::Stacks, ink).size(px(icon::SIZE));
     let el =
         match short {
-            Short::Word(of @ (Word::NotKnown | Word::Rebasing)) => el.text_color(word).child(of.says()),
+            Short::Word(of) if is_long(of) => el.text_color(word).child(of.says()),
             Short::Word(of) => el
                 .children(stacked.then(|| of_stack(t.text_muted)))
                 .text_color(word)
@@ -860,6 +868,43 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// No word reaches the title, alone or of a stack. The letters here are a sixth wider than a Mac's, so 4 px here
+    /// are more there.
+    #[gpui::test]
+    fn no_word_touches_the_title(cx: &mut TestAppContext) {
+        assert!(Word::ALL.iter().enumerate().all(|(at, word)| *word as usize == at), "each word once");
+        assert_eq!(Word::Declined as usize + 1, Word::ALL.len(), "Declined is the last of them");
+        let (page, cx) =
+            cx.add_window_view(|_, _| Page { w: 800., draws: Rc::new(|_| div().into_any_element()) });
+        let (mut wrong, mut title) = (Vec::new(), None);
+        for word in Word::ALL {
+            for (stacked, late) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut about = crate::app::list::tests::info("b", "main", Some(1), "2026-09-01");
+                if late {
+                    about.state =
+                        BranchState::Outdated { onto: "main".into(), ahead: 1, draft: true, new: None };
+                }
+                page.update(cx, |page, cx| {
+                    page.draws = Rc::new(move |t| {
+                        let says = Stands { word, about: &about, all_approved: false };
+                        let in_full = (stacked || late).then(String::new);
+                        let word = word_of(t, &says, Short::Word(word), stacked, in_full);
+                        let title = div().debug_selector(|| "row-title".into()).flex_1().ml_2();
+                        div().flex().child(word).child(title).into_any_element()
+                    });
+                    crate::frames::notify(cx);
+                });
+                cx.run_until_parked();
+                let (stands, at) = (of(cx, "row-stands").right(), of(cx, "row-title").left());
+                assert_eq!(at, *title.get_or_insert(at), "every title starts in one place");
+                if stands + px(4.) > at {
+                    wrong.push(format!("{} {stacked} {late}: {stands:?}, {at:?}", word.says()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// A stack all of which is approved is not ticked off while a build of it fails.

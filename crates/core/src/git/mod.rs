@@ -1255,6 +1255,11 @@ impl Git {
         Ok(Some(text))
     }
 
+    /// The same as it stands with the refs that are read already, if none has moved since.
+    pub fn ref_tip(&self, r: &str) -> Option<String> {
+        self.snapshot_ref(r).unwrap_or_else(|| self.data_ref_tip(r))
+    }
+
     pub fn data_ref_tip(&self, r: &str) -> Option<String> {
         self.run(&args!["rev-parse", "--verify", "-q", not_a_rev(r)]).ok()
     }

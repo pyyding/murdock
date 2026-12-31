@@ -1,4 +1,4 @@
-use super::in_step::{Left, Reader};
+use super::in_step::{Reader, Reads};
 use super::{Load, Main, OrGone, Resume, undo};
 use crate::off::Off;
 use gpui::{Context, Task, Window};
@@ -376,7 +376,7 @@ impl Main {
                 .off(move || {
                     let was = reads.as_ref().and_then(Reader::stamp);
                     let out = reported(progress, || judged(flow, target, work, judge));
-                    (out, undo::way_back(), reads.and_then(|reads| reads.read(was)))
+                    (out, undo::way_back(), reads.map(|reads| reads.read(was)).unwrap_or_default())
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -414,7 +414,7 @@ impl Main {
                 .off(move || {
                     let was = reads.as_ref().and_then(Reader::stamp);
                     let out = reported(progress, || judged(flow, target, work, |_| Outcome::Ok));
-                    (out, undo::way_back(), reads.and_then(|reads| reads.read(was)))
+                    (out, undo::way_back(), reads.map(|reads| reads.read(was)).unwrap_or_default())
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
@@ -431,7 +431,7 @@ impl Main {
         id: u64,
         (flow, target): (&'static str, String),
         (result, outcome): (anyhow::Result<T>, Outcome),
-        (back, left): (Option<murdock_core::git::journal::Entry>, Option<Left>),
+        (back, left): (Option<murdock_core::git::journal::Entry>, Reads),
         done: impl FnOnce(&mut Self, anyhow::Result<T>, &mut Context<Self>),
         cx: &mut Context<Self>,
     ) {
@@ -446,11 +446,13 @@ impl Main {
             self.running.way_back = back.map(|entry| (repo, entry));
             let said = self.history.activity_seq;
             let whole = result.is_ok() && outcome == Outcome::Ok;
-            let moved = left.is_some_and(|left| self.lay_left(repo, left, whole, cx));
+            let Reads { there, late } = left;
+            let moved = there.is_some_and(|left| self.lay_left(repo, left, whole, cx));
             done(self, result, cx);
             self.running.rows_here = false;
-            if moved && !self.reading.reading_detail() && self.reading.detail_repo() == Some(repo) {
-                self.reload_detail(cx);
+            self.read_front(repo, moved, cx);
+            if let Some(late) = late {
+                self.lay_late(repo, late, whole, cx);
             }
             self.merge_answers_old(repo, cx);
             (self.running.op_started, self.running.op_repo) = (None, None);

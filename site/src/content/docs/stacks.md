@@ -310,6 +310,7 @@ Here’s what happens when you push the rewritten branches.
 - Each replaced branch is a line in the output, with the old and new commit.
 - `main`, and a branch others build on, need a separate yes.
 - `murdock push --over BRANCH` names each open pull request of somebody else from that branch or into it, and asks.
+- A push of your own rewritten commits names each open pull request of somebody else into that branch, and doesn’t ask about it.
 
 ```text
 origin/count-slack-lines  99f30dc → 6d556c1, force-pushed with a lease over 1 commit (the same changes, rebased)

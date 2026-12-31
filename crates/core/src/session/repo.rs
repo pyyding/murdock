@@ -116,7 +116,7 @@ impl Session {
     }
 
     pub fn record_tip(&self) -> Option<String> {
-        self.git.as_ref()?.data_ref_tip(crate::brand::DATA_REF)
+        self.git.as_ref()?.ref_tip(crate::brand::DATA_REF)
     }
 
     /// `record`: its `record_tip` before what goes by it was read, so that one written meanwhile is news.

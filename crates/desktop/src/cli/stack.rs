@@ -1167,6 +1167,8 @@ fn push_cmd(rec: Option<&Recording>, args: &Args, shown: bool) -> Result<()> {
             let along = plan::push_takes_along(git, forge, &store, &candidates)?;
             first.extend(along.iter().map(|note| format!("  {note}")));
         }
+        let under = plan::push_rewrites_under(git, forge, &candidates)?;
+        first.extend(under.iter().map(|note| format!("  {note}")));
     }
     let submitted = match one {
         None if all => submit_all_as(git, forge, draft, asks),

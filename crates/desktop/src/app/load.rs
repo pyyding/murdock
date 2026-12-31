@@ -191,6 +191,7 @@ pub(super) fn read_rows(session: &Arc<Session>, since: std::time::Instant, origi
 
 /// The rows as git has them now, with what the host last said.
 pub(super) struct HereRows {
+    from: std::time::Instant,
     rows: Vec<BranchInfo>,
     branch: BranchStatus,
     hop: Option<Hop>,
@@ -199,14 +200,16 @@ pub(super) struct HereRows {
 
 /// Asks the host nothing.
 pub(super) fn here_rows(session: &Session) -> anyhow::Result<HereRows> {
+    let from = std::time::Instant::now();
     let tips = session.tips();
     let (rows, branch) = session.rows_unasked()?;
-    Ok(HereRows { rows, branch, hop: session.hop(), tips })
+    Ok(HereRows { from, rows, branch, hop: session.hop(), tips })
 }
 
 impl super::Repo {
-    pub(super) fn lay_here(&mut self, HereRows { rows, branch, hop, tips }: HereRows, whole: bool) {
+    pub(super) fn lay_here(&mut self, HereRows { from, rows, branch, hop, tips }: HereRows, whole: bool) {
         self.read.hold(Load::Ready(rows));
+        self.read.as_of = Some(from);
         self.outside.tips = tips;
         // After one that failed the watch finds what moved, and the host is asked what it knows of it.
         if whole {
@@ -362,7 +365,7 @@ impl Main {
             }
             Stale::Repo(repo) => {
                 if let Some(session) = self.repos.session(repo) {
-                    session.forge.invalidate_cache();
+                    session.forge.asked_anew(None);
                 }
                 self.reading.drop_kept(|k| k.repo() == repo);
             }
@@ -861,6 +864,11 @@ impl Main {
             if this.repos.get(ix).is_none_or(|r| r.read.overtaken(started)) {
                 continue;
             }
+            // Asked before the rows that are shown were read: what it has is older, and is asked for again.
+            if started < this.repos[ix].read.as_of {
+                this.load_repos(Some(ix), true, true, cx);
+                continue;
+            }
             if let Ok((infos, down)) = &list {
                 if let Some(started) = started.filter(|_| down.is_none()) {
                     this.cards.guesses.read_from(ix, started);
@@ -946,7 +954,12 @@ impl Main {
                 repo.branch = branch.map(Arc::new);
                 repo.hop = hop;
                 (repo.read.stamp, repo.outside.tips) = (at.stamp, at.tips);
+                let held = repo.read.as_of;
                 repo.read.settle(list);
+                if failed.is_some() {
+                    // The rows are still those of the last read.
+                    repo.read.as_of = held;
+                }
                 repo.read.silence = failed;
             }
             if told {

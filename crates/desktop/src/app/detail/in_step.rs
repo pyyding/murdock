@@ -422,6 +422,104 @@ fn what_is_shown_is_in_step_with_what_is_said(cx: &mut TestAppContext) {
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
+/// Where git here takes longer than the words wait, what it says is shown as soon as it is there: before the read that
+/// asks the host has landed, which waits here for a clock that stands still.
+#[gpui::test]
+fn what_git_says_late_waits_for_no_host(cx: &mut TestAppContext) {
+    let late = ["restack a draft", "restack", "sync", "pull", "put a draft on another", "rename a draft"];
+    let mut wrong = Vec::new();
+    for action in ACTIONS.iter().filter(|a| late.contains(&a.name)) {
+        let (w, cx) = World::new(cx);
+        if action.published {
+            w.published(cx);
+        }
+        (action.before)(&w);
+        w.reads(cx);
+        action.pages.iter().for_each(|branch| w.opens(branch, cx));
+        w.main.update(cx, |m, _| m.running.within = std::time::Duration::ZERO);
+        w.begins(cx, |m, cx| (action.press)(&w, m, cx));
+        while w.main.read_with(cx, |m, _| m.ops.any()) {
+            assert!(cx.executor().tick(), "it ends");
+        }
+        cx.run_until_parked();
+        assert!(
+            w.main.read_with(cx, |m, _| m.repos[0].read.reading()),
+            "{}: the host was heard",
+            action.name
+        );
+        let told = w.seen(cx);
+        settles(cx);
+        let read = w.seen(cx);
+        wrong.extend(told.apart(&read, true).into_iter().map(|line| format!("{}: {line}", action.name)));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// The page of a draft is laid as soon as git says it, though it is being read again by then, and stays where it stood
+/// once that one lands. A read from before the write is not let land on it.
+#[gpui::test]
+fn a_page_that_is_read_again_shows_what_is_known_meanwhile(cx: &mut TestAppContext) {
+    use crate::app::runner::{OpKind, OpSpec};
+    for before in [false, true] {
+        let (w, cx) = World::new(cx);
+        w.opens("two", cx);
+        let mut spec = OpSpec::on_pr(0, 1, "restack", "restack two");
+        spec.kind = OpKind::Act;
+        w.commits("two", "newer.rs");
+        let was = w.seen(cx);
+        w.main.update(cx, |m, cx| {
+            if before {
+                m.reload_detail(cx);
+            }
+            let left = m.reads_left(&spec).expect("a reader").read(None).there.expect("it reads");
+            if !before {
+                m.reload_detail(cx);
+            }
+            assert!(m.reading.reading_detail());
+            m.lay_left(0, left, true, cx);
+            assert_eq!(
+                m.reading.reading_detail(),
+                !before,
+                "the later one is waited for, the earlier one is not"
+            );
+        });
+        let laid = w.seen(cx);
+        assert_ne!(laid, was);
+        settles(cx);
+        assert_eq!(w.seen(cx), laid, "read before: {before}");
+        assert!(w.main.read_with(cx, |m, _| !m.reading.reading_detail() && m.reading.rereading.is_none()));
+    }
+}
+
+/// What was read before the rows and the page that are shown is never laid over them.
+#[gpui::test]
+fn what_git_said_before_is_not_laid_over_what_is_newer(cx: &mut TestAppContext) {
+    use crate::app::runner::{OpKind, OpSpec};
+    let (w, cx) = World::new(cx);
+    w.opens("two", cx);
+    let mut spec = OpSpec::on_pr(0, 1, "restack", "restack two");
+    spec.kind = OpKind::Act;
+    let reads = |cx: &mut VisualTestContext| {
+        let reader = w.main.read_with(cx, |m, _| m.reads_left(&spec)).expect("a reader");
+        reader.read(None).there.expect("it reads")
+    };
+    let (before, was) = (reads(cx), w.seen(cx));
+    w.commits("two", "newer.rs");
+    let after = reads(cx);
+    w.main.update(cx, |m, cx| m.lay_left(0, after, true, cx));
+    let newer = w.seen(cx);
+    assert_ne!(newer, was, "the later one is laid");
+    w.main.update(cx, |m, cx| m.lay_left(0, before, true, cx));
+    assert_eq!(w.seen(cx), newer);
+    // A read of the host that was begun before them is asked again, and not laid.
+    w.main.update(cx, |m, cx| m.read_repo_again(0, cx));
+    let (began, left) = (w.main.read_with(cx, |m, _| m.repos[0].read.last_begun), reads(cx));
+    w.main.update(cx, |m, cx| m.lay_left(0, left, true, cx));
+    settles(cx);
+    assert!(w.main.read_with(cx, |m, _| m.repos[0].read.last_begun) > began, "it is asked again");
+    assert_eq!(w.seen(cx), newer);
+}
+
 /// One of mine is created, up to the update that says so.
 fn told_of_one(w: &World, cx: &mut VisualTestContext) {
     w.begins(cx, |m, cx| pushes(m, "one", Some("main"), false, cx));

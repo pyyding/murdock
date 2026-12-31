@@ -57,6 +57,29 @@ pub enum Word {
 }
 
 impl Word {
+    pub const ALL: [Word; 20] = [
+        Word::Review,
+        Word::Resolve,
+        Word::Rebasing,
+        Word::Push,
+        Word::Fix,
+        Word::Pull,
+        Word::Restack,
+        Word::Retrack,
+        Word::ParentGone,
+        Word::Merge,
+        Word::Changes,
+        Word::Waiting,
+        Word::Open,
+        Word::Approved,
+        Word::Draft,
+        Word::Local,
+        Word::Branch,
+        Word::NotKnown,
+        Word::Merged,
+        Word::Declined,
+    ];
+
     pub fn turn(self) -> Turn {
         match self {
             Word::Review

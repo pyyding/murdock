@@ -1897,7 +1897,10 @@ pub fn local_pr(git: &Git, store: &Store, branch: &str, parent: Option<&str>) ->
     Ok(LocalPr {
         needs_restack: false,
         head: git.rev_parse(branch)?,
-        updated: git.commit_date(branch)?,
+        updated: match git.refs()?.head(branch) {
+            Some(tip) => tip.date.clone(),
+            None => git.commit_date(branch)?,
+        },
         branch: branch.to_string(),
         parent: parent.map(str::to_string),
         title: msg.subject,

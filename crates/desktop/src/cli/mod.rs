@@ -176,6 +176,10 @@ pub fn run(name: &str, args: &[String]) -> Result<()> {
     let (args, codes) = typed::checked(&path, args).map_err(safe::Misuse)?;
     let args = &args;
     let command = COMMANDS.iter().find(|c| c.name == spec.name()).context("a command with nothing to run")?;
+    let safety = path[path.len() - 1].safety;
+    crate::printed::by_what_writes(
+        safety != spec::Safety::Reads && !args.on("--dry-run") && !args.on("--explain"),
+    );
     let _ = journal::SAYS.set(|said| eprintln!("{said}"));
     if !matches!(command.name, "undo" | "serve" | "lab") {
         safe::name_cut_off();

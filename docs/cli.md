@@ -48,6 +48,10 @@ Restacking rewrites commits, so a stack is force-pushed as a matter of course. W
 
 ### Exit codes
 
+Where what reads the output leaves early, as `| head` does, a command that only reads ends with 141 and no
+word. One that writes does all it was to, writes that down, and ends with its own code. A plan that was not
+read to its end is not agreed to.
+
 | Code | Means |
 |---|---|
 | 0 | Done, or a dry run. A read the host did not answer shows what was last read, and stderr says how old it is |

@@ -200,11 +200,20 @@ impl Session {
     pub fn rows_unasked(&self) -> Result<(Vec<BranchInfo>, BranchStatus)> {
         crate::forge::cache::unasked(|| {
             self.forge.list_open_prs()?;
-            let refs = self.refs()?;
-            let (rows, down) = self.branch_states_over(Some(&refs))?;
+            let (git, refs) = (self.git()?, self.refs()?);
+            let status = || crate::stack::branch_status_over(git, self.forge.as_ref(), &refs);
+            let (status, cost) = (crate::forge::cache::as_here(status), crate::trace::current());
+            let (read, branch) = std::thread::scope(|scope| {
+                let branch = crate::work::spawn_scoped(scope, "branch", || {
+                    let _billed = cost.map(crate::trace::attach);
+                    status()
+                });
+                (self.branch_states_over(Some(&refs)), branch.join())
+            });
+            let (rows, down) = read?;
             // Not asked is not away: such rows would call its pull requests not known.
             anyhow::ensure!(down.is_none(), "not all of it was read before");
-            Ok((rows, crate::stack::branch_status_over(self.git()?, self.forge.as_ref(), &refs)?))
+            Ok((rows, branch.unwrap_or_else(|_| Err(anyhow::anyhow!("reading the branch here panicked")))?))
         })
     }
 

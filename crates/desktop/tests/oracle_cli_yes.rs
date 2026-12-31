@@ -2052,6 +2052,27 @@ fn what_is_more_than_a_draft_still_waits_for_a_yes() {
     all_go(&all, Went::Waited);
 }
 
+/// A person who is there is asked whatever their setup sends by itself, and of a plan whose reader left they saw no end.
+#[test]
+fn a_plan_that_was_not_read_is_not_agreed_to() {
+    let mut w = World::new();
+    w.keeps = true;
+    w.go("d");
+    w.put();
+    w.set_up(DRAFTS);
+    let was = w.there_now();
+    let bin = env!("CARGO_BIN_EXE_murdock");
+    let line = format!("mkfifo ../gone; (: < ../gone) & exec 3> ../gone; wait; {bin} push --draft >&3");
+    let ran = match cfg!(target_os = "linux") {
+        true => w.typed("script", &["-qec", &line, "/dev/null"], Stdio::null()),
+        false => w.typed("script", &["-q", "/dev/null", "sh", "-c", &line], Stdio::null()),
+    };
+    assert!(ran.code == 3 && w.there_now() == was, "{ran:?}");
+    // With nobody there it is what they agreed to.
+    let ran = w.run(&["push", "--draft"]);
+    assert!(ran.code == 0 && w.there_now() != was, "{ran:?}");
+}
+
 #[test]
 fn a_push_that_is_refused_is_refused_with_the_setup_too() {
     // It went elsewhere on the host, and nothing says since when: that is a question.

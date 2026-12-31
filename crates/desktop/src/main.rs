@@ -1,3 +1,6 @@
+#[macro_use]
+mod printed;
+
 mod app;
 mod boot;
 mod change;

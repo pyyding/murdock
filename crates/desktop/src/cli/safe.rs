@@ -243,7 +243,8 @@ impl Plan {
         if args.on("--yes") {
             return Ok(true);
         }
-        if !somebody_is_there() {
+        // One that was not read to its end is not agreed to.
+        if !somebody_is_there() || crate::printed::reader_left() {
             return Err(NeedsYes::Printed(self.again(&now)).into());
         }
         if RUNS_AGAIN.get() {
@@ -266,6 +267,9 @@ pub(super) fn somebody_is_there() -> bool {
 }
 
 fn agrees(question: &str) -> Result<bool> {
+    if crate::printed::reader_left() {
+        return Ok(false);
+    }
     Ok(matches!(typed(&format!("{question} [y/N] "))?.to_lowercase().as_str(), "y" | "yes"))
 }
 
@@ -278,7 +282,7 @@ pub(super) fn typed(prompt: &str) -> Result<String> {
 }
 
 pub(super) fn confirm_rewrite(r: &murdock_core::stack::RewritesShared) -> Result<bool> {
-    if !std::io::stdin().is_terminal() {
+    if !std::io::stdin().is_terminal() || crate::printed::reader_left() {
         return Ok(false);
     }
     eprintln!("{} is {} other work lands on. This push replaces on origin:", r.branch, r.kind);

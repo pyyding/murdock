@@ -123,16 +123,20 @@ impl Strangers {
 
     /// Whose a push of `branch` changes. `rewrites`: origin loses commits by it. `over`: that is what was asked for.
     pub fn rewritten(&self, branch: &str, rewrites: bool, over: bool) -> Vec<Theirs> {
-        let theirs = self.open.iter().filter(|p| !p.author_is_me);
-        let met = theirs.filter_map(|p| {
-            let how = match () {
-                () if (over || rewrites) && p.is_of(branch) => How::From,
-                () if over && rewrites && p.destination_branch == branch => How::Onto,
-                () => return None,
-            };
-            let (pr, who) = (p.id, p.author.clone());
-            Some(Theirs { pr, who, how, new: 0, others: 0, by: BTreeSet::new() })
-        });
-        met.collect()
+        let from = self.open.iter().filter(|p| (over || rewrites) && !p.author_is_me && p.is_of(branch));
+        let onto = into(&self.open, branch).filter(|_| over && rewrites);
+        from.map(|p| Theirs::changed(p, How::From)).chain(onto).collect()
     }
+}
+
+impl Theirs {
+    fn changed(p: &PullRequest, how: How) -> Self {
+        Self { pr: p.id, who: p.author.clone(), how, new: 0, others: 0, by: BTreeSet::new() }
+    }
+}
+
+/// Somebody else's of `open` that go into `branch`, which is rewritten under them.
+pub(super) fn into(open: &[PullRequest], branch: &str) -> impl Iterator<Item = Theirs> {
+    let theirs = open.iter().filter(move |p| !p.author_is_me && p.destination_branch == branch);
+    theirs.map(|p| Theirs::changed(p, How::Onto))
 }

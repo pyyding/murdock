@@ -213,6 +213,8 @@ pub struct Read<T> {
     stamp: Option<RepoStamp>,
     last_begun: Option<std::time::Instant>,
     settled: Option<std::time::Instant>,
+    /// When the read began that gave what is held.
+    as_of: Option<std::time::Instant>,
     /// Why the host said nothing about it, where the read failed for that.
     silence: Option<ErrorKind>,
 }
@@ -228,6 +230,7 @@ impl<T> Read<T> {
             stamp: None,
             last_begun: None,
             settled: None,
+            as_of: None,
             silence: None,
         }
     }
@@ -246,6 +249,7 @@ impl<T> Read<T> {
 
     fn settle(&mut self, state: Load<T>) {
         self.hold(state);
+        self.as_of = self.last_begun;
         self.landed();
         self.settled = Some(std::time::Instant::now());
     }
@@ -280,6 +284,11 @@ impl<T> Read<T> {
 
     fn overtaken(&self, started: Option<std::time::Instant>) -> bool {
         self.last_begun != started
+    }
+
+    /// Whether what a read brings that began at `from` is newer than what is held.
+    fn older_than(&self, from: std::time::Instant) -> bool {
+        self.as_of.is_none_or(|held| held < from)
     }
 
     fn untouched(&self) -> bool {
@@ -831,6 +840,7 @@ impl Main {
                 op_repo: None,
                 op_context: None,
                 rows_here: false,
+                within: in_step::WITHIN,
                 way_back: None,
                 budget_warned: false,
                 limited_until: None,

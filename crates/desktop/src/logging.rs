@@ -56,19 +56,18 @@ impl FormatTime for LocalClock {
     }
 }
 
-const EXIT_SIGPIPE: i32 = 128 + 13;
-
+/// Of a print that is not this program's own (`printed.rs`).
 fn reader_left(info: &std::panic::PanicHookInfo) -> bool {
     info.payload()
         .downcast_ref::<String>()
-        .is_some_and(|said| said.starts_with("failed printing to stdout") && said.contains("Broken pipe"))
+        .is_some_and(|said| said.starts_with("failed printing to std") && said.contains("Broken pipe"))
 }
 
 pub fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         if reader_left(info) {
-            std::process::exit(EXIT_SIGPIPE);
+            return crate::printed::ends_what_reads();
         }
         tracing::error!(target: "murdock", "panic: {info}");
         logfile::settle();

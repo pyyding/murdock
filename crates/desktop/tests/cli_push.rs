@@ -273,6 +273,47 @@ fn a_push_that_showed_no_plan_says_what_it_links() {
     assert!(!said.contains("as one stack"), "it is one already: {said}");
 }
 
+/// Whose output nobody reads any more, from the first word on, as `| head` leaves one. What writes does all of it and
+/// writes down that it did, whichever stream it is, and what only reads ends as other programs do.
+#[test]
+fn a_reader_that_leaves_cuts_nothing_off() {
+    const PULL: &[&str] = &["pull"];
+    for (out, err) in [(true, false), (false, true), (true, true)] {
+        let w = World::stacked(false);
+        w.commit("mate", "more", "more");
+        w.git(&w.at("mate"), &["push", "-q"]);
+        w.git(&w.at("work"), &["checkout", "-q", "b"]);
+        let tips = || w.git(&w.at("work"), &["for-each-ref", "refs/heads"]);
+        let was = tips();
+        let run = |args: &[&str]| {
+            let gone = |it: bool| match it {
+                true => std::process::Stdio::from(std::io::pipe().unwrap().1),
+                false => std::process::Stdio::piped(),
+            };
+            let mut program = home::program(&w.at("work"), &w.at("home"));
+            let envs = w.host_env();
+            let host = envs.iter().map(|(name, value)| (*name, value.as_str()));
+            program.args(args).envs(host).stdout(gone(out)).stderr(gone(err)).output().unwrap()
+        };
+        let branches = run(&["branches"]);
+        assert_eq!(branches.status.code(), Some(if out { 141 } else { 0 }), "{}", words(&branches));
+        let pulled = run(PULL);
+        let said = words(&pulled);
+        assert_eq!(pulled.status.code(), Some(0), "{out} {err}: {said}");
+        assert!(!said.contains("panic") && !words(&branches).contains("panic"), "{said}");
+        let has = |b: &str| w.git(&w.at("work"), &["log", "--format=%s", b]).contains("more");
+        assert!(has("b") && !has("c"), "{out} {err}: {}", tips());
+        let (_, next) = w.hosted(&["branches"]);
+        assert!(!next.contains("cut off"), "{out} {err}: {next}");
+        let (_, which) = w.hosted(&["undo"]);
+        let id = which.split_once("undo ").and_then(|(_, id)| id.split(' ').next()).expect("the pull's");
+        let (code, undone) = w.hosted(&["undo", id, "--yes"]);
+        assert!(code == Some(0) && tips() == was, "{out} {err}: {undone}");
+        let logs = std::process::Command::new("grep").args(["-rl", "panic", "--"]).arg(w.at("home")).output();
+        assert_eq!(words(&logs.unwrap()), "", "{out} {err}");
+    }
+}
+
 impl World {
     /// `a` ← `b` ← `c`, all on origin and on the fake host, and a teammate's clone. `b` has two commits.
     fn stacked(merged: bool) -> World {
@@ -319,16 +360,19 @@ impl World {
         self.git(&self.at(clone), &["commit", "-q", "-m", says]);
     }
 
-    fn hosted(&self, args: &[&str]) -> (Option<i32>, String) {
+    fn host_env(&self) -> [(&'static str, String); 4] {
         let at = |path: &str| self.at(path).to_str().unwrap().to_string();
-        let (seed, origin, keep) = (at("host.json"), at("origin.git"), at("keep.json"));
-        let host = [
-            (env_var!("FORGE"), "fake"),
-            (env_var!("FAKE_SEED"), &*seed),
-            (env_var!("FAKE_ORIGIN"), &*origin),
-            (env_var!("FAKE_KEEP"), &*keep),
-        ];
-        let out = self.run_with(args, &host);
+        [
+            (env_var!("FORGE"), "fake".into()),
+            (env_var!("FAKE_SEED"), at("host.json")),
+            (env_var!("FAKE_ORIGIN"), at("origin.git")),
+            (env_var!("FAKE_KEEP"), at("keep.json")),
+        ]
+    }
+
+    fn hosted(&self, args: &[&str]) -> (Option<i32>, String) {
+        let host = self.host_env();
+        let out = self.run_with(args, &host.each_ref().map(|(name, value)| (*name, value.as_str())));
         (out.status.code(), words(&out))
     }
 
@@ -882,6 +926,24 @@ fn a_push_that_showed_no_plan_says_what_it_takes_along() {
     let (code, said) = w.hosted(&["push"]);
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains("takes along 1 commit of a that is not pushed"), "{said}");
+}
+
+/// My own commit made anew is the everyday force push: it asks nothing, and says whose pull request goes into it.
+#[test]
+fn a_force_push_names_a_teammates_pull_request_into_the_branch() {
+    let w = World::stacked(false);
+    w.add_theirs(&[("source_branch", "his"), ("destination_branch", "c")]);
+    let line = "  c: Bob's open #98 goes into it, and may show other commits then\n";
+    w.commit("work", "more", "more");
+    let (code, said) = w.hosted(&["push"]);
+    assert!(code == Some(0) && !said.contains("#98"), "a plain one changes nothing of it: {said}");
+    let anew = |says: &str| w.git(&w.at("work"), &["commit", "-q", "--amend", "-m", says]);
+    anew("again");
+    let (code, said) = w.hosted(&["push", "--dry-run"]);
+    assert!(code == Some(0) && said.contains(line), "{said}");
+    let (code, said) = w.hosted(&["push"]);
+    assert_eq!(code, Some(0), "it asks nothing: {said}");
+    assert!(said.contains(line), "{said}");
 }
 
 /// Only its first answer about several branches fails: asked again it would answer, and the push would go.

@@ -49,7 +49,8 @@ stack in its right column, the button and the words. The words wait for no read 
   merge rules, tasks) has its room kept, and reads as not read where that read fails. Until the page's own read lands (`Change::opening`)
   the merge card and comments on lines wait.
 - **A write that moved git here** (restack, sync, fold, pull, rename) reads the rows, and a local pull request in front, after its work
-  and before its words (`app/in_step.rs`). The words wait at most 120 ms for that; a slower read is left and comes after them. The commits
+  and before its words (`app/in_step.rs`). The words wait at most 120 ms for that; a slower read is laid the moment it is there, asks the
+  host nothing, and never goes over what was read after it began or under another write. The commits
   and the diff of an open pull request are the host's to say, so they come with its page's read.
 - **A write refused halfway** shows what it did the same way: a branch that went up is on `origin`, and the plan's window says so at the
   size it had, with its buttons where they stood.

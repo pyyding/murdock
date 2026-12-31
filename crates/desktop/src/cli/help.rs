@@ -195,6 +195,9 @@ pub(super) fn markdown() -> String {
          5. **Trunk and bases need a person.** Rewriting one takes its name typed at a terminal, or\n   \
          `--rewrite BRANCH`, which an agent passes only after asking.\n\n\
          ### Exit codes\n\n\
+         Where what reads the output leaves early, as `| head` does, a command that only reads ends with 141 and no\n\
+         word. One that writes does all it was to, writes that down, and ends with its own code. A plan that was not\n\
+         read to its end is not agreed to.\n\n\
          | Code | Means |\n|---|---|\n\
          | 0 | Done, or a dry run. A read the host did not answer shows what was last read, and stderr says how old it is |\n\
          | 1 | It failed; stderr says why |\n\

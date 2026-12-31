@@ -573,7 +573,7 @@ fn plain(git: &Git, store: &Store, look: &super::Look, branch: &str, steps: Vec<
     Ok(Plan { steps, notes, asks, options, ..Plan::default() })
 }
 
-/// Whether a note of a push is of what it asks about first.
+/// Whether a note of a push is of what it asks about first, or of somebody else's pull request that it changes.
 pub fn asks_first(note: &str) -> bool {
     note.starts_with("Puts ") || note.contains("'s open #")
 }
@@ -1063,9 +1063,10 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                     plan.notes.extend(shown.into_iter().map(First::note));
                     let rewritten =
                         pushed.iter().copied().filter(|b| changed.contains(b) || look.rewrites(git, b));
-                    let rewritten = force_note(&rewritten.collect::<Vec<_>>());
-                    plan.forces = rewritten.is_some();
-                    plan.notes.extend(rewritten);
+                    let rewritten: Vec<_> = rewritten.collect();
+                    plan.forces = !rewritten.is_empty();
+                    plan.notes.extend(goes_into(forge, &rewritten)?);
+                    plan.notes.extend(force_note(&rewritten));
                 }
                 plan.notes.extend(left.map(|h| super::left_reason(&h.left, "Restack")));
             }
@@ -1107,6 +1108,8 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                     plan.notes.extend(includes(git, (&first.base, &first.onto.tip), branch)?);
                 }
                 plan.notes.extend(shown.into_iter().map(First::note));
+                let forced = if plan.forces { &one[..] } else { &[] };
+                plan.notes.extend(goes_into(forge, forced)?);
                 plan.notes.extend(rewrites_note(git, &look, &[branch]));
                 if merges && !look.rewrites(git, branch) {
                     plan.notes.push(format!("Nothing is rewritten: {onto} comes in as a merge commit"));
@@ -1311,6 +1314,10 @@ fn pushes(
     }
     asks.puts_back = look.puts_back(git, store, &names)?;
     notes.extend(asks.puts_back.iter().map(Back::to_string));
+    let forced: Vec<&str> = names.iter().copied().filter(|b| look.rewrites(git, b)).collect();
+    let goes_into = goes_into(forge, &forced)?.into_iter().filter(|note| !notes.contains(note));
+    let goes_into: Vec<String> = goes_into.collect();
+    notes.extend(goes_into);
     notes.extend(rewrites_note(git, look, &names));
     let options = if names.iter().any(|b| look.sends(b)) { git.push_options()? } else { Vec::new() };
     notes.extend(options_note(&options));
@@ -1507,6 +1514,26 @@ pub fn push_takes_along(
         said.extend(submodules_back(git, (b, onto), (&git.rev_parse(b)?, over.as_deref()))?);
     }
     Ok(said)
+}
+
+/// What a push of `chain` that shows no plan says of somebody else's pull requests into what it rewrites.
+pub fn push_rewrites_under(git: &Git, forge: &dyn Forge, chain: &[(String, String)]) -> Result<Vec<String>> {
+    let names: Vec<&str> = chain.iter().map(|(b, _)| b.as_str()).collect();
+    let look = super::Look::known(git, &names)?;
+    goes_into(forge, &names.into_iter().filter(|b| look.rewrites(git, b)).collect::<Vec<_>>())
+}
+
+/// Somebody else's open pull requests into each of `forced`. Nobody is asked about them.
+fn goes_into(forge: &dyn Forge, forced: &[&str]) -> Result<Vec<String>> {
+    if forced.is_empty() || forge.is_away() {
+        return Ok(Vec::new());
+    }
+    let open = forge.list_open_prs()?;
+    let into = |b: &&str| {
+        let says = super::strangers::into(&open, b).map(|theirs| format!("{b}: {theirs}"));
+        says.collect::<Vec<_>>()
+    };
+    Ok(forced.iter().flat_map(into).collect())
 }
 
 /// Where in `chain` each is that sits on none of the others.

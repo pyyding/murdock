@@ -125,6 +125,9 @@ pub struct Cached {
 struct Entries {
     epoch: u64,
     map: HashMap<Key, Entry>,
+    /// What went as a person asked anew, for a read that may not ask, until the list is there again or a write made it
+    /// old.
+    before: HashMap<Key, Entry>,
     /// Pull requests written to since the last catch-up, which need not be able to see it: a host may
     /// leave `updated_on` as it was, for an approval say.
     written: HashSet<u64>,
@@ -628,10 +631,10 @@ impl Cached {
 
     fn get(&self, key: &Key) -> Option<Value> {
         let entries = Self::lock_ignoring_poison(&self.entries);
-        let e = entries.get(key)?;
         if is_unasked() {
-            return Some(e.value.clone());
+            return Some(entries.get(key).or_else(|| entries.before.get(key))?.value.clone());
         }
+        let e = entries.get(key)?;
         let now = self.now();
         let mut window = self.window(key, &e.value).as_secs();
         let running =
@@ -647,7 +650,8 @@ impl Cached {
     }
 
     fn held(&self, key: &Key) -> bool {
-        Self::lock_ignoring_poison(&self.entries).contains_key(key)
+        let entries = Self::lock_ignoring_poison(&self.entries);
+        entries.contains_key(key) || is_unasked() && entries.before.contains_key(key)
     }
 
     // recursion: the host it wraps keeps no answers, so that one's `get_pr` never asks here again;
@@ -696,6 +700,7 @@ impl Cached {
         let (mut moved, mut rules) = (Vec::new(), Vec::new());
         let current = self.settled(epoch, |entries| {
             entries.written.clear();
+            entries.before.clear();
             let mut all = Self::apply(entries, &changed, since, asked);
             all.extend(entries.behind(&changed));
             // The page read that is out may give it. The merge rules read before it did not.
@@ -846,6 +851,7 @@ impl Cached {
                         !e.version.as_ref().zip(row).is_some_and(|(version, row)| version < *row)
                     });
                     entries.written.clear();
+                    entries.before.clear();
                     entries.retain(|k, e| !matches!(k, Key::Branch(_)) || !e.written_since);
                 }
                 let was_told = match &key {
@@ -885,10 +891,16 @@ impl Cached {
     }
 
     fn outdate(&self, rules: Rules, change: impl FnOnce(&mut Entries)) {
+        self.outdate_anew(rules, |entries, _| change(entries));
+    }
+
+    /// `change` is given what went before, which is gone if it does not keep it.
+    fn outdate_anew(&self, rules: Rules, change: impl FnOnce(&mut Entries, HashMap<Key, Entry>)) {
         {
             let mut entries = Self::lock_ignoring_poison(&self.entries);
             entries.epoch += 1;
-            change(&mut entries);
+            let before = std::mem::take(&mut entries.before);
+            change(&mut entries, before);
             entries.map.retain(|k, _| match (k, rules) {
                 (Key::Rules(_), Rules::Every) => false,
                 (Key::Rules(id), Rules::Of(old)) => *id != old,
@@ -1350,8 +1362,10 @@ impl Forge for Cached {
             _ => false,
         };
         // What is on its way was asked for before: it is not kept, and nobody after this is given it.
-        self.outdate(id.map_or(Rules::Every, Rules::Of), |entries| {
-            entries.map.retain(|k, _| !of(k));
+        self.outdate_anew(id.map_or(Rules::Every, Rules::Of), |entries, before| {
+            entries.before = before;
+            let went: Vec<_> = entries.map.extract_if(|k, _| of(k)).collect();
+            entries.before.extend(went);
             // Caught up with, not read in full: the rows of its stack.
             entries.map.get_mut(&Key::List).into_iter().for_each(|list| list.written_since = true);
         });
@@ -2814,6 +2828,15 @@ mod tests {
         cached.comments(1).unwrap();
         assert!(cached.pr_for_branch("new").unwrap().is_none());
         assert!(fake.calls_in_all() > before, "and just after it is asked again");
+
+        let rows = || unasked(|| cached.list_open_prs().map(|rows| rows.len()).ok());
+        let had = rows();
+        assert!(had.is_some());
+        (0..2).for_each(|_| cached.asked_anew(None));
+        assert_eq!(rows(), had, "asked anew, and the answer is on its way");
+        assert!(cached.get(&Key::List).is_none(), "whoever may ask does");
+        cached.approve(1, "abc").unwrap();
+        assert_eq!(rows(), None, "from before a write");
     }
 
     #[test]

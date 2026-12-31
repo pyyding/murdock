@@ -185,6 +185,8 @@ pub(super) struct Running {
     pub(super) op_context: Option<String>,
     /// The write that ended just now left rows that say how it stands here (`in_step`).
     pub(super) rows_here: bool,
+    /// How long the words of a write wait for what it left (`in_step`).
+    pub(super) within: std::time::Duration,
     /// What can be undone of the operation whose end is being said.
     pub(super) way_back: Option<(usize, murdock_core::git::journal::Entry)>,
     pub(super) budget_warned: bool,

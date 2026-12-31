@@ -225,7 +225,7 @@ fn pushes(c: &Case) -> Result<(), TestCaseError> {
     let tip = sh(&work, &["rev-parse", "HEAD"]);
     let refs = || sh(&origin, &["for-each-ref"]);
     let on_origin = git.remote_tip("origin", mine);
-    let makes_it = c.same_name && !on_origin.is_some_and(|at| ids(&work, "HEAD").contains(&at));
+    let makes_it = c.same_name && !on_origin.as_ref().is_some_and(|at| ids(&work, "HEAD").contains(at));
     let has_his = !c.pushed_again && goes.iter().any(|g| ids(&bob, "HEAD").contains(g));
     let asks = c.theirs == PrState::Open && !c.into_mine && (makes_it || has_his);
 
@@ -235,6 +235,16 @@ fn pushes(c: &Case) -> Result<(), TestCaseError> {
     };
     prop_assert_eq!(&shown.blocked, &None, "refused");
     let about: Vec<&String> = shown.notes.iter().filter(|n| plan::asks_first(n)).collect();
+    // Named and not asked about: it goes into mine, which loses commits on origin.
+    let loses = on_origin.is_some_and(|at| !ids(&work, "HEAD").contains(&at));
+    let says = format!("{mine}: bob's open #{id} goes into it, and may show other commits then");
+    let (named, about): (Vec<&String>, Vec<&String>) = about.into_iter().partition(|n| **n == says);
+    prop_assert_eq!(
+        named.len(),
+        usize::from(c.theirs == PrState::Open && c.into_mine && loses),
+        "{:?}",
+        shown
+    );
     prop_assert_eq!(about.len(), usize::from(asks), "{:?}", shown);
     if asks {
         let me = |sha: &&String| sh(&work, &["show", "-s", "--format=%ae", sha]) == "t@example.com";

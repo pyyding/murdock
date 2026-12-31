@@ -148,8 +148,7 @@ pub struct WorktreeDetail {
 pub(super) fn draft_commits(git: &Git, base: &str, branch: &str) -> Vec<CommitRow> {
     let remote = on_origin(branch);
     let pushed: Option<std::collections::HashSet<String>> = git
-        .rev_parse(&remote)
-        .ok()
+        .remote_tip("origin", branch)
         .and_then(|_| git.commits_between(base, &remote).ok())
         .map(|shas| shas.into_iter().collect());
     git.commits(base, branch)
