@@ -12,3 +12,4 @@ cc a1407e0af686e6a3db5ed8ff68a64b3667a36326729a3a2df00e665f500e9f02 # a run agai
 cc fc8de1f3cd03839dc44af1ef850b449ccc904f47f50742773127c6147468e178 # one of two from a branch went and the run stopped, so the stack goes on over it (Open)
 cc 07b81eb5e78d51945e983c5de860678c4665e61355aa1da0ff6c287c08615adc # another is open from the declined one's branch, so a run again names an open one and does not guess
 cc 6e074f548dbe5f39af80b71cb5b3472b8ff54fb3f63ca6171b124fa1038777fa # the reason was taken back with the refused decline, and a run again took the deleted comment for it
+cc 7e1beabd380242899a3f0544a75ad677d4b32fe36aa65c7cd83332db5231190d # the picked one's branch is a base, and what stands on it, no part of the stack, kept the same again from going on

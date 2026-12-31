@@ -8,3 +8,8 @@ cc bcd65e24c640e87244ca666f55ea87f40b80ccbb534732e9fd8196e499fac3d7 # shrinks to
 cc 1d8a5e27235b4390fb9eb0fbff6a97b5d77833df4ef48043c8e16b996cb9698e # what sat on one that a person put elsewhere and that merged is asked about
 cc ca0d1e576351cc15612a885ad3317e6d4bfd46a5e11a4bac77ddc0d97afb75c0 # over work that a teammate took off trunk nothing is restacked yet
 cc c831ea6dc9cb3fc29210f186a61c48944d1d51c2f9052596bb10e1abddbd729b # two that go onto each other on the host, and one merges into the other
+cc 0b5d4b3b07e3cfff2bb8f80dfe035ca15e4e23451abddaf30797c007d03788e3 # one that landed whole with the one above it is asked about, and not restacked
+cc ccab2509bd9bfdd702a0d2eb8982b2b5ec4774dbdc7cd947c465049febafbc21 # a refresh asks nothing about one that the host put on what sits on it here
+cc da8178269b8b92560ff09273a5ee5f3d26a3fcc2bfb54c89d99ef74dbd0b36b7 # its parent merged elsewhere than a person had put that, so it is asked about first
+cc 5b357a1bf8ed4b1908d0ef52de7d6d7dff0f93da75ca22ad0464699b61d15aaf # a person put one elsewhere that had merged by then, and what sat on it went along
+cc 94096ab93d8e21f175a7c7a0ce5856fcc5c7514573d770e8dcef98b57e1e787e # the host moved one and merged it before a sync heard of it, so what sat on it is asked about (Open)

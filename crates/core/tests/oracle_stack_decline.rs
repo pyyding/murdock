@@ -1487,6 +1487,11 @@ fn a_run_on_a_declined_one_goes_on_where_that_is_sure() {
         let e = goes_on(Some(&git), &forge, three, &[]).expect_err("not sure").to_string();
         assert!(e.contains(&format!("decline {} --stack`", forge.pr("one").id)), "case {n}: {e}");
     }
+    // Others build on the picked one's branch, so what goes to it was never of the stack.
+    let (_t, git, forge, three) = stopped();
+    forge.set_shared(&["three"]);
+    assert_ne!(forge.open_another("four", "three"), 0);
+    assert_eq!(goes_on(Some(&git), &forge, three, &[]).unwrap(), forge.pr("one").id);
     let (_t, git, forge, three) = stopped();
     forge.fail_next("list_prs", 1, "timeout");
     let e = goes_on(Some(&git), &forge, three, &[]).expect_err("not read").to_string();

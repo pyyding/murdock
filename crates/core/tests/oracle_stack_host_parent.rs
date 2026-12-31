@@ -4,7 +4,9 @@
 //! said, and points no pull request elsewhere that a person did not move here since the host last did. It touches none
 //! below the first open one under it: the push of a new branch on an open one is of that branch alone. No branch moves
 //! for any of it. One whose parent merged on the host gets rid of that one's commits at the next sync, whatever ran
-//! before it and whichever answer of the host was missing then.
+//! before it and whichever answer of the host was missing then; or, where all it has landed there with another one, the
+//! sync asks to close its pull request. Where that parent sat elsewhere here than it merged, the sync after that asks where
+//! this one goes, and on the host's place it is rid of them.
 //!
 //! Source: `docs/stacking-model.md` decision 38.
 //! Domain: two to four branches in any tree on trunk, one commit each, with an open pull request or never pushed; two to
@@ -29,6 +31,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
+use murdock_core::stack::deed::Act as Asked;
 use murdock_core::stack::{Store, decline, plan, submit_stack, sync, tidy, track, track_known, update};
 use proptest::prelude::*;
 use proptest::sample::Index;
@@ -156,12 +159,12 @@ fn pushes(
 }
 
 /// The host squashes `b` into where it goes, and points what went onto it there. The commits that each of those had of it
-/// by way of its record here, which have to go.
-fn merges(w: &World, names: &[String], b: &str, deletes: bool) -> Vec<(String, String)> {
+/// by way of its record here, which have to go; and each open one that landed whole with it, with where.
+fn merges(w: &World, names: &[String], b: &str, deletes: bool) -> (Vec<(String, String)>, Goes) {
     let (git, forge) = (&w.git, &w.forge);
     let on = goes(forge, names);
     let there = tips(&w.origin);
-    let (Some(to), Some(head)) = (on.get(b), there.get(b)) else { return Vec::new() };
+    let (Some(to), Some(head)) = (on.get(b), there.get(b)) else { return Default::default() };
     let how = MergeRequest {
         strategy: MergeStrategy::Squash,
         head: Some(head.clone()),
@@ -169,8 +172,10 @@ fn merges(w: &World, names: &[String], b: &str, deletes: bool) -> Vec<(String, S
         ..Default::default()
     };
     if !there.contains_key(to) || forge.merge(forge.pr(b).id, &how).is_err() {
-        return Vec::new();
+        return Default::default();
     }
+    let within = |up: &String| there.get(up).is_some_and(|tip| git.is_ancestor(tip, head));
+    let whole = on.keys().filter(|up| *up != b && within(up)).map(|up| (up.clone(), to.clone())).collect();
     let store = Store::load(git).unwrap();
     let mut owed = Vec::new();
     for (up, _) in on.iter().filter(|(_, onto)| *onto == b) {
@@ -180,7 +185,7 @@ fn merges(w: &World, names: &[String], b: &str, deletes: bool) -> Vec<(String, S
             owed.push((up.clone(), head.clone()));
         }
     }
-    owed
+    (owed, whole)
 }
 
 fn follows(c: Case, others: &Cast) -> Judged {
@@ -209,10 +214,11 @@ fn follows(c: Case, others: &Cast) -> Judged {
     // Those the host has said nothing of since, which is where they have to stay.
     let mut firm: BTreeSet<String> = BTreeSet::new();
     let mut crowded = true;
-    // What sat on one that a person put elsewhere here and that then merged: it goes where that one sat, and is asked of.
+    // What sat on one that merged elsewhere than that sat here: it goes where that one sat, and is asked of.
     let mut led = BTreeSet::<String>::new();
     // Those that merged on the host, and what of each has to leave the one that sat on it.
     let (mut merged, mut owed) = (BTreeSet::<String>::new(), BTreeMap::<String, String>::new());
+    let mut whole = Goes::new();
     let tip = |b: &str| git.rev_parse(b).ok();
     let is_mine =
         |b: &str| forge.all_now().iter().rfind(|p| p.source_branch == b).is_none_or(|p| p.author_is_me);
@@ -241,10 +247,15 @@ fn follows(c: Case, others: &Cast) -> Judged {
                 // In a ring the one above has its commits by right.
                 if now.get(b).is_some_and(|to| !merged.contains(to) && !comes_back(&now, to, b)) && is_mine(b)
                 {
-                    if put.contains_key(b) || led.contains(b) {
+                    // Nor did a sync hear yet that the host had moved it (docs/oracle.md, Open).
+                    let stale =
+                        Store::load(git).unwrap().get(b).is_some_and(|t| Some(&t.parent) != now.get(b));
+                    if put.contains_key(b) || led.contains(b) || stale {
                         led.extend(now.iter().filter(|(_, to)| *to == b).map(|(up, _)| up.clone()));
                     }
-                    owed.extend(merges(&w, &names, b, *deletes));
+                    let (has, with_it) = merges(&w, &names, b, *deletes);
+                    owed.extend(has);
+                    whole.extend(with_it);
                     if !goes(forge, &names).contains_key(b) {
                         merged.insert(b.clone());
                         owed.remove(b);
@@ -286,6 +297,9 @@ fn follows(c: Case, others: &Cast) -> Judged {
                 let (b, to) = (b.get(&names), to.get(&onto));
                 if tip(b).is_some() && !merged.contains(to) && track_known(git, Some(&**forge), b, to).is_ok()
                 {
+                    if merged.contains(b) {
+                        led.extend(Store::load(git).unwrap().children(b));
+                    }
                     put.insert(b.clone(), (to.clone(), went.get(b).cloned()));
                     firm.insert(b.clone());
                     owed.remove(b);
@@ -332,10 +346,11 @@ fn follows(c: Case, others: &Cast) -> Judged {
     forge.forget_failures();
     if !merged.is_empty() {
         sh(work, &["fetch", "-q", "--prune", "origin"]);
-        if !sync(git, &**forge).is_ok_and(|r| r.stopped.is_none()) {
+        let Some(report) = sync(git, &**forge).ok().filter(|r| r.stopped.is_none()) else {
             return Ok(Vec::new());
-        }
+        };
         let (open, store) = (goes(forge, &names), Store::load(git).unwrap());
+        let mut elsewhere = Vec::new();
         for (b, commit) in owed.iter().filter(|(b, _)| open.contains_key(*b) && !scene.touched(b, kin)) {
             let sits = store.get(b).expect("it is open");
             let own = sh(work, &["rev-list", &format!("{}..{b}", git.newest(&sits.parent))]);
@@ -343,11 +358,30 @@ fn follows(c: Case, others: &Cast) -> Judged {
             // Over work that somebody took off trunk nothing is moved, and the record has where its own begins.
             let mut line = lines(&store, &sits.parent);
             let waits = line.any(|on| scene.touched(&on, kin)) && sits.base == *commit;
-            prop_assert!(
-                !has || waits,
-                "{b} on {} has {commit} of the one that merged under it: {own}",
-                sits.parent
-            );
+            if !has || waits {
+                continue;
+            }
+            // One that landed whole with another has nothing left to restack: its pull request is to be closed.
+            let (id, to) = (forge.pr(b).id, &open[b]);
+            let asks = report.asks.iter().any(|d| d.pr == id && matches!(d.act, Asked::Close { .. }));
+            if asks && whole.get(b) == Some(to) {
+                continue;
+            }
+            let on = &sits.parent;
+            prop_assert!(led.contains(b), "{b} on {on} has {commit} of the one that merged under it: {own}");
+            if !scene.touched(to, kin) {
+                elsewhere.push((b, commit, id, to));
+            }
+        }
+        // Its parent merged elsewhere than it sat here. The sync above took that away, the next one asks, and
+        // on the host's place it is rid of the commits.
+        let said = if elsewhere.is_empty() { Vec::new() } else { sync(git, &**forge).unwrap().lines() };
+        for (b, commit, id, to) in elsewhere {
+            prop_assert!(said.iter().any(|l| l.starts_with(&format!("#{id} goes "))), "{b}: {said:?}");
+            track_known(git, Some(&**forge), b, to).unwrap();
+            update(git, &**forge, b).unwrap();
+            let own = sh(work, &["rev-list", &format!("{}..{b}", git.newest(to))]);
+            prop_assert!(own.lines().all(|l| l != commit), "{b} went onto {to} with {commit}: {own}");
         }
         sh(work, &["checkout", "-q", "main"]);
     }
@@ -386,15 +420,16 @@ fn level(
             prop_assert_eq!(&t.parent, onto, "{} was put there: {:?}", b, said);
         }
         let id = w.forge.pr(&b).id;
-        // One nobody moved here follows, but where that would put it on itself.
+        // One nobody moved here follows, but where that would put it on itself, which is asked about.
         let sits: Goes = store.branches.iter().map(|(b, t)| (b.clone(), t.parent.clone())).collect();
-        if !put.contains_key(&b) && !led.contains(&b) && !comes_back(&sits, &to, &b) {
+        let circles = comes_back(&sits, &to, &b);
+        if !put.contains_key(&b) && !led.contains(&b) && !circles {
             prop_assert_eq!(&t.parent, &to, "{} did not follow #{}: {:?}", b, id, said);
         }
         let is_said = said.iter().any(|l| l.starts_with(&format!("#{id} goes ")));
         let mine = put.get(&b).is_some_and(|(onto, from)| *onto == t.parent && from.as_ref() == Some(&to));
         // A refresh of the list asks nothing, and the question stands at the next sync or push.
-        let waits = !whole && put.contains_key(&b);
+        let waits = !whole && (put.contains_key(&b) || led.contains(&b) || circles);
         prop_assert!(
             t.parent == to || is_said || mine || waits,
             "{b} sits on {} and #{id} goes onto {to}: {said:?}",

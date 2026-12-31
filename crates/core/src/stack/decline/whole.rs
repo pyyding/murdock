@@ -561,12 +561,18 @@ pub fn goes_on(git: Option<&Git>, forge: &dyn Forge, id: u64, bases: &[String]) 
         open.iter().filter(|p| !p.from_fork && p.source_branch == branch).collect()
     };
     // Mine that stand on a declined one were not there when its stack was declined, or it was no stack.
-    let on =
-        |branch: &str| open.iter().filter(|p| p.author_is_me && p.destination_branch == branch).collect();
+    let on = |branch: &str| -> Vec<&PullRequest> {
+        open.iter().filter(|p| p.author_is_me && p.destination_branch == branch).collect()
+    };
     let mut sure = trunk.is_some();
     let mut others: Vec<&PullRequest> = Vec::new();
     if !pr.from_fork {
-        others = [from(&pr.source_branch), on(&pr.source_branch)].concat();
+        others = from(&pr.source_branch);
+        let stands = on(&pr.source_branch);
+        // What goes to a base is no part of a stack.
+        if !stands.is_empty() && keep.why(&pr.source_branch, Some(id)) != Some(Stays::Base) {
+            others.extend(stands);
+        }
     }
     let (mut ways, mut seen) = (vec![pr.destination_branch.clone()], Vec::<String>::new());
     let mut unders: Vec<&PullRequest> = Vec::new();

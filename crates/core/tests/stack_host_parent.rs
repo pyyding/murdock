@@ -368,3 +368,24 @@ fn a_failed_answer_about_the_parent_follows_nothing() {
         assert_eq!((own.len(), ran.stopped), (1, None), "{fails} {fetched}: {own:?}");
     }
 }
+
+#[test]
+#[ignore = "docs/oracle.md, Open: One that the host moved and merged before a sync heard of it"]
+fn what_sat_on_one_the_host_moved_and_merged_follows_it() {
+    let (t, work, git) = repo();
+    let origin = t.path().join("origin.git");
+    let forge = FakeForge::new(ProviderKind::GitLab);
+    for (b, on) in [("base", "main"), ("low", "base"), ("mid", "low"), ("top", "mid")] {
+        cut(&work, &git, b, on);
+        open(&work, &forge, b, on);
+    }
+    sh(&work, &["checkout", "-q", "main"]);
+    sync(&git, &forge).unwrap();
+    forge.set_destination("mid", "base");
+    let made = sh(&origin, &["commit-tree", "mid^{tree}", "-p", "base", "-m", "Merged mid"]);
+    sh(&origin, &["update-ref", "refs/heads/base", &made]);
+    forge.set_state("mid", PrState::Merged);
+    forge.set_destination("top", "base");
+    let ran = sync(&git, &forge).unwrap();
+    assert_eq!((parent(&git, "top").as_str(), ran.left), ("base", Vec::new()));
+}
