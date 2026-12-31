@@ -1415,7 +1415,7 @@ fn carry_out(
         Run::Restack => stack::update_seen(&there()?, forge, branch, pin),
         Run::Tidy => stack::sync(&own()?, forge),
         Run::Sync => stack::sync_pr(&there()?, forge, branch, s.sync_how(), pin),
-        Run::Pull { take } => Ok(Report::ok(vec![stack::pull_as(&there()?, branch, take, pin)?])),
+        Run::Pull { take } => Ok(Report::ok(vec![stack::pull_as(&there()?, branch, Some(take), pin)?])),
         Run::Open { parent } => {
             stack::new_pr(&own()?, branch, Some(&parent))?;
             Ok(Report::ok(vec![format!("{branch} goes to {parent}. It is not pushed yet")]))

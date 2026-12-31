@@ -20,36 +20,35 @@ macro_rules! operations {
 operations! {
     Create: "hop::create";
     Checkout: "hop::go", "hop::hop", "hop::hop_back";
-    Amend: "git::apply_and_amend";
-    Track: "stack::track", "stack::track_known", "stack::new_pr", "stack::untrack", "stack::untrack_with",
-        "stack::dismiss_offer", "stack::undismiss", "stack::set_pr_text", "placed::follow";
+    Amend: "stack::amend";
+    Track: "stack::track", "stack::track_known", "stack::new_pr", "stack::set_pr_text", "stack::dismiss_offer",
+        "stack::undismiss", "stack::untrack", "stack::untrack_with", "placed::follow";
     Retarget: "stack::retarget";
     PutOn: "stack::put_on";
     Pull: "pull::pull_as", "pull::pull_remote";
-    PullTrunk: "git::fast_forward_branch";
-    PushBranch: "stack::push_branch", "stack::push_branch_with";
-    PushUpTo: "stack::submit_up_to", "stack::submit_local", "stack::submit_current_branch", "stack::submit_onto",
-        "stack::resubmit";
+    PullTrunk: "stack::pull_trunk";
+    PushBranch: "stack::push_branch_with";
+    PushUpTo: "stack::submit_local", "stack::submit_onto", "stack::resubmit";
     PushStack: "stack::submit_stack";
     PushNamed: "stack::submit_named";
-    PushAll: "stack::submit_all", "stack::submit_all_as";
+    PushAll: "stack::submit_all_as";
     PushTrunk: "stack::push_trunk";
-    PushOver: "stack::push_over_seen", "stack::push_over", "stack::push_over_rewriting";
-    Restack: "stack::restack_seen", "stack::restack";
-    Update: "stack::update", "stack::update_seen";
+    PushOver: "stack::push_over_seen";
+    Restack: "stack::restack_seen";
+    Update: "stack::update_seen";
     MergeIn: "stack::sync_pr";
     Fold: "fold::run";
     Rename: "rename::run";
-    Sync: "stack::sync", "stack::sync_agreed", "stack::sync_after_merge";
-    Refresh: "stack::tidy", "stack::tidy_agreed", "stack::tidy_heard";
+    Sync: "stack::sync_agreed", "stack::sync", "stack::sync_after_merge";
+    Refresh: "stack::tidy_agreed", "stack::tidy", "stack::tidy_heard";
     CleanUp: "stack::clean_up_shown", "stack::clean_up";
     LeaveMerged: "stack::cleanup_merged_branch";
     Delete: "stack::delete_seen";
-    RetireWorktree: "stack::retire_worktree", "git::remove_worktree";
+    RetireWorktree: "stack::retire_worktree";
     Decline: "decline::run";
     DeclineStack: "decline::run";
     MergeOne: "merge::one";
-    MergeStack: "merge::run", "merge::run_as", "merge::sync_after";
+    MergeStack: "merge::run_as", "merge::sync_after";
     Schedule: "merge::schedule";
     Undo: "journal::undo";
 }

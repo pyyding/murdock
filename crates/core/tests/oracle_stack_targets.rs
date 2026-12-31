@@ -33,8 +33,8 @@ use murdock_core::forge::{Forge, ProviderKind, fake::FakeForge};
 use murdock_core::git::Reach;
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::{
-    BranchInfo, BranchState, Store, branch_states, destinations, offers, plan, resubmit, retarget,
-    submit_current_branch, swallowed, track,
+    BranchInfo, BranchState, Store, branch_states, destinations, offers, plan, resubmit, retarget, swallowed,
+    track,
 };
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};

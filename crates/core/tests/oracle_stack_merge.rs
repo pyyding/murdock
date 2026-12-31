@@ -30,7 +30,7 @@
 //! Law: a stack merge lands only pull requests the plan named, each on the branch the plan named,
 //! and stops at one somebody pointed elsewhere after the plan was made; a host that keeps stacks is
 //! never told of one that crosses a base, or of a pull request whose branch is not tracked here;
-//! the stack a page shows crosses no base either (`stack::merge::run`, `forge::rules`,
+//! the stack a page shows crosses no base either (`stack::merge::run_as`, `forge::rules`,
 //! `stack::links`, `stack::offers::stack_line`).
 //!
 //! Source: `docs/stack-merge.md` "What stops it"; `docs/hosts.md`, GitHub's stacks.
@@ -49,7 +49,7 @@
 //! on the plan's base; the pull request it stops at it calls "not known yet" exactly when the host
 //! has the request and does not show it merged, and after that it writes nothing, to the host, to
 //! origin's branches or to the branches here; nor does a second press, with a new plan, while the
-//! host still shows it open: it says the same (`forge::rules::settle`, `stack::merge::run`).
+//! host still shows it open: it says the same (`forge::rules::settle`, `stack::merge::run_as`).
 //!
 //! Source: `docs/stack-merge.md` "What the host answered"; `docs/hosts.md`, merges a host takes.
 //! Domain: one to four stacked pull requests on Bitbucket, GitLab or a host that merges a linked
@@ -81,7 +81,7 @@
 //! Law: where one of the branches or pull requests a stack merge names moved after the plan was made and
 //! before it runs, nothing runs: the host is told nothing and no branch moves, on origin or here. It says
 //! which one, and who pushed where the commit tells; the sync that follows a run does nothing then; a plan made after that says it of nothing again
-//! (`stack::merge::run`).
+//! (`stack::merge::run_as`).
 //!
 //! Source: `docs/ui-flow.md`, Merge: "If one of them moved before the press, here or on origin, nothing
 //! runs and the new plan is shown."
@@ -132,10 +132,8 @@ use murdock_core::forge::{Forge, HostStack, MergeRequest, MergeStrategy, PrState
 use murdock_core::git::journal::Recording;
 use murdock_core::progress::Progress;
 use murdock_core::stack::effect::{After, after_plan};
-use murdock_core::stack::merge::{Plan, STOPPED, Stage, Why, one, plan, plan_as, run, run_as, sync_after};
-use murdock_core::stack::{
-    BranchInfo, BranchState, Store, branch_states, offers, submit_all, sync_after_merge, track,
-};
+use murdock_core::stack::merge::{Plan, STOPPED, Stage, Why, one, plan, plan_as, run_as, sync_after};
+use murdock_core::stack::{BranchInfo, BranchState, Store, branch_states, offers, sync_after_merge, track};
 use proptest::prelude::*;
 use support::*;
 
@@ -263,7 +261,7 @@ proptest! {
         prop_assert_eq!(p.trunk.as_str(), bottom, "where the stack lands");
         prop_assert_eq!(p.one_request, links);
 
-        run(&git, &forge, &p).unwrap();
+        run_as(&git, &forge, &p, false).unwrap();
         for (j, b) in names.iter().enumerate() {
             let merged = forge.pr(b).state == PrState::Merged;
             let was = bottom_merged && j == 0;
@@ -308,7 +306,7 @@ proptest! {
             let mut hold = (asks > 0).then(|| forge.hold_next("merge"));
             let going = murdock_core::work::spawn_scoped(scope, "oracle_stack_merge", || {
                 let _on = progress.attach();
-                run(&git, &forge, &p)
+                run_as(&git, &forge, &p, false)
             });
             for asked in 0..asks {
                 hold.as_ref().unwrap().came();
@@ -608,7 +606,7 @@ fn only_what_the_plan_named_lands(case: Named) -> Result<(), TestCaseError> {
         at => forge.before_next("group_of", at, does),
     }
 
-    let report = run(&git, forge.as_ref(), &p).unwrap();
+    let report = run_as(&git, forge.as_ref(), &p, false).unwrap();
     let want = if crossed { 0 } else { lands(host, steps, meanwhile, read % (reads + 1) == 0) };
     prop_assert_eq!(report.stopped.is_some(), want < steps && !crossed, "{:?}", report);
     prop_assert_eq!(p.landed(&report), want, "{:?}", report);
@@ -894,7 +892,7 @@ fn the_report_says_what_the_host_shows(case: Asked) -> Result<(), TestCaseError>
         *seen.lock().unwrap() = Some((heads(&there), heads(&here)));
     });
 
-    let report = run(&git, forge.as_ref(), &p).unwrap();
+    let report = run_as(&git, forge.as_ref(), &p, false).unwrap();
     let when_done = Some((heads(&origin), heads(&work)));
     let landed = p.landed(&report);
     // Where a pull request landed is read off origin, not off what the host says of it: the base
@@ -920,7 +918,7 @@ fn the_report_says_what_the_host_shows(case: Asked) -> Result<(), TestCaseError>
     let pressed_again = report.asked().map(|asked| {
         let again = planned();
         let names_it = |p: &Plan| p.steps.iter().any(|s| asked.prs.iter().any(|(id, _)| *id == s.pr));
-        let ran = again.ok().filter(names_it).map(|p| run(&git, forge.as_ref(), &p).unwrap());
+        let ran = again.ok().filter(names_it).map(|p| run_as(&git, forge.as_ref(), &p, false).unwrap());
         let of_it = |b: &String| Some(forge.pr(b)).filter(|pr| asked.prs.iter().any(|(id, _)| *id == pr.id));
         let still_open = names.iter().filter_map(of_it).all(|pr| pr.state == PrState::Open);
         (ran, still_open, Some((heads(&origin), heads(&work))), forge.writes())
@@ -1063,7 +1061,7 @@ fn asked_again_merges_once_as_asked(
         },
     );
     let p = planned().unwrap();
-    let one = run(&git, forge.as_ref(), &p).unwrap();
+    let one = run_as(&git, forge.as_ref(), &p, false).unwrap();
     let asked = one.asked().cloned();
     prop_assert!(asked.is_some(), "{:?}", &one);
     let asked = asked.unwrap();
@@ -1133,7 +1131,7 @@ fn asked_again_merges_once_as_asked(
             let says = reason.contains("409") && reason.contains("not now") || reason.contains("estack");
             prop_assert!(!refused || says, "{}", reason);
             let (calls, writes) = (forge.calls(call), forge.writes());
-            let plain = run(&git, forge.as_ref(), &again).unwrap();
+            let plain = run_as(&git, forge.as_ref(), &again, false).unwrap();
             prop_assert!(plain.asked().is_some(), "{:?}", &plain);
             prop_assert_eq!(
                 (forge.calls(call), forge.writes()),
@@ -1225,7 +1223,7 @@ fn a_change_before_the_press_stops_it_all(
     }
     let was = (heads(&origin), heads(&work), forge.writes());
 
-    let report = run(&git, forge.as_ref(), &p).unwrap();
+    let report = run_as(&git, forge.as_ref(), &p, false).unwrap();
     if !stops {
         // GitHub's own stack goes where any one of it does, so the host would land it elsewhere than planned.
         if matches!(host, Host::Linking) && change == Before::Retargeted && at > target {
@@ -1255,7 +1253,7 @@ fn a_change_before_the_press_stops_it_all(
     // The plan that is shown next is of what is there now: it lands what it names, or names nothing.
     let next = planned(&git, forge.as_ref(), &names[target], carried);
     if let Some(next) = next.ok().filter(|next| !next.steps.is_empty()) {
-        let report = run(&git, forge.as_ref(), &next).unwrap();
+        let report = run_as(&git, forge.as_ref(), &next, false).unwrap();
         prop_assert_eq!(report.plan_again(), None, "said twice");
     }
     Ok(())
@@ -1304,7 +1302,7 @@ fn what_origin_cannot_say_before_the_press_merges_nothing() {
                 sh(&work, &["remote", "set-url", "origin", t.path().join("gone.git").to_str().unwrap()]);
             }
             let was = (heads(&origin), heads(&work), forge.writes());
-            let report = run(&git, forge.as_ref(), &p).unwrap();
+            let report = run_as(&git, forge.as_ref(), &p, false).unwrap();
             let stop = report.stopped.as_ref().expect("it stops");
             assert!(forge.merges().is_empty(), "{host:?} {carried} {apart}: {report:?}");
             assert_eq!((heads(&origin), heads(&work), forge.writes()), was, "{host:?}: {report:?}");
@@ -1348,12 +1346,12 @@ fn a_teammates_commit_above_stays(
         forge.before_next(call, 1, move || {
             *seen.lock().unwrap() = Some(mates_commit(&origin, &branch, "a teammate's commit", &[]));
         });
-        let ran = run(&git, forge.as_ref(), &p).unwrap();
+        let ran = run_as(&git, forge.as_ref(), &p, false).unwrap();
         sync_after(&git, forge.as_ref(), &ran, &after.agreed).unwrap();
         theirs = made.lock().unwrap().clone();
     } else {
         let here = heads(&work);
-        let ran = run(&git, forge.as_ref(), &p).unwrap();
+        let ran = run_as(&git, forge.as_ref(), &p, false).unwrap();
         prop_assert_eq!(p.landed(&ran), p.steps.len(), "{:?}", &ran);
         let synced = sync_after(&git, forge.as_ref(), &ran, &after.agreed).unwrap();
         for b in names[p.steps.len()..].iter() {
@@ -1436,7 +1434,7 @@ fn no_merge_closes_another(
         ));
         murdock_core::flow::Report::ok(Vec::new())
     } else {
-        run(&git, forge.as_ref(), &p).unwrap()
+        run_as(&git, forge.as_ref(), &p, false).unwrap()
     };
     prop_assert!(ran.stopped.is_none(), "{:?}", ran);
     sync_after(&git, forge.as_ref(), &ran, &after.agreed).unwrap();

@@ -234,7 +234,7 @@ checkout synced to what the card showed. A refusal is said, with everything that
 closed. The command says to run `sync` once the host shows it merged.
 
 The repository remembers it too (`merges-asked.json` beside the undo records). A second press, from any
-window, the phone or the command, reads the host before its first write (`stack::merge::run` and `one`).
+window, the phone or the command, reads the host before its first write (`stack::merge::run_as` and `one`).
 While the host still shows the pull request open at the commit that was asked for, it says the same
 sentence and writes nothing: no request, no push. A run that waited for a build looks there again before it goes on, as
 it let others work meanwhile. It goes on once the host shows the merge made or

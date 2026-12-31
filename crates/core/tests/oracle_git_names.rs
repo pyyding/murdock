@@ -322,7 +322,7 @@ fn run(names: &[String; 2], files: &[(String, There)], tags: &[String]) -> Seen<
 
     // Writes: both pushed, then trunk moves and the two are put back on it.
     for (n, who) in [(a, "A"), (b, "B")] {
-        seen.got(format!("push {who}"), stack::push_branch(&git, n).map(|_| ()));
+        seen.got(format!("push {who}"), support::push_branch(&git, n).map(|_| ()));
         seen.note(format!("pushed_from_here {who}"), {
             let tip = git.rev_parse(n).unwrap_or_default();
             git.was_at(n, &tip) && git.pushed_from_here(n, &tip)
@@ -347,10 +347,10 @@ fn run(names: &[String; 2], files: &[(String, There)], tags: &[String]) -> Seen<
 
     seen.got("checkout main", git.checkout("main"));
     commit(&work, "trunk.txt", "moved\n", "trunk: moved");
-    seen.got("restack", stack::restack(&git, a).map(|r| matches!(r, stack::Restacked::Done(_))));
+    seen.got("restack", support::restack(&git, a).map(|r| matches!(r, stack::Restacked::Done(_))));
     seen.refs("restacked", &work);
     for (n, who) in [(a, "A"), (b, "B")] {
-        seen.got(format!("push {who} again"), stack::push_branch(&git, n).map(|_| ()));
+        seen.got(format!("push {who} again"), support::push_branch(&git, n).map(|_| ()));
     }
     seen.refs("pushed again, there", &origin);
 

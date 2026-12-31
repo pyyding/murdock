@@ -27,7 +27,7 @@
 //! landed by squash or by fast-forward, with a clash, with trunk ahead and with builds or without; at any call to the
 //! host a commit of mine, a teammate's push, commits taken off, a failed build, a stop I ask for, or no answer.
 //! Reference: the branches' trees and tips before the run; the pull requests' titles.
-//! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run`, what
+//! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run_as`, what
 //! Merge stack and `murdock merge --one-commit --yes` do.
 //! Prove it rejects: `the_check_sees_a_lost_tree`.
 //!
@@ -47,10 +47,10 @@ use murdock_core::git::Git;
 use murdock_core::git::journal::Recording;
 use murdock_core::progress::Progress;
 use murdock_core::stack::effect::{Agreed, Effect, There, after_merge, after_plan};
-use murdock_core::stack::merge::{Plan, plan_as, run, sync_after};
+use murdock_core::stack::merge::{Plan, plan_as, run_as, sync_after};
 use murdock_core::stack::state::BranchInfo;
 use murdock_core::stack::store::Tracked;
-use murdock_core::stack::{Store, branch_states, submit_all, sync, sync_after_merge, track};
+use murdock_core::stack::{Store, branch_states, sync, sync_after_merge, track};
 use proptest::prelude::*;
 use support::*;
 
@@ -150,7 +150,7 @@ proptest! {
         if dirty {
             std::fs::write(work.join("shared.txt"), "not committed\n").unwrap();
         }
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         // Uncommitted work under a branch the run restacks on the way stops it before anything
         // lands, rather than partway; anywhere else it is no reason (`stacking-model.md` 31).
         let on = sh(&work, &["symbolic-ref", "--short", "HEAD"]);
@@ -259,7 +259,7 @@ fn a_branch_the_plan_does_not_name_is_not_moved() {
     commit(&mate, "b0.txt", "theirs\n", "mate: and another");
     sh(&mate, &["push", "-q", "origin", "main"]);
     let tip = git_at(&work, &["rev-parse", "b0"]);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert_eq!(report.stopped.as_ref().and_then(|s| s.at.as_deref()), Some("b0"), "{:?}", report.lines());
     assert!(forge.merges().is_empty());
     assert_eq!(git_at(&work, &["rev-parse", "b0"]), tip);
@@ -313,7 +313,7 @@ fn a_file_git_does_not_track_where_a_restack_goes_stops_it_before_anything_lands
         std::fs::write(work.join(file), "mine\n").unwrap();
         let refs = git_at(&work, &["for-each-ref"]);
 
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let stopped = report.stopped.as_ref().expect("it stops");
         assert!(
             stopped.reason.contains(&format!("where {file} is not tracked")),
@@ -351,7 +351,7 @@ fn a_branch_that_joined_after_the_plan_stops_it() {
             store.branches.insert("late".into(), late);
             store.save(&git, "track late").unwrap();
         });
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let stopped = report.stopped.as_ref().expect("it stops");
         let says = match during {
             true => "late is not restacked: it was stacked here after the merge was shown",
@@ -383,7 +383,7 @@ fn a_commit_made_after_the_plan_goes_nowhere() {
             &origin,
             &["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/b1", "refs/heads/c"],
         );
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let stopped = report.stopped.as_ref().expect("it stops");
         let says = match during {
             true => format!(
@@ -415,7 +415,7 @@ fn a_sync_points_one_that_goes_to_what_merged_at_trunk_and_says_so() {
     for theirs in [false, true] {
         let (_t, work, git, forge) = clashing();
         let (_, p) = plans(&git, &forge, "b0");
-        run(&git, &forge, &p).unwrap();
+        run_as(&git, &forge, &p, false).unwrap();
         let mut store = Store::load(&git).unwrap();
         store.branches.get_mut("b1").unwrap().parent = "main".into();
         store.branches.remove("b0");
@@ -455,7 +455,7 @@ fn a_sync_points_one_that_goes_to_what_merged_at_trunk_and_says_so() {
 fn a_sync_names_the_commit_a_pull_request_shows_for_the_first_time() {
     let (_t, work, git, forge) = clashing();
     let (_, p) = plans(&git, &forge, "b0");
-    run(&git, &forge, &p).unwrap();
+    run_as(&git, &forge, &p, false).unwrap();
     sh(&work, &["checkout", "-q", "c"]);
     commit(&work, "mine.txt", "mine\n", "Say what is new");
     let (said, id) = (sync(&git, &forge).unwrap().lines(), forge.pr("c").id);
@@ -505,7 +505,7 @@ fn what_the_plan_did_not_show_stays_here(lands: &str) {
             When::AsTheFirstMerges => forge.before_next("merge", 1, commits),
             When::BeforeTheSync => later = Some(commits),
         }
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         if let Some(commits) = later.filter(|_| git.branch_exists(on)) {
             commits();
         }
@@ -543,7 +543,7 @@ fn a_merged_branch_that_got_a_commit_since_stays_on_origin_and_is_named() {
     let origin = t.path().join("origin.git");
     let (infos, p) = plans(&git, &forge, "b0");
     let after = after_plan(&git, &forge, &infos, &p).unwrap();
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     sh(&origin, &["update-ref", "refs/heads/b0", &sh(&work, &["rev-parse", "b0"])]);
     let made = mates_commit(&origin, "b0", "a teammate's commit", &CARLA);
     let synced = sync_after(&git, &forge, &report, &after.agreed).unwrap();
@@ -564,7 +564,7 @@ fn a_restack_that_was_never_made_is_no_other_commit() {
     let lock = work.join(".git/refs/heads/b1.lock");
     let at = lock.clone();
     forge.before_next("merge", 1, move || std::fs::write(at, "").unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.stopped.is_some() && forge.merges().len() == 1, "{:?}", report.lines());
     assert_eq!(git_at(&work, &["rev-parse", "b1"]), was);
     std::fs::remove_file(lock).unwrap();
@@ -625,7 +625,7 @@ fn a_branch_that_was_never_pushed_stays_here() {
     let (_, p) = plans(&git, &forge, "c");
     let said = p.before_said(&p.steps[1]).unwrap();
     assert_eq!(said, "Before #2 merges: restack own here, and restack and push #2 and #3");
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     let there = sh(&t.path().join("origin.git"), &["for-each-ref", "--format=%(refname)", "refs/heads/own"]);
     assert_eq!(there, "", "{:?}", report.lines());
@@ -793,7 +793,7 @@ fn no_pull_request_goes_to_what_merged(
             _ => forge.before_next(call, nth, here),
         }
     }
-    let ran = run(&git, &*forge, &p);
+    let ran = run_as(&git, &*forge, &p, false);
     forge.forget_failures();
     drop(shown);
     let Ok(ran) = ran else {

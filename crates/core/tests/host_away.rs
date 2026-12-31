@@ -275,7 +275,7 @@ fn nothing_is_decided_on_what_was_read_last() {
         assert!(one.is_err(), "{how}: merged");
         let planned = merge::plan_as(git, forge, &rows, "sent", merge::Commits::Every);
         if let Ok(plan) = planned.as_ref().map_err(|_| ()) {
-            let ran = merge::run(&w.git, forge, plan);
+            let ran = merge::run_as(&w.git, forge, plan, false);
             assert!(ran.is_err() || ran.is_ok_and(|r| r.stopped.is_some()), "{how}: merged the stack");
         }
         for verdict in [Some(Verdict::Approve), Some(Verdict::RequestChanges), None] {

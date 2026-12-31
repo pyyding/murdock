@@ -26,7 +26,7 @@ use std::path::Path;
 
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState, ProviderKind};
-use murdock_core::stack::{PutsBack, fold, plan, submit_all, submit_current_branch, track};
+use murdock_core::stack::{PutsBack, fold, plan, track};
 use proptest::prelude::*;
 use support::*;
 

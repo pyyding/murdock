@@ -134,7 +134,7 @@ proptest! {
                 prop_assert_eq!(said, usize::from(stays), "{:?}", after);
                 let goes = |e: &Effect| matches!(e, Effect::Delete { .. } | Effect::DeleteOnHost { .. });
                 prop_assert_eq!(after.effects.iter().any(goes), !stays, "{:?}", after);
-                let ran = merge::run(&git, &forge, &plan).unwrap();
+                let ran = merge::run_as(&git, &forge, &plan, false).unwrap();
                 prop_assert!(ran.stopped.is_none(), "{:?}", ran);
                 merge::sync_after(&git, &forge, &ran, &after.agreed).unwrap()
             }
@@ -211,7 +211,7 @@ fn a_pull_request_from_a_base_opens_without_deleting_it() {
         forge.decline(forge.list_open_prs().unwrap()[0].id, None).unwrap();
         sh(&work, &["checkout", "-q", "develop"]);
         let asks = asks_nobody(&git);
-        murdock_core::stack::submit_current_branch(&git, &forge, Some("main"), false, &asks).unwrap();
+        submit_current_branch(&git, &forge, Some("main"), false, &asks).unwrap();
         assert_eq!(forge.list_open_prs().unwrap().len(), 1);
         assert_eq!(forge.told_stay().contains(&"develop".to_string()), stays, "{life:?}");
     }

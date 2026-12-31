@@ -171,7 +171,7 @@ fn does_as_told(work: &Path, git: &journal::Recording, said: &str) {
         let words: Vec<&str> = told.split(' ').skip(1).collect();
         match words[..] {
             ["restack", b] => {
-                let done = stack::restack(git, b).unwrap();
+                let done = restack(git, b).unwrap();
                 assert!(matches!(done, Restacked::Done(_)), "{told}: {done:?}");
             }
             _ => drop(sh(work, &words)),
@@ -231,7 +231,7 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
     let host = FakeForge::new(c.host);
     for (i, (b, on)) in [("a", "main"), ("b", "a"), ("x", "main")].into_iter().enumerate() {
         if c.on_origin[i] {
-            stack::push_branch(&git, b).unwrap();
+            push_branch(&git, b).unwrap();
         }
         if c.press == Press::PushNew && b == "a" {
             continue;
@@ -260,7 +260,7 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
             sh(&work, &["update-ref", &format!("refs/heads/{b}"), &more]);
         }
         // `b` sits on `a` as it is now.
-        stack::restack(&git, "a").unwrap();
+        restack(&git, "a").unwrap();
     }
     let of = ALL[c.of];
     // Shown before any of it, and agreed to after: the plan asks origin too, and this law is of the press.
@@ -307,7 +307,7 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
         }
     };
     let press = |git: &journal::Recording| match c.press {
-        Press::Restack => stack::update(git, &host, "a").map(|r| r.stopped.map(|s| s.reason)),
+        Press::Restack => update(git, &host, "a").map(|r| r.stopped.map(|s| s.reason)),
         Press::RestackHere => {
             stack::restack_seen(git, Some(&host), "a", &Pin::of(git, "a", None)?).map(|(r, _)| match r {
                 Restacked::Done(_) => None,
@@ -316,14 +316,13 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
                 other => Some(format!("{other:?}")),
             })
         }
-        Press::Push => stack::submit_up_to(git, &host, "b", false, &asks_nobody(git))
-            .map(|r| r.stopped.map(|s| s.reason)),
+        Press::Push => {
+            submit_up_to(git, &host, "b", false, &asks_nobody(git)).map(|r| r.stopped.map(|s| s.reason))
+        }
         Press::PushNew => stack::submit_stack(git, &host, "b", false, &asks_nobody(git))
             .map(|r| r.stopped.map(|s| s.reason)),
-        Press::PushAll => {
-            stack::submit_all(git, &host, &asks_nobody(git)).map(|r| r.stopped.map(|s| s.reason))
-        }
-        Press::PushOne => stack::push_branch(git, "b").map(|_| None),
+        Press::PushAll => submit_all(git, &host, &asks_nobody(git)).map(|r| r.stopped.map(|s| s.reason)),
+        Press::PushOne => push_branch(git, "b").map(|_| None),
         Press::Fold => {
             let shown = shown.as_ref().expect("a fold was planned");
             fold::run(git, &host, shown, None).map(|r| r.stopped.map(|s| s.reason))
@@ -397,11 +396,11 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
             if goes {
                 // It stays here, and what was told brings it level with both on it.
                 prop_assert_eq!(sh(&work, &["log", "-1", "--format=%s", "a", "--"]), "a later one");
-                prop_assert!(stack::push_branch(&git, "a").is_err(), "a push takes the fold back");
+                prop_assert!(push_branch(&git, "a").is_err(), "a push takes the fold back");
                 does_as_told(&work, &git, &said.clone().unwrap());
                 prop_assert_eq!(sh(&work, &["log", "-1", "--format=%s", "a", "--"]), "a later one");
                 prop_assert_eq!(&sh(&work, &["rev-parse", "a^"]), &there["a"]);
-                stack::push_branch(&git, "a").unwrap();
+                push_branch(&git, "a").unwrap();
             } else {
                 prop_assert_eq!(there.get("a"), after.get("a"), "a is not on origin as it is here");
             }

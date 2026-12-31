@@ -19,7 +19,7 @@ mod support;
 
 use std::path::Path;
 
-use murdock_core::stack::{RewritesShared, Store, Yes, push_branch_with, push_over_rewriting, track};
+use murdock_core::stack::{RewritesShared, Store, Yes, push_branch_with, track};
 use proptest::prelude::*;
 use support::*;
 

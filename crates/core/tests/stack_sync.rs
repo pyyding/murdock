@@ -6,13 +6,9 @@ use murdock_core::flow::Next;
 use murdock_core::forge::cache::Cached;
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, MergeRequest, PrState, ProviderKind};
+use murdock_core::stack::{Action, BranchState, PutsBack, branch_states, plan, tidy};
 use murdock_core::stack::{
-    Action, BranchState, PutsBack, branch_states, plan, push_branch, push_over, restack, submit_up_to, tidy,
-    update,
-};
-use murdock_core::stack::{
-    Store, dismiss_offer, retire_worktree, submit_all, submit_current_branch, sync, sync_after_merge,
-    sync_agreed, tidy_agreed, track, untrack,
+    Store, dismiss_offer, retire_worktree, sync, sync_after_merge, sync_agreed, tidy_agreed, track, untrack,
 };
 
 mod support;
@@ -232,6 +228,24 @@ fn sync_carries_on_when_trunk_has_commits_of_its_own() {
     assert!(!git.branch_exists("feat-a"));
     assert!(Store::load(&git).unwrap().get("feat-a").is_none());
     assert_eq!(sh(&work, &["log", "-1", "--format=%s", "main"]), "on trunk");
+}
+
+/// A teammate put the one on it onto trunk by itself, and it merged so: nothing of what was under it landed.
+#[test]
+fn a_pull_request_whose_child_was_put_on_trunk_is_not_closed_as_landed() {
+    let (t, work, git, forge) = pushed(ProviderKind::Bitbucket);
+    let origin = t.path().join("origin.git");
+    forge.moves_refs(&origin);
+    let hers = clone_at(&origin, "hers", "feat-b");
+    sh(&hers, &["rebase", "-q", "--onto", "origin/main", "HEAD^"]);
+    sh(&hers, &["push", "-q", "-f"]);
+    forge.set_destination("feat-b", "main");
+    merges(&origin, &forge, "feat-b");
+
+    let report = sync(&git, &forge).unwrap();
+    assert!(report.asks.is_empty(), "{report:?}");
+    assert_eq!(forge.pr("feat-a").state, PrState::Open);
+    assert!(tips(&work).contains_key("feat-a"));
 }
 
 /// It landed nowhere, so its commits stay on it and on what sits on it, here and on origin.

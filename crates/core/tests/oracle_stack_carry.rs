@@ -26,7 +26,7 @@
 //! pushes); a teammate's commit on trunk before the plan (behind); one landed on trunk after a merge;
 //! one pushed to a branch of the stack after a merge.
 //! Reference: the trees of the commits the fake CI ran and passed on, and of the heads merged.
-//! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run`.
+//! Production path: `stack::merge::plan_as(.., Commits::One)` then `stack::merge::run_as`.
 //! Prove it rejects: `the_check_sees_a_tree_nobody_built`.
 //!
 //! And: a merge whose builds are carried or awaited, with the cast of `world/` about, passes both of its judges, and so does the
@@ -46,8 +46,8 @@ use murdock_core::forge::{
     BuildState, Forge, MergeRequest, MergeStrategy, PrState, ProviderKind, build_summary,
 };
 use murdock_core::git::Git;
-use murdock_core::stack::merge::{Carry, Plan, one, plan_as, run};
-use murdock_core::stack::{submit_all, track};
+use murdock_core::stack::merge::{Carry, Plan, one, plan_as, run_as};
+use murdock_core::stack::track;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use support::*;
@@ -346,7 +346,7 @@ fn law(c: &Case) -> Result<(), TestCaseError> {
     if let Some(n) = ci_down {
         forge.fail_next("builds", n, "CI is down");
     }
-    let report = run(&git, &*forge, &p).unwrap();
+    let report = run_as(&git, &*forge, &p, false).unwrap();
     let down = ci_down.is_some() && report.stopped.as_ref().is_some_and(|s| s.reason.contains("CI is down"));
     // What the report says merged is what the host merged.
     prop_assert_eq!(p.landed(&report), forge.merges().len(), "{:?}", report.lines());
@@ -488,7 +488,7 @@ fn a_stack_behind_trunk_that_cannot_be_restacked_stops_before_anything_lands() {
     assert!(p.steps.is_empty(), "{:?}", p.steps);
     assert_eq!(p.stop.as_ref().map(|s| s.branch.as_str()), Some("b0"), "{:?}", p.stop);
     assert_eq!(p.waiting.iter().map(|w| w.branch.as_str()).collect::<Vec<_>>(), ["b1"]);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.lines().is_empty(), "{:?}", report.lines());
     assert!(forge.merges().is_empty());
 }
@@ -501,7 +501,7 @@ fn an_up_to_date_stack_merges_without_building() {
     forge.require("builds");
     let before = forge.ran().len();
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     assert_eq!(forge.merges().len(), 4);
     assert_eq!(forge.ran().len(), before, "nothing built again: {:?}", report.lines());
@@ -519,7 +519,7 @@ fn the_name_of_a_carried_build_has_no_chart() {
     forge.require("builds");
     forge.name_builds("```mermaid\nqz --> qz\n```\n");
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     let said: Vec<String> = forge.posted().into_values().flatten().map(|b| b.name).collect();
     assert!(
@@ -542,7 +542,7 @@ fn a_stack_behind_trunk_builds_once() {
         p.before_said(&p.steps[0]).unwrap(),
         "Before #1 merges: restack and push #1, #2 and #3, then wait for their builds, once"
     );
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     assert_eq!(forge.ran().len() - before, 3, "one round, the whole stack: {:?}", report.lines());
     assert_eq!(forge.posted().len(), 2, "{:?}", report.lines());
@@ -569,7 +569,7 @@ fn a_commit_on_trunk_here_never_goes_up_with_the_first_round() {
         } else {
             commits()
         }
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let blob = git_at(&work, &["rev-parse", "main:secret.txt"]);
         let there = git_at(&t.path().join("origin.git"), &["cat-file", "-t", &blob]);
         assert_ne!(there, "blob", "it went to origin, during {during}: {:?}", report.lines());
@@ -600,7 +600,7 @@ fn pushed_again()
 #[test]
 fn a_pass_of_the_commit_before_is_not_carried() {
     let (_t, _work, git, forge, p) = pushed_again();
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.stopped.is_none(), "{:?}", report.lines());
     let landed = forge.pr("b1").source_commit.unwrap();
     assert!(forge.passed().contains(&landed), "{landed} merged and never built: {:?}", report.lines());
@@ -616,7 +616,7 @@ fn a_pass_that_is_gone_by_the_press_is_not_carried() {
     assert!(p.carry.carries());
     let last = p.steps.last().unwrap();
     forge.build_ran_again(&last.tip, BuildState::Failed);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     let from = format!("files unchanged from {}", murdock_core::git::twelve(&last.tip));
     assert!(!report.lines().iter().any(|l| l.contains(&from)), "{:?}", report.lines());
 }
@@ -650,7 +650,7 @@ fn a_merge_asked_for_while_the_run_waits_is_not_asked_for_again() {
         let next = host.clone();
         host.before_next("builds", 1, move || merge_elsewhere(next, work));
     });
-    let report = run(&git, &*forge, &p).unwrap();
+    let report = run_as(&git, &*forge, &p, false).unwrap();
     // The bottom one's, and the one from elsewhere.
     assert_eq!(forge.calls("merge"), 2, "asked for again: {:?}", report.lines());
     assert!(report.asked().is_some(), "it waits for the first: {:?}", report.lines());
@@ -665,7 +665,7 @@ fn trunk_moving_between_merges_builds_what_is_restacked_onto_it() {
     forge.push_after_merge(1, "main", "t.txt");
     let before = forge.ran().len();
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     // One round of two side by side: b1 and b2 on the new trunk. b2, restacked again after b1 merges,
     // has the files its round passed on, so it carries that build.
@@ -683,7 +683,7 @@ fn ci_that_cannot_be_read_never_builds_green_files_again() {
         forge.push_after_merge(1, "main", "t.txt");
         let p = planned(&git, &forge, names.last().unwrap());
         let before = forge.calls("builds");
-        assert!(!run(&git, &forge, &p).unwrap().is_partial());
+        assert!(!run_as(&git, &forge, &p, false).unwrap().is_partial());
         forge.calls("builds") - before
     };
     for n in 1..=reads {
@@ -692,7 +692,7 @@ fn ci_that_cannot_be_read_never_builds_green_files_again() {
         forge.push_after_merge(1, "main", "t.txt");
         let p = planned(&git, &forge, names.last().unwrap());
         forge.fail_next("builds", n, "CI is down");
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         if report.is_partial() {
             let stopped = report.stopped.as_ref().unwrap();
             assert!(stopped.reason.contains("CI is down"), "read {n}: {:?}", report.lines());
@@ -711,7 +711,7 @@ fn trunk_moving_under_a_pull_request_that_does_not_clash_restacks_and_builds_it(
     forge.require("builds");
     forge.push_after_merge(2, "main", "t2.txt");
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     let said = report.lines().iter().any(|l| l.starts_with("#3: main had commits the stack did not"));
     assert!(said, "{:?}", report.lines());
@@ -731,7 +731,7 @@ fn a_push_to_a_branch_between_merges_stops_it() {
     // head this run pushed for it is the one that has to still be there.
     forge.push_after_merge(2, "b2", "h.txt");
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     let stopped = report.stopped.as_ref().expect("it stops");
     assert_eq!(stopped.at.as_deref(), Some("b2"));
     assert_eq!(stopped.reason, "#3: Mate pushed to it meanwhile; look at it and Merge again");
@@ -756,7 +756,7 @@ fn a_push_as_a_carried_pull_request_merges_is_told() {
         sh(&at, &["push", "-q", "origin", "b1"]);
     });
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     let stopped = report.stopped.as_ref().expect("it stops");
     assert_eq!((stopped.at.as_deref(), &*stopped.reason), (Some("b1"), "Carla Mendes pushed to it"));
     assert_eq!(forge.merges().len(), 1, "{:?}", report.lines());
@@ -789,7 +789,7 @@ fn what_is_taken_off_a_branch_while_a_stack_merges_stays_off() {
             takes_off(&there, of)
         });
         let p = planned(&git, &forge, "b2");
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let there = git_at(&origin, &["log", "--format=%s", of]);
         let why = report.stopped.as_ref().map(|s| s.reason.clone()).unwrap_or_default();
         assert!(why.contains(&format!("off origin/{of}")) && !why.contains("edits lines"), "{of}: {why:?}");
@@ -808,7 +808,7 @@ fn a_status_the_host_refuses_builds_instead() {
     forge.fail_next("set_build_status", 2, "403 Forbidden");
     let before = forge.ran().len();
     let p = planned(&git, &forge, names.last().unwrap());
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     assert!(
         report.lines().iter().any(|l| l.contains("could not be said on the new commit")),
@@ -844,7 +844,7 @@ fn unread_merge_checks_build_again() {
     let p = planned(&git, &forge, names.last().unwrap());
     assert!(matches!(p.carry, Carry::Cannot(_)), "{:?}", p.carry);
     let before = forge.ran().len();
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{:?}", report.lines());
     assert_eq!(forge.ran().len() - before, 1);
 }
@@ -863,7 +863,7 @@ fn a_run_that_carries_nothing_waits_for_no_build_of_what_it_does_not_move() {
     assert_eq!(p.unbuilt_said().unwrap(), "#2: No build yet for the newest commit, 3 minutes after the push");
     assert!(!p.carry.carries() && !p.steps[1].builds.is_empty(), "{:?}", p.carry);
     let begun = std::time::Instant::now();
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.stopped.is_none() && forge.merges().len() == 2, "{:?}", report.lines());
     assert!(begun.elapsed() < std::time::Duration::from_secs(60));
 }
@@ -936,7 +936,7 @@ fn a_merge_not_known_yet_leaves_the_branch_that_skips_ci_as_it_was_asked() {
     forge.before_next("merge", 2, move || {
         *seen.lock().unwrap() = Some((heads(&there), heads(&here)));
     });
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.asked().is_some(), "{report:?}");
     assert_eq!(*when_asked.lock().unwrap(), Some((heads(&origin), heads(&work))), "{:?}", report.lines());
     let asked = git_at(&origin, &["log", "-1", "--format=%B", "refs/heads/b1"]);
@@ -956,7 +956,7 @@ fn a_head_left_skipping_ci_by_a_kill_is_built_and_merged_by_the_next_press() {
     let p = planned();
     assert!(p.carry.carries(), "{:?}", p.carry);
     forge.before_next("set_build_status", 1, || std::panic::resume_unwind(Box::new("killed")));
-    let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&git, &forge, &p)));
+    let killed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_as(&git, &forge, &p, false)));
     assert!(killed.is_err(), "the run reaches the status of b1");
     let says = |b: &str| git_at(&origin, &["log", "-1", "--format=%B", &format!("refs/heads/{b}")]);
     assert!(says("b1").contains("[skip ci]"), "{}", says("b1"));
@@ -973,7 +973,7 @@ fn a_head_left_skipping_ci_by_a_kill_is_built_and_merged_by_the_next_press() {
     assert_eq!(next.steps.first().map(|s| s.branch.as_str()), Some("b1"), "{:?}", next.stop);
     let note = next.note.clone().unwrap_or_default();
     assert!(note.contains("head skips CI and has no build: it is pushed again, and builds"), "{note}");
-    let report = run(&git, &forge, &next).unwrap();
+    let report = run_as(&git, &forge, &next, false).unwrap();
     assert!(report.stopped.is_none(), "{:?}", report.lines());
     assert!(names.iter().all(|b| forge.pr(b).state == PrState::Merged), "{:?}", report.lines());
     let ran = forge.ran();

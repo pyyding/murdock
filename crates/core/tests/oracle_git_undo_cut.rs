@@ -109,7 +109,7 @@ fn any_cmd() -> impl Strategy<Value = Cmd> {
 fn act(git: &Recording, c: Cmd) -> Result<()> {
     let host = FakeForge::new(ProviderKind::Bitbucket);
     match c {
-        Cmd::Restack(i) => stack::restack(git, NAMES[i]).map(drop),
+        Cmd::Restack(i) => restack(git, NAMES[i]).map(drop),
         Cmd::Create => {
             let staged = git.staged_files()? > 0;
             stack::hop::create(git, "n", staged.then_some("made")).map(drop)
@@ -120,7 +120,7 @@ fn act(git: &Recording, c: Cmd) -> Result<()> {
             stack::rename::run(git, None, &plan, false).map(drop)
         }
         Cmd::Untrack(i) => stack::untrack(git, NAMES[i]),
-        Cmd::Push(i) => stack::push_branch(git, NAMES[i]).map(drop),
+        Cmd::Push(i) => push_branch(git, NAMES[i]).map(drop),
         Cmd::Pull => stack::pull_remote(git, "p").map(drop),
         Cmd::CleanUp => stack::clean_up(git, &host, &["m".into(), "c".into()]).map(drop),
         Cmd::Fold(i) => {
@@ -128,14 +128,14 @@ fn act(git: &Recording, c: Cmd) -> Result<()> {
             stack::fold::run(git, &host, &plan, None).map(drop)
         }
         Cmd::Switch(i) => stack::hop::go(git, NAMES[i]),
-        Cmd::Trunk => git.fast_forward_branch("origin", "main"),
+        Cmd::Trunk => stack::pull_trunk(git, "main"),
         Cmd::Sync => stack::sync(git, &host).map(drop),
         Cmd::Track(i) => stack::track(git, NAMES[i], "main").map(drop),
         Cmd::Strike => {
             let diff = git.diff_range("HEAD~1", "HEAD")?;
             let picks: Vec<Pick> =
                 diff.files.iter().map(|f| Pick { path: f.path.clone(), new_no: 1 }).collect();
-            git.apply_and_amend(&delete_patch(&diff, &picks)?).map(drop)
+            amend_here(git, &delete_patch(&diff, &picks)?).map(drop)
         }
     }
 }
@@ -1309,7 +1309,7 @@ fn strike_cut_before(step: usize) -> World {
     let strike = |git: &Recording| {
         let diff = git.diff_range("HEAD~1", "HEAD")?;
         let picks = [2, 3, 5].map(|new_no| Pick { path: "src.rs".into(), new_no });
-        git.apply_and_amend(&delete_patch(&diff, &picks)?).map(drop)
+        amend_here(git, &delete_patch(&diff, &picks)?).map(drop)
     };
     let run = || journal::recorded(&w.git(), By::Command, "a strike", strike).map(drop);
     let kept = w.kept();

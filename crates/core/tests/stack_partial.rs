@@ -7,11 +7,8 @@
 use murdock_core::flow::Next;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{PrState, ProviderKind};
-use murdock_core::stack::merge::{plan, run};
-use murdock_core::stack::{
-    BranchState, Store, Submitted, resubmit, said::push_sentence, submit_all, submit_current_branch, sync,
-    update,
-};
+use murdock_core::stack::merge::{plan, run_as};
+use murdock_core::stack::{BranchState, Store, Submitted, resubmit, said::push_sentence, sync};
 
 mod support;
 use support::*;
@@ -125,7 +122,7 @@ fn a_stack_merge_the_host_stops_at_the_second_names_the_first_and_the_rest_lands
 
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
     assert_eq!(p.steps.len(), 3);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert_eq!(p.landed(&report), 1, "one merged before the refusal: {report:?}");
     assert!(report[0].starts_with("merged #1 feat-a → main"), "{report:?}");
     assert_eq!(report[1..], ["#2 feat-b: destination feat-a → main"], "what it moved on the host is said");
@@ -145,7 +142,7 @@ fn a_stack_merge_the_host_stops_at_the_second_names_the_first_and_the_rest_lands
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
     let steps: Vec<(&str, &str)> = p.steps.iter().map(|s| (s.branch.as_str(), s.onto.as_str())).collect();
     assert_eq!(steps, [("feat-b", "main"), ("feat-c", "feat-b")], "stop: {:?}", p.stop);
-    let again = run(&git, &forge, &p).unwrap();
+    let again = run_as(&git, &forge, &p, false).unwrap();
     assert!(!again.is_partial(), "{again:?}");
     assert_eq!(p.landed(&again), 2);
     for b in ["feat-a", "feat-b", "feat-c"] {
@@ -178,7 +175,7 @@ fn a_commit_on_a_branch_of_no_pull_request_is_found_too() {
     two_level(&work, &git);
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     for b in ["feat-a", "feat-b"] {
-        murdock_core::stack::push_branch(&git, b).unwrap();
+        push_branch(&git, b).unwrap();
     }
     sh(&work, &["checkout", "-q", "main"]);
     let plan = fold::plan(&git, &forge, "feat-b").unwrap();

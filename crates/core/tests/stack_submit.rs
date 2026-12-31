@@ -11,12 +11,11 @@ use murdock_core::forge::{Forge, PrState, ProviderKind, stack_order};
 use murdock_core::git::Git;
 use murdock_core::git::journal::{self, By, Recording};
 use murdock_core::stack::{
-    Action, BranchState, PrField, branch_states, fold, local_prs, offers, plan, pr_text, pull_remote,
-    push_branch, push_over, rename, resubmit, set_pr_text, submit_all, submit_local, sync, untrack,
+    Action, BranchState, PrField, branch_states, fold, local_prs, offers, plan, pr_text, pull_remote, rename,
+    resubmit, set_pr_text, submit_local, sync, untrack,
 };
 use murdock_core::stack::{
-    Restacked, Store, Submitted, Yes, push_over_seen, restack, said::push_sentence, submit_current_branch,
-    submit_stack, track,
+    Restacked, Store, Submitted, Yes, push_over_seen, said::push_sentence, submit_stack, track,
 };
 
 mod support;
@@ -582,14 +581,14 @@ fn trunk_is_judged_against_what_origin_holds_now_not_a_stale_tracking_ref() {
     commit(&other, "t.txt", "theirs\n", "theirs");
     sh(&other, &["push", "-q", "origin", "main"]);
     commit(&work, "m.txt", "mine\n", "mine");
-    let err = murdock_core::stack::push_branch(&git, "main").unwrap_err();
+    let err = push_branch(&git, "main").unwrap_err();
     assert!(err.downcast_ref::<murdock_core::stack::RewritesShared>().is_some(), "{err:#}");
 
     sh(&other, &["push", "-q", "--force", "origin", &format!("{start}:main")]);
     sh(&work, &["reset", "-q", "--hard", &start]);
     sh(&work, &["update-ref", "refs/remotes/origin/main", &sh(&other, &["rev-parse", "main"])]);
     commit(&work, "m.txt", "mine\n", "mine");
-    murdock_core::stack::push_branch(&git, "main").unwrap();
+    push_branch(&git, "main").unwrap();
     assert_eq!(sh(&work, &["rev-parse", "origin/main"]), sh(&work, &["rev-parse", "main"]));
 }
 
@@ -1262,7 +1261,7 @@ fn my_own_push_from_a_terminal_then_an_amend_is_a_force_push_not_a_pull() {
 
     // And the push goes through: the lease on Murdock's stale record is refused, and the retry
     // forces over what this branch itself once was.
-    murdock_core::stack::push_branch(&git, "feat-b").unwrap();
+    push_branch(&git, "feat-b").unwrap();
     sh(&work, &["fetch", "-q", "origin"]);
     assert_eq!(git.rev_parse("origin/feat-b").unwrap(), git.rev_parse("feat-b").unwrap());
 }
@@ -1283,7 +1282,7 @@ fn a_push_from_a_detached_head_of_this_repository_then_an_amend_is_a_force_push(
 
     let state = states(&git, &forge).into_iter().find(|x| x.0 == "feat-b").unwrap().2;
     assert!(matches!(state, BranchState::Unpushed { .. }), "{state:?}");
-    murdock_core::stack::push_branch(&git, "feat-b").unwrap();
+    push_branch(&git, "feat-b").unwrap();
     sh(&work, &["fetch", "-q", "origin"]);
     assert_eq!(git.rev_parse("origin/feat-b").unwrap(), git.rev_parse("feat-b").unwrap());
 }

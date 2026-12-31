@@ -27,7 +27,7 @@ mod support;
 use std::path::Path;
 
 use murdock_core::git::journal::{self, By};
-use murdock_core::stack::{PutsBack, Store, Take, plan, pull_remote, push_branch, track};
+use murdock_core::stack::{PutsBack, Store, Take, plan, pull_remote, track};
 use proptest::prelude::*;
 use support::*;
 

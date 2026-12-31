@@ -32,7 +32,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::stack::deed::Act as Asked;
-use murdock_core::stack::{Store, decline, plan, submit_stack, sync, tidy, track, track_known, update};
+use murdock_core::stack::{Store, decline, plan, submit_stack, sync, tidy, track, track_known};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use support::*;

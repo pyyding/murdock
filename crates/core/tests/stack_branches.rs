@@ -13,7 +13,7 @@ use support::*;
 #[test]
 fn a_repository_with_long_ids_is_pushed_restacked_and_undone() {
     use murdock_core::git::journal::{self, By};
-    use murdock_core::stack::{push_branch, restack};
+
     let t = tempfile::tempdir().unwrap();
     let (origin, work) = (t.path().join("origin.git"), t.path().join("work"));
     for (at, bare) in [(&origin, "--bare"), (&work, "--quiet")] {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::progress::{CHECKING, Progress, State};
-use murdock_core::stack::{plan, submit_local, update};
+use murdock_core::stack::{plan, submit_local};
 
 mod support;
 use support::*;

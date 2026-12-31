@@ -27,8 +27,8 @@ use murdock_core::forge::rules::Merge;
 use murdock_core::forge::unbuilt::{self, Newest, Told, Unbuilt};
 use murdock_core::forge::{BuildState, Forge, MergeRequest, MergeStrategy, ProviderKind, RanOn};
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::merge::{Plan, one, plan_as, run};
-use murdock_core::stack::{restack, submit_all, track};
+use murdock_core::stack::merge::{Plan, one, plan_as, run_as};
+use murdock_core::stack::track;
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use support::*;
@@ -268,7 +268,7 @@ fn judged(there: &Case, c: &Case) -> Result<(), TestCaseError> {
 
     // One yes merges all it names, waiting for nothing.
     let begun = std::time::Instant::now();
-    let report = run(&w.git, &w.forge, &p).unwrap();
+    let report = run_as(&w.git, &w.forge, &p, false).unwrap();
     let merged = if lands == 0 {
         0
     } else if p.one_request {
@@ -346,7 +346,7 @@ fn a_build_that_began_since_the_yes_stops_the_merge() {
         let p = planned(&w, &c);
         assert_eq!(p.unbuilt_said().unwrap(), format!("#2: {SOON}, 3 minutes after the push"));
         w.forge.builds_start_late(0);
-        let report = run(&w.git, &w.forge, &p).unwrap();
+        let report = run_as(&w.git, &w.forge, &p, false).unwrap();
         let why = report.plan_again().unwrap_or_default();
         assert!(why.contains("#2's newest commit began meanwhile: 1 build running"), "{host:?}: {report:?}");
         assert!(w.forge.merges().is_empty());
@@ -361,7 +361,7 @@ fn builds_that_cannot_be_read_since_the_yes_stop_the_merge() {
     let p = planned(&w, &c);
     assert!(p.unbuilt_said().is_some());
     (1..=2).for_each(|n| w.forge.fail_next("builds", n, "503 Service Unavailable"));
-    let report = run(&w.git, &w.forge, &p).unwrap();
+    let report = run_as(&w.git, &w.forge, &p, false).unwrap();
     assert!(report.plan_again().unwrap_or_default().contains("could not be read"), "{report:?}");
     assert!(w.forge.merges().is_empty());
 }

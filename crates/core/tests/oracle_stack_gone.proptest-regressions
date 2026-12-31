@@ -19,3 +19,4 @@ cc 4f66e40876abf6fd86a46c2f3be124d8ff00e7fd38ca1889a29e01d69366ca76 # somebody d
 cc 8b8cdb5a1345d61061a94a4452544836c7dd241eac46a44f3c380da95ff23ea9 # one that merged with commits that are not here was offered for a new pull request
 cc 674819b2e791312a9c1591bde1c454031a7e8ad228f0a21c776f68735af6ee84 # my commit was pushed away before the merge, and its only copy would go with its branch
 cc fad566d580847463ec6cabc528243f3c1d64b81cc204f5dd2e11ea9702639510 # what sat under a base goes with the clean-up after
+cc 5c516aa0023d63d174c764fd2dca5019176e4c02282f201d5df6eaae9e1c0379 # oracle_stack_gone: a second clean-up says something new, after a retarget on the host

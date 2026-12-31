@@ -117,7 +117,7 @@ fn check(c: Case, others: &Cast) -> Judged {
     let was = (at("main"), follows(c).map(|_| at("test")));
     scene.now(When::BeforePress);
     let (ran, synced) = scene.during(|| {
-        let ran = merge::run(git, forge, &plan).unwrap();
+        let ran = merge::run_as(git, forge, &plan, false).unwrap();
         scene.now(When::BeforeClean);
         scene.starts();
         let synced = merge::sync_after(git, forge, &ran, &after.agreed).unwrap();

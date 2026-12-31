@@ -7,7 +7,7 @@ use murdock_core::git::fault::{Fate, during};
 use murdock_core::stack::{
     Action, BranchState, Store, branch_states, branch_status, clean_up, clean_up_shown,
     cleanup::{Hold, Why, survey},
-    delete_seen, plan, residue, submit_current_branch, track, untrack,
+    delete_seen, plan, residue, track, untrack,
 };
 
 mod support;
@@ -245,7 +245,7 @@ fn a_commit_made_meanwhile_keeps_the_branch_that_would_go() {
     let (_t, work, git) = repo();
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     two_level(&work, &git);
-    murdock_core::stack::submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+    submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
     forge.set_state("feat-a", PrState::Declined);
     sh(&work, &["checkout", "-q", "main"]);
     let (git_, work_) = (unkept(&work), work.clone());
@@ -431,7 +431,7 @@ fn a_branch_that_got_a_commit_or_a_checkout_as_it_was_deleted_stays() {
         sh(&work, &["checkout", "-q", "-b", "feat"]);
         adds(&work, "f.txt");
         track(&git, "feat", "main").unwrap();
-        murdock_core::stack::submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
+        submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
         sh(&work, &["checkout", "-q", "main"]);
         merges(&t.path().join("origin.git"), &forge, "feat");
         let (at, side) = (work.clone(), t.path().join("side"));

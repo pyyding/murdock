@@ -39,7 +39,7 @@ use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::decline::{self, First, Holds, Picks, goes_on, next, plan, run};
 use murdock_core::stack::deed::Changed;
-use murdock_core::stack::{Store, clean_up, plan as plans, restack, submit_all, track, update};
+use murdock_core::stack::{Store, clean_up, plan as plans, track};
 use proptest::prelude::*;
 use support::*;
 

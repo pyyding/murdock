@@ -4,7 +4,7 @@
 mod support;
 
 use murdock_core::review::edit::{Pick, delete_patch};
-use support::{commit, repo, sh};
+use support::{amend_here, commit, repo, sh};
 
 const WITH_NOTES: &str = "\
 fn main() {
@@ -25,6 +25,7 @@ fn picks(path: &str, nos: &[u32]) -> Vec<Pick> {
     nos.iter().map(|no| Pick { path: path.to_string(), new_no: *no }).collect()
 }
 
+/// Of what is checked out.
 #[test]
 fn the_struck_lines_leave_the_file_and_the_branchs_last_commit_takes_them() {
     let (_tmp, work, git) = repo();
@@ -34,7 +35,7 @@ fn the_struck_lines_leave_the_file_and_the_branchs_last_commit_takes_them() {
 
     let diff = git.diff_range("main", "feat").unwrap();
     let patch = delete_patch(&diff, &picks("src.rs", &[2, 3, 5])).unwrap();
-    git.apply_and_amend(&patch).unwrap();
+    amend_here(&git, &patch).unwrap();
 
     assert_eq!(std::fs::read_to_string(work.join("src.rs")).unwrap(), WITHOUT_NOTES);
     assert_eq!(sh(&work, &["rev-list", "--count", "main..feat"]), before, "amended, not added to");
@@ -69,7 +70,7 @@ fn a_file_that_moved_under_the_reader_fails_and_leaves_the_commit_alone() {
     let patch = delete_patch(&diff, &picks("src.rs", &[2, 3, 5])).unwrap();
     commit(&work, "src.rs", "fn main() {}\n", "rewrite it");
 
-    assert!(git.apply_and_amend(&patch).is_err());
+    assert!(amend_here(&git, &patch).is_err());
     assert_eq!(sh(&work, &["rev-parse", "HEAD^"]), head, "the commit it would have folded into");
     assert_eq!(std::fs::read_to_string(work.join("src.rs")).unwrap(), "fn main() {}\n");
 }
@@ -88,7 +89,7 @@ fn nothing_is_amended_while_something_else_is_staged() {
     std::fs::write(work.join("other.txt"), "y\n").unwrap();
     sh(&work, &["add", "other.txt"]);
 
-    let err = git.apply_and_amend(&patch).unwrap_err().to_string();
+    let err = amend_here(&git, &patch).unwrap_err().to_string();
     assert!(err.contains("staged already"), "{err}");
     assert_eq!(sh(&work, &["rev-parse", "HEAD^"]), head, "and the amend never ran");
     assert_eq!(std::fs::read_to_string(work.join("src.rs")).unwrap(), WITH_NOTES);
@@ -104,7 +105,7 @@ fn an_amend_a_hook_refuses_puts_the_struck_lines_back() {
     let hook = work.join(".git/hooks/pre-commit");
     support::write_program(&hook, "#!/bin/sh\necho no; exit 1\n");
 
-    assert!(git.apply_and_amend(&patch).is_err());
+    assert!(amend_here(&git, &patch).is_err());
     assert_eq!(sh(&work, &["status", "--porcelain"]), "", "the files and the index are the commit's");
     assert_eq!(std::fs::read_to_string(work.join("src.rs")).unwrap(), WITH_NOTES);
 }
@@ -122,7 +123,7 @@ fn a_struck_line_that_ends_in_blanks_is_put_back_with_them() {
         let hook = work.join(".git/hooks/pre-commit");
         support::write_program(&hook, "#!/bin/sh\nexit 1\n");
 
-        assert!(git.apply_and_amend(&patch).is_err());
+        assert!(amend_here(&git, &patch).is_err());
         assert_eq!(std::fs::read_to_string(work.join("src.rs")).unwrap(), notes, "{whitespace}");
         assert_eq!(sh(&work, &["status", "--porcelain"]), "", "{whitespace}");
     }
@@ -144,7 +145,7 @@ fn runs_too_far_apart_to_share_context_still_apply_together() {
     let diff = git.diff_range("main", "feat").unwrap();
     let patch = delete_patch(&diff, &picks("src.rs", &[1, 11])).unwrap();
     assert_eq!(patch.matches("@@ -").count(), 2, "two hunks:\n{patch}");
-    git.apply_and_amend(&patch).unwrap();
+    amend_here(&git, &patch).unwrap();
 
     let left = std::fs::read_to_string(work.join("src.rs")).unwrap();
     assert!(!left.contains("note"), "{left}");
@@ -159,7 +160,7 @@ fn a_line_the_change_did_not_touch_can_go_too() {
 
     let diff = git.diff_range("main", "feat").unwrap();
     let patch = delete_patch(&diff, &picks("src.rs", &[4])).unwrap();
-    git.apply_and_amend(&patch).unwrap();
+    amend_here(&git, &patch).unwrap();
 
     let left = std::fs::read_to_string(work.join("src.rs")).unwrap();
     assert!(!left.contains("println!"), "{left}");

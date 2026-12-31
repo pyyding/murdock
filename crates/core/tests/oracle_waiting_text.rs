@@ -14,7 +14,7 @@ use murdock_core::forge::{Forge, ProviderKind, fake::FakeForge};
 use murdock_core::git::journal::Recording;
 use murdock_core::review::words::{self, Edit, Seen, Wrote};
 use murdock_core::stack::PrField::{self, Description, Title};
-use murdock_core::stack::{plan, push_over, push_over_seen, resubmit, submit_stack, update};
+use murdock_core::stack::{plan, push_over_seen, resubmit, submit_stack};
 use proptest::prelude::*;
 use std::path::Path;
 

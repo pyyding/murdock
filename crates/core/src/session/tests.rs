@@ -69,8 +69,10 @@ fn local_repository_reads_history_diffs_and_drafts_without_credentials() {
     assert!(session.forge.approve(1, "abc").is_err(), "local writes cannot pretend to reach a host");
     assert!(!git.has_origin().unwrap());
     let kept = crate::git::journal::Recording::unkept(git.clone());
-    for refused in [crate::stack::push_branch(&kept, "feature"), crate::stack::push_trunk(&kept, "main", &[])]
-    {
+    for refused in [
+        crate::stack::push_branch_with(&kept, None, "feature", &crate::stack::Yes::default()),
+        crate::stack::push_trunk(&kept, "main", &[]),
+    ] {
         assert_eq!(format!("{:#}", refused.unwrap_err()), crate::git::NO_ORIGIN);
     }
     git.add_origin("git@example.invalid:team/repo.git").unwrap();

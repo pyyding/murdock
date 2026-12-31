@@ -24,8 +24,8 @@ use murdock_core::{
         deed::Deed,
         delete_seen, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
         plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_as, pull_remote, push_chain, push_chains, rename, residue, restack_explain,
-        restack_seen,
+        pr_of, pr_text, pull_as, pull_remote, pull_trunk, push_chain, push_chains, rename, residue,
+        restack_explain, restack_seen,
         said::Landed,
         stack_of, stale_below, stays, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed,
         to_adopt, track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
@@ -326,7 +326,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
             !args.on("--theirs") && !args.on("--dry-run"),
             "{branch} is trunk, which a pull only fast-forwards"
         );
-        git.fast_forward_branch("origin", &branch)?;
+        pull_trunk(git, &branch)?;
         println!("{branch} is up to date with origin");
         return Ok(());
     }
@@ -361,7 +361,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
             return Ok(());
         }
     }
-    println!("{}", pull_as(git, &branch, Take::Theirs, plan.pin.as_ref())?);
+    println!("{}", pull_as(git, &branch, Some(Take::Theirs), plan.pin.as_ref())?);
     Ok(())
 }
 
@@ -374,7 +374,7 @@ fn on_top(git: &Recording, branch: &str, args: &Args) -> Result<()> {
         said.say(format!("  `{CLI} pull {branch} --theirs` gets only theirs"));
     }
     if said.ask(args, &format!("Pull {branch} and keep mine?"))? {
-        println!("{}", pull_as(git, branch, Take::Both, plan.pin.as_ref())?);
+        println!("{}", pull_as(git, branch, Some(Take::Both), plan.pin.as_ref())?);
     }
     Ok(())
 }

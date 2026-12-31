@@ -8,7 +8,7 @@ use murdock_core::forge::fake::opens;
 use murdock_core::forge::{CreatePr, Forge, PrState, ProviderKind};
 use murdock_core::stack::newer;
 use murdock_core::stack::{Action, BranchState, PrField, branch_states, set_pr_text};
-use murdock_core::stack::{Op, Restacked, plan, restack_explain, submit_all, tidy, to_adopt};
+use murdock_core::stack::{Op, Restacked, plan, restack_explain, tidy, to_adopt};
 use murdock_core::stack::{Store, base_of, dismiss_offer, track};
 
 mod support;
@@ -309,7 +309,7 @@ fn a_pull_request_behind_trunk_is_outdated_and_sync_brings_it_level() {
     assert_eq!(info.action(), Some(Action::Sync));
     assert!(!info.behind, "the state says it, so the row does not also say `behind main`");
 
-    murdock_core::stack::update(&git, &forge, "mine").unwrap();
+    update(&git, &forge, "mine").unwrap();
     let info = mine();
     assert_eq!(info.state, BranchState::Open { approved: false, draft: false }, "synced and pushed");
     assert!(!info.behind);
@@ -469,7 +469,7 @@ fn sync_takes_an_untracked_pull_request_onto_its_destination() {
 
     let now = || row(&git, &forge, "theirs-site").unwrap();
     assert_eq!(now().state, BranchState::Outdated { onto: "main".into(), ahead: 0, draft: false, new: None });
-    murdock_core::stack::update(&git, &forge, "theirs-site").unwrap();
+    update(&git, &forge, "theirs-site").unwrap();
     assert!(Store::load(&git).unwrap().is_tracked("theirs-site"));
     assert_eq!(now().state, BranchState::Open { approved: false, draft: false });
 }

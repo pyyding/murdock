@@ -30,6 +30,8 @@ pub struct World {
     pub origin: PathBuf,
     pub git: Recording,
     pub forge: Arc<FakeForge>,
+    /// What a press that shows no plan would have shown ([`press::BY_ITSELF`]).
+    pub read: std::cell::RefCell<Vec<String>>,
 }
 
 impl World {
@@ -38,7 +40,7 @@ impl World {
         let (dir, work, git) = repo();
         let (origin, forge) = (dir.path().join("origin.git"), Arc::new(FakeForge::new(host)));
         forge.moves_refs(&origin);
-        Self { dir, work, origin, git, forge }
+        Self { dir, work, origin, git, forge, read: Default::default() }
     }
 }
 

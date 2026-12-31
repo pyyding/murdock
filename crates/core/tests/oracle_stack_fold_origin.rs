@@ -26,7 +26,7 @@ use std::path::PathBuf;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::{fold, push_branch, restack, submit_all};
+use murdock_core::stack::fold;
 use proptest::prelude::*;
 use support::*;
 

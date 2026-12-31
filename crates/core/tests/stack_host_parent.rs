@@ -7,8 +7,8 @@ use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::{
-    Store, branch_states, decline, fold, merge, plan, rename, resubmit, retarget, submit_all, submit_stack,
-    sync, tidy, track, track_known, update,
+    Store, branch_states, decline, fold, merge, plan, rename, resubmit, retarget, submit_stack, sync, tidy,
+    track, track_known,
 };
 
 mod support;

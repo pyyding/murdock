@@ -38,6 +38,9 @@ const MOVERS: &[&str] = &[
     ".checkout_new(",
     ".point_head_at(",
     ".rename_branch(",
+    ".fast_forward_branch(",
+    ".apply_and_amend(",
+    ".remove_worktree(",
     ".upload(",
     ".put_remote_branch(",
     ".delete_remote_branch(",
@@ -181,6 +184,11 @@ fn an_operation_of_the_stack_is_handed_its_record() {
         ["core/src/stack/rehearse.rs"],
         "run it in `journal::recorded`: only a copy that is thrown away has no record"
     );
+    let all = code();
+    let journal = all.iter().find(|(file, _)| file.ends_with("git/journal.rs")).expect("it is there");
+    let own = journal.1.split_once("\nimpl Recording {").unwrap().1.split("\n}\n").next().unwrap();
+    let own: Vec<&str> = own.split("    pub fn ").skip(1).map(|one| one.split('(').next().unwrap()).collect();
+    assert_eq!(own, ["at", "unkept"], "what is handed one asks the stack to move a branch");
 }
 
 /// The functions of `code` that a caller elsewhere can reach, each with its head and its body.
@@ -210,15 +218,11 @@ fn every_function_that_writes_is_in_the_table_of_operations() {
             let all = entries(&code).filter(|(_, head, body)| writes(head, body));
             found.extend(all.map(|(called, ..)| format!("{of}::{called}")));
         }
-        // What a record is handed to a window or the command line for.
         if file.ends_with("core/src/git/journal.rs") {
-            let own = code.split_once("\nimpl Recording {").unwrap().1.split("\n}\n").next().unwrap();
-            let all = own.split("    pub fn ").skip(1).filter(|one| one.contains("self.0."));
-            found.extend(all.map(|one| format!("git::{}", one.split('(').next().unwrap())));
             found.extend(entries(&code).filter(|e| e.0 == "undo").map(|_| "journal::undo".to_string()));
         }
     }
-    found.retain(|f| !ASKS_PEOPLE.contains(&f.as_str()) && f != "git::at");
+    found.retain(|f| !ASKS_PEOPLE.contains(&f.as_str()));
     let mut table: Vec<&str> = operation::Operation::ALL.iter().flat_map(|o| o.doors()).copied().collect();
     found.sort_unstable();
     table.sort_unstable();

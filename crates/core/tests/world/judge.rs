@@ -215,13 +215,18 @@ impl Scene<'_> {
         let has_more =
             |r: &Report| r.left.iter().any(|l| l.says.contains("merged with commits that are not here"));
         let went = |l: &str| l.ends_with("merged, branch deleted");
-        let (mut was, mut quiet) = (all(), None);
+        // What each sits on is in the record alone.
+        let sits = || {
+            let all = self.store().branches.into_iter().map(|(b, t)| (b, t.parent));
+            all.collect::<std::collections::BTreeMap<_, _>>()
+        };
+        let (mut was, mut sat, mut quiet) = (all(), sits(), None);
         for _ in 0..3 {
             let Some(next) = run("a second clean-up", &mut out) else { return out };
             let more =
                 last.done.iter().any(|l| l.contains("brought up to origin") || l.ends_with("done already"))
                     || (has_more(&last) && !has_more(&next))
-                    || (all() != was
+                    || ((all() != was || sits() != sat)
                         && (last.stopped.is_some()
                             || last.left.iter().any(|l| goes_on.iter().any(|w| l.typed().contains(w)))
                             || next.done.iter().any(|l| l.contains("a new draft"))))
@@ -230,7 +235,7 @@ impl Scene<'_> {
                 quiet = Some(next);
                 break;
             }
-            (last, was) = (next, all());
+            (last, was, sat) = (next, all(), sits());
         }
         let Some(quiet) = quiet else {
             out.push(Found { kind: "a clean-up is never done".into(), detail: last.lines().join("\n") });

@@ -15,7 +15,7 @@ mod support;
 
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, ProviderKind};
-use murdock_core::stack::{Store, fold, rename, submit_current_branch, track};
+use murdock_core::stack::{Store, fold, rename, track};
 use proptest::prelude::*;
 use support::*;
 

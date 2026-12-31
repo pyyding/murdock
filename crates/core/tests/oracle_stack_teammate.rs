@@ -40,9 +40,7 @@ use murdock_core::flow::Report;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{PrState, ProviderKind};
 use murdock_core::git::fault::{Fate, during};
-use murdock_core::stack::{
-    PutsBack, Store, Yes, fold, plan, push_branch_with, submit_all, submit_up_to, sync, sync_pr, update,
-};
+use murdock_core::stack::{PutsBack, Store, Yes, fold, plan, push_branch_with, sync, sync_pr};
 use proptest::prelude::*;
 use support::*;
 

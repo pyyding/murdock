@@ -27,7 +27,7 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState};
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::fold::{plan, run};
-use murdock_core::stack::{Store, submit_all, track};
+use murdock_core::stack::{Store, track};
 use proptest::prelude::*;
 use support::*;
 

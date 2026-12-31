@@ -10,8 +10,7 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::journal::Recording;
 use murdock_core::progress::{Progress, State};
 use murdock_core::stack::{
-    BranchState, Store, Take, Unpicked, plan, pull_as, pull_remote, push_branch, restack, tidy, track,
-    untrack,
+    BranchState, Store, Take, Unpicked, plan, pull_as, pull_remote, tidy, track, untrack,
 };
 use support::*;
 
@@ -165,7 +164,7 @@ fn a_pull_takes_nothing_of_trunk_for_mine() {
     commit(&work, "side.txt", "side\n", "side: one");
     sh(&work, &["checkout", "-q", "main"]);
     sh(&work, &["merge", "-q", "--no-ff", "-m", "takes side in", "side"]);
-    murdock_core::stack::restack(&git, "feat").unwrap();
+    restack(&git, "feat").unwrap();
     assert_eq!(git.subjects("main", "feat").unwrap(), ["me: one"]);
     pull_remote(&git, "feat").unwrap();
     assert_eq!(git.rev_parse("feat").unwrap(), git.rev_parse("origin/feat").unwrap());
@@ -250,14 +249,14 @@ fn only_theirs_takes_what_was_named_and_undo_brings_it_back() {
     let asked = only();
     commit(&work, "later.txt", "later\n", "b: later");
     let mine = git.rev_parse("feat-b").unwrap();
-    let late = pull_as(&git, "feat-b", Take::Theirs, asked.pin.as_ref()).unwrap_err();
+    let late = pull_as(&git, "feat-b", Some(Take::Theirs), asked.pin.as_ref()).unwrap_err();
     assert!(late.is::<plan::Moved>(), "{late:#}");
     assert_eq!(git.rev_parse("feat-b").unwrap(), mine);
 
     let asked = only();
     let named = |c: &str| asked.notes.iter().any(|n| n.contains(c));
     assert!(named("“b: mine”") && named("“b: later”"), "{:?}", asked.notes);
-    let pull = |git: &_| pull_as(git, "feat-b", Take::Theirs, asked.pin.as_ref());
+    let pull = |git: &_| pull_as(git, "feat-b", Some(Take::Theirs), asked.pin.as_ref());
     let (told, record) = journal::recorded(&git, By::Command, "pull", pull).unwrap();
     assert!(!told.unwrap().contains("Push when ready"));
     assert_eq!(git.rev_parse("feat-b").unwrap(), git.rev_parse("origin/feat-b").unwrap());
@@ -335,7 +334,7 @@ fn a_branch_on_top_brings_nothing_back_that_sat_over_mine() {
     track(&git, "top", "feat-b").unwrap();
     sh(&work, &["checkout", "-q", "feat-b"]);
     mate_adds_over(&mate);
-    pull_as(&git, "feat-b", Take::Theirs, None).unwrap();
+    pull_as(&git, "feat-b", Some(Take::Theirs), None).unwrap();
     restack(&git, "top").unwrap();
     assert_eq!(git.subjects("feat-b", "top").unwrap(), ["top: mine"]);
 }
@@ -561,7 +560,7 @@ fn a_pulled_merge_of_the_base_does_not_stop_the_push_after_a_restack() {
         pull_remote(&git, "feat-b").unwrap();
         sh(&work, &["checkout", "-q", "feat-a"]);
         commit(&work, "last.txt", "last\n", "a: last");
-        murdock_core::stack::restack(&git, "feat-b").unwrap();
+        restack(&git, "feat-b").unwrap();
         assert_eq!(git.subjects("feat-a", "feat-b").unwrap(), ["b: add bee"]);
         let sent = push_branch(&git, "feat-b");
         assert_eq!(sent.is_ok(), goes, "{says}, {with_more}: {sent:?}");
@@ -623,7 +622,7 @@ fn what_is_left_of_mine_on_origin_is_not_news() {
     assert!(push_branch(&git, "feat-b").unwrap_err().to_string().contains("took 1 commit off origin/feat-b"));
     let opens = plan::pull(&git, "feat-b").unwrap();
     assert_eq!(opens.steps[1], "Take 1 commit that origin has no more off feat-b");
-    pull_as(&git, "feat-b", Take::Theirs, opens.pin.as_ref()).unwrap();
+    pull_as(&git, "feat-b", Some(Take::Theirs), opens.pin.as_ref()).unwrap();
     assert_eq!(git.rev_parse("feat-b").unwrap(), git.rev_parse("origin/feat-b").unwrap());
     assert!(opens.notes.iter().any(|n| n.contains("“b: newest, reworded”")), "{:?}", opens.notes);
 }
@@ -633,7 +632,7 @@ fn adds_under(work: &Path, git: &murdock_core::git::journal::Recording) {
     sh(work, &["checkout", "-q", "feat-a"]);
     commit(work, "under", "under\n", "a: under");
     push_branch(git, "feat-a").unwrap();
-    murdock_core::stack::restack(git, "feat-b").unwrap();
+    restack(git, "feat-b").unwrap();
     sh(work, &["checkout", "-q", "feat-b"]);
 }
 
@@ -645,7 +644,7 @@ fn a_teammates_commit_that_an_undo_put_back_is_still_theirs() {
     mate_adds(&mate, "first", "first\n", "mate: first");
     sh(&work, &["fetch", "-q"]);
     commit(&work, "here", "here\n", "here");
-    let over = |git: &journal::Recording| murdock_core::stack::push_over(git, "feat-b");
+    let over = |git: &journal::Recording| push_over(git, "feat-b");
     let (_, record) = journal::recorded(&git, By::Command, "push over", over).unwrap();
     assert!(!git.subjects("feat-a", "origin/feat-b").unwrap().contains(&"mate: first".to_string()));
     journal::undo(&git, &record.entry.unwrap()).unwrap();
@@ -716,7 +715,7 @@ fn where_nothing_says_what_was_on_origin_a_person_picks() {
         assert!(pull_remote(&git, "feat").unwrap_err().is::<Unpicked>(), "{lost}");
         assert_eq!(heads(&work), was, "{lost}");
 
-        pull_as(&git, "feat", Take::Both, None).unwrap();
+        pull_as(&git, "feat", Some(Take::Both), None).unwrap();
         assert_eq!(git.subjects("main", "feat").unwrap(), ["me: 2", "me: 1", "mate: her way"], "{lost}");
         commit(&work, "since", "since\n", "me: since");
         let why = push_branch(&git, "feat").unwrap_err().to_string();
@@ -733,7 +732,7 @@ fn where_nothing_says_what_was_on_origin_a_person_picks() {
 fn only_theirs_is_exactly_theirs_where_nothing_says_what_was_on_origin() {
     for lost in ["expired", "made again", "never kept"] {
         let (_t, work, git) = started_over(lost);
-        let told = pull_as(&git, "feat", Take::Theirs, None).unwrap();
+        let told = pull_as(&git, "feat", Some(Take::Theirs), None).unwrap();
         assert!(told.contains("My 2 commits leave feat") && !told.contains("never pushed"), "{told}");
         assert_eq!(git.subjects("main", "feat").unwrap(), ["mate: her way"], "{lost}");
         assert_eq!(sh(&work, &["status", "--porcelain"]), "", "{lost}");
@@ -770,7 +769,7 @@ fn a_reworded_commit_that_a_teammate_took_off_is_there_to_pull() {
     assert!(left.contains("“b: newest”") && left.contains("“b: other words”"), "{left}");
     let told = pull_remote(&git, "feat-b").unwrap();
     assert!(told.contains("origin has nothing new") && told.contains("pull feat-b --theirs"), "{told}");
-    pull_as(&git, "feat-b", Take::Theirs, opens.pin.as_ref()).unwrap();
+    pull_as(&git, "feat-b", Some(Take::Theirs), opens.pin.as_ref()).unwrap();
     assert_eq!(git.rev_parse("feat-b").unwrap(), kept);
 }
 
@@ -792,7 +791,7 @@ fn what_was_never_sent_stays_where_a_reworded_one_goes() {
     let opens = plan::pull(&git, "feat-b").unwrap();
     assert_eq!((opens.keeps.unwrap().take, opens.keeps.unwrap().ways().len()), (Some(Take::Both), 2));
     assert!(opens.notes.iter().any(|n| n.contains("leaves feat-b: “b: other words”")), "{:?}", opens.notes);
-    pull_as(&git, "feat-b", Take::Both, opens.pin.as_ref()).unwrap();
+    pull_as(&git, "feat-b", Some(Take::Both), opens.pin.as_ref()).unwrap();
     assert_eq!(git.subjects(&kept, "feat-b").unwrap(), ["b: more"]);
     push_branch(&git, "feat-b").unwrap();
 }
@@ -801,7 +800,7 @@ fn what_was_never_sent_stays_where_a_reworded_one_goes() {
 #[test]
 fn what_may_have_been_taken_off_is_asked_about_until_it_is_settled() {
     let (t, work, git) = started_over("expired");
-    pull_as(&git, "feat", Take::Both, None).unwrap();
+    pull_as(&git, "feat", Some(Take::Both), None).unwrap();
     let again = pull_remote(&git, "feat").unwrap();
     assert!(again.contains("that feat still has: `"), "{again}");
     let mate = t.path().join("mate");
@@ -809,9 +808,9 @@ fn what_may_have_been_taken_off_is_asked_about_until_it_is_settled() {
     sh(&mate, &["push", "-q", "origin", "feat"]);
     sh(&work, &["fetch", "-q"]);
     assert!(pull_remote(&git, "feat").unwrap_err().is::<Unpicked>());
-    pull_as(&git, "feat", Take::Both, None).unwrap();
+    pull_as(&git, "feat", Some(Take::Both), None).unwrap();
     assert!(push_branch(&git, "feat").unwrap_err().to_string().contains("may have taken 2 commits off"));
-    pull_as(&git, "feat", Take::Theirs, None).unwrap();
+    pull_as(&git, "feat", Some(Take::Theirs), None).unwrap();
     assert_eq!(git.rev_parse("feat").unwrap(), git.rev_parse("origin/feat").unwrap());
     assert_eq!(Store::load(&git).unwrap().get("feat").unwrap().kept, None);
 }
@@ -893,7 +892,7 @@ fn a_refresh_that_only_notes_where_origin_is_leaves_nothing_to_undo() {
 fn a_rename_forgets_all_that_was_noted_of_origin_together() {
     use murdock_core::stack::rename;
     let (_t, work, git) = started_over("expired");
-    pull_as(&git, "feat", Take::Both, None).unwrap();
+    pull_as(&git, "feat", Some(Take::Both), None).unwrap();
     sh(&work, &["push", "-q", "origin", ":feat"]);
     let plan = rename::plan(&git, None, "feat", "other").unwrap();
     rename::run(&git, None, &plan, false).unwrap();
@@ -926,10 +925,13 @@ fn a_pull_takes_off_only_what_its_plan_said() {
     sh(&origin, &["update-ref", "refs/heads/feat-b", "feat-b~2"]);
     support::puts_on(&origin, "feat-b", "instead");
     let was = heads(&work);
-    let ran = pull_as(&git, "feat-b", Take::Both, read.pin.as_ref());
-    assert!(ran.unwrap_err().is::<plan::Moved>());
-    assert_eq!(heads(&work), was);
+    // Also where there was nothing to pick.
+    for take in [Some(Take::Both), None] {
+        let ran = pull_as(&git, "feat-b", take, read.pin.as_ref());
+        assert!(ran.unwrap_err().is::<plan::Moved>());
+        assert_eq!(heads(&work), was);
+    }
     let again = plan::pull(&git, "feat-b").unwrap();
     assert!(again.notes.iter().any(|n| n.contains("b: newest")), "{:?}", again.notes);
-    pull_as(&git, "feat-b", Take::Both, again.pin.as_ref()).unwrap();
+    pull_as(&git, "feat-b", Some(Take::Both), again.pin.as_ref()).unwrap();
 }

@@ -348,9 +348,9 @@ pub fn stays(git: &Git, branch: &str) -> Result<Option<String>> {
     })
 }
 
-/// The same as a person picked. `pin`: where the branch stood when they were shown what leaves it.
-pub fn pull_as(git: &Recording, branch: &str, take: Take, pin: Option<&Pin>) -> Result<String> {
-    pull(git, branch, Some(take), pin)
+/// The same as a person picked, or was shown with nothing to pick. `pin`: where the branch stood then.
+pub fn pull_as(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {
+    pull(git, branch, take, pin)
 }
 
 fn pull(git: &Recording, branch: &str, take: Option<Take>, pin: Option<&Pin>) -> Result<String> {

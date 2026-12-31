@@ -8,7 +8,7 @@
 //! with the sync after it, or by somebody else while the app was closed, their pages read before that or not, the
 //! branches tracked here or not, a refresh after it or not; trunk moved before that or not.
 //! Reference: the files and the subjects of the commits each branch was made of.
-//! Production path: `stack::merge::run` and `sync`, or the host alone and then `tidy`, and `change_of` on what the
+//! Production path: `stack::merge::run_as` and `sync`, or the host alone and then `tidy`, and `change_of` on what the
 //! host says of each, as the page reads it.
 //! Prove it rejects: `a_stack_read_against_trunk_is_told_apart`.
 
@@ -21,8 +21,8 @@ use murdock_core::config::Commits;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::session::{Change, change_of};
-use murdock_core::stack::merge::{plan, plan_as, run};
-use murdock_core::stack::{Store, branch_states, submit_all, sync, tidy, track, untrack};
+use murdock_core::stack::merge::{plan, plan_as, run_as};
+use murdock_core::stack::{Store, branch_states, sync, tidy, track, untrack};
 use proptest::prelude::*;
 use support::*;
 
@@ -84,7 +84,7 @@ fn a_merged_one_shows_its_own(case: &Case) -> Result<(), TestCaseError> {
                 MergeStrategy::Squash => plan_as(&git, &forge, &rows, top, Commits::One),
                 _ => plan(&git, &forge, &rows, top),
             };
-            let report = run(&git, &forge, &plan.unwrap()).unwrap();
+            let report = run_as(&git, &forge, &plan.unwrap(), false).unwrap();
             prop_assert!(!report.is_partial(), "{report:?}");
             sync(&git, &forge).unwrap();
         }

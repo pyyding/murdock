@@ -81,7 +81,7 @@ impl Session {
     }
 
     /// Where origin's branches are, with what moved there brought in. Whoever asks for one that is as new as `since`
-    /// takes the answer another got, so a refresh asks origin once.
+    /// takes the answer another got, so a refresh asks origin once, and once more where something that merged goes.
     fn hear(&self, since: Instant) -> Result<Arc<Heard>, String> {
         let mut last = self.origin.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((_, heard)) = last.as_ref().filter(|(asked, _)| *asked >= since) {

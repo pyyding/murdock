@@ -35,6 +35,7 @@ use support::*;
 use world::campaign::{Judged, campaign, holds};
 use world::cast::{Clutter, Does, Move, When, Who};
 use world::operation::Operation;
+use world::press::BY_ITSELF;
 use world::{Cast, World, cast};
 
 /// How the branch it is about stands here, against what was sent.
@@ -54,6 +55,8 @@ struct Case {
     host: ProviderKind,
     /// The branch it is about, of the three.
     of: usize,
+    /// Which of the functions that do it.
+    door: usize,
     /// With plain git, and tracked afterwards.
     by_git: bool,
     stands: Stands,
@@ -84,9 +87,18 @@ fn case() -> impl Strategy<Value = Case> {
         Stands::Amended,
         Stands::Rebased,
     ]);
-    (host, 0..3usize, any::<[bool; 2]>(), stands, others).prop_map(
-        |(host, of, [by_git, fetches], stands, others)| Case { host, of, by_git, stands, fetches, others },
+    (host, 0..3usize, any::<Index>(), any::<[bool; 2]>(), stands, others).prop_map(
+        |(host, of, door, [by_git, fetches], stands, others)| {
+            // As often each where a line has one, two, three or nine.
+            Case { host, of, door: door.index(18), by_git, stands, fetches, others }
+        },
     )
+}
+
+/// The function of `op` that this case is about.
+fn door_of(op: Operation, c: &Case) -> &'static str {
+    let all = op.doors();
+    all[c.door % all.len()]
 }
 
 impl World {
@@ -128,7 +140,10 @@ impl World {
 /// What the operation is about.
 struct On<'a> {
     w: &'a World,
+    door: &'static str,
     b: &'a str,
+    /// What sits on it.
+    above: &'a [String],
     entry: Option<Entry>,
 }
 
@@ -137,7 +152,10 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
     use Operation::*;
     let World { work, origin, git, forge, .. } = w;
     let last = names.len() - 1;
+    let door = door_of(op, c);
     let of = match op {
+        Track if door == "stack::untrack" => last,
+        Track if door == "placed::follow" => 1 + c.of % last,
         Fold | PutOn | Retarget => 1 + c.of % last,
         Delete | RetireWorktree => last,
         MergeOne | CleanUp | LeaveMerged | Schedule => 0,
@@ -166,8 +184,25 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
     };
     let mut entry = None;
     match op {
-        Create | Checkout | Amend => sh(work, &["checkout", "-q", b]),
-        Track => sh(work, &["branch", "new", b]),
+        Create | Checkout | Amend => {
+            sh(work, &["checkout", "-q", b]);
+            if door == "hop::hop_back" {
+                // Not to main, where what lies about would be checked out.
+                hop::hop(git, &names[(of + 1) % names.len()]).unwrap();
+            }
+            String::new()
+        }
+        Track => {
+            match door {
+                "stack::untrack" | "stack::untrack_with" => {}
+                "placed::follow" => forge.set_destination(b, "main"),
+                _ => drop(sh(work, &["branch", "new", b])),
+            }
+            if door == "stack::undismiss" {
+                dismiss_offer(git, "new").unwrap();
+            }
+            String::new()
+        }
         // By hand onto trunk, so that it holds nothing of what it sat on.
         Retarget => {
             sh(work, &["rebase", "-q", "--onto", "main", &names[of - 1], b]);
@@ -238,14 +273,14 @@ fn sets<'a>(op: Operation, w: &'a World, c: &Case, names: &'a [String]) -> On<'a
         PushBranch | PushUpTo | PushStack | PushNamed | PushAll | Fold | Rename | Decline | DeclineStack
         | MergeOne | MergeStack => String::new(),
     };
-    On { w, b, entry }
+    On { w, door, b, above: &names[of + 1..], entry }
 }
 
 type Run<'a> = Box<dyn Fn() -> Result<Report> + 'a>;
 
 /// What `op` tells a person first, and what then does it. A clean-up asks nothing, and tells nothing.
 fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> {
-    let On { w, b, entry } = on;
+    let On { w, door, b, entry, .. } = on;
     let (b, git, forge) = (*b, &w.git, &*w.forge);
     let one = |said: String| Report::ok(vec![said]);
     let sent = |r: Report<Submitted>| Report { stopped: r.stopped, ..Report::ok(push_lines(&r.done)) };
@@ -278,10 +313,15 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         Create => {
             (vec![format!("Make new on {b}")], Box::new(move || hop::create(git, "new", None).map(one)))
         }
-        Checkout => (
-            vec![title::checkout("main")],
-            Box::new(move || hop::go(git, "main").map(|()| one("on main".into()))),
-        ),
+        Checkout => match *door {
+            "hop::go" => (
+                vec![title::checkout("main")],
+                Box::new(move || hop::go(git, "main").map(|()| one("on main".into()))),
+            ),
+            "hop::hop" => (vec![title::checkout("main")], Box::new(move || hop::hop(git, "main").map(one))),
+            "hop::hop_back" => (vec![title::checkout(b)], Box::new(move || hop::hop_back(git).map(one))),
+            other => unreachable!("{other} has no driver"),
+        },
         Amend => {
             ensure!(git.current_branch()? == b, "the checkout is elsewhere");
             let file = sh(&w.work, &["diff", "--name-only", "HEAD^", "HEAD"]);
@@ -289,11 +329,9 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
             let patch = sh(&w.work, &["diff", "--no-ext-diff"]) + "\n";
             sh(&w.work, &["checkout", "-q", "--", "."]);
             let says = vec![format!("Amend {}", sh(&w.work, &["log", "-1", "--format=%s"]))];
-            (says, Box::new(move || git.apply_and_amend(&patch).map(one)))
+            (says, Box::new(move || amend(git, b, &patch).map(one)))
         }
-        Track => {
-            (vec![title::track("new", b)], Box::new(move || track(git, "new", b).map(|_| Report::ok(vec![]))))
-        }
+        Track => (vec![title::track("new", b)], tracked(on)),
         Retarget => {
             (vec!["Point it at main".into()], Box::new(move || retarget(git, forge, b, "main").map(one)))
         }
@@ -305,15 +343,27 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         Pull => {
             let made = plan::pull(git, b)?;
-            let take = made.keeps.and_then(|k| k.take).unwrap_or(Take::Both);
+            // Nothing is picked where there is nothing of mine.
+            let take = made.keeps.map(|k| k.take.unwrap_or(Take::Both));
             let (says, _, pin) = of(made)?;
-            (says, Box::new(move || pull_as(git, b, take, pin.as_ref()).map(one)))
+            match *door {
+                "pull::pull_as" => (says, Box::new(move || pull_as(git, b, take, pin.as_ref()).map(one))),
+                // Typed, with no plan before it.
+                "pull::pull_remote" => {
+                    let run = move || {
+                        // Where that fails the pull says why.
+                        let _ = git.fetch_branch("origin", b);
+                        w.read.replace(of(plan::pull(git, b)?).map(|(says, ..)| says).unwrap_or_default());
+                        pull_remote(git, b).map(one)
+                    };
+                    (vec![BY_ITSELF.to_string()], Box::new(run))
+                }
+                other => unreachable!("{other} has no driver"),
+            }
         }
         PullTrunk => (
             vec![title::fast_forward("main")],
-            Box::new(move || {
-                git.fast_forward_branch("origin", "main").map(|()| one("main is up to date".into()))
-            }),
+            Box::new(move || pull_trunk(git, "main").map(|()| one("main is up to date".into()))),
         ),
         PushBranch => {
             let (says, asks, _) = of(plan::push(git, forge, b, None)?)?;
@@ -327,8 +377,21 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
         }
         PushUpTo => {
             let parent = parent()?;
-            let (says, asks, _) = of(plan::push(git, forge, b, Some(&parent))?)?;
-            (says, Box::new(move || submit_local(git, forge, b, &parent, false, &asks).map(sent)))
+            let onto = (*door != "stack::resubmit").then_some(parent.as_str());
+            let (says, asks, _) = of(plan::push(git, forge, b, onto)?)?;
+            match *door {
+                "stack::submit_local" => {
+                    (says, Box::new(move || submit_local(git, forge, b, &parent, false, &asks).map(sent)))
+                }
+                "stack::submit_onto" => (
+                    says,
+                    Box::new(move || submit_onto(git, forge, (b, Some(&parent)), false, &asks).map(sent)),
+                ),
+                "stack::resubmit" => {
+                    (says, Box::new(move || resubmit(git, forge, b, false, &asks).map(sent)))
+                }
+                other => unreachable!("{other} has no driver"),
+            }
         }
         PushStack => {
             let (says, asks, _) = of(plan::push_stack(git, forge, b)?)?;
@@ -402,11 +465,31 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
                 Box::new(move || rename::run(git, Some(forge), &plan, true)),
             )
         }
-        Sync => (Vec::new(), Box::new(move || sync_agreed(git, forge, &[]))),
-        Refresh => (Vec::new(), Box::new(move || tidy_agreed(git, forge, &[]))),
+        Sync => match *door {
+            "stack::sync_agreed" => (Vec::new(), Box::new(move || sync_agreed(git, forge, &[]))),
+            "stack::sync" => (Vec::new(), Box::new(move || sync(git, forge))),
+            "stack::sync_after_merge" => {
+                let agreed = effect::Agreed::standing(git, forge, None)?;
+                (Vec::new(), Box::new(move || sync_after_merge(git, forge, &agreed, true)))
+            }
+            other => unreachable!("{other} has no driver"),
+        },
+        Refresh => match *door {
+            "stack::tidy_agreed" => (Vec::new(), Box::new(move || tidy_agreed(git, forge, &[]))),
+            "stack::tidy" => (Vec::new(), Box::new(move || tidy(git, forge))),
+            "stack::tidy_heard" => {
+                let heard = git.hear("origin", &told_by_origin(git)?)?;
+                (Vec::new(), Box::new(move || tidy_heard(git, forge, Ok(&heard))))
+            }
+            other => unreachable!("{other} has no driver"),
+        },
         CleanUp => {
             let ended = |b: &&&str| git.branch_exists(b) && forge.pr(b).state != PrState::Open;
             let ended: Vec<String> = NAMES.iter().filter(ended).map(|b| b.to_string()).collect();
+            if *door == "stack::clean_up" {
+                let (says, ..) = of(plan::clean_up(git, forge, &ended)?)?;
+                return Ok((says, Box::new(move || clean_up(git, forge, &ended))));
+            }
             let all = cleanup::survey(git, forge, &ended, Vec::new())?;
             let (says, ..) = of(all.plan(&|_| true))?;
             let shown = all.shown(&|_| true);
@@ -471,6 +554,27 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
     })
 }
 
+/// What writes no more than the stack's own record, and says nothing.
+fn tracked<'a>(on: &'a On<'a>) -> Run<'a> {
+    let (b, git, forge) = (on.b, &on.w.git, &*on.w.forge);
+    let text = "What it is for";
+    Box::new(move || {
+        match on.door {
+            "stack::track" => drop(track(git, "new", b)?),
+            "stack::track_known" => drop(track_known(git, Some(forge), "new", b)?),
+            "stack::new_pr" => drop(new_pr(git, "new", Some(b))?),
+            "stack::set_pr_text" => drop(set_pr_text(git, "new", b, PrField::Description, text)?),
+            "stack::dismiss_offer" => dismiss_offer(git, "new")?,
+            "stack::undismiss" => undismiss(git, "new")?,
+            "stack::untrack" => untrack(git, b)?,
+            "stack::untrack_with" => untrack_with(git, b, on.above)?,
+            "placed::follow" => drop(placed::follow(git, forge, b)?),
+            other => unreachable!("{other} has no driver"),
+        }
+        Ok(Report::ok(Vec::new()))
+    })
+}
+
 /// None is a word of a sentence, which would excuse a fault.
 const NAMES: [&str; 3] = ["alpha", "beta", "gamma"];
 
@@ -500,17 +604,27 @@ fn does((op, c): (Operation, Case)) -> Judged {
     world::press::pressed(&w, &names, &c.others, plan, |run| run())
 }
 
-/// What `op` does with nobody about, which has to be something.
-fn quietly(op: Operation, by_git: bool) -> Result<()> {
+/// What one function of `op` does with nobody about, which has to be something.
+fn quietly(op: Operation, door: usize, by_git: bool) -> Result<()> {
     let host = ProviderKind::Bitbucket;
-    let c = Case { host, of: 1, by_git, stands: Stands::More, fetches: false, others: Cast::default() };
+    let stands = Stands::More;
+    let c = Case { host, of: 1, door, by_git, stands, fetches: false, others: Cast::default() };
     let (w, names) = world_of(op, &c);
     let on = sets(op, &w, &c, &names);
-    let was = w.everything();
+    let mut was = w.everything();
     let report = if op == Operation::MergeStack {
         let plan = merge::plan_as(&w.git, &*w.forge, &infos(&w.git, &w.forge), on.b, Commits::One)?;
         ensure!(plan.stop.is_none(), "{:?}", plan.stop);
-        merge::run(&w.git, &*w.forge, &plan)?
+        let after = effect::after_plan(&w.git, &*w.forge, &infos(&w.git, &w.forge), &plan)?;
+        let ran = merge::run_as(&w.git, &*w.forge, &plan, false)?;
+        match on.door {
+            "merge::run_as" => ran,
+            "merge::sync_after" => {
+                was = w.everything();
+                merge::sync_after(&w.git, &*w.forge, &ran, &after.agreed)?
+            }
+            other => unreachable!("{other} has no driver"),
+        }
     } else {
         planned(op, &on)?.1()?
     };
@@ -519,11 +633,17 @@ fn quietly(op: Operation, by_git: bool) -> Result<()> {
     Ok(())
 }
 
-/// One that never runs would hold everything.
+/// Each function of the table: one that never runs would hold everything.
 #[test]
 fn every_operation_runs_with_nobody_about() {
-    let all: Vec<_> = Operation::ALL.iter().flat_map(|op| [(*op, false), (*op, true)]).collect();
-    let run = |(op, by_git)| quietly(op, by_git).err().map(|e| format!("{op:?}, by git {by_git}: {e:#}"));
+    // The first function of each also on branches that were sent with plain git.
+    let doors = |op: &Operation| (0..op.doors().len()).map(|n| (*op, n, false)).collect::<Vec<_>>();
+    let all: Vec<_> =
+        Operation::ALL.iter().flat_map(|op| [doors(op), vec![(*op, 0, true)]].concat()).collect();
+    let run = |(op, n, by_git): (Operation, usize, bool)| {
+        let failed = quietly(op, n, by_git).err();
+        failed.map(|e| format!("{op:?} by {}, sent by git {by_git}: {e:#}", op.doors()[n]))
+    };
     let failed: Vec<String> = std::thread::scope(|s| {
         let parts: Vec<_> = all.chunks(all.len().div_ceil(4)).collect();
         let each = |part: &'_ [_]| part.iter().copied().filter_map(run).collect::<Vec<_>>();
@@ -605,7 +725,10 @@ fn a_push_over_what_a_teammate_did_undoes_nothing() {
             does.map(|does| Move { who: Who::Teammate, does, of: nth(0), when }).into_iter().collect();
         let others = Cast { clutter: Vec::new(), moves };
         let host = ProviderKind::Bitbucket;
-        all.push((Operation::PushBranch, Case { host, of: 0, by_git: false, stands, fetches, others }));
+        all.push((
+            Operation::PushBranch,
+            Case { host, of: 0, door: 0, by_git: false, stands, fetches, others },
+        ));
     }
     assert_eq!(all.len(), 32);
     all_hold(&all);
@@ -639,6 +762,7 @@ fn what_was_found_before_stays_found() {
     let case = |of, host, clutter: &[Clutter], moves: &[Move]| Case {
         host,
         of,
+        door: 0,
         by_git: false,
         stands: Stands::Sent,
         fetches: false,
@@ -751,6 +875,30 @@ fn what_was_found_before_stays_found() {
                 ],
             ),
         ),
+        // The window's pull, with nothing of mine to pick: what was taken off origin by then was the only copy.
+        (Operation::Pull, case(2, GitHub, &[], &[of(mate, Does::Replaces, 2, When::BeforePlan)])),
+        // A pull request was to close as landed, though a teammate had pushed its commits away before the merge.
+        (
+            Operation::Pull,
+            case(
+                0,
+                Bitbucket,
+                &[],
+                &[
+                    of(host, Does::Retargets, 1, When::BeforePlan),
+                    of(mate, Does::Replaces, 1, When::BeforePlan),
+                    of(host, Does::MergesFromTheTop, 1, When::BeforeAgain),
+                ],
+            ),
+        ),
+        // A refresh went by what origin had said before a merge there was taken off again.
+        (
+            Operation::Refresh,
+            Case {
+                door: 2,
+                ..case(0, Bitbucket, &[], &[of(mate, Does::MergesAndIsTakenOff, 2, When::BeforePress)])
+            },
+        ),
         // Merged, and trunk was put back.
         (
             Operation::MergeIn,
@@ -776,6 +924,7 @@ fn what_a_bug_would_do_is_found_every_time() {
     let case = |of, stands, fetches, moves: &[Move]| Case {
         host: ProviderKind::Bitbucket,
         of,
+        door: 0,
         by_git: false,
         stands,
         fetches,

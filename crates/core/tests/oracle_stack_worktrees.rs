@@ -142,7 +142,7 @@ fn merged(c: &Case) -> Run {
         let plan = merge::plan_as(git, forge, &rows, &names[lands - 1], Commits::One).unwrap();
         let plan = merge::Plan { keep: c.keep, trees: goes, ..plan };
         let after = after_plan(git, forge, &rows, &plan).unwrap();
-        (after, merge::run(git, forge, &plan).unwrap())
+        (after, merge::run_as(git, forge, &plan, false).unwrap())
     } else {
         let open = forge.list_open_prs().unwrap();
         let there = if c.keep { There::Kept } else { There::Goes };
@@ -184,8 +184,8 @@ fn runs(r: &Run, then: Then) -> anyhow::Result<()> {
             let all = cleanup::survey(git, forge, &finished(), Vec::new())?;
             clean_up_shown(git, forge, &all.shown(&|g| g.why.picked())).map(drop)
         }
-        Then::Restack(i) => stack::restack(git, name(i)).map(drop),
-        Then::Push(i) => stack::push_branch(git, name(i)).map(drop),
+        Then::Restack(i) => restack(git, name(i)).map(drop),
+        Then::Push(i) => push_branch(git, name(i)).map(drop),
         Then::Fold(i) => {
             let plan = stack::fold::plan(git, forge, name(i))?;
             stack::fold::run(git, forge, &plan, None).map(drop)

@@ -1398,13 +1398,8 @@ pub fn cancel_schedule(git: Option<&Git>, forge: &dyn Forge, id: u64) -> Result<
 
 /// Merge what `plan` names, bottom first. Before its first write it looks: at a merge the host was
 /// asked for and may still make, where it stops again in the same words, and at a plan whose pull
-/// requests all merged since it was made.
-pub fn run(git: &Recording, forge: &dyn Forge, plan: &Plan) -> Result<Report> {
-    run_as(git, forge, plan, false)
-}
-
-/// `run`, and with `again` the explicit second request (`one`): it never moves or pushes a branch that
-/// was already asked for, and any stop while the host still shows that merge open waits for it.
+/// requests all merged since it was made. `again` is the explicit second request (`one`): it never moves
+/// or pushes a branch that was already asked for, and any stop while the host still shows that merge open waits for it.
 pub fn run_as(git: &Recording, forge: &dyn Forge, plan: &Plan, again: bool) -> Result<Report> {
     let ids: Vec<u64> = plan.steps.iter().map(|s| s.pr).collect();
     let stop = |step: usize, reason: String, next| {

@@ -69,7 +69,7 @@ impl World {
         self.forge.merge(earlier, &Default::default()).unwrap();
         agreed.tips.remove("event-scope");
         agreed.tips.remove("event-list");
-        let ran = merge::run(&self.git, &self.forge, &plan).unwrap();
+        let ran = merge::run_as(&self.git, &self.forge, &plan, false).unwrap();
         let synced = merge::sync_after(&self.git, &self.forge, &ran, &agreed).unwrap();
         (ran, synced, agreed)
     }

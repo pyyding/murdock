@@ -42,7 +42,7 @@ use murdock_core::review::kept_files;
 use murdock_core::stack::asked;
 use murdock_core::stack::deed::Changed;
 use murdock_core::stack::rename::{Plan, plan, run};
-use murdock_core::stack::{Hop, PrField, Store, Tracked, dismiss_offer, set_pr_text, submit_all, track};
+use murdock_core::stack::{Hop, PrField, Store, Tracked, dismiss_offer, set_pr_text, track};
 use proptest::prelude::*;
 use proptest::test_runner::TestCaseError;
 use support::*;

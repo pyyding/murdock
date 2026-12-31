@@ -42,8 +42,8 @@ use std::path::Path;
 
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
-use murdock_core::stack::deed::Deed;
-use murdock_core::stack::{PutsBack, Store, submit_all, sync_agreed, tidy_agreed, track};
+use murdock_core::stack::deed::{Act, Deed};
+use murdock_core::stack::{PutsBack, Store, sync_agreed, tidy_agreed, track};
 use proptest::prelude::*;
 use support::*;
 use world::campaign::{Judged, campaign, holds};
@@ -439,13 +439,20 @@ fn syncs(c: Case, others: &Cast) -> Judged {
 
     // Who is left points, on the host, at what it sits on here, and still holds its own work.
     let store = Store::load(git).unwrap();
-    for m in merged.iter().filter(|m| !touched(**m)) {
+    // What merged waits with somebody's pull request on it, or on one above it, whose move needs a yes.
+    let is_moved_off = |d: &Deed, b: usize| matches!(d.act, Act::Move { .. }) && names[b] == d.onto;
+    let waits = |j: usize| {
+        (merged.contains(&j) || under(k).contains(&j))
+            && report.asks.iter().any(|d| under(j).into_iter().chain([j]).any(|b| is_moved_off(d, b)))
+    };
+    for m in merged.iter().filter(|m| !touched(**m) && !waits(**m)) {
         let kept = store.is_tracked(&names[*m]);
         let has_more = fresh && *m == k;
         prop_assert_eq!(kept, has_more, "b{} is still here: {:?}", m, report);
     }
     let of_mine = |b: &String| {
-        names.iter().position(|n| n == b).is_some_and(|j| !touched(j)) && !(fresh && *b == names[k])
+        names.iter().position(|n| n == b).is_some_and(|j| !touched(j) && !waits(j))
+            && !(fresh && *b == names[k])
     };
     for (b, t) in store.branches.iter().filter(|(b, _)| of_mine(b)) {
         let pr = forge.pr(b);

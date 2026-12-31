@@ -5,7 +5,7 @@ use murdock_core::forge::fake::{FakeForge, opens};
 use murdock_core::forge::{Forge, ProviderKind};
 use murdock_core::git::Git;
 use murdock_core::stack::{
-    Store, branch_states, branch_status, branches as all_branches, plan, restack, swallowed, tidy, track,
+    Store, branch_states, branch_status, branches as all_branches, plan, swallowed, tidy, track,
 };
 use murdock_core::trace::{Flow, Outcome};
 

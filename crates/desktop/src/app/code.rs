@@ -513,7 +513,7 @@ impl Main {
                         let done = match what {
                             Strikes::Amend => {
                                 undo::recorded(&git, format!("strike lines from {branch}"), |git| {
-                                    git.apply_and_amend(&patch)
+                                    murdock_core::stack::amend(git, &branch, &patch)
                                 })
                                 .map(|sha| {
                                     format!(

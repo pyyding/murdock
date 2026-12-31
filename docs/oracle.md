@@ -68,15 +68,15 @@ whoever took it off elsewhere and whatever the report says: only the plan excuse
 here. *Said*: no words of git, each thing that stays said once and with a step, a second clean-up quiet, and the step a
 line names clears it: the judge does it. The clutter is as it lay.
 
-`world/operation.rs` is the one table of operations, each with the functions that do it. A new one is a line there and a
-driver in `oracle_stack_others.rs`: without the line `git_door` fails, without the driver nothing compiles, and one that
-does nothing in a quiet run fails too.
+`world/operation.rs` is the one table of operations, each with the functions that do it. A new operation is a line there
+and a driver in `oracle_stack_others.rs`, a new function a name in its line and an arm of that driver: without the name
+`git_door` fails, and a function that does nothing in a quiet run, or has no arm, fails too.
 
 What a check of that law finds every time are its fixed cases: the 32 ways to push over what a teammate did, one for
-each bug that was put in on purpose, and what it found before. The rest is by chance, as a check draws 384 cases, 192
-for each way git keeps refs: a bug that shows in one case of a hundred is found by 98 checks of 100, one in a thousand
-by 32. A push is held beside it by `oracle_stack_exact`, and so is a restack over commits that are not here, which loses
-nothing by itself.
+each bug that was put in on purpose, and what it found before. The rest is by chance, as a check draws 192 cases, and
+twice as many for a change to the law itself: a bug that shows in one case of a hundred is found by 85 checks of 100,
+one in a thousand by 17. A push is held beside it by `oracle_stack_exact`, and so is a restack over commits that are not
+here, which loses nothing by itself.
 
 `just others 10m` draws for that long outside the check, counts what it finds by kind and gives a seed line for each; with
 `keep` those go into the law's `.proptest-regressions`. A case that has not ended half a minute after the time is up is

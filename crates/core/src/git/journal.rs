@@ -69,18 +69,6 @@ impl Recording {
     pub fn unkept(git: Git) -> Self {
         Self(git)
     }
-
-    pub fn apply_and_amend(&self, patch: &str) -> Result<String> {
-        self.0.apply_and_amend(patch)
-    }
-
-    pub fn fast_forward_branch(&self, remote: &str, branch: &str) -> Result<()> {
-        self.0.fast_forward_branch(remote, branch)
-    }
-
-    pub fn remove_worktree(&self, path: &Path) -> Result<()> {
-        self.0.remove_worktree(path)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

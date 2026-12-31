@@ -19,7 +19,7 @@ use murdock_core::config::Commits;
 use murdock_core::forge::{Build, BuildState, Forge, MergeRequest, MergeStrategy, PrState, ProviderKind};
 use murdock_core::stack::effect::{Agreed, There, after_merge, after_plan};
 use murdock_core::stack::{
-    self, Store, branch_status, clean_up, merge, residue, submit_all, sync, sync_agreed, tidy, track,
+    self, Store, branch_status, clean_up, merge, residue, sync, sync_agreed, tidy, track,
 };
 use proptest::prelude::*;
 use support::*;
@@ -110,7 +110,7 @@ fn merged(c: &Case, keep: bool) -> (World, Vec<String>, String) {
     .unwrap();
     let said = after.notes.join("\n");
     if c.stack {
-        let ran = merge::run(git, forge, &plan).unwrap();
+        let ran = merge::run_as(git, forge, &plan, false).unwrap();
         merge::sync_after(git, forge, &ran, &after.agreed).unwrap();
     } else {
         let pr = forge.pr(&names[0]);

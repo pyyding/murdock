@@ -23,7 +23,7 @@ mod support;
 
 use std::path::Path;
 
-use murdock_core::stack::{Restacked, Store, restack, restack_explain, track};
+use murdock_core::stack::{Restacked, Store, restack_explain, track};
 use proptest::prelude::*;
 use support::*;
 

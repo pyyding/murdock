@@ -5,7 +5,7 @@ use murdock_core::flow::Report;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{CommentOn, Forge, InlineAnchor, Posting, PrState, ProviderKind};
 use murdock_core::stack::fold::{Shape, plan, run};
-use murdock_core::stack::{Store, submit_all, submit_up_to, track};
+use murdock_core::stack::{Store, track};
 
 mod support;
 use support::*;
@@ -363,7 +363,7 @@ fn a_fold_puts_back_no_commit_that_somebody_took_off_on_origin() {
         for b in ["feat-a", "feat-b"] {
             sh(&work, &["checkout", "-q", b]);
             commit(&work, &format!("{b}-key.txt"), "key\n", &format!("{b}: a key"));
-            murdock_core::stack::restack(&git, "feat-a").unwrap();
+            restack(&git, "feat-a").unwrap();
         }
         let forge = FakeForge::new(ProviderKind::Bitbucket);
         submit_all(&git, &forge, &asks_nobody(&git)).unwrap();
@@ -418,7 +418,7 @@ fn only_pushed(commits: [usize; 5]) -> World {
     let forge = FakeForge::new(ProviderKind::Bitbucket);
     let origin = t.path().join("origin.git");
     forge.moves_refs(&origin);
-    FAMILY.iter().for_each(|(b, _)| drop(murdock_core::stack::push_branch(&git, b).unwrap()));
+    FAMILY.iter().for_each(|(b, _)| drop(push_branch(&git, b).unwrap()));
     World { t, work, origin, git, forge }
 }
 
@@ -605,7 +605,7 @@ fn only_what_is_still_here_is_named_as_taken_off() {
 fn what_was_taken_off_is_found_after_a_restack_here() {
     let w = world([2; 5]);
     adds(&w.work, "trunk");
-    murdock_core::stack::restack(&w.git, "alpha").unwrap();
+    restack(&w.git, "alpha").unwrap();
     takes_off(&w.origin, "beta");
     w.fetch();
     let e = plan(&w.git, &w.forge, "beta").unwrap_err().to_string();
@@ -678,7 +678,7 @@ fn a_commit_that_went_under_the_branch_stops_no_fold() {
         if to != "main" {
             sh(&w.work, &["branch", "-f", to, &format!("origin/{to}")]);
         }
-        murdock_core::stack::restack(&w.git, "alpha").unwrap();
+        restack(&w.git, "alpha").unwrap();
         let p = plan(&w.git, &w.forge, "beta").unwrap_or_else(|e| panic!("{from} to {to}: {e:#}"));
         assert!(!said(&p).contains("back on"), "{from} to {to}: {}", said(&p));
     }
@@ -854,14 +854,14 @@ fn what_was_taken_off_is_known_again_amended_here_or_restacked_beside_a_change()
     let lines = |three: &str, six: &str| format!("1\n2\n{three}\n4\n5\n{six}\n7\n8\n9\n");
     sh(&w.work, &["checkout", "-q", "alpha"]);
     commit(&w.work, "list", &lines("3", "6"), "a list");
-    murdock_core::stack::restack(&w.git, "alpha").unwrap();
+    restack(&w.git, "alpha").unwrap();
     sh(&w.work, &["checkout", "-q", "sigma"]);
     commit(&w.work, "list", &lines("3", "six"), "six");
     sh(&w.work, &["checkout", "-q", "main"]);
     submit_all(&w.git, &w.forge, &asks_nobody(&w.git)).unwrap();
     sh(&w.work, &["checkout", "-q", "alpha"]);
     commit(&w.work, "list", &lines("three", "6"), "three");
-    murdock_core::stack::restack(&w.git, "alpha").unwrap();
+    restack(&w.git, "alpha").unwrap();
     sh(&w.work, &["checkout", "-q", "main"]);
     let shown = plan(&w.git, &w.forge, "beta").unwrap();
     takes_off(&w.origin, "sigma");
@@ -876,7 +876,7 @@ fn commits_of_one_time_are_told_apart() {
         sh(&w.work, &["checkout", "-q", branch]);
         names.iter().for_each(|n| commit_dated(&w.work, n, n, n, at));
         sh(&w.work, &["checkout", "-q", "main"]);
-        murdock_core::stack::restack(&w.git, "alpha").unwrap();
+        restack(&w.git, "alpha").unwrap();
     };
     // "one" is dropped in both places, and what is left is none of its.
     let w = only_pushed([1; 5]);
@@ -1001,7 +1001,7 @@ fn run_and_meanwhile(
 
 /// Runs what stands between two backticks.
 fn does_as_told(w: &World, said: &str) {
-    use murdock_core::stack::{Restacked, pull_remote, restack};
+    use murdock_core::stack::{Restacked, pull_remote};
     for told in said.split('`').skip(1).step_by(2) {
         let words: Vec<&str> = told.split(' ').skip(1).collect();
         match words[..] {
@@ -1056,7 +1056,7 @@ fn a_branch_changed_here_while_the_fold_went_stays_and_is_told_how() {
                     sh(&w.work, &["checkout", "-q", "alpha"]);
                     adds(&w.work, "not-pushed");
                     sh(&w.work, &["checkout", "-q", "main"]);
-                    murdock_core::stack::restack(&w.git, "alpha").unwrap();
+                    restack(&w.git, "alpha").unwrap();
                 }
                 let p = plan(&w.git, &w.forge, "beta").unwrap();
                 if p.moves.iter().all(|m| m.branch != branch) {
@@ -1083,7 +1083,7 @@ fn a_branch_changed_here_while_the_fold_went_stays_and_is_told_how() {
                 }
                 assert_eq!(w.git.branch_exists("beta"), branch == "alpha", "{how}");
                 if branch == "alpha" {
-                    let e = murdock_core::stack::push_branch(&w.git, "alpha").unwrap_err().to_string();
+                    let e = push_branch(&w.git, "alpha").unwrap_err().to_string();
                     assert!(e.contains("origin"), "{e}");
                     assert!(w.files("alpha").contains(&"beta-2".to_string()), "a push took the fold back");
                 }
@@ -1105,7 +1105,7 @@ fn a_branch_changed_here_while_the_fold_went_stays_and_is_told_how() {
 /// What sits on a parent that could not take the fold here has it already: no sync takes it out of that again.
 #[test]
 fn what_sits_on_a_parent_the_fold_could_not_move_waits_for_it() {
-    use murdock_core::stack::{Restacked, restack};
+    use murdock_core::stack::Restacked;
     let w = world([1, 2, 2, 2, 2]);
     let p = plan(&w.git, &w.forge, "beta").unwrap();
     let work = w.work.clone();
@@ -1146,7 +1146,7 @@ fn an_agent_commits_on_alpha(w: &World) -> impl FnMut() + 'static {
 /// beta's code is in no alpha then. So its pull request stays, and so does all that has the fold, until alpha has it.
 #[test]
 fn a_parent_that_has_the_fold_nowhere_closes_no_pull_request() {
-    use murdock_core::stack::{Restacked, restack};
+    use murdock_core::stack::Restacked;
     for on_origin in [true, false] {
         let w = world([1, 2, 2, 2, 2]);
         w.forge.set_state("alpha", PrState::Declined);
@@ -1290,7 +1290,7 @@ fn a_parent_that_lacks_the_fold_is_not_merged() {
     assert_eq!(before.steps.len(), 1);
     store.branches.get_mut("alpha").unwrap().not_here = waits;
     store.save(&w.git, "after").unwrap();
-    let r = merge::run(&w.git, &w.forge, &before).unwrap();
+    let r = merge::run_as(&w.git, &w.forge, &before, false).unwrap();
     assert!(r.stopped.is_some_and(|s| s.reason.contains("rebase --onto")));
     assert!(w.forge.merges().is_empty());
 
@@ -1301,7 +1301,7 @@ fn a_parent_that_lacks_the_fold_is_not_merged() {
 
 /// Whatever becomes of alpha or of what sits on it, the wait goes on, or what ended it lost nothing.
 fn ends_no_wait(hows: &[&str]) {
-    use murdock_core::stack::{self, Restacked, left_reason, rename, restack};
+    use murdock_core::stack::{self, Restacked, left_reason, rename};
     let refused = |r: anyhow::Result<String>, how: &str| {
         let e = format!("{:#}", r.expect_err(how));
         assert!(e.contains("a fold made") && e.contains("rebase --onto"), "{how}: {e}");
@@ -1448,7 +1448,7 @@ fn keeps_what_stopped_folds_made(above: &str, commits: &[bool]) {
         all.filter(has).collect::<Vec<_>>()
     };
     for (nth, too) in commits.iter().enumerate() {
-        murdock_core::stack::restack(&w.git, "beta").unwrap();
+        restack(&w.git, "beta").unwrap();
         let p = plan(&w.git, &w.forge, "beta").unwrap_or_else(|e| panic!("{how}: {e:#}"));
         let (work, on) = (w.work.clone(), if *too { vec!["alpha", above] } else { vec!["alpha"] });
         let on: Vec<String> = on.into_iter().map(str::to_string).collect();
@@ -1550,7 +1550,7 @@ fn a_parent_brought_level_and_rewritten_stops_nothing() {
     does_as_told(&w, r.stopped.unwrap().reason.split(", then").next().unwrap());
     sh(&there, &["reset", "-q", "--soft", "main"]);
     sh(&there, &["commit", "-q", "-m", "all in one"]);
-    let done = murdock_core::stack::restack(&w.git, "alpha").unwrap();
+    let done = restack(&w.git, "alpha").unwrap();
     assert!(matches!(done, murdock_core::stack::Restacked::Done(_)), "{done:?}");
 }
 

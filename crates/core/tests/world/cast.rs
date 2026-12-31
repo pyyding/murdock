@@ -268,8 +268,8 @@ impl Actor {
                 let Some(to) = open.map(|p| p.destination_branch) else { return };
                 let Some(was) = there.get(&to) else { return };
                 self.merges(&b);
-                let made = tips(&self.origin)[&to].clone();
-                if made == *was {
+                // Not where that is gone too.
+                if tips(&self.origin).get(&to).is_none_or(|made| made == was) {
                     return;
                 }
                 sh(&self.origin, &["update-ref", &format!("refs/heads/{to}"), was]);

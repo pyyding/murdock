@@ -5,8 +5,8 @@ use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::git::Git;
 use murdock_core::git::scan;
-use murdock_core::stack::{BranchState, update};
-use murdock_core::stack::{Restacked, Store, plan, restack, stack_of, stale_below, submit_all, track};
+use murdock_core::stack::BranchState;
+use murdock_core::stack::{Restacked, Store, plan, stack_of, stale_below, track};
 
 mod support;
 use support::*;

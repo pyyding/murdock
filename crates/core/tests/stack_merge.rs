@@ -10,8 +10,8 @@ use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::fake::opens;
 use murdock_core::forge::{Build, BuildState, Forge, MergeStrategy, PrState, ProviderKind};
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::merge::{Why, chain, plan, run};
-use murdock_core::stack::{Store, branch_states, submit_all, track, track_known};
+use murdock_core::stack::merge::{Why, chain, plan, run_as};
+use murdock_core::stack::{Store, branch_states, track, track_known};
 
 mod support;
 use support::*;
@@ -97,7 +97,7 @@ fn another_authors_pull_request_can_land_when_the_host_allows_it() {
 
     assert_eq!(p.steps.len(), 3);
     assert_eq!(p.stop, None);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{report:?}");
     assert_eq!(forge.pr("feat-b").state, PrState::Merged);
 }
@@ -116,7 +116,7 @@ fn a_branch_under_a_teammates_step_goes_once_that_has_landed_too() {
         let p = plan(&git, &forge, &all, "feat-c").unwrap();
         assert_eq!((p.steps.len(), &p.stop), (3, &None), "{kind:?}");
         let after = effect::after_plan(&git, &forge, &all, &p).unwrap();
-        let ran = run(&git, &forge, &p).unwrap();
+        let ran = run_as(&git, &forge, &p, false).unwrap();
         assert!(!ran.is_partial(), "{kind:?}: {ran:?}");
         let synced = sync_after(&git, &forge, &ran, &after.agreed).unwrap();
         assert_eq!(heads(&origin).lines().count(), 1, "{kind:?}: {synced:?} {}", heads(&origin));
@@ -255,7 +255,7 @@ fn the_run_points_every_step_at_trunk_and_merges_it_bottom_first_by_fast_forward
     let (_t, _w, git, forge) = stacked();
     assert_eq!(forge.pr("feat-b").destination_branch, "feat-a", "stacked, as pushed");
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
-    let log = run(&git, &forge, &p).unwrap();
+    let log = run_as(&git, &forge, &p, false).unwrap();
     assert!(!log.is_partial(), "{log:?}");
 
     let ids: Vec<u64> = ["feat-a", "feat-b", "feat-c"].iter().map(|b| forge.pr(b).id).collect();
@@ -294,7 +294,7 @@ fn a_push_during_a_stack_merge_is_told_by_who_made_it() {
     };
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
     forge.before_next("merge", 2, push);
-    let ran = run(&git, &forge, &p).unwrap();
+    let ran = run_as(&git, &forge, &p, false).unwrap();
     let stop = ran.stopped.clone().expect("the second moved");
     assert_eq!((stop.at.as_deref(), &*stop.reason), (Some("feat-b"), "Mate pushed to it"));
     assert_eq!(p.landed(&ran), 1);
@@ -309,7 +309,7 @@ fn the_sync_after_a_merge_follows_a_stack_of_pull_requests_nobody_tracked() {
         murdock_core::stack::untrack(&git, b).unwrap();
     }
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-a").unwrap();
-    assert!(!run(&git, &forge, &p).unwrap().is_partial());
+    assert!(!run_as(&git, &forge, &p, false).unwrap().is_partial());
     assert_eq!(forge.pr("feat-a").state, PrState::Merged);
 
     murdock_core::stack::sync(&git, &forge).unwrap();
@@ -324,7 +324,7 @@ fn a_plan_that_lands_nothing_runs_nothing() {
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
 
     assert!(p.is_empty());
-    run(&git, &forge, &p).unwrap();
+    run_as(&git, &forge, &p, false).unwrap();
     assert_eq!(forge.merges(), [], "nothing to land, nothing asked of the host");
 }
 
@@ -512,7 +512,7 @@ fn trunk_moving_under_the_stack_lands_by_rebase_where_the_host_has_it() {
     assert_eq!(p.steps.len(), 3);
     assert_eq!(p.strategy, MergeStrategy::Rebase);
     assert!(p.note.as_deref().is_some_and(|n| n.contains("moved")), "{:?}", p.note);
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(!report.is_partial(), "{report:?}");
     assert!(forge.merges().iter().all(|(_, s)| *s == MergeStrategy::Rebase), "{:?}", forge.merges());
 }
@@ -558,7 +558,7 @@ fn a_pull_request_onto_a_base_merges_into_the_base_and_leaves_the_release_alone(
     assert_eq!(p.stop, None, "{:?}", p.stop);
     assert_eq!(p.trunk, "test", "it lands where its pull request points");
 
-    run(&git, &forge, &p).unwrap();
+    run_as(&git, &forge, &p, false).unwrap();
     assert_eq!(forge.calls("update_pr_destination"), 0, "never pointed at main");
     let prs = forge.list_prs(&murdock_core::forge::filter::Filter::default(), 10).unwrap();
     let state = |b: &str| prs.iter().find(|p| p.source_branch == b).unwrap().state;
@@ -589,7 +589,7 @@ fn what_landed_is_counted_from_the_stop_not_from_the_report_s_lines() {
     use murdock_core::flow::{Next, Report, Stopped};
     let (_t, _w, git, forge) = stacked();
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
-    let mut done = run(&git, &forge, &p).unwrap().done;
+    let mut done = run_as(&git, &forge, &p, false).unwrap().done;
     done.insert(1, "main moved under the stack; the rest land by the host's rebase".into());
     assert!(done.len() > p.steps.len());
     assert_eq!(p.landed(&Report::ok(done.clone())), 3);
@@ -621,7 +621,7 @@ fn github_must_link_the_whole_group_before_any_merge() {
     assert!(p.one_request);
     assert_eq!(p.steps.len(), 3);
     forge.fail_next("link_stack", 1, "stacks disabled");
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.done.is_empty());
     assert_eq!(p.landed(&report), 0);
     let reason = report.stopped.unwrap().reason;
@@ -637,7 +637,7 @@ fn a_new_destination_after_the_preview_stops_before_merging() {
     let (_t, _w, git, forge) = stacked();
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
     forge.update_pr_destination(p.steps[0].pr, "test").unwrap();
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert!(report.plan_again().unwrap().contains("goes to test now, not to main"), "{report:?}");
     assert!(forge.merges().is_empty());
 }
@@ -683,7 +683,7 @@ fn a_linked_stack_waits_for_a_restack_when_trunk_moved_and_one_alone_goes_on() {
         trunk_moves(&work);
         sh(&work, &["push", "-q", "origin", "main"]);
 
-        let report = run(&git, &forge, &made_before).unwrap();
+        let report = run_as(&git, &forge, &made_before, false).unwrap();
         let why = report.stopped.expect("trunk moved after the plan").reason;
         assert!(why.starts_with("main has commits the stack does not; restack onto it"), "{way:?}: {why}");
         assert!(forge.merges().is_empty() && forge.calls("merge_stack") == 0, "{way:?}");
@@ -694,7 +694,7 @@ fn a_linked_stack_waits_for_a_restack_when_trunk_moved_and_one_alone_goes_on() {
 
         let one = plan(&git, &forge, &infos(&git, &forge), "feat-a").unwrap();
         assert_eq!((one.stop.as_ref(), one.steps.len()), (None, 1), "{way:?}");
-        assert!(run(&git, &forge, &one).unwrap().stopped.is_none());
+        assert!(run_as(&git, &forge, &one, false).unwrap().stopped.is_none());
         assert_eq!(forge.pr("feat-a").state, PrState::Merged);
         assert_eq!(forge.pr("feat-b").state, PrState::Open);
     }
@@ -723,9 +723,9 @@ fn a_second_run_says_what_is_already_merged_and_asks_for_no_merge() {
         }
         submit_all(&git, &forge, &asks_as_planned(&git, &forge)).unwrap();
         let p = plan(&git, &forge, &infos(&git, &forge), "feat-b").unwrap();
-        let first = run(&git, &forge, &p).unwrap();
+        let first = run_as(&git, &forge, &p, false).unwrap();
         assert_eq!(p.landed(&first), 2, "{kind:?}, the base moved: {moves}: {:?}", first.lines());
-        let second = run(&git, &forge, &p).unwrap();
+        let second = run_as(&git, &forge, &p, false).unwrap();
         let why = second.stopped.as_ref().expect("nothing is left to merge").reason.clone();
         assert_eq!(why, "#1 and #2 are already merged into main.", "{kind:?}, the base moved: {moves}");
         assert_eq!(p.landed(&second), 0);
@@ -742,7 +742,7 @@ fn a_merge_the_host_took_and_has_not_made_stops_the_run_as_not_known() {
         let (_t, _w, git, forge) = stacked_on(kind, true);
         let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
         forge.refuse_next(call, 1, "later never");
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let stop = report.stopped.clone().expect("the host has not merged it");
         assert_eq!(p.landed(&report), 0, "{kind:?}");
         assert!(matches!(&stop.next, Next::CheckHost(asked) if asked.base == "main"), "{kind:?}: {stop:?}");
@@ -769,7 +769,7 @@ fn a_merge_not_known_yet_is_looked_at_again_and_nothing_is_written_until_then() 
         let p = plan(&git, &forge, &infos(&git, &forge), "feat-c").unwrap();
         let before = (heads(&origin), heads(&work));
         forge.refuse_next("merge", 1, words);
-        let report = run(&git, &forge, &p).unwrap();
+        let report = run_as(&git, &forge, &p, false).unwrap();
         let asked = report.asked().expect("not known yet").clone();
         assert_eq!((asked.base.as_str(), asked.prs.len()), ("main", 1), "{asked:?}");
         assert_eq!(asked.prs[0], (forge.pr("feat-a").id, Some(p.steps[0].tip.clone())));
@@ -821,7 +821,7 @@ fn what_follows_a_merge_moves_the_teammates_pull_request_it_named_and_no_other()
         assert_eq!((after.agreed.deeds.len(), says), (usize::from(!late), !late), "{after:?}");
         let moves = after.effects.iter().any(|e| matches!(e, effect::Effect::Retarget { pr: 2, .. }));
         assert_eq!(moves, late, "said once: {after:?}");
-        let ran = run(&git, &forge, &p).unwrap();
+        let ran = run_as(&git, &forge, &p, false).unwrap();
         theirs();
         let synced = sync_after(&git, &forge, &ran, &after.agreed).unwrap();
         let goes = if late { "feat-a" } else { "main" };
@@ -864,7 +864,7 @@ fn a_second_press_on_one_pull_request_the_host_still_has_writes_nothing() {
         let before = (heads(&origin), heads(&work), forge.writes(), forge.calls("merge"));
         assert_eq!(words(press(b)), first);
         let p = plan(&git, &forge, &infos(&git, &forge), b).unwrap();
-        let ran = run(&git, &forge, &p).unwrap();
+        let ran = run_as(&git, &forge, &p, false).unwrap();
         assert!(ran.asked() == Some(&first.1) && ran.stopped.is_some_and(|s| s.reason.is_empty()));
         assert_eq!((heads(&origin), heads(&work), forge.writes(), forge.calls("merge")), before);
     }
@@ -985,7 +985,7 @@ fn a_lost_group_reply_is_checked_against_the_host() {
     let (_t, _w, git, forge) = stacked_on(ProviderKind::GitHub, true);
     let p = plan(&git, &forge, &infos(&git, &forge), "feat-b").unwrap();
     forge.refuse_next("merge_stack", 1, "lost");
-    let report = run(&git, &forge, &p).unwrap();
+    let report = run_as(&git, &forge, &p, false).unwrap();
     assert_eq!(p.landed(&report), 2, "{report:?}");
     assert!(report.stopped.is_none());
     assert_eq!(forge.pr("feat-c").state, PrState::Open);
@@ -994,7 +994,7 @@ fn a_lost_group_reply_is_checked_against_the_host() {
 
 #[test]
 fn a_tracked_test_branch_can_have_its_own_pull_request_before_or_after_linking() {
-    use murdock_core::stack::{submit_current_branch, track};
+    use murdock_core::stack::track;
     for promotion_first in [true, false] {
         let (_t, work, git) = repo();
         let forge = FakeForge::new(ProviderKind::GitHub);
@@ -1027,7 +1027,7 @@ fn a_tracked_test_branch_can_have_its_own_pull_request_before_or_after_linking()
         let p = plan(&git, &forge, &rows, target).unwrap();
         assert_eq!(p.trunk, "test");
         assert_eq!(p.steps.len(), if promotion_first { 1 } else { 2 });
-        let result = run(&git, &forge, &p).unwrap();
+        let result = run_as(&git, &forge, &p, false).unwrap();
         assert!(result.stopped.is_none(), "{result:?}");
         assert_eq!(forge.pr("test").state, PrState::Open);
         assert_eq!(forge.pr(target).lands_on(), "test");
@@ -1057,7 +1057,7 @@ fn a_merge_that_landed_elsewhere_is_not_reported_as_landed() {
         if lost {
             forge.refuse_next(call, 1, "lost");
         }
-        let report = run(&git, forge.as_ref(), &p).unwrap();
+        let report = run_as(&git, forge.as_ref(), &p, false).unwrap();
         let landed = forge.pr("feat-a");
         assert_eq!((landed.state, landed.destination_branch.as_str()), (PrState::Merged, "release"));
         assert_eq!(p.landed(&report), 0, "{kind:?} {report:?}");
@@ -1078,7 +1078,7 @@ fn a_merge_that_stops_says_nothing_of_a_yes_for_later() {
     let after = effect::after_plan(&git, &forge, &all, &p).unwrap();
     assert_eq!(after.agreed.deeds.len(), 1, "{after:?}");
     forge.fail_next("merge", 2, "no");
-    let ran = run(&git, &forge, &p).unwrap();
+    let ran = run_as(&git, &forge, &p, false).unwrap();
     assert!(ran.stopped.is_some() && forge.pr("feat-a").state == PrState::Merged, "{ran:?}");
     let synced = sync_after(&git, &forge, &ran, &after.agreed).unwrap();
     assert_eq!(synced.stopped, None);

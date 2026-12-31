@@ -32,7 +32,7 @@ impl World {
             track(git, b, on).unwrap();
         }
         sh(work, &["checkout", "-q", "main"]);
-        murdock_core::stack::submit_all(git, &**forge, &asks_nobody(git)).unwrap();
+        submit_all(git, &**forge, &asks_nobody(git)).unwrap();
         for b in names {
             forge.set_source_commit(b, &sh(work, &["rev-parse", b]));
         }
@@ -43,6 +43,9 @@ impl World {
         (heads(&self.work), heads(&self.origin), self.forge.writes().len())
     }
 }
+
+/// One that shows no plan: as it begins it leaves in [`World::read`] what that would have said.
+pub const BY_ITSELF: &str = "it shows no plan";
 
 /// `plan` is read and `press` is made with `others` about, who act on `names`, and a sync comes after it. A press that is
 /// refused changes nothing, and with nobody about none is.
@@ -95,6 +98,7 @@ fn pressed_by<P>(
             refused(e)
         }
     };
+    let says = if says == [BY_ITSELF] { w.read.take() } else { says };
     // A sync has no plan, and says as it goes what it takes from origin.
     let mut told = report.lines();
     told.retain(|l| says.is_empty() && l.contains("brought up to origin"));
@@ -136,7 +140,7 @@ pub fn merged(
     let landed = std::cell::RefCell::new(None);
     let (mut found, deleted) = pressed_by(w, names, others, plan, |(plan, after)| {
         let head = |id: u64| forge.all_now().into_iter().find(|p| p.id == id).unwrap();
-        let mut ran = merge::run(git, forge, plan)?;
+        let mut ran = merge::run_as(git, forge, plan, false)?;
         let merged: Vec<u64> = plan.steps.iter().take(plan.landed(&ran)).map(|s| s.pr).collect();
         let untrue: Vec<u64> =
             merged.iter().copied().filter(|id| head(*id).state != PrState::Merged).collect();

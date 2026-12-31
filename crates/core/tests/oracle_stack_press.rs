@@ -26,7 +26,7 @@ use murdock_core::flow::Report;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::forge::{Forge, PrState, ProviderKind};
 use murdock_core::stack::deed::{Act, Deed};
-use murdock_core::stack::{fold, rename, submit_all, sync_agreed, tidy_agreed, track};
+use murdock_core::stack::{fold, rename, sync_agreed, tidy_agreed, track};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
 use support::*;

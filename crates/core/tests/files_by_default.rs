@@ -249,7 +249,7 @@ fn a_push_whose_pictures_stay_pushes_nothing(repo: &RepoRef, picture: &Path) {
         fake.refuse_next("upload_picture", 1, "not with this token");
         let push = || {
             let asks = support::asks_nobody(&git);
-            murdock_core::stack::submit_up_to(&git, &*forge, "feat/shot", false, &asks)
+            support::submit_up_to(&git, &*forge, "feat/shot", false, &asks)
         };
         let there = || support::sh(&work, &["ls-remote", "--heads", "origin", "feat/shot"]);
         let e = format!("{:#}", push().unwrap_err());

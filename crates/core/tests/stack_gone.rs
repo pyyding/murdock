@@ -2,9 +2,7 @@
 
 use murdock_core::forge::{Forge, PrState, ProviderKind, cache::Cached, fake::FakeForge};
 use murdock_core::git::journal::Recording;
-use murdock_core::stack::{
-    Store, branch_states, parent_gone, plan, put_on, stack_of, submit_all, sync, track, update,
-};
+use murdock_core::stack::{Store, branch_states, parent_gone, plan, put_on, stack_of, sync, track};
 use std::path::{Path, PathBuf};
 
 mod support;

@@ -47,7 +47,7 @@ use murdock_core::forge::Forge;
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
 use murdock_core::stack::{
-    Restacked, Store, branch_states, fold, offers, plan, rename, restack, restack_seen, sync, sync_pr, track,
+    Restacked, Store, branch_states, fold, offers, plan, rename, restack_seen, sync, sync_pr, track,
     update_seen,
 };
 use proptest::prelude::*;
