@@ -1,6 +1,6 @@
 //! Which commits a push from here brought to origin first.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::Result;
 
@@ -20,7 +20,7 @@ impl Git {
     pub(crate) fn stood_there(&self, branch: &str) -> Vec<Stood> {
         let there = on_origin(branch);
         let log = args!["reflog", "show", "--format=%H %gs", not_a_rev(&there), "--"];
-        let log = self.run(&log).unwrap_or_default();
+        let log = self.standing_text(&log, "").unwrap_or_default();
         let mut all: Vec<Stood> = log
             .lines()
             .filter_map(|l| l.split_once(' ').or(Some((l, ""))))
@@ -29,8 +29,9 @@ impl Git {
         // A clone notes nothing of where it found it. The first push from it does.
         if all.last().is_some_and(|first| first.pushed) {
             let before = format!("{there}@{{{}}}", all.len());
-            let before = self.run(&args!["rev-parse", "--verify", "--quiet", not_a_rev(before)]);
-            all.extend(before.ok().map(|at| Stood { at, pushed: false }));
+            let before =
+                self.standing_text(&args!["rev-parse", "--verify", "--quiet", not_a_rev(before)], "");
+            all.extend(before.ok().map(|at| Stood { at: at.trim_end().to_string(), pushed: false }));
         }
         all.reverse();
         all
@@ -78,10 +79,13 @@ impl Git {
         told: &[Vec<Stood>],
     ) -> Result<Vec<String>> {
         let ends = told.iter().flatten().map(|s| s.at.as_str()).chain([over]);
-        let ends: HashSet<&str> = ends.collect();
+        // In one order, so that the same question is the same words.
+        let ends: BTreeSet<&str> = ends.collect();
         let asked: String = ends.iter().map(|at| format!("{at}\n")).chain([format!("^{here}\n")]).collect();
-        let walk = args!["rev-list", "--topo-order", "--parents", "--ignore-missing", "--stdin"];
-        let walk = self.exec_raw(&walk, &[], Some(&asked))?;
+        let walk = self.standing_text(&args!["rev-list", "--topo-order", "--parents", "--stdin"], &asked);
+        // One that is not here is left out, which is true only until it comes.
+        let but_missing = args!["rev-list", "--topo-order", "--parents", "--ignore-missing", "--stdin"];
+        let walk = walk.or_else(|_| self.exec(&but_missing, &[], Some(&asked)))?;
         let lines = walk.lines().filter_map(|l| {
             let mut ids = l.split(' ');
             Some((ids.next()?, ids.collect::<Vec<_>>()))

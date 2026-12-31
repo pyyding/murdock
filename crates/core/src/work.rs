@@ -68,6 +68,22 @@ pub fn spawn_scoped<'scope, 'env, T: Send + 'scope>(
         .expect(NO_THREAD)
 }
 
+/// Whom a thread works for: the flow it is billed to, and the look it reads for (`git::look`).
+#[derive(Clone)]
+pub(crate) struct Asker(Option<std::sync::Arc<crate::trace::Cost>>, Option<crate::git::look::Look>);
+
+impl Asker {
+    pub fn here() -> Self {
+        Self(crate::trace::current(), crate::git::look::now())
+    }
+
+    /// Until what this gives is dropped.
+    #[must_use]
+    pub fn attach(&self) -> impl Sized + use<> {
+        (self.0.clone().map(crate::trace::attach), self.1.clone().map(crate::git::look::attach))
+    }
+}
+
 /// `f` of each item, at most `at_once` at a time and billed to this flow: a thread that is done takes the next one, so
 /// a slow item holds up no other. In the order of `items`; an error is a panic of that item alone.
 pub fn each<T: Sync, R: Send>(
@@ -76,9 +92,9 @@ pub fn each<T: Sync, R: Send>(
     items: &[T],
     f: impl Fn(&T) -> R + Sync,
 ) -> Vec<std::thread::Result<R>> {
-    let (cost, next, f) = (crate::trace::current(), AtomicUsize::new(0), &f);
+    let (asker, next, f) = (Asker::here(), AtomicUsize::new(0), &f);
     let takes_the_next = || {
-        let _billed = cost.clone().map(crate::trace::attach);
+        let _for = asker.attach();
         let mut done = Vec::new();
         loop {
             let ix = next.fetch_add(1, Ordering::Relaxed);
@@ -102,10 +118,10 @@ pub fn beside<A, B: Send>(
     other: impl FnOnce() -> B + Send,
     f: impl FnOnce() -> A,
 ) -> (A, Option<B>) {
-    let cost = crate::trace::current();
+    let asker = Asker::here();
     std::thread::scope(|scope| {
         let other = spawn_scoped(scope, name, move || {
-            let _billed = cost.map(crate::trace::attach);
+            let _for = asker.attach();
             other()
         });
         (f(), other.join().ok())

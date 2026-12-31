@@ -205,24 +205,13 @@ impl Git {
     }
 
     fn recommit_as(&self, commit: &str, tree: &str, parent: &str, message: Option<&str>) -> Result<String> {
-        let meta = self.run(&args![
-            "log",
-            "-1",
-            "--date=raw",
-            "--format=%an%x00%ae%x00%ad%x00%cd",
-            not_a_rev(commit)
-        ])?;
-        let mut f = meta.split('\0');
-        let (name, email, authored, committed) =
-            (f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""), f.next().unwrap_or(""));
-        let message = match message {
-            Some(m) => m.to_string(),
-            None => crate::stack::carry::strip(&self.exec_raw(
-                &args!["log", "-1", "--format=%B", not_a_rev(commit)],
-                &[],
-                None,
-            )?),
-        };
+        let meta =
+            args!["log", "-1", "--date=raw", "--format=%an%x00%ae%x00%ad%x00%cd%x00%B", not_a_rev(commit)];
+        let meta = self.exec_raw(&meta, &[], None)?;
+        let mut f = meta.splitn(5, '\0');
+        let mut next = || f.next().unwrap_or_default();
+        let (name, email, authored, committed, own) = (next(), next(), next(), next(), next());
+        let message = message.map_or_else(|| crate::stack::carry::strip(own), str::to_string);
         let env = [
             ("GIT_AUTHOR_NAME", name),
             ("GIT_AUTHOR_EMAIL", email),

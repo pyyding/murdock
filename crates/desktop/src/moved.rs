@@ -160,6 +160,20 @@ impl<'a> Moved<'a> {
         moves.clone()
     }
 
+    /// Which line of its file it is.
+    fn nth(&self, row: usize, file: usize) -> usize {
+        self.was[self.heads()[file]..row].iter().filter(|r| matches!(r, DiffRow::Line { .. })).count()
+    }
+
+    /// Whether the row is no bracket that may be another one by now.
+    fn sure(&self, row: usize) -> bool {
+        if self.again.is_none() || !matches!(self.was[row], DiffRow::Line { .. }) {
+            return true;
+        }
+        let file = self.file_of(row);
+        file.and_then(|f| Some(self.lines(f)?.sure(self.nth(row, f)))).unwrap_or(true)
+    }
+
     /// Where a line is, or `Err` with the row after it where it is gone.
     fn line(&self, row: usize, file: usize) -> Result<usize, Option<usize>> {
         let now = self.file(file).ok_or(None)?;
@@ -169,8 +183,7 @@ impl<'a> Moved<'a> {
             return line_no(&self.was[row]).and_then(there).ok_or(None);
         }
         let moves = self.lines(file).ok_or(None)?;
-        let is = |r: &&DiffRow| matches!(r, DiffRow::Line { .. });
-        let nth = self.was[self.heads()[file]..row].iter().filter(is).count();
+        let nth = self.nth(row, file);
         let row_of = |nth: usize| moves.now.get(nth).and_then(|line| there(line.no));
         match moves.now(nth) {
             Ok(nth) => row_of(nth).ok_or(None),
@@ -232,7 +245,7 @@ impl<'a> Moved<'a> {
     }
 
     /// How far down a list of rows now stands so that what is on the screen stays there: the row at its top, or the
-    /// first under it that is still there. `first` goes before those, where it is on the screen. `down` is how far it
+    /// first under it that is surely still there. `first` goes before those, where it is on the screen. `down` is how far it
     /// stood, and `seen` how high it is.
     pub fn stands(&self, was: &[usize], now: &[usize], down: f32, seen: f32, first: Option<usize>) -> f32 {
         let top = (down / DIFF_ROW_H).floor().max(0.) as usize;
@@ -243,7 +256,9 @@ impl<'a> Moved<'a> {
             Some((down + (now as f32 - ix as f32) * DIFF_ROW_H).max(0.))
         };
         let first = first.and_then(|row| was.binary_search(&row).ok()).filter(|ix| shown.contains(ix));
-        let mut there = first.into_iter().chain(shown.clone()).filter_map(|ix| to(ix, self.row(was[ix])?));
+        let sure = shown.clone().filter(|ix| self.sure(was[*ix]));
+        let mut there =
+            first.into_iter().chain(sure).chain(shown.clone()).filter_map(|ix| to(ix, self.row(was[ix])?));
         if let Some(down) = there.next() {
             return down;
         }

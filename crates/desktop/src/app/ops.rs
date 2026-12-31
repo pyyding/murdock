@@ -106,7 +106,7 @@ pub(super) enum StackOp {
     /// person asked for the sync itself.
     Sync {
         branch: String,
-        agreed: Option<Agreed>,
+        agreed: Option<Box<Agreed>>,
         /// The merge from here that it follows, which is said first.
         after: Option<Box<MergeSaid>>,
     },
@@ -214,7 +214,7 @@ impl StackOp {
             }
             Self::Sync { branch, agreed, after } => Self::Sync {
                 branch: branch.clone(),
-                agreed: agreed.as_ref().map(|a| a.since(ran)),
+                agreed: agreed.as_ref().map(|a| Box::new(a.since(ran))),
                 after: after.clone(),
             },
             other => other.clone(),
@@ -388,6 +388,25 @@ fn rows_of(session: &Session) -> anyhow::Result<Vec<BranchInfo>> {
 }
 
 impl Follows {
+    /// What follows with each tick on and off and each way to merge, and the worktree one of them takes. It is one look:
+    /// twelve answers that ask git nearly the same. `asks`: the host too, for what is open now.
+    fn look(
+        session: &Session,
+        rows: Option<Vec<BranchInfo>>,
+        asks: bool,
+        branch: &str,
+        whose: (bool, bool),
+    ) -> (Ticked<Self>, Option<std::path::PathBuf>) {
+        murdock_core::git::look::one(|| {
+            let tree = trees_of(session, &[branch]).pop().filter(|_| whose.1);
+            let after = match rows {
+                Some(rows) if !asks => Self::held(session, &rows, branch, whose, tree.as_ref()),
+                rows => Self::read(session, rows, branch, whose, tree.as_ref()),
+            };
+            (after, tree)
+        })
+    }
+
     /// By the rows as they are held: nothing is asked for the list of what is open.
     fn held(
         session: &Session,
@@ -1837,14 +1856,11 @@ impl Main {
                     continue;
                 }
                 let read = move || {
-                    let tree = trees_of(&session, &[&branch]).pop().filter(|_| whose.1);
-                    let after = match rows {
-                        Some(rows) if !asks => Follows::held(&session, &rows, &branch, whose, tree.as_ref()),
-                        rows => timed("what follows the merge", || {
-                            Follows::read(&session, rows, &branch, whose, tree.as_ref())
-                        }),
-                    };
-                    (after, tree)
+                    let of = format!("#{id} {}", if asks { "as the host has it" } else { "by the list" });
+                    let flow = murdock_core::trace::Flow::start("merge window", of);
+                    let read = Follows::look(&session, rows, asks, &branch, whose);
+                    flow.end(murdock_core::trace::Outcome::Ok);
+                    read
                 };
                 let read = cx.background_executor().off(read).await;
                 this.update(cx, |this, cx| {
@@ -2077,7 +2093,7 @@ impl Main {
                 .background_executor()
                 .off(move || {
                     let git = session.git_for(&branch)?;
-                    timed("merge plan", || {
+                    let read = || {
                         let plan =
                             stack_merge::plan_as(&git, session.forge.as_ref(), &infos, &branch, commits)?;
                         if plan.is_empty() {
@@ -2101,7 +2117,8 @@ impl Main {
                         let goes = of(false)?;
                         let after = Ticked { goes, kept: of(true)? };
                         Ok((plan, trees, after))
-                    })
+                    };
+                    timed("merge plan", || murdock_core::git::look::one(read))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -4330,7 +4347,7 @@ pub(super) mod asked_merge_wiring {
         use super::{Agreed, Landed, MergeSaid, Report, StackOp};
         let tips = |at: &str| [("next".to_string(), at.to_string())].into();
         let after = Some(Box::new(MergeSaid { landed: Landed::all(vec![7], "main"), again: None, on: 7 }));
-        let of = |at| Some(Agreed { tips: tips(at), ..Agreed::default() });
+        let of = |at| Some(Box::new(Agreed { tips: tips(at), ..Agreed::default() }));
         let op = StackOp::Sync { branch: "feat".into(), agreed: of("a"), after: after.clone() };
         let ran = Report { moved: tips("b"), ..Report::ok(Vec::new()) };
         assert_eq!(op.afresh(&ran), StackOp::Sync { branch: "feat".into(), agreed: of("b"), after });

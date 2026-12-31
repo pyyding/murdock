@@ -613,6 +613,65 @@ pub(super) fn goes_along(git: &Git, forge: &dyn Forge, b: &str) -> Result<bool> 
     Ok(all.there.is_some() && matches!(all.work_of(b, &git.rev_parse(b)?)?, Work::Above(_)))
 }
 
+/// What a merge finds of those that merged before it.
+#[derive(Default)]
+pub(super) struct Before {
+    /// Those whose work is nowhere else, each with why it stays.
+    pub only: BTreeMap<String, Left>,
+    /// The branches of origin, where it had to be asked.
+    pub there: Option<HashMap<String, String>>,
+}
+
+/// What a sync would find of `merged` (`only_copies`), by where origin was last heard to have its branches. `lands`: what
+/// is about to merge, which takes along what it has.
+pub(super) fn before_merge(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    merged: &BTreeMap<String, PullRequest>,
+    lands: &[&str],
+) -> Result<Before> {
+    let mut go: Vec<String> = store.topological().into_iter().rev().collect();
+    go.retain(|b| merged.contains_key(b) && git.branch_exists(b));
+    if go.is_empty() {
+        return Ok(Before::default());
+    }
+    let mut tips = BTreeMap::new();
+    for b in &go {
+        tips.insert(b, git.rev_parse(b)?);
+    }
+    let find = |there: Option<HashMap<String, String>>, gone_there: &[String]| -> Result<_> {
+        let mut all = Branches::of(git, (forge, merged), store, there, (&go, gone_there))?;
+        all.look_in_trunk(&tips.values().cloned().collect::<Vec<_>>())?;
+        let mut only = BTreeMap::new();
+        for b in &go {
+            let (pr, tip) = (&merged[b], &tips[b]);
+            if all.is_plainly_in(b, tip) {
+                continue;
+            }
+            // Commits since are kept, and said, as it is deleted.
+            let ended =
+                ended_on(git, pr).filter(|at| git.is_ancestor(at, tip)).unwrap_or_else(|| tip.clone());
+            let work = all.work_of(b, &ended)?;
+            let along = |on_it: &[String]| on_it.iter().any(|b| lands.contains(&b.as_str()));
+            if work == Work::Elsewhere || matches!(&work, Work::Above(on_it) if along(on_it)) {
+                continue;
+            }
+            all.stays(b, tip);
+            only.insert(b.clone(), all.kept(b, &work)?);
+        }
+        Ok(only)
+    };
+    let heard = git.refs()?.origin;
+    // A host deletes what merged, and nothing here may have heard of that.
+    let only = find(Some(heard.clone()), &go)?;
+    if only.is_empty() || !go.iter().any(|b| heard.contains_key(b)) {
+        return Ok(Before { only, there: None });
+    }
+    let there = on_origin(git)?;
+    Ok(Before { only: find(there.clone(), &[])?, there })
+}
+
 pub(super) fn cleans(git: &Git, forge: &dyn Forge, branches: &[String]) -> Result<Cleans> {
     cleans_of(git, forge, branches, false)
 }

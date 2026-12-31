@@ -171,9 +171,11 @@ impl Main {
         }
         let has_git = self.repos.session(repo).is_some_and(|s| s.git.is_some());
         match branch.filter(|_| has_git) {
-            Some(branch) => {
-                self.stack_op(repo, StackOp::Sync { branch, agreed, after: after.map(Box::new) }, cx)
-            }
+            Some(branch) => self.stack_op(
+                repo,
+                StackOp::Sync { branch, agreed: agreed.map(Box::new), after: after.map(Box::new) },
+                cx,
+            ),
             None => self.after_write(repo, true, cx),
         }
     }

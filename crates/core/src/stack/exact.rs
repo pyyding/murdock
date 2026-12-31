@@ -339,6 +339,8 @@ pub(crate) struct Look {
     at: HashMap<String, Seen>,
     /// Why origin was not asked, and this is where it was last known to have them.
     unasked: Option<String>,
+    /// Where origin has those of it that it had, once that was needed (`there_now`).
+    now: std::sync::OnceLock<Option<HashMap<String, String>>>,
     /// Where origin has some otherwise than was known here, not yet written down.
     news: Vec<(String, Option<String>)>,
     /// A push goes only while origin has these as they were seen, though it sends none of them.
@@ -644,11 +646,20 @@ impl Look {
         Ok(())
     }
 
+    /// Where origin has each of those it had, asked for all of them at once. None where it did not say.
+    fn there_now(&self, git: &Git) -> Option<&HashMap<String, String>> {
+        let ask = || {
+            let had = self.at.iter().filter(|(_, seen)| seen.over.is_some()).map(|(b, _)| b.as_str());
+            git.remote_heads("origin", &had.collect::<Vec<_>>()).ok()
+        };
+        self.now.get_or_init(ask).as_ref()
+    }
+
     pub fn lacks(&self, git: &Git, branch: &str) -> Result<Vec<String>> {
         let Some(seen) = self.at.get(branch) else { return Ok(Vec::new()) };
         let lacks = seen.lacks(&Commits::of(git))?;
         // The host may have dropped it since it was heard of: there is then nothing to pull.
-        let dropped = || git.remote_heads("origin", &[branch]).is_ok_and(|heads| heads.is_empty());
+        let dropped = || self.there_now(git).is_some_and(|heads| !heads.contains_key(branch));
         Ok(if !lacks.is_empty() && self.unasked.is_some() && dropped() { Vec::new() } else { lacks })
     }
 

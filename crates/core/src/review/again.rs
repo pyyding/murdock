@@ -104,6 +104,12 @@ impl<'a> FileMoves<'a> {
         }
     }
 
+    /// Whether `now` knows it for the same line. A bracket next to lines that came may be another one.
+    pub fn sure(&self, at: usize) -> bool {
+        let line = &self.was[at];
+        line.text.contains(char::is_alphanumeric) || line.old.is_none_or(|no| self.base.read(no))
+    }
+
     fn all(&self) -> &crate::text::Moves {
         self.all.get_or_init(|| {
             // A bracket of the base is no other bracket, and one that was not read again is none there is now.

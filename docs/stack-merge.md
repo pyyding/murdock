@@ -194,6 +194,12 @@ costs one more.
 - What is stacked above the one asked for is left open, and that is said before the merge.
 - After what merged, the branches above are restacked, except after a fast-forward. One that lacks a teammate's
   commit is left as it is with all on it (`stacking-model.md` 22), and the plan says so.
+- **What the plan says is what comes.** A branch that merged before, into one that had merged by then, never reached
+  trunk: the plan and the sync ask the same judge (`stack/alone.rs`), say that it stays and why, and leave what sits on it.
+- A branch that the merge has nothing to do with and that stays as it is anyway is not named, and the sync after the merge
+  does not stop at it, but for a reason that came since (`Agreed::beside`). Its row in the list says it, and so does a sync
+  that is asked for by itself. One that merged before is always named: the sync after any merge tidies all that merged.
+- The sync after a merge restacks and points elsewhere only what was read for the window (`Agreed::follow`).
 
 ## While it runs
 

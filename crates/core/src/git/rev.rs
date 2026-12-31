@@ -154,7 +154,8 @@ impl Git {
     pub fn commit_id(&self, hash: &str) -> Result<String> {
         let commit = |id: &str| {
             let commit = not_a_rev(format!("{id}^{{commit}}"));
-            self.run(&args!["rev-parse", "--verify", "-q", commit])
+            let id = self.standing_text(&args!["rev-parse", "--verify", "-q", commit], "")?;
+            anyhow::Ok(id.trim_end().to_string())
         };
         let missing = || format!("no commit {hash} here");
         if is_full_id(hash) {

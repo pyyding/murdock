@@ -727,7 +727,7 @@ fn merge_as_shown(rec: Option<&Recording>, args: &Args) -> Result<bool> {
         };
         said.say(format!("  {}{at}", e.will()));
     }
-    for n in &after.notes {
+    for n in after.notes_typed() {
         said.say(n);
     }
     let them = if n == 1 { "it" } else { "them" };

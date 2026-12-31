@@ -335,3 +335,28 @@ fn what_the_host_warns_of_has_its_room(cx: &mut TestAppContext) {
     }
     assert!(highs[1] - highs[0] >= 2. * super::LINE + 16., "{highs:?}");
 }
+
+/// The window asked git the same for each of its ticks and ways to merge, so that Merge could be pressed after seconds.
+#[gpui::test]
+fn the_window_costs_a_handful_of_gits_however_many_branches_are_beside_it(cx: &mut TestAppContext) {
+    use murdock_core::trace::{Flow, Outcome};
+    let (main, cx, dir) = real(cx, &["feat", "second"], &["feat"], 0);
+    let session = main.read_with(cx, |m, _| m.repos[0].session.clone());
+    let sh = |args: &[&str]| crate::app::line_written_on::git(dir.path(), args, "");
+    let (mut costs, mut asked) = (Vec::new(), Vec::new());
+    for beside in [2, 12] {
+        for n in 0..beside {
+            sh(&["branch", "-f", &format!("beside-{beside}-{n}"), "main"]);
+        }
+        let rows = main.read_with(cx, |m, _| m.home.infos(0));
+        murdock_core::trace::watch_thread();
+        murdock_core::trace::thread_io();
+        let flow = Flow::start("test", "merge window");
+        let (after, tree) = Follows::look(&session, rows, false, "feat", (false, true));
+        costs.push(flow.cost().git());
+        flow.end(Outcome::Ok);
+        asked = murdock_core::trace::thread_io();
+        assert!(tree.is_some() && after.goes.squash.tree_goes.agreed.known);
+    }
+    assert!(costs[0] <= 24 && costs[1] <= costs[0], "{costs:?}: {asked:#?}");
+}

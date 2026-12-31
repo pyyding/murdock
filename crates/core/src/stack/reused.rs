@@ -47,6 +47,11 @@ impl Another {
         }
     }
 
+    /// The same where Pull is a button, which asks for one of the two.
+    pub fn ways_by_pull(&self) -> String {
+        format!("Pull {} to give mine a name of its own, or to take theirs in here", self.branch)
+    }
+
     /// The ways on, a name of its own first.
     pub fn ways(&self) -> String {
         let (cli, branch) = (crate::brand::CLI, &self.branch);

@@ -811,6 +811,8 @@ fn each_way_the_code_is_laid_out_anew_keeps_the_match() {
         vec![Act::Says(Aim::Near(0), true), Act::Expands(35, true), Act::Resolves(Aim::Any(92))],
         // The brackets at the top of the screen go, and others come in their place.
         vec![Act::Says(Aim::Near(1), false), Act::Scrolls(11), Act::Steps(4), Act::Merges(Aim::Near(0), 23)],
+        // Brackets of the base are all there is over the lines that came, and others came below them.
+        vec![Act::Steps(4), Act::Merges(Aim::Near(-3), 28), Act::Merges(Aim::Near(0), 3)],
     ];
     for acts in ways.into_iter().map(from_there).chain(screens) {
         let acts: Vec<Act> = acts;

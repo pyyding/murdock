@@ -19,7 +19,7 @@ cache, not a copy to be trusted. The code cites the names below.
 | **S4** | A read may be asked again once. **A write never is:** a merge sent again is a second merge. Requests have a timeout |
 | **S6** | Rows waiting for a read that never came are read again after 30 s |
 | **C1** | Only the repository that moved is read again, with a pause between |
-| **C2, C3** | Finding what landed costs a fixed handful of processes whatever the branch's length, and the same conflict is asked once. `git_cost.rs` holds both |
+| **C2, C3** | Finding what landed costs a fixed handful of processes whatever the branch's length, and the same conflict is asked once. `git_cost.rs` holds both. A window that reads one thing for several ticks does so in one `git::look`, which starts git once for a question: `stack_merge_cost.rs` |
 | **C4** | A failed read is not asked again for 10 s |
 | **C5** | A write names what it makes stale. Only ⌘R drops everything |
 | **E1** | An outcome is said by the code, never read from a message's words |

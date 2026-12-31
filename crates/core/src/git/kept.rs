@@ -67,11 +67,8 @@ impl Git {
     fn made(&self, commits: &[String]) -> Result<Vec<Made>> {
         let asked = commits.iter().map(|c| format!("{c}\n")).collect::<String>();
         let format = "--format=%H%x00%P%x00%an <%ae> %at%x00%B%x00";
-        let said = self.exec_raw(
-            &args!["log", "--no-walk=unsorted", "--stdin", "--encoding=UTF-8", format],
-            &[],
-            Some(&asked),
-        )?;
+        let words = args!["log", "--no-walk=unsorted", "--stdin", "--encoding=UTF-8", format];
+        let said = self.standing_text(&words, &asked)?;
         let fields: Vec<&str> = said.split('\0').collect();
         let made = fields.as_chunks::<4>().0.iter().map(|[id, parents, who_when, message]| Made {
             id: id.trim_start().to_string(),
@@ -97,7 +94,7 @@ impl Git {
     /// The patch of each to the byte, but for where in a file it is. `git log --cherry-pick` goes by one that has no
     /// spaces in it.
     fn changes(&self, asked: &str) -> Result<HashMap<String, Vec<u8>>> {
-        let out = self.output_of(
+        let out = self.standing(
             &args![
                 "diff-tree",
                 "--stdin",

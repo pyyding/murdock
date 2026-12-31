@@ -616,6 +616,26 @@ fn parent_tip(git: &Git, parent: &str) -> Result<Onto> {
     Ok(Onto { tip: git.rev_parse(&newest)?, name })
 }
 
+/// Has git say at once how each branch, its base and what it may go onto lie to each other, which is asked of one after
+/// the other then. It may go onto what it sits on, onto trunk, or onto one of `landed`.
+fn ancestry_of_all(git: &Git, store: &Store, trunk: &str, landed: &[&str]) {
+    let of = |b: &str| [git.branch_tip(b), git.remote_tip("origin", b)].into_iter().flatten().collect();
+    let to_all: Vec<String> = [trunk].iter().chain(landed).flat_map(|b| -> Vec<String> { of(b) }).collect();
+    let mut pairs = Vec::new();
+    for (b, t) in &store.branches {
+        let Some(at) = git.branch_tip(b) else { continue };
+        let under: Vec<String> = of(&t.parent);
+        if let [here, there] = &under[..] {
+            pairs.push((here.clone(), there.clone()));
+        }
+        for onto in under.iter().chain(&to_all) {
+            pairs.push((onto.clone(), at.clone()));
+            pairs.extend((!t.base.is_empty()).then(|| (t.base.clone(), onto.clone())));
+        }
+    }
+    git.learn_ancestry(&pairs);
+}
+
 pub(crate) fn stranded(git: &Git, store: &Store) -> Result<std::collections::BTreeSet<String>> {
     let mut out = std::collections::BTreeSet::new();
     for b in store.topological() {
@@ -778,12 +798,16 @@ impl RestackConflict {
 impl Restacked {
     /// Takes out those that somebody deleted on origin, which is no failure of this.
     fn deleted(&mut self, of: impl Fn(&Leaving) -> bool) -> Vec<Leaving> {
+        self.without(|l| l.why == Stays::Deleted && of(l))
+    }
+
+    fn without(&mut self, of: impl Fn(&Leaving) -> bool) -> Vec<Leaving> {
         let Self::Left { done, left } = self else { return Vec::new() };
-        let gone = left.extract_if(.., |l| l.why == Stays::Deleted && of(l)).collect();
+        let out = left.extract_if(.., |l| of(l)).collect();
         if left.is_empty() {
             *self = Self::Done(std::mem::take(done));
         }
-        gone
+        out
     }
 
     /// The same for a restack of `from`, which has failed where that one stays itself.
@@ -848,6 +872,16 @@ pub(crate) const AFTER_MERGE: &str = concat!("run `", crate::cli!(), " sync`");
 
 /// `again`: what is done again once that is put right, or empty where a plan says it before anything runs.
 pub fn left_reason(left: &[Leaving], again: &str) -> String {
+    say_left(left, Some(again))
+}
+
+/// The same in a window, which has buttons and names no command.
+pub fn left_in_window(left: &[Leaving]) -> String {
+    say_left(left, None)
+}
+
+fn say_left(left: &[Leaving], typed: Option<&str>) -> String {
+    let again = typed.unwrap_or_default();
     let each: Vec<String> = left
         .iter()
         .map(|Leaving { branch, why, with }| {
@@ -886,16 +920,24 @@ pub fn left_reason(left: &[Leaving], again: &str) -> String {
         .collect();
     let (mut held, mut behind, mut lost, mut gone, mut under) =
         (false, Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let (mut level, mut reused): (Vec<&String>, Vec<String>) = Default::default();
+    let (mut level, mut reused): (Vec<String>, Vec<String>) = Default::default();
     let mut nowhere = Vec::new();
     let (mut unshown, mut new) = (Vec::new(), 0);
     for l in left {
         match &l.why {
             Stays::Held { .. } => held = true,
             Stays::Unpulled(_) => behind.push(l.branch.as_str()),
+            Stays::Another(another) if typed.is_none() => reused.push(another.ways_by_pull()),
             Stays::Another(another) => reused.push(another.ways()),
-            Stays::Ahead { then, .. } if !level.contains(&then) => level.push(then),
-            Stays::Ahead { .. } => {}
+            Stays::Ahead { of, then, .. } => {
+                let then = match typed.is_none() && then.contains('`') {
+                    true => format!("Bring {of} here up to that fold first"),
+                    false => then.clone(),
+                };
+                if !level.contains(&then) {
+                    level.push(then);
+                }
+            }
             Stays::TakenOff { .. } => lost.push(l.branch.as_str()),
             Stays::Deleted => gone.push(l.branch.as_str()),
             Stays::ParentGone { .. } => nowhere.push(l.branch.as_str()),
@@ -915,7 +957,7 @@ pub fn left_reason(left: &[Leaving], again: &str) -> String {
     if !behind.is_empty() {
         then.push(format!("Pull {} first", behind.join(", ")));
     }
-    then.extend(level.into_iter().cloned());
+    then.extend(level);
     then.extend(reused);
     if !lost.is_empty() {
         then.push(plan::put_back_or_drop(&lost));
@@ -1007,6 +1049,11 @@ fn spare_merged(git: &Git, forge: Option<&dyn Forge>, look: &mut Look) -> Result
     if let Some(forge) = forge {
         look.hear(git, forge);
     }
+    spare_landed(git, forge, look)
+}
+
+/// The same for a plan, which pushes nothing and so asks for nobody else's pull requests.
+fn spare_landed(git: &Git, forge: Option<&dyn Forge>, look: &mut Look) -> Result<()> {
     let (gone, news) = (look.gone(), look.with_news());
     if gone.is_empty() && news.is_empty() {
         return Ok(());
@@ -1023,7 +1070,9 @@ fn spare_merged(git: &Git, forge: Option<&dyn Forge>, look: &mut Look) -> Result
     };
     gone.iter().filter(|b| merged(b)).for_each(|b| look.not_deleted(b));
     let trunk = git.trunk()?;
-    for b in &news {
+    // What is under one that is another branch there by now says nothing of it.
+    for b in news.iter().filter(|b| look.another(b).is_none()).cloned().collect::<Vec<_>>() {
+        let b = &b;
         // Trunk and a base of many have old pull requests of their own, which say nothing of this one.
         let under = store.get(b).map(|t| &t.parent).filter(|on| **on != trunk && store.is_tracked(on));
         if under.is_some_and(merged) {
@@ -1398,7 +1447,6 @@ pub(crate) fn may_move(
         if stay.contains(b) || !git.branch_exists(b) {
             continue;
         }
-        let lacks = look.lacks(git, b)?;
         let gone = store.get(b).map(|t| &t.parent).filter(|p| !gone::there(git, p));
         let why = if let Some(parent) = gone {
             Stays::ParentGone { parent: parent.clone() }
@@ -1406,7 +1454,8 @@ pub(crate) fn may_move(
             why
         } else if let Some(another) = look.another(b) {
             Stays::Another(Box::new(another.clone()))
-        } else if !lacks.is_empty() {
+        // It may ask origin, which nobody waits for where another reason is at hand.
+        } else if let Some(lacks) = Some(look.lacks(git, b)?).filter(|lacks| !lacks.is_empty()) {
             Stays::Unpulled(lacks)
         } else if look.is_gone(b) {
             Stays::Deleted
@@ -3841,6 +3890,9 @@ fn sync_inner(
         asked_in_vain: false,
         brought: Default::default(),
         then_gone: shown.map(|agreed| agreed.then_gone.clone()).unwrap_or_default(),
+        to_stay: shown.map(|agreed| agreed.only_here.clone()).unwrap_or_default(),
+        follow: shown.map(|agreed| agreed.follow.clone()),
+        beside: shown.map(|agreed| agreed.beside.clone()).unwrap_or_default(),
         trees: shown.map(|agreed| agreed.trees.clone()).unwrap_or_default(),
         told: Vec::new(),
         only_here: HashSet::new(),
@@ -3883,6 +3935,8 @@ fn sync_inner(
     let there = there.map(|there| there.map(|there| s.there = Some(there)));
     s.forget_kept(&found)?;
     let (prs, mut moved) = s.start_new_drafts(found)?;
+    // A draft again that the merge has nothing to do with: no window says that it moves.
+    moved.retain(|b| s.follow.as_ref().is_none_or(|all| all.contains(b)));
     s.note_deleted()?;
     let retired = s.retire_landed(&prs)?;
     if let Some(there) = there {
@@ -4041,6 +4095,12 @@ struct Syncing<'a> {
     brought: alone::Brought,
     /// Those that this run takes away there once it is done.
     then_gone: Vec<String>,
+    /// What merged and was shown to stay.
+    to_stay: std::collections::BTreeSet<String>,
+    /// `Agreed::follow`. None where no merge was shown.
+    follow: Option<std::collections::BTreeSet<String>>,
+    /// `Agreed::beside`.
+    beside: std::collections::BTreeMap<String, Stays>,
     /// The worktrees that go with what merged, by the branch each has open.
     trees: std::collections::BTreeMap<String, PathBuf>,
     /// What stays for something that somebody else did, which is said once: what sits on it is not spoken of.
@@ -4721,6 +4781,13 @@ impl Syncing<'_> {
         for b in order {
             let tip = git.rev_parse(&b)?;
             let work = all.work_of(&b, &ended(&b, &tip))?;
+            if work == alone::Work::Elsewhere && self.to_stay.contains(&b) {
+                // Nobody was shown that it goes.
+                all.stays(&b, &tip);
+                left.push(said::not_sure_now(&b));
+                only.insert(b);
+                continue;
+            }
             if work == alone::Work::Elsewhere {
                 continue;
             }
@@ -5049,6 +5116,8 @@ impl Syncing<'_> {
             }
             let mut may = |_: &[crate::git::Move]| Ok(());
             let mut went = restack_branches(git, store, order, look, &mut may, &no_marks, shown.as_ref())?;
+            // The merge has nothing to do with these, and the list marks each.
+            went.without(|l| self.beside.get(&l.branch) == Some(&l.why));
             deleted.extend(went.deleted(|_| true));
             let (done, stopped) = went.split(AFTER_MERGE);
             stops.extend(stopped);
@@ -5060,8 +5129,9 @@ impl Syncing<'_> {
             anyhow::Ok(done)
         };
         let mut done = go(store, &order, &mut look)?;
+        let follows = |b: &String| self.follow.as_ref().is_none_or(|all| all.contains(b));
         let mut stranded = stranded(git, store)?;
-        stranded.retain(|b| !order.contains(b));
+        stranded.retain(|b| !order.contains(b) && follows(b));
         let mut order = with_above(store, &stranded);
         order.retain(|b| !stay.contains(b));
         let more = go(store, &order, &mut look)?;

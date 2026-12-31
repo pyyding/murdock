@@ -680,7 +680,7 @@ fn id_of(sha: &str) -> At {
     sha.bytes().any(|b| b != b'0').then(|| sha.to_string())
 }
 
-fn after_settings<'a, 'b>(mut args: &'a [&'b str]) -> &'a [&'b str] {
+pub(super) fn after_settings<'a, 'b>(mut args: &'a [&'b str]) -> &'a [&'b str] {
     while let ["-c", _, rest @ ..] = args {
         args = rest;
     }

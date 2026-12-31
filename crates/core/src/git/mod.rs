@@ -25,6 +25,7 @@ pub(crate) use brought::Stood;
 mod kept;
 pub(crate) mod layout;
 mod lock;
+pub mod look;
 mod mounts;
 mod moved;
 pub mod own;
@@ -236,7 +237,19 @@ struct Snapshot {
     /// Whether each of `ids` is one, as those of branches are but for what a person's own fetch puts there.
     all_commits: bool,
     refs: Refs,
+    /// What git said of these refs, their logs and the commits of them (`Git::standing`).
+    said: Mutex<Said>,
 }
+
+#[derive(Debug, Default)]
+struct Said {
+    all: HashMap<(Vec<String>, String), std::process::Output>,
+    bytes: usize,
+}
+
+/// The most that is kept of one answer in `Snapshot::said`, with its question, and of all of them.
+const SAID_AT_MOST: usize = 256 * 1024;
+const SAID_CAP: usize = 8 * 1024 * 1024;
 
 static DATA: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, String), String>>> =
     std::sync::LazyLock::new(Default::default);
@@ -315,6 +328,14 @@ enum Place {
 static ANCESTRY: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<(PathBuf, String, String), bool>>,
 > = std::sync::LazyLock::new(Default::default);
+
+fn keep_ancestry(all: impl IntoIterator<Item = ((PathBuf, String, String), bool)>) {
+    let mut memo = ANCESTRY.lock().unwrap_or_else(|e| e.into_inner());
+    if memo.len() > ANCESTRY_MEMO_CAP {
+        memo.clear();
+    }
+    memo.extend(all);
+}
 
 /// Whether what a commit has over another is in a third, by the repository and the ids of all three. Nothing moves the
 /// commits an id names, so what git said stays true. Who asks while another is asking waits for that answer.
@@ -604,6 +625,10 @@ impl Git {
     }
 
     fn snapshot(&self) -> Option<Arc<Snapshot>> {
+        look::refs(self.git_common_dir(), || self.snapshot_now())
+    }
+
+    fn snapshot_now(&self) -> Option<Arc<Snapshot>> {
         let common = self.git_common_dir();
         let slot = SNAPSHOTS
             .lock()
@@ -682,17 +707,21 @@ impl Git {
     fn exec_plain(&self, args: &[&str], env: &[(&str, &str)], stdin: Option<&str>) -> Result<String> {
         use std::io::Write;
         use std::process::Stdio;
-        let mut cmd = self.asks(args);
-        cmd.env("GIT_OPTIONAL_LOCKS", "0").envs(env.iter().copied());
-        cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
-        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = cmd.spawn().with_context(|| format!("running git {}", args.join(" ")))?;
-        let start = std::time::Instant::now();
-        if let Some(input) = stdin {
-            child.stdin.take().expect("piped stdin").write_all(input.as_bytes())?;
-        }
-        let out = child.wait_with_output()?;
-        log_command(start, args, out.status.success());
+        let run = || -> Result<std::process::Output> {
+            let mut cmd = self.asks(args);
+            cmd.env("GIT_OPTIONAL_LOCKS", "0").envs(env.iter().copied());
+            cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() });
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            let mut child = cmd.spawn().with_context(|| format!("running git {}", args.join(" ")))?;
+            let start = std::time::Instant::now();
+            if let Some(input) = stdin {
+                child.stdin.take().expect("piped stdin").write_all(input.as_bytes())?;
+            }
+            let out = child.wait_with_output()?;
+            log_command(start, args, out.status.success());
+            Ok(out)
+        };
+        let out = look::said(self, args, (env, stdin.unwrap_or_default()), run)?;
         if !out.status.success() {
             let why = self.explained(String::from_utf8_lossy(&out.stderr).trim().to_string());
             bail!("git {} failed: {why}", said(args).join(" "));
@@ -708,8 +737,7 @@ impl Git {
         use std::io::Write;
         use std::process::Stdio;
         let args = rev::line(args);
-        let start = std::time::Instant::now();
-        let run = || -> std::io::Result<std::process::Output> {
+        let ask = || -> std::io::Result<std::process::Output> {
             let mut cmd = Command::new("git");
             cmd.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(&self.root).args(&args);
             if stdin.is_empty() {
@@ -724,9 +752,50 @@ impl Git {
                 child.wait_with_output()
             })
         };
-        let out = run().with_context(|| format!("running git {}", args.join(" ")))?;
-        log_command(start, &args, out.status.success());
+        let run = || {
+            let start = std::time::Instant::now();
+            let out = ask().with_context(|| format!("running git {}", args.join(" ")))?;
+            log_command(start, &args, out.status.success());
+            anyhow::Ok(out)
+        };
+        look::said(self, &args, (&[], stdin), run)
+    }
+
+    /// What git says of refs, their logs and commits alone, never of a checkout: asked once until a ref moves.
+    fn standing(&self, args: &[Arg], stdin: &str) -> Result<std::process::Output> {
+        let words: Vec<String> = rev::line(args).into_iter().map(str::to_string).collect();
+        // A shallow clone says more once it is deepened, and each worktree has a HEAD of its own.
+        let refs =
+            (!self.is_shallow() && !words.iter().any(|w| w.starts_with("HEAD"))).then(|| self.snapshot());
+        let refs = refs.flatten();
+        let key = (words, stdin.to_string());
+        let held =
+            |refs: &Arc<Snapshot>| refs.said.lock().unwrap_or_else(|e| e.into_inner()).all.get(&key).cloned();
+        if let Some(out) = refs.as_ref().and_then(held) {
+            return Ok(out);
+        }
+        let out = self.output_of(args, stdin)?;
+        // What is not here may be fetched and move no ref, but a log gets no longer without one.
+        let stays = out.status.success() || key.0.iter().any(|word| word.contains("@{"));
+        let bytes = key.0.iter().map(String::len).sum::<usize>() + key.1.len() + out.stdout.len();
+        if let Some(refs) = refs.filter(|_| stays && bytes <= SAID_AT_MOST) {
+            let mut said = refs.said.lock().unwrap_or_else(|e| e.into_inner());
+            if said.bytes + bytes > SAID_CAP {
+                *said = Said::default();
+            }
+            said.bytes += bytes;
+            said.all.insert(key, out.clone());
+        }
         Ok(out)
+    }
+
+    fn standing_text(&self, args: &[Arg], stdin: &str) -> Result<String> {
+        let out = self.standing(args, stdin)?;
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr);
+            bail!("git {} failed: {}", said(&rev::line(args)).join(" "), why.trim());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
 
     /// The code it ended with, and all it said.
@@ -749,6 +818,7 @@ impl Git {
         use std::process::Stdio;
         let args = ["update-ref", "--stdin"];
         let args = moved::with_why(&args).unwrap_or(args.map(str::to_string).to_vec());
+        look::ends();
         let mut cmd = self.asks(&args);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().context("running git update-ref")?;
@@ -773,7 +843,9 @@ impl Git {
         let mut cmd = self.asks(args);
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let start = std::time::Instant::now();
-        let out = cmd.output().with_context(|| format!("running git {}", args.join(" ")))?;
+        let out = cmd.output().with_context(|| format!("running git {}", args.join(" ")));
+        look::ends();
+        let out = out?;
         log_command(start, args, out.status.success());
         let mut report = String::from_utf8_lossy(&out.stdout).into_owned();
         report.push_str(&String::from_utf8_lossy(&out.stderr));
@@ -880,7 +952,7 @@ impl Git {
             }
         }
         crate::notice::knows_branches(refs.heads.keys().chain(refs.origin.keys()).map(String::as_str));
-        Ok(Snapshot { ids, all_commits, refs })
+        Ok(Snapshot { ids, all_commits, refs, said: Mutex::default() })
     }
 
     /// `%(ahead-behind)` came with git 2.41, and many a Mac has an older one.
@@ -1346,11 +1418,16 @@ impl Git {
 
     /// None where git gave no answer.
     fn has_ancestor(&self, ancestor: &str, descendant: &str) -> Option<bool> {
-        let ids = is_full_id(ancestor) && is_full_id(descendant);
+        let (one, all) = (self.id_of(ancestor), self.id_of(descendant));
+        let (ancestor, descendant) =
+            (one.as_deref().unwrap_or(ancestor), all.as_deref().unwrap_or(descendant));
+        let ids = one.is_some() && all.is_some();
         if ancestor == descendant && ids {
             return Some(true);
         }
-        let key = (self.root.clone(), ancestor.to_string(), descendant.to_string());
+        // A shallow clone says otherwise once it is deepened.
+        let ids = ids && !self.is_shallow();
+        let key = (self.common_dir.clone(), ancestor.to_string(), descendant.to_string());
         if ids && let Some(known) = ANCESTRY.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
             return Some(*known);
         }
@@ -1365,13 +1442,46 @@ impl Git {
             _ => return None,
         };
         if ids {
-            let mut memo = ANCESTRY.lock().unwrap_or_else(|e| e.into_inner());
-            if memo.len() > ANCESTRY_MEMO_CAP {
-                memo.clear();
-            }
-            memo.insert(key, answer);
+            keep_ancestry([(key, answer)]);
         }
         Some(answer)
+    }
+
+    /// The whole ID of a commit that is named by it, or by a branch, without asking git.
+    fn id_of(&self, name: &str) -> Option<String> {
+        if is_full_id(name) {
+            return Some(name.to_string());
+        }
+        // In the order of `Git::rev`.
+        let full = match name.starts_with("refs/") {
+            true => vec![name.to_string()],
+            false => vec![format!("refs/heads/{name}"), format!("refs/remotes/{name}")],
+        };
+        full.iter().find_map(|full| self.snapshot_ref(full).flatten())
+    }
+
+    /// Where a branch here is, without asking git of one that is not.
+    pub(crate) fn branch_tip(&self, branch: &str) -> Option<String> {
+        self.snapshot_ref(&format!("refs/heads/{branch}"))?
+    }
+
+    /// Has `is_ancestor` know each of `pairs`, both whole IDs, the one that may be under the other first: all in two
+    /// processes, however many there are. One that cannot be read so is asked alone later.
+    pub(crate) fn learn_ancestry(&self, pairs: &[(String, String)]) {
+        let key = |(one, all): &(String, String)| (self.common_dir.clone(), one.clone(), all.clone());
+        let mut new: Vec<_> = {
+            let memo = ANCESTRY.lock().unwrap_or_else(|e| e.into_inner());
+            pairs.iter().filter(|p| p.0 != p.1 && !memo.contains_key(&key(p))).collect()
+        };
+        // By the one it is asked of, whose history is then walked once.
+        new.sort_unstable_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        new.dedup();
+        if new.len() < 3 || self.is_shallow() {
+            return;
+        }
+        let tips: Vec<&str> = new.iter().flat_map(|(one, all)| [one.as_str(), all.as_str()]).collect();
+        let Some(read) = self.history(&tips) else { return };
+        keep_ancestry(new.into_iter().filter_map(|p| Some((key(p), read.is_ancestor(&p.0, &p.1)?))));
     }
 
     /// The time of the newest commit that a history of `tips` has no room for, if it has more than that.
@@ -1446,7 +1556,8 @@ impl Git {
 
     /// The same, where `read` may say already that `target` has it all.
     fn is_merged_over(&self, branch: &str, target: &str, base: &str, read: Option<&History>) -> Result<bool> {
-        let (tip, at) = (self.rev_parse(branch)?, self.rev_parse(target)?);
+        let id = |rev: &str| if is_full_id(rev) { Ok(rev.to_string()) } else { self.rev_parse(rev) };
+        let (tip, at) = (id(branch)?, id(target)?);
         if tip == base {
             return Ok(false);
         }
@@ -1552,10 +1663,10 @@ impl Git {
         };
         let tree = self.rev(&format!("{head}^{{tree}}"))?;
         let squash = self.probe(tree.into(), &args!["-p", self.rev(base)?])?;
-        let cost = crate::trace::current();
+        let asker = crate::work::Asker::here();
         std::thread::scope(|s| {
             let copies = crate::work::spawn_scoped(s, "git", || {
-                let _billed = cost.clone().map(crate::trace::attach);
+                let _for = asker.attach();
                 equivalent(head)
             });
             let squashed = equivalent(&squash);
@@ -1900,7 +2011,7 @@ impl Git {
         for id in ids {
             asked.push(self.rev(id)?.into());
         }
-        self.log(&asked)
+        Ok(commits_in(&self.standing_text(&asked, "")?))
     }
 
     /// The commits of `of` that none of `not` has, newest first: all, or with a flag of `git rev-list` some.
@@ -1911,7 +2022,7 @@ impl Git {
         for not in not {
             asked.push(self.rev(not)?.into());
         }
-        Ok(self.run(&asked)?.lines().map(str::to_string).collect())
+        Ok(self.standing_text(&asked, "")?.lines().map(str::to_string).collect())
     }
 
     /// The commits something had when it was at each of `once` and that none of `now` has, as they are or
@@ -2038,16 +2149,7 @@ impl Git {
     }
 
     fn log(&self, args: &[Arg]) -> Result<Vec<Commit>> {
-        let out = self.exec_raw(args, &[], None)?;
-        let fields: Vec<&str> = out.split('\0').collect();
-        let commits = fields.as_chunks::<5>().0.iter().map(|field| Commit {
-            // The newline git ends the record before with.
-            sha: field[0].trim_start().to_string(),
-            author: field[1].to_string(),
-            date: field[2].to_string(),
-            message: CommitMessage { subject: field[3].to_string(), body: field[4].trim().to_string() },
-        });
-        Ok(commits.collect())
+        Ok(commits_in(&self.exec_raw(args, &[], None)?))
     }
 
     pub fn commit_date(&self, rev: &str) -> Result<String> {
@@ -2878,6 +2980,19 @@ pub struct Compared {
     pub head: String,
 }
 
+/// What `git log` said in `LOG_FORMAT`.
+fn commits_in(out: &str) -> Vec<Commit> {
+    let fields: Vec<&str> = out.split('\0').collect();
+    let commits = fields.as_chunks::<5>().0.iter().map(|field| Commit {
+        // The newline git ends the record before with.
+        sha: field[0].trim_start().to_string(),
+        author: field[1].to_string(),
+        date: field[2].to_string(),
+        message: CommitMessage { subject: field[3].to_string(), body: field[4].trim().to_string() },
+    });
+    commits.collect()
+}
+
 fn callers() -> Option<String> {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*ON.get_or_init(|| std::env::var_os("MURDOCK_GIT_WHO").is_some()) {
@@ -3251,8 +3366,10 @@ mod tests {
             !git.range_landed(&feat, &main, &base).unwrap(),
             "the copy is further back than what is here"
         );
+        assert!(!git.is_ancestor("origin/feat~1", "origin/main") && !git.is_ancestor(&base, "origin/main"));
         sh(at.path(), &["fetch", "-q", "--unshallow"]);
         assert!(git.range_landed(&feat, &main, &base).unwrap());
+        assert!(git.is_ancestor(&base, "origin/main"), "nor is that kept of who is under whom");
     }
 
     #[test]

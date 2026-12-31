@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -159,9 +159,21 @@ impl fmt::Display for Effect {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct After {
     pub effects: Vec<Effect>,
+    /// In the words of a window.
     pub notes: Vec<String>,
+    /// The branches the merge touches and leaves as they are, which one of `notes` says.
+    pub stay: Vec<super::Leaving>,
     /// What the yes to the merge is a yes to.
     pub agreed: Agreed,
+}
+
+impl After {
+    /// `notes` for a terminal, where what is to be done is a command.
+    pub fn notes_typed(&self) -> Vec<String> {
+        let window = super::left_in_window(&self.stay);
+        let typed = |n: &String| if *n == window { super::left_reason(&self.stay, "") } else { n.clone() };
+        self.notes.iter().map(typed).collect()
+    }
 }
 
 /// Branches here by name, each with the commit it is at.
@@ -176,13 +188,20 @@ pub struct Agreed {
     pub deeds: Vec<Deed>,
     /// Every branch here that it was shown with, where it stood. No other is touched, nor one that is elsewhere by then.
     pub tips: Tips,
-    /// What it was shown to leave as it is, in the words the sync has for that.
+    /// What was looked at for a restack, and what merges, which the run itself restacks. The sync restacks no other.
+    pub follow: BTreeSet<String>,
+    /// What it leaves as it is, in the words the sync has for that.
     pub left: Vec<String>,
+    /// What stays as it is and has nothing to do with the merge, each with why. The window names none, and the sync after
+    /// it does not stop there, but for a reason that came since.
+    pub beside: BTreeMap<String, super::Stays>,
     /// The branches that go from a host that deletes none as it merges. The sync takes those that are still there then,
     /// as something went to them, or the merge was not known yet.
     pub then_gone: Vec<String>,
     /// What merged and stays all the same, here and on the host.
     pub stay: super::bases::Stay,
+    /// What merged before and was shown to stay, as its work is nowhere else.
+    pub only_here: BTreeSet<String>,
     /// The bases that the merge goes into. Empty where that was not read.
     pub into: Vec<String>,
     /// The worktrees that go with what merged, by the branch each has open. No other folder goes.
@@ -246,7 +265,7 @@ fn apart(forge: &dyn Forge) -> bool {
 }
 
 /// Where each is here, or on origin where it is there alone. Trunk is none of them: that goes by origin's own.
-fn tips_of(git: &Git, trunk: &str, all: std::collections::BTreeSet<String>) -> Tips {
+fn tips_of(git: &Git, trunk: &str, all: BTreeSet<String>) -> Tips {
     let at = |b: String| {
         let tip = git.rev_parse(&b).ok().or_else(|| git.remote_tip("origin", &b))?;
         Some((b, tip))
@@ -328,6 +347,17 @@ pub enum There {
 /// does by itself where the merge deletes them `there`. `open`: every open pull request of the host. `trees`: the
 /// worktrees that a person ticked to go, of which only a clean one does.
 pub fn after_merge(
+    with: (&Git, &dyn Forge, There),
+    open: &[PullRequest],
+    infos: &[BranchInfo],
+    landed: &[&str],
+    strategy: MergeStrategy,
+    trees: &[PathBuf],
+) -> Result<After> {
+    crate::git::look::one(|| read_after(with, open, infos, landed, strategy, trees))
+}
+
+fn read_after(
     (git, forge, there): (&Git, &dyn Forge, There),
     open: &[PullRequest],
     infos: &[BranchInfo],
@@ -407,6 +437,7 @@ pub fn after_merge(
     let trunk = git.trunk()?;
     let mut store = Store::load(git)?;
     super::as_open(git, forge, &mut store, open)?;
+    super::ancestry_of_all(git, &store, &trunk, landed);
     let then = landing(git, &store, &trunk, (open, landed), strategy)?;
     let held = git.checkouts()?;
     for p in open.iter().filter(|p| lands_too(p)).map(|p| &p.destination_branch) {
@@ -414,6 +445,11 @@ pub fn after_merge(
             after.agreed.into.push(p.clone());
         }
     }
+    // What merges, what it goes into and what sits on it. All else here is not what a person asks about as they merge.
+    let own = landed.iter().map(|b| b.to_string()).chain(after.agreed.into.iter().cloned());
+    let touched: BTreeSet<String> = own.chain(landed.iter().flat_map(|b| store.descendants(b))).collect();
+    let touches =
+        |l: &super::Leaving| touched.contains(&l.branch) || l.with.iter().any(|b| touched.contains(b));
     // A merge into another base leaves trunk here as it is.
     let trunk_moves = after.agreed.into.is_empty() || after.agreed.into.contains(&trunk);
     let loose = after.agreed.into.iter().filter(|b| **b != trunk && !store.is_tracked(b));
@@ -432,8 +468,7 @@ pub fn after_merge(
     let merged = |b: &str| landed.contains(&b) || before.iter().any(|i| i.branch == b);
     let pr_of = |b: &str| open.iter().find(|p| p.is_of(b));
     // What a merge lands along with itself is among them.
-    let mut stood: std::collections::BTreeSet<String> =
-        landed.iter().flat_map(|b| store.ancestors(b)).collect();
+    let mut stood: BTreeSet<String> = landed.iter().flat_map(|b| store.ancestors(b)).collect();
     let mut into: Vec<(String, bool)> = Vec::new();
     for b in store.topological().into_iter().filter(|b| merged(b)) {
         let now = landed.contains(&b.as_str());
@@ -521,8 +556,26 @@ pub fn after_merge(
         after.agreed.trees.insert(b.to_string(), path.clone());
         Ok(Some(Effect::RemoveWorktree { branch: b.to_string(), path }))
     };
+    let done: BTreeMap<String, PullRequest> = before
+        .iter()
+        .filter(|i| pr_merged(i) && !stay.contains_key(&i.branch) && store.is_tracked(&i.branch))
+        .filter_map(|i| Some((i.branch.clone(), i.pr.clone()?)))
+        .collect();
+    let super::alone::Before { only, there: now_there } =
+        super::alone::before_merge(git, forge, &store, &done, landed)?;
+    let gone = |b: &str| match &now_there {
+        Some(there) => b != trunk && !there.contains_key(b),
+        None => gone(b),
+    };
+    let on_only = |store: &Store, b: &str| store.ancestors(b).iter().any(|a| only.contains_key(a));
+    let stay_put: Vec<String> = store.topological().into_iter().filter(|b| on_only(&store, b)).collect();
     let mut tips = HashMap::new();
     for b in store.topological().into_iter().filter(|b| merged(b)) {
+        if let Some(why) = only.get(&b) {
+            stood.insert(b.clone());
+            after.notes.push(why.says.clone());
+            continue;
+        }
         if is_base(&b) {
             // Its folder may go all the same, where that was ticked.
             if landed.contains(&b.as_str()) {
@@ -605,6 +658,7 @@ pub fn after_merge(
                 after.effects.extend(on_host(&b));
                 after.notes.push(why);
             }
+            Some(why) if unsent => after.notes.push(why),
             Some(_) => {}
             None if held => trees_go.extend(goes.into_iter().chain([Effect::Delete { branch: b }])),
             None => {
@@ -624,7 +678,7 @@ pub fn after_merge(
         if !lost.contains(&b) && !store.ancestors(&b).iter().any(|a| lost.contains(a)) {
             continue;
         }
-        if !git.branch_exists(&b) || merged(&b) {
+        if !git.branch_exists(&b) || merged(&b) || stay_put.contains(&b) {
             continue;
         }
         all.push(b.clone());
@@ -647,7 +701,9 @@ pub fn after_merge(
         }
     }
     // The sync asks for all of them, and leaves one that lacks somebody's commit with what sits on it.
-    let may = super::may_move(git, &store, &all, &super::known(git, None, &all)?, None)?;
+    let mut look = super::exact::Look::known(git, &all.iter().map(String::as_str).collect::<Vec<_>>())?;
+    super::spare_landed(git, Some(forge), &mut look)?;
+    let mut may = super::may_move(git, &store, &all, &look, None)?;
     moved.retain(|b| may.order.contains(b));
     moved.retain(|b| !kept.contains(b));
     if moved.iter().any(|b| held.contains_key(b)) {
@@ -657,7 +713,9 @@ pub fn after_merge(
             Ok(Some(behind)) => {
                 moved.retain(|b| !behind.stay.contains(b));
                 for l in &behind.left {
-                    if let super::Stays::Held { why, .. } = &l.why {
+                    if !touches(l) {
+                        after.agreed.beside.insert(l.branch.clone(), l.why.clone());
+                    } else if let super::Stays::Held { why, .. } = &l.why {
                         let at = held.get(&l.branch).and_then(|at| folder(git, at));
                         after.notes.push(stays_put(&l.branch, &l.with, why, at.as_deref()));
                     }
@@ -671,20 +729,22 @@ pub fn after_merge(
     let pushed: Vec<_> = moved.iter().filter_map(|b| Some((b.as_str(), mine(b)?))).collect();
     // A squash and a rebase keep none of the commits of what they merged, and the branch that had them goes.
     let anew = matches!(strategy, MergeStrategy::Squash | MergeStrategy::Rebase);
-    let gone: Vec<&str> = landed
+    let go_too: Vec<&str> = landed
         .iter()
         .copied()
         .filter(|b| deletes && anew && !stays_there(b) && goes_to(b, &[]).is_none())
         .collect();
-    after.notes.extend(super::plan::first_after(git, goes, &pushed, &gone)?);
+    after.notes.extend(super::plan::first_after(git, goes, &pushed, &go_too)?);
     after.effects.extend(moved.into_iter().map(|branch| {
         let (pr, pushed) = pr_of(&branch).map_or((None, false), |p| (Some(p.id), p.author_is_me));
         Effect::Restack { pr, branch, pushed }
     }));
+    after.agreed.beside.extend(may.left.extract_if(.., |l| !touches(l)).map(|l| (l.branch, l.why)));
     if !may.left.is_empty() {
         // As the sync says it when it leaves them.
         after.agreed.left.push(super::left_reason(&may.left, super::AFTER_MERGE));
-        after.notes.push(super::left_reason(&may.left, ""));
+        after.notes.push(super::left_in_window(&may.left));
+        after.stay = may.left;
     }
     after.effects.extend(leaves.into_iter().chain(trees_go));
     let deeds = after.agreed.deeds.iter().map(|d| d.pr);
@@ -705,7 +765,26 @@ pub fn after_merge(
         after.agreed.then_gone.push(b.to_string());
     }
     stood.extend(all.iter().filter_map(|b| store.get(b)).map(|t| t.parent.clone()));
+    after.agreed.follow = all.iter().cloned().chain(landed.iter().map(|b| b.to_string())).collect();
     stood.extend(all);
+    stood.extend(stay_put);
+    // The sync points mine elsewhere where they go to one that merged and is gone there, of those it is shown.
+    let shown = |p: &&PullRequest| p.author_is_me && !lands_too(p) && stood.contains(&p.source_branch);
+    let mut points = Vec::new();
+    for p in open.iter().filter(shown).filter(|p| gone(&p.destination_branch)) {
+        let of = store.get(&p.source_branch).filter(|_| p.is_of(&p.source_branch));
+        let told = |e: &Effect| matches!(e, Effect::Retarget { pr, .. } if *pr == p.id);
+        let (Some(t), false) = (of, after.effects.iter().any(told)) else { continue };
+        let from = p.destination_branch.clone();
+        let to = super::goes_on(forge, &gone, &from)?;
+        if to != from && !gone(&to) {
+            let to = if t.parent == trunk { trunk.clone() } else { to };
+            points.push(Effect::Retarget { pr: p.id, branch: p.source_branch.clone(), from, to });
+        }
+    }
+    let at = after.effects.iter().position(|e| e.restacks().is_some()).unwrap_or(after.effects.len());
+    after.effects.splice(at..at, points);
+    after.agreed.only_here = only.into_keys().collect();
     after.agreed.tips = tips_of(git, &trunk, stood);
     after.agreed.known = true;
     Ok(after)
@@ -730,7 +809,7 @@ fn landing(
     let mut went: HashMap<&str, (String, String)> = HashMap::new();
     for b in landed {
         let Some(pr) = open.iter().find(|p| p.is_of(b)) else { continue };
-        let sent = pr.source_commit.clone().filter(|at| git.has_commit(at));
+        let sent = pr.source_commit.as_ref().and_then(|at| git.commit_id(at).ok());
         let Some(tip) = sent.or_else(|| git.rev_parse(&git.newest(b)).ok()) else { continue };
         let under = went.get(pr.destination_branch.as_str()).cloned();
         let into = under.as_ref().map_or_else(|| pr.destination_branch.clone(), |(into, _)| into.clone());

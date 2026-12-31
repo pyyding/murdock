@@ -437,6 +437,14 @@ fn runs(c: &Case) -> Result<Was, TestCaseError> {
         return Ok(Was::default());
     }
 
+    let refused = |said: &String| said.contains("so nothing was done");
+    if c.press == Press::Restack && c.race == Race::PushedAndPulled && said.as_ref().is_some_and(refused) {
+        // The pull moved it here after the plan was made.
+        prop_assert!(of != "x", "{:?}", said);
+        prop_assert_eq!((there, seen.pushes.len()), (was, 0));
+        return Ok(Was::default());
+    }
+
     for stack in stacks {
         let asked = |p: &&String| stack.iter().any(|b| p.contains(&format!(":refs/heads/{b}")));
         let times = seen.pushes.iter().filter(asked).count();
