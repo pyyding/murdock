@@ -65,8 +65,8 @@ It sends nothing anywhere.
 
 ## Writing code
 
-- **Mistakes:** one that a linter or test could have caught becomes a rule or a test, not a note. A note
-  is one line, at most two short sentences.
+- **Mistakes:** one that a linter could have caught becomes a rule, not a note. A test only as **Lasting tests** says.
+  A note is one line, at most two short sentences.
 - **Name:** paths, refs, usage lines and user-facing prose take the name from
   `crates/core/src/brand.rs` (`NAME`, `CLI`, `ID`, `SCHEME`). Never write the word itself.
 - **Secrets:** tokens go in the system's secret store (`core/secrets.rs`), never in `config.toml`,
@@ -75,9 +75,11 @@ It sends nothing anywhere.
 - **Git:** run it through `git::Git`. A name becomes a revision with `Git::rev`; `not_a_rev` is for paths,
   messages and full ref names.
 - **Undo:** a write to the host that a stack operation makes goes through `Cached::noted` (`forge/cache.rs`).
-- **Oracles:** code with a rule you can state (a parser, a stack operation, anything that rewrites git
-  state) gets an oracle or a new law in the same change (`skills/murdock-oracles-explore`). An edge case it
-  finds that nobody decided goes under **Open** in `docs/oracle.md` with the law ignored. Do not decide it yourself.
+- **Lasting tests:** keep one where work or data could be lost (stacks, undo, push, tokens).
+  Prove anything else once and say how in the description.
+- **Oracles:** such code with a rule you can state gets an oracle or a new law in the same change
+  (`skills/murdock-oracles-explore`). An edge case it finds that nobody decided goes under **Open** in
+  `docs/oracle.md` with the law ignored. Do not decide it yourself.
 - **Speed:** measure before and after any change meant to make something faster.
 
 ## Pull requests, comments and CI
