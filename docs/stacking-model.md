@@ -75,7 +75,8 @@ The base is never worked out from history.
    - **What somebody took off stays off** (2026-12-20). Where somebody took a commit off a branch on origin and the
      one here still has it, a push would put it back. So every press that moves a branch and then pushes it leaves
      that branch, and what sits on it, where they are. It names the commit, does the rest, and says what to do:
-     pull that branch to take it off here too, or push it to put it back on purpose. `Look::taken_off` is the one rule, for a sync,
+     pull that branch to take it off here too, or push it to put it back on purpose. Where its open pull request is
+     somebody else's it names the pull alone (2027-01-01): a push there may be refused. `Look::taken_off` is the one rule, for a sync,
      a restack, a merge of trunk into a branch, a stack merge, a rename, a push and a fold. What was dropped
      here too and comes again from the branch it sits on stays in the same way, until that branch is pushed. How
      a commit is known is in 24. Where origin cannot be asked, a restack goes on by what was last heard of it,
@@ -314,6 +315,7 @@ The base is never worked out from history.
       parent while the fold goes to origin leaves this checkout on the child, which stays.
     One lost commit goes on, said and with a yes: the branch lost it and has dropped it here, and one it sits on
     brings it. "Puts COMMIT back on alpha, which lost it on origin". A stop there could never be cleared.
+    One that sits on a branch that stays where it is gets nothing of the fold, and the plan says no such thing of it.
     If the host already calls it merged, it is told and not declined.
     Not a merge on the host, and it moves no task.
 25. *Replaced by 29.* A branch that a linked worktree holds moves with that worktree's files when it is clean.
@@ -550,9 +552,21 @@ The base is never worked out from history.
       lines, the command with every reason. What sits on it stays where it is, as a restack would take the work out
       of that.
     - Where only a branch on it still has the work, deleting it lets that one keep the commits as its own.
+    - One that has the work only from an old parent does not count as staying: the same clean-up restacks it off that
+      (2026-12-31).
+    - A sync does not restack a branch off the last copy of what merged and went from here (2026-12-31), as where a teammate
+      has since taken that off trunk and off its branch. It stays with what sits on it, and one line names the commit.
+      Restack it to let the commit go, or make a branch at it to keep it. Whatever a person asks for that takes a
+      branch off such a commit names it: a restack, the pull request's own sync, a fold, and a pull where origin's
+      copy was rebased off it, which a sync does not take by itself (2027-01-01). The merge window says what stays.
+      Where the merge commit the host names is in trunk still, nothing more is looked at, so no everyday merge stops by it. Where origin does not
+      answer it stays too, and says that nobody can tell. A merge that would restack such a branch on its way stops
+      before it, with the same line.
     - One that merged and has commits since is a new draft of those alone only where what merged is on a branch that
       stays. Else all of it is still its own, and it says so (2026-12-30). One that was declined landed nowhere, so with
       commits since it keeps all of them, and so does what sits on it, and a sync says so.
+      What sits on it is no such branch, also where the host merged it into that: a restack takes the work out of it
+      (2027-01-01).
     - A worktree whose branch merged stays with the only copy of its work, as where the merge was taken off again.
     - Where origin does not answer, or git cannot compare the two, it stays, with a sync and with Clean up. A refresh keeps the same branches and says nothing.
     - A sync asks origin beside the pull requests, and once more right before the first branch goes (2026-12-31): a merge

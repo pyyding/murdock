@@ -453,9 +453,19 @@ impl Rebase {
     }
 }
 
-fn rebases(git: &Git, store: &Store, order: &[String], moving: &[String]) -> Result<Vec<Rebase>> {
-    let mut moved: Vec<String> = moving.to_vec();
-    let mut out = Vec::new();
+/// What a restack of `order` moves without those that `stays` says stay, and with it what each lets go of for good: every
+/// plan that restacks gets its moves here, and so cannot leave that out. `first`: the lowest, where the plan made it.
+fn rebases(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    first: Option<Rebase>,
+    order: &[String],
+    stays: impl Fn(&str) -> bool,
+) -> Result<(Vec<Rebase>, Vec<String>)> {
+    let goes = |r: &Rebase| r.onto.tip != r.base && !git.is_ancestor(&r.onto.tip, &r.branch);
+    let mut moved: Vec<String> = first.iter().filter(|r| goes(r)).map(|r| r.branch.clone()).collect();
+    let mut out: Vec<Rebase> = first.into_iter().filter(|r| r.onto.tip != r.base).collect();
     for b in order {
         let Some(t) = store.get(b) else { continue };
         if !super::gone::there(git, &t.parent) {
@@ -475,7 +485,10 @@ fn rebases(git: &Git, store: &Store, order: &[String], moving: &[String]) -> Res
         let stacked = store.is_tracked(&parent);
         out.push(Rebase { branch, parent, base, onto, folds_in: None, stays: false, stacked });
     }
-    Ok(out)
+    out.retain(|r| !stays(&r.branch));
+    let of: Vec<String> = changed(git, &out).into_iter().map(str::to_string).collect();
+    let drops = super::alone::drops(git, forge, store, &of)?;
+    Ok((out, drops))
 }
 
 const SUBJECTS: usize = 3;
@@ -525,6 +538,11 @@ pub(super) fn taken_off(branch: &str, commits: &[Commit], maybe: bool) -> String
 pub(super) fn put_back_or_drop(branches: &[&str]) -> String {
     let b = branches.join(", ");
     format!("Push {b} to put back what was taken off, which asks first, or pull it to take that off here too")
+}
+
+/// The same where its pull request is somebody else's: what they took off is theirs to put back.
+pub(super) fn drop_too(branches: &[&str]) -> String {
+    format!("Pull {} first, which takes that off here too", branches.join(", "))
 }
 
 /// What to do about one that somebody deleted on origin.
@@ -820,16 +838,10 @@ fn open_of_mine<'a>(git: &Git, forge: &dyn Forge, moved: &[&'a str]) -> Result<V
     Ok(open)
 }
 
-fn leaves(
-    git: &Git,
-    forge: &dyn Forge,
-    store: &Store,
-    may: &super::MayMove,
-    rebased: &[&str],
-) -> Result<Option<Held>> {
+fn leaves(git: &Git, forge: &dyn Forge, store: &Store, may: &super::MayMove) -> Result<Option<Held>> {
     // Not whether it is clean: a new file, or an ignored one, may be in the way too.
     let held = git.checkouts()?;
-    if may.lost.is_empty() && !rebased.iter().any(|b| held.contains_key(*b)) {
+    if may.lost.is_empty() && !may.order.iter().any(|b| held.contains_key(b)) {
         return Ok(None);
     }
     super::would_leave(git, Some(forge), store, &may.order, None)
@@ -850,13 +862,14 @@ fn names(moves: &[Rebase]) -> Vec<&str> {
     moves.iter().map(|r| r.branch.as_str()).collect()
 }
 
-/// What a restack of `branch` brings under it from origin's copy of its parent, for a command that asks
-/// nothing first.
-pub fn ahead_of_parent(git: &Git, branch: &str) -> Result<Vec<String>> {
+/// What a restack of `branch` brings under it from origin's copy of its parent, and what it lets go of for good, for a
+/// command that asks nothing first.
+pub fn brings_and_drops(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Vec<String>> {
     let store = Store::load(git)?;
     let order = super::up_from(git, &store, branch);
     let order = super::may_move(git, &store, &order, &super::known(git, None, &order)?, None)?.order;
-    Ok(ahead_notes(git, &rebases(git, &store, &order, &[])?))
+    let (moves, drops) = rebases(git, forge, &store, None, &order, |_| false)?;
+    Ok([ahead_notes(git, &moves), drops].concat())
 }
 
 /// The branch `low` is behind, where that is all: it goes there as it is, and has all that origin has of it.
@@ -949,10 +962,10 @@ fn restacks(git: &Git, forge: &dyn Forge, store: &Store, branch: &str) -> Result
     if may.order.is_empty() {
         return Ok(Plan::blocked(super::left_reason(&may.left, "Restack")));
     }
-    let mut moves = rebases(git, store, &may.order, &[])?;
-    let held = leaves(git, forge, store, &may, &names(&moves))?;
+    let held = leaves(git, forge, store, &may)?;
     let left = super::with_left(may.left, held);
-    moves.retain(|r| !left.as_ref().is_some_and(|h| h.stay.contains(&r.branch)));
+    let stays = |b: &str| left.as_ref().is_some_and(|h| h.stay.iter().any(|s| s == b));
+    let (moves, drops) = rebases(git, forge, store, None, &may.order, stays)?;
     let mut plan = Plan { steps: moves.iter().map(Rebase::step).collect(), ..Plan::default() };
     plan.notes.extend(ahead_notes(git, &moves));
     plan.notes.extend(left.map(|h| super::left_reason(&h.left, "Restack")));
@@ -969,6 +982,7 @@ fn restacks(git: &Git, forge: &dyn Forge, store: &Store, branch: &str) -> Result
     }
     let open = open_of_mine(git, forge, &rebased)?;
     let push: Vec<&str> = open.iter().map(|(b, _)| *b).collect();
+    plan.notes.extend(drops);
     if !push.is_empty() {
         plan.steps.push(sends(git, &moves, &push));
         plan.notes.extend(
@@ -1023,15 +1037,11 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                     return Ok(Plan::blocked(super::left_reason(&may.left, "rebase")));
                 }
                 let order = &may.order;
-                let held = leaves(git, forge, &store, &may, &super::strs(order))?;
+                let held = leaves(git, forge, &store, &may)?;
                 let left = super::with_left(may.left.clone(), held);
                 let stays = |b: &str| left.as_ref().is_some_and(|h| h.stay.iter().any(|s| s == b));
                 if !stays(branch) {
-                    let behind = first.onto.tip != first.base;
-                    let goes = behind && !git.is_ancestor(&first.onto.tip, branch);
-                    let mut moves: Vec<Rebase> = behind.then_some(first).into_iter().collect();
-                    moves.extend(rebases(git, &store, &order[1..], &order[..usize::from(goes)])?);
-                    moves.retain(|r| !stays(&r.branch));
+                    let (moves, drops) = rebases(git, forge, &store, Some(first), &order[1..], stays)?;
                     let changed = changed(git, &moves);
                     plan.steps
                         .extend(moves.iter().filter(|r| changed.contains(&&*r.branch)).map(Rebase::step));
@@ -1056,6 +1066,7 @@ pub fn sync_pr(git: &Git, forge: &dyn Forge, branch: &str, how: crate::config::S
                         false => plan.notes.extend(leaves_base(plan.moves, &into)),
                     }
                     plan.notes.extend(ahead_notes(git, &moves));
+                    plan.notes.extend(drops);
                     let shown = first_seen(git, &moves, &Sent::known(git, &open), &[], &[])?;
                     if !shown.iter().any(|s| s.branch == branch) && pushed.contains(&branch) {
                         plan.notes.extend(includes(git, (&base_was, &onto_is), branch)?);
@@ -1648,18 +1659,19 @@ fn stays_behind(git: &Git, store: &Store, chain: &[(String, String)], tops: &[St
     above.filter(moved).map(|b| format!("{b} stays behind: it needs a restack first")).collect()
 }
 
-pub fn pull(git: &Git, branch: &str) -> Result<Plan> {
-    pull_as(git, branch, None)
+pub fn pull(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
+    pull_as(git, forge, branch, None)
 }
 
 /// `take`: what a person picked. Without it, what goes by itself is shown first.
-pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
+pub fn pull_as(git: &Git, forge: &dyn Forge, branch: &str, take: Option<Take>) -> Result<Plan> {
     Plan::pinned(git, (branch, None), || {
         let Some(remote) = git.remote_tip("origin", branch) else {
             anyhow::bail!("origin has no {branch} to pull");
         };
         guard_worktree(git)?;
-        let takes = match pull::worked_out(git, &Store::load(git)?, branch, &remote)? {
+        let store = Store::load(git)?;
+        let takes = match pull::worked_out(git, &store, branch, &remote)? {
             Pulls::Nothing { why, .. } => return Ok(Plan::blocked(why)),
             Pulls::Takes(takes) => takes,
         };
@@ -1698,6 +1710,7 @@ pub fn pull_as(git: &Git, branch: &str, take: Option<Take>) -> Result<Plan> {
         } else if !reworded.is_empty() {
             plan.notes.push(said::reworded(reworded));
         }
+        plan.notes.extend(super::alone::drops_to(git, forge, &store, branch, takes.to(take, &remote))?);
         match (take, &takes.both) {
             (Take::Both, Some((_, Err(why)))) => {
                 plan.blocked = Some(pull::not_pulled(branch, why).to_string())

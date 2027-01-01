@@ -27,6 +27,7 @@ use std::path::Path;
 
 use murdock_core::forge::ProviderKind;
 use murdock_core::forge::fake::FakeForge;
+use murdock_core::forge::local::LocalForge;
 use murdock_core::git::journal::Recording;
 use murdock_core::stack::plan::pull_as as plan;
 use murdock_core::stack::{BranchState, Restacked, Take, Unpicked, pull_as, pull_remote, tidy, track};
@@ -317,7 +318,7 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
     let gone: BTreeSet<String> = ever.difference(&there).cloned().collect();
     let (was, was_there) = (heads(&work), heads(&origin));
     let old = sh(&work, &["log", "--graph", "--format=%h %s%d", "feat", "origin/feat"]);
-    let opens = plan(&git, "feat", None).unwrap();
+    let opens = plan(&git, &LocalForge::default(), "feat", None).unwrap();
     let unknown = opens.keeps.is_some_and(|k| k.take.is_none());
     if unknown {
         prop_assert!(case.lost != Lost::No, "the record is all there: {:?}\n{old}", opens.blocked);
@@ -326,7 +327,7 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
         prop_assert!(why.is::<Unpicked>(), "{why:#}\n{old}");
         prop_assert_eq!(heads(&work), was.clone(), "it moved something and nobody picked");
     }
-    let shown = plan(&git, "feat", case.picked).unwrap();
+    let shown = plan(&git, &LocalForge::default(), "feat", case.picked).unwrap();
     if unknown && case.picked.is_none() {
         return Ok(());
     }

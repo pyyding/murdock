@@ -21,7 +21,7 @@ use std::process::Command;
 use murdock_core::forge::Member;
 use murdock_core::git::Git;
 use murdock_core::stack::placed::OnHost;
-use murdock_core::stack::{NotHere, Pushed, Store, Tracked, Upstream};
+use murdock_core::stack::{LetGo, NotHere, Pushed, Store, Tracked, Upstream};
 use proptest::prelude::*;
 
 const NAMES: [&str; 4] = ["a", "b", "c", "d"];
@@ -49,6 +49,7 @@ enum Edit {
     Undismiss(usize),
     OpensOnto(Option<usize>),
     Kept(usize, Option<usize>),
+    Under(usize, Option<usize>),
 }
 
 fn edit() -> impl Strategy<Value = Edit> {
@@ -69,7 +70,8 @@ fn edit() -> impl Strategy<Value = Edit> {
         b.clone().prop_map(Edit::LetGo),
         (b.clone(), v.clone()).prop_map(|(b, v)| Edit::Dismiss(b, v)),
         b.clone().prop_map(Edit::Undismiss),
-        (b, prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Kept(b, v)),
+        (b.clone(), prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Kept(b, v)),
+        (b, prop::option::of(v.clone())).prop_map(|(b, v)| Edit::Under(b, v)),
         prop::option::of(v).prop_map(Edit::OpensOnto),
     ]
 }
@@ -132,6 +134,11 @@ fn apply(s: &mut Store, edits: &[Edit]) {
                 s.kept.remove(NAMES[b]);
                 s.kept.extend(v.map(|v| (NAMES[b].to_string(), v as u64)));
             }
+            Edit::Under(b, v) => {
+                let went = |v| LetGo { branch: val(v), base: String::new(), made: Vec::new() };
+                s.let_go.remove(NAMES[b]);
+                s.let_go.extend(v.map(|v| (NAMES[b].to_string(), went(v))));
+            }
             Edit::OpensOnto(v) => s.opens_onto = v.map(val),
         }
     }
@@ -187,6 +194,7 @@ fn three_way(read: &Store, first: &Store, second: &Store) -> Store {
     }
     out.dismissed = each(&read.dismissed, &first.dismissed, &second.dismissed);
     out.kept = each(&read.kept, &first.kept, &second.kept);
+    out.let_go = each(&read.let_go, &first.let_go, &second.let_go);
     out.opens_onto = pick(&read.opens_onto, &second.opens_onto, &first.opens_onto);
     out
 }
@@ -213,10 +221,16 @@ fn repo() -> (tempfile::TempDir, Git) {
     (dir, git)
 }
 
-type Content = (BTreeMap<String, Tracked>, BTreeMap<String, String>, BTreeMap<String, u64>, Option<String>);
+type Content = (
+    BTreeMap<String, Tracked>,
+    BTreeMap<String, String>,
+    BTreeMap<String, u64>,
+    BTreeMap<String, LetGo>,
+    Option<String>,
+);
 
 fn content(s: &Store) -> Content {
-    (s.branches.clone(), s.dismissed.clone(), s.kept.clone(), s.opens_onto.clone())
+    (s.branches.clone(), s.dismissed.clone(), s.kept.clone(), s.let_go.clone(), s.opens_onto.clone())
 }
 
 proptest! {

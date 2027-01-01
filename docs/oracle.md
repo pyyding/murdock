@@ -69,7 +69,8 @@ here. *Pull requests* (`world/pulls.rs`): none of somebody
 else's is closed, pointed elsewhere or pushed over unless the plan named its number; none is closed whose target or
 commits somebody changed since the plan, or whose words another in its place lacks; and nobody's newer target, draft or
 words are written over. Somebody who acts as the host answers that very write, or as the push begins, is past the last
-read: that is no fault. *Said*: no words of git, each thing that stays said once and with a step, a second clean-up quiet, and the step a
+read: that is no fault. Nor is it one to move what the host itself took along as the branch under it merged and went: nobody
+chose that place (`stacking-model.md` 5). *Said*: no words of git, each thing that stays said once and with a step, a second clean-up quiet, and the step a
 line names clears it: the judge does it. The clutter is as it lay.
 
 `world/operation.rs` is the one table of operations, each with the functions that do it. A new operation is a line there

@@ -1,7 +1,7 @@
 //! Whether a branch may go from here, or has the only copy of its work. A clean-up, a sync and a refresh all ask here
 //! (`docs/stacking-model.md` 37).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -34,6 +34,8 @@ pub(super) struct Branches<'a> {
     /// The same of origin, asked now. None where it did not answer.
     there: Option<HashMap<String, String>>,
     trunk: Vec<String>,
+    /// Those here that the next restack moves, by what each was cut from.
+    due: OnceCell<BTreeMap<String, String>>,
     /// Pull requests by their branch, for those that nobody handed over.
     asked: RefCell<BTreeMap<String, Option<PullRequest>>>,
     /// Commits found to be here. Origin may have thousands of branches.
@@ -69,6 +71,7 @@ impl<'a> Branches<'a> {
             here: here.filter(|(b, _)| !go.contains(b)).collect(),
             there,
             trunk: tips,
+            due: OnceCell::new(),
             asked: RefCell::new(prs.iter().map(|(b, p)| (b.clone(), Some(p.clone()))).collect()),
             found: RefCell::default(),
             in_trunk: HashSet::new(),
@@ -122,11 +125,11 @@ impl<'a> Branches<'a> {
             return Ok(Work::Elsewhere);
         }
         let above = self.store.descendants(b);
-        if self.lacked(tip, &self.heads(b, &above)?)?.is_empty() {
+        if self.lacked(tip, &self.heads(b, tip, &above)?)?.is_empty() {
             return Ok(Work::Elsewhere);
         }
         self.fetch_where_it_went(b)?;
-        let heads = self.heads(b, &above)?;
+        let heads = self.heads(b, tip, &above)?;
         let left = self.lacked(tip, &heads)?;
         if left.is_empty()
             || self.landed(b, tip, &heads, false)?
@@ -173,9 +176,24 @@ impl<'a> Branches<'a> {
         Ok(if tips.any(has_it) { own } else { left })
     }
 
-    /// The commits that stay whatever becomes of `b`. What sits on it here is restacked, on origin too.
-    fn heads(&self, b: &str, above: &[String]) -> Result<Vec<String>> {
-        let moves = |of: &String| above.contains(of) && self.here.contains_key(of);
+    /// What sits on another commit than its parent has by now, and all on that.
+    fn due(&self) -> Result<&BTreeMap<String, String>> {
+        if let Some(due) = self.due.get() {
+            return Ok(due);
+        }
+        let mut of = super::stranded(self.git, self.store)?;
+        let on_them: Vec<String> = of.iter().flat_map(|b| self.store.descendants(b)).collect();
+        of.extend(on_them);
+        let cut = |b: String| self.store.get(&b).map(|t| (b, t.base.clone()));
+        Ok(self.due.get_or_init(|| of.into_iter().filter_map(cut).collect()))
+    }
+
+    /// The commits that stay whatever becomes of `b`, which is at `tip`. What sits on it here is restacked, on origin
+    /// too, and so is one that only has it from a parent that has it no more.
+    fn heads(&self, b: &str, tip: &str, above: &[String]) -> Result<Vec<String>> {
+        let due = self.due()?;
+        let from_under = |of: &String| due.get(of).is_some_and(|cut| self.git.is_ancestor(tip, cut));
+        let moves = |of: &String| self.here.contains_key(of) && (above.contains(of) || from_under(of));
         let here = self.here.iter().filter(|(of, _)| *of != b);
         let there = self.there.iter().flatten();
         let stays = here.chain(there).filter(|(of, _)| !moves(of)).map(|(_, at)| at.clone());
@@ -297,10 +315,14 @@ impl<'a> Branches<'a> {
             }
             at = self.pr(&to)?;
         }
+        // Where `b` itself stays with commits since, what sits on it is restacked onto those, and keeps nothing of this.
+        let above = self.store.descendants(b);
+        let stays = self.here.get(b).is_some_and(|at| at != tip);
+        places.retain(|to| !(stays && above.contains(to) && self.here.contains_key(to)));
         let there = |b: &String| self.there.as_ref().and_then(|there| there.get(b)).cloned();
         let tips = places.iter().flat_map(|b| [self.here.get(b).cloned(), there(b)]).flatten();
         let mut tips: BTreeSet<String> = tips.chain(self.trunk.iter().cloned()).collect();
-        let staying = self.heads(b, &self.store.descendants(b))?;
+        let staying = self.heads(b, tip, &above)?;
         for at in made.into_iter().filter(|at| self.git.has_commit(at)) {
             let at = self.git.rev_parse(&at)?;
             if self.lacked(&at, &staying)?.is_empty() {
@@ -611,6 +633,107 @@ pub(super) fn goes_along(git: &Git, forge: &dyn Forge, b: &str) -> Result<bool> 
     }
     let all = Branches::of(git, (forge, &prs), &store, on_origin(git)?, (&[], &[]))?;
     Ok(all.there.is_some() && matches!(all.work_of(b, &git.rev_parse(b)?)?, Work::Above(_)))
+}
+
+/// The last copy of what merged and went from here, as a branch has it.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Last {
+    pub commits: Vec<String>,
+    /// A branch at each of these keeps all of them.
+    pub at: Vec<String>,
+    /// Origin did not answer, so others may have them.
+    pub unsure: bool,
+}
+
+/// What a restack of some branches does to what went from here before.
+#[derive(Default)]
+pub(super) struct Under {
+    /// The branches that have the last copy of it.
+    pub last: BTreeMap<String, Last>,
+    /// What is elsewhere still, by its last commit, with every branch here that has it from below.
+    pub fine: BTreeMap<String, Vec<String>>,
+}
+
+/// What a restack of `order` takes off what went from here. One whose merge is in trunk still is looked at no further:
+/// that is every squash and every rebase by a host. `just`: what this run let go of, and so has looked at.
+pub(super) fn last_of(
+    (git, trunk): (&Git, &str),
+    forge: &dyn Forge,
+    store: &Store,
+    order: &[String],
+    just: &BTreeSet<String>,
+) -> Result<Under> {
+    let mut out = Under::default();
+    if store.let_go.is_empty() || order.is_empty() {
+        return Ok(out);
+    }
+    let (trunk, mut there) = (git.newest(trunk), None);
+    for (tip, gone) in &store.let_go {
+        let is_in = |at: &String, of: &str| git.is_ancestor(at, of);
+        // Its commits are not here any more where git cannot say.
+        let mut on: Vec<String> = git.heads_with(&[tip]).unwrap_or_default();
+        on.retain(|b| store.is_tracked(b));
+        if !on.iter().any(|b| order.contains(b)) {
+            continue;
+        }
+        let landed = || gone.made.iter().any(|made| is_in(made, &trunk)) || is_in(tip, &trunk);
+        // Or somebody made it again.
+        if just.contains(tip) || landed() || (git.branch_exists(&gone.branch) && is_in(tip, &gone.branch)) {
+            out.fine.insert(tip.clone(), on);
+            continue;
+        }
+        // One whose own it is, or whose parent has it, is taken off nothing.
+        let drops = |b: &&String| {
+            let Some(t) = store.get(b).filter(|t| is_in(tip, &t.base)) else { return false };
+            !(git.branch_exists(&t.parent) && is_in(tip, &git.newest(&t.parent)))
+        };
+        let drop: Vec<String> = order.iter().filter(|b| on.contains(b)).filter(drops).cloned().collect();
+        if drop.is_empty() {
+            continue;
+        }
+        let there: &Option<_> = match &mut there {
+            Some(there) => there,
+            none => none.insert(on_origin(git)?),
+        };
+        let mut as_it_was = store.clone();
+        let of = super::Tracked { parent: git.trunk()?, base: gone.base.clone(), ..Default::default() };
+        as_it_was.branches.insert(gone.branch.clone(), of);
+        let all = Branches::of(git, (forge, &BTreeMap::new()), &as_it_was, there.clone(), (&[], &[]))?;
+        let Work::Alone(commits) = all.work_of(&gone.branch, tip)? else {
+            out.fine.insert(tip.clone(), on);
+            continue;
+        };
+        for b in drop {
+            let last = out.last.entry(b).or_default();
+            last.unsure |= there.is_none();
+            last.commits
+                .extend(commits.iter().filter(|c| !last.commits.contains(c)).cloned().collect::<Vec<_>>());
+            if !last.at.iter().any(|at| is_in(tip, at)) {
+                last.at.retain(|at| !is_in(at, tip));
+                last.at.push(tip.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What a restack of `order` lets go of for good, a line for each branch that had it.
+pub(super) fn drops(git: &Git, forge: &dyn Forge, store: &Store, order: &[String]) -> Result<Vec<String>> {
+    let under = last_of((git, &git.trunk()?), forge, store, order, &Default::default())?;
+    Ok(under.last.iter().map(|(b, last)| super::said::lets_the_last_go(git, b, last)).collect())
+}
+
+/// The same as `branch` alone goes `to` another commit.
+pub(super) fn drops_to(
+    git: &Git,
+    forge: &dyn Forge,
+    store: &Store,
+    branch: &str,
+    to: &str,
+) -> Result<Vec<String>> {
+    let mut on_it = store.clone();
+    on_it.let_go.retain(|tip, _| !git.is_ancestor(tip, to));
+    drops(git, forge, &on_it, &[branch.to_string()])
 }
 
 /// What a merge finds of those that merged before it.

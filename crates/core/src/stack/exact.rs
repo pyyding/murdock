@@ -2,18 +2,18 @@
 //! (`docs/stacking-model.md` decision 7). [`Look`] is the one value for that: the guard judges the pairs in it
 //! and the push sends them, and the guard has only [`Commits`], so it cannot read where a branch is by then.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
-use super::plan::{put_back_or_drop, send_again_or_delete, taken_off};
+use super::plan::{drop_too, put_back_or_drop, send_again_or_delete, taken_off};
 use super::reused::{self, Another};
 use super::strangers::{Strangers, Theirs};
 use super::{
     Rebaser, RewritesShared, Shared, Store, Tracked, Unpulled, bases, by_id, parent_tip, shared_branches,
     subjects,
 };
-use crate::forge::Forge;
+use crate::forge::{Forge, PullRequest};
 use crate::git::{Commit, Git, Gone, Refused, Send, Stood};
 use commits::{Commits, Id};
 
@@ -347,6 +347,8 @@ pub(crate) struct Look {
     still: Vec<String>,
     /// What is open from others' repositories, or why that could not be read.
     strangers: Option<std::result::Result<Strangers, String>>,
+    /// The branches of others' open pull requests, where those were read already.
+    others: HashSet<String>,
     /// It is for a push over what origin has, which others' pull requests may rest on.
     pub over: bool,
 }
@@ -553,6 +555,17 @@ impl Look {
     /// For what pushes: which strangers' pull requests are open.
     pub fn hear(&mut self, git: &Git, forge: &dyn Forge) {
         self.strangers = Some(Strangers::read(git, forge).map_err(|e| format!("{e:#}")));
+    }
+
+    /// The same for one that needs no more of them than whose a branch is.
+    pub fn knows<'a>(&mut self, open: impl Iterator<Item = &'a PullRequest>) {
+        self.others.extend(open.filter(|p| !p.author_is_me).map(|p| p.source_branch.clone()));
+    }
+
+    /// Somebody else has an open pull request from it.
+    pub fn is_theirs(&self, branch: &str) -> bool {
+        let read = self.strangers.as_ref().and_then(|read| read.as_ref().ok());
+        self.others.contains(branch) || read.is_some_and(|read| read.new_from(branch, None).is_some())
     }
 
     /// The strangers' pull requests that a push of `branch` asks about, where `goes`, or only its commits do.
@@ -762,9 +775,13 @@ impl Look {
         }
         let (held, rest) = self.taken_off(git, stack, branch)?;
         if !held.is_empty() {
-            bail!("{}. {}", taken_off(branch, &held, is_kept(stack, branch)), put_back_or_drop(&[branch]));
+            bail!("{}. {}", taken_off(branch, &held, is_kept(stack, branch)), self.put_back_or_drop(branch));
         }
         Ok(rest)
+    }
+
+    fn put_back_or_drop(&self, branch: &str) -> String {
+        if self.is_theirs(branch) { drop_too(&[branch]) } else { put_back_or_drop(&[branch]) }
     }
 
     /// Those of `order` that were rebased on origin onto what their parent here is at, or onto its copy of that.

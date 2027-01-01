@@ -61,7 +61,9 @@ pub struct Pulls {
     changed: BTreeMap<u64, BTreeSet<Of>>,
     /// Where each went as the plan was read, or as ours pointed it since: pointed back there it is as it was.
     onto: BTreeMap<u64, String>,
-    /// The same by whoever acted as the host was answering a write: nothing can be read after that.
+    /// Those the host took along itself last, to where the branch they went to merged: no person chose that place.
+    carried: BTreeSet<u64>,
+    /// What somebody changed as the host was answering a write: nothing can be read after that.
     racing: BTreeMap<u64, BTreeSet<Of>>,
     /// Opened by somebody as a push of ours began.
     fresh: BTreeSet<u64>,
@@ -92,6 +94,18 @@ fn other(was: &PullRequest, now: &PullRequest) -> BTreeSet<Of> {
     .into_iter()
     .filter_map(|(of, is)| is.then_some(of))
     .collect()
+}
+
+/// Whether what went to `from` goes to `to` as each branch on the way merged and is `gone` by the very same act. A host
+/// does that (`docs/hosts.md`).
+fn is_carried(now: &All, gone: &BTreeSet<String>, from: &str, to: &str) -> bool {
+    let (mut at, mut seen) = (from, BTreeSet::new());
+    while at != to {
+        let merged = now.values().find(|p| p.state == PrState::Merged && p.is_of(at) && gone.contains(at));
+        let Some(p) = merged.filter(|_| seen.insert(at)) else { return false };
+        at = p.lands_on();
+    }
+    true
 }
 
 impl Pulls {
@@ -135,6 +149,7 @@ impl Pulls {
         self.changed.clear();
         self.racing.clear();
         self.edited.clear();
+        self.carried.clear();
         self.onto = self.at.values().map(|p| (p.id, p.destination_branch.clone())).collect();
     }
 
@@ -148,6 +163,16 @@ impl Pulls {
         let now = by_id(now);
         if racing == Racing::Push {
             self.fresh.extend(now.keys().filter(|id| !self.at.contains_key(id)));
+        }
+        for (id, p) in &now {
+            let Some(was) = self.at.get(id).filter(|was| was.destination_branch != p.destination_branch)
+            else {
+                continue;
+            };
+            match is_carried(&now, gone, &was.destination_branch, &p.destination_branch) {
+                true => self.carried.insert(*id),
+                false => self.carried.remove(id),
+            };
         }
         let into = if racing == Racing::Host { &mut self.racing } else { &mut self.changed };
         for (id, p) in &now {
@@ -166,6 +191,15 @@ impl Pulls {
             }
         }
         self.at = now;
+    }
+
+    /// `heads`: the branches that are again at the commit that the plan was read with, as where a push was taken off.
+    pub fn is_back(&mut self, heads: &BTreeSet<String>) {
+        for p in self.at.values().filter(|p| !p.from_fork && heads.contains(&p.source_branch)) {
+            for all in [&mut self.changed, &mut self.racing] {
+                all.entry(p.id).or_default().remove(&Of::Head);
+            }
+        }
     }
 
     /// `over`: the branches of origin that lost commits by ours.
@@ -196,11 +230,12 @@ impl Pulls {
             }
             if p.state == PrState::Open && p.destination_branch != was.destination_branch {
                 self.onto.insert(*id, p.destination_branch.clone());
+                let carried = self.carried.remove(id);
                 let went = format!("{whose}: from {} to {}", was.destination_branch, p.destination_branch);
                 // As its host does too with one whose base merged.
                 let merged = |q: &PullRequest| q.state == PrState::Merged && q.is_of(&was.destination_branch);
                 let follows = now.values().any(merged);
-                if changed(Of::Onto) && !follows {
+                if changed(Of::Onto) && !follows && !carried {
                     hold(MOVED_BACK, went.clone());
                 }
                 if !was.author_is_me && !follows {

@@ -8,6 +8,7 @@ use super::exact::{Own, accounts, news, own};
 use super::plan::{self, Pin};
 use super::reused::{self, Another};
 use super::{Store, guard_worktree, lacks_fold, said};
+use crate::forge::Forge;
 use crate::git::journal::Recording;
 use crate::git::{Commit, Git, Move, NotThere, Replay, twelve};
 use crate::progress;
@@ -119,6 +120,14 @@ impl Takes {
         let n = self.own.reworded.len();
         let still = said::has_still(branch, n, self.own.unknown);
         (n > 0).then(|| format!("Nothing to pull into {branch}: origin has nothing new. {still}"))
+    }
+
+    /// Where the branch then is.
+    pub fn to<'a>(&'a self, take: Take, remote: &'a str) -> &'a str {
+        match (take, &self.both) {
+            (Take::Both, Some((_, Ok(to)))) => to,
+            _ => remote,
+        }
     }
 
     pub fn came(&self, git: &Git) -> Result<Vec<Commit>> {
@@ -355,6 +364,22 @@ enum Saw<'a> {
 /// Where only a person can say what becomes of mine it stops with [`Unpicked`].
 pub fn pull_remote(git: &Recording, branch: &str) -> Result<String> {
     pull(git, branch, None, Saw::Nothing)
+}
+
+/// The last copies that [`pull_remote`] lets go of (`alone::last_of`), a line each. It is asked before the pull.
+pub fn pull_drops(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Vec<String>> {
+    let store = Store::load(git)?;
+    if store.let_go.is_empty() {
+        return Ok(Vec::new());
+    }
+    reused::hear(git, branch)?;
+    let Some(there) = git.remote_tip("origin", branch) else { return Ok(Vec::new()) };
+    match worked_out(git, &store, branch, &there)? {
+        Pulls::Nothing { .. } => Ok(Vec::new()),
+        Pulls::Takes(takes) => {
+            super::alone::drops_to(git, forge, &store, branch, takes.to(Take::Both, &there))
+        }
+    }
 }
 
 /// What [`pull_remote`] says where it would move nothing, without a fetch.

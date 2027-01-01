@@ -485,7 +485,7 @@ pub(super) fn plan(
         }
         OpKind::Pull => {
             let take = how_to.map(take_of).transpose()?;
-            let made = plans::pull_as(&git, branch, take)?;
+            let made = plans::pull_as(&git, forge, branch, take)?;
             let keeps = made.keeps;
             if let Some(keeps) = keeps {
                 let way = |&take: &Take| WayView {

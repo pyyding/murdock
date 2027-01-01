@@ -41,7 +41,7 @@ fn a_reworded_commit_is_not_pulled_away() {
     let tip = git.rev_parse("feat-b").unwrap();
     let info = row(&git, &forge, "feat-b").unwrap();
     assert_eq!((info.state, info.facts.rewrites), (BranchState::Unpushed { ahead: 1 }, true));
-    assert_eq!(plan::pull(&git, "feat-b").unwrap().blocked.as_deref(), Some(OWN));
+    assert_eq!(plan::pull(&git, &forge, "feat-b").unwrap().blocked.as_deref(), Some(OWN));
     assert_eq!(pull_remote(&git, "feat-b").unwrap(), OWN);
     assert_eq!(git.rev_parse("feat-b").unwrap(), tip);
 }
@@ -77,7 +77,7 @@ fn a_teammates_commit_over_one_reworded_here_is_brought_in_alone() {
     let refused = push_branch(&git, "feat-b").unwrap_err().to_string();
     assert!(refused.contains("1 commit feat-b here does not: mate: theirs"), "{refused}");
 
-    let shown = plan::pull(&git, "feat-b").unwrap();
+    let shown = plan::pull(&git, &forge, "feat-b").unwrap();
     assert_eq!(
         shown.steps[1..],
         ["Get Mate’s commit into feat-b", "Keep my 2 commits under theirs, as feat-b was rewritten here"]
@@ -97,7 +97,7 @@ fn a_teammates_commit_over_one_reworded_here_is_brought_in_alone() {
 #[test]
 fn a_pull_that_conflicts_changes_nothing_and_says_what_brings_theirs_in() {
     for rewritten in [false, true] {
-        let (_t, work, git, _, mate) = pushed();
+        let (_t, work, git, forge, mate) = pushed();
         mate_adds(&mate, "b.txt", "bee\nby mate\n", "mate: more bee");
         if rewritten {
             stage(&work, "b.txt", "bee\nby me\n");
@@ -114,10 +114,10 @@ fn a_pull_that_conflicts_changes_nothing_and_says_what_brings_theirs_in() {
         let by_hand = if rewritten { "git cherry-pick " } else { "git rebase --onto origin/feat-b " };
         assert!(why.contains(by_hand), "{why}");
         assert!(rewritten != why.contains("git rebase"), "{why}");
-        let both = plan::pull_as(&git, "feat-b", Some(Take::Both)).unwrap();
+        let both = plan::pull_as(&git, &forge, "feat-b", Some(Take::Both)).unwrap();
         assert_eq!(both.blocked, Some(why));
         // It opens with what goes, and names what leaves.
-        let opens = plan::pull(&git, "feat-b").unwrap();
+        let opens = plan::pull(&git, &forge, "feat-b").unwrap();
         assert_eq!((opens.blocked, opens.keeps.unwrap().take), (None, Some(Take::Theirs)));
         assert!(
             opens.notes.iter().any(|n| n.contains("“b: my bee”") && n.contains("Undo")),
@@ -241,11 +241,11 @@ fn a_branch_checked_out_elsewhere_is_pulled_with_its_files() {
 #[test]
 fn only_theirs_takes_what_was_named_and_undo_brings_it_back() {
     use murdock_core::git::journal::{self, By};
-    let (_t, work, git, _, mate) = pushed();
+    let (_t, work, git, forge, mate) = pushed();
     mate_adds(&mate, "theirs.txt", "theirs\n", "mate: theirs");
     commit(&work, "mine.txt", "mine\n", "b: mine");
     sh(&work, &["fetch", "-q"]);
-    let only = || plan::pull_as(&git, "feat-b", Some(Take::Theirs)).unwrap();
+    let only = || plan::pull_as(&git, &forge, "feat-b", Some(Take::Theirs)).unwrap();
     let asked = only();
     commit(&work, "later.txt", "later\n", "b: later");
     let mine = git.rev_parse("feat-b").unwrap();
@@ -275,7 +275,7 @@ fn mate_replaces(mate: &Path, args: &[&str], file: &str, subject: &str) {
 /// Dropping one of mine here is a rewrite too: theirs goes on top of it, or the plan names what comes back.
 #[test]
 fn what_was_dropped_here_does_not_come_back_unnamed() {
-    let (_t, work, git, _, mate) = pushed();
+    let (_t, work, git, forge, mate) = pushed();
     let one = git.rev_parse("feat-b").unwrap();
     commit(&work, "two.txt", "two\n", "b: two");
     push_branch(&git, "feat-b").unwrap();
@@ -283,7 +283,7 @@ fn what_was_dropped_here_does_not_come_back_unnamed() {
     sh(&work, &["rebase", "-q", "--onto", &format!("{one}^"), &one]);
     mate_adds(&mate, "theirs.txt", "theirs\n", "mate: theirs");
     sh(&work, &["fetch", "-q"]);
-    let only = plan::pull_as(&git, "feat-b", Some(Take::Theirs)).unwrap();
+    let only = plan::pull_as(&git, &forge, "feat-b", Some(Take::Theirs)).unwrap();
     assert!(only.notes.iter().any(|n| n.contains("“b: add bee”") && n.contains("back")), "{:?}", only.notes);
     let told = pull_remote(&git, "feat-b").unwrap();
     assert_eq!(git.subjects("feat-a", "feat-b").unwrap(), ["mate: theirs", "b: two"], "{told}");
@@ -323,7 +323,7 @@ fn mate_adds_over(mate: &Path) {
 /// One of mine that was never sent sits under one that they took off: what sits on the branch brings neither back.
 #[test]
 fn a_branch_on_top_brings_nothing_back_that_sat_over_mine() {
-    let (_t, work, git, _, mate) = pushed();
+    let (_t, work, git, forge, mate) = pushed();
     commit(&work, "two.txt", "two\n", "b: two");
     push_branch(&git, "feat-b").unwrap();
     sh(&work, &["reset", "-q", "--hard", "HEAD~1"]);
@@ -335,7 +335,7 @@ fn a_branch_on_top_brings_nothing_back_that_sat_over_mine() {
     sh(&work, &["checkout", "-q", "feat-b"]);
     mate_adds_over(&mate);
     sh(&work, &["fetch", "-q"]);
-    let shown = plan::pull_as(&git, "feat-b", Some(Take::Theirs)).unwrap();
+    let shown = plan::pull_as(&git, &forge, "feat-b", Some(Take::Theirs)).unwrap();
     pull_as(&git, "feat-b", Some(Take::Theirs), shown.shown().unwrap()).unwrap();
     restack(&git, "top").unwrap();
     assert_eq!(git.subjects("feat-b", "top").unwrap(), ["top: mine"]);
@@ -344,11 +344,11 @@ fn a_branch_on_top_brings_nothing_back_that_sat_over_mine() {
 /// What it says after has what went, and each step of the plan is one that was done.
 #[test]
 fn a_pull_says_what_went_and_does_each_step_it_planned() {
-    let (_t, work, git, _, mate) = pushed();
+    let (_t, work, git, forge, mate) = pushed();
     commit(&work, "mine.txt", "mine\n", "b: mine");
     mate_replaces(&mate, &["reset", "-q", "--hard", "HEAD~1"], "theirs.txt", "mate: theirs");
     sh(&work, &["fetch", "-q"]);
-    let shown = plan::pull(&git, "feat-b").unwrap();
+    let shown = plan::pull(&git, &forge, "feat-b").unwrap();
     let progress = Progress::planned(shown.steps);
     let told = {
         let _on = progress.attach();
@@ -622,7 +622,7 @@ fn what_is_left_of_mine_on_origin_is_not_news() {
     assert!(info.origin_only.is_empty(), "{:?}", info.origin_only);
     // The one they took off is, as a push says too.
     assert!(push_branch(&git, "feat-b").unwrap_err().to_string().contains("took 1 commit off origin/feat-b"));
-    let opens = plan::pull(&git, "feat-b").unwrap();
+    let opens = plan::pull(&git, &forge, "feat-b").unwrap();
     assert_eq!(opens.steps[1], "Take 1 commit that origin has no more off feat-b");
     pull_as(&git, "feat-b", Some(Take::Theirs), opens.shown().unwrap()).unwrap();
     assert_eq!(git.rev_parse("feat-b").unwrap(), git.rev_parse("origin/feat-b").unwrap());
@@ -710,7 +710,7 @@ fn where_nothing_says_what_was_on_origin_a_person_picks() {
     for lost in ["expired", "made again", "never kept"] {
         let (_t, work, git) = started_over(lost);
         let was = heads(&work);
-        let opens = plan::pull(&git, "feat").unwrap();
+        let opens = plan::pull(&git, &FakeForge::new(ProviderKind::Bitbucket), "feat").unwrap();
         assert!(opens.steps.is_empty() && opens.keeps.unwrap().take.is_none(), "{lost}: {opens:?}");
         let says = "My 2 commits may have been on origin and taken off: “me: 1”, “me: 2”";
         assert_eq!(opens.blocked.as_deref(), Some(says), "{lost}");
@@ -745,7 +745,7 @@ fn only_theirs_is_exactly_theirs_where_nothing_says_what_was_on_origin() {
 #[test]
 fn what_a_refresh_saw_on_origin_is_known_without_gits_record() {
     let (_t, _work, git) = started_over("refreshed");
-    let opens = plan::pull(&git, "feat").unwrap();
+    let opens = plan::pull(&git, &FakeForge::new(ProviderKind::Bitbucket), "feat").unwrap();
     assert_eq!((opens.blocked, opens.keeps), (None, None));
     pull_remote(&git, "feat").unwrap();
     assert_eq!(git.subjects("main", "feat").unwrap(), ["mate: her way"]);
@@ -764,7 +764,7 @@ fn a_reworded_commit_that_a_teammate_took_off_is_there_to_pull() {
     let info = row(&git, &forge, "feat-b").unwrap();
     assert_eq!(info.state, BranchState::RemoteChanged);
     assert!(push_branch(&git, "feat-b").unwrap_err().to_string().contains("took 1 commit off origin/feat-b"));
-    let opens = plan::pull(&git, "feat-b").unwrap();
+    let opens = plan::pull(&git, &forge, "feat-b").unwrap();
     assert_eq!(opens.steps[1], "Take 1 commit that origin has no more off feat-b");
     assert!(opens.blocked.is_none() && opens.keeps.unwrap().ways().is_empty(), "{:?}", opens.blocked);
     let left = opens.notes.join("\n");
@@ -790,7 +790,7 @@ fn what_was_never_sent_stays_where_a_reworded_one_goes() {
     let was = heads(&work);
     assert!(pull_remote(&git, "feat-b").unwrap().contains("--theirs"));
     assert_eq!(heads(&work), was);
-    let opens = plan::pull(&git, "feat-b").unwrap();
+    let opens = plan::pull(&git, &forge, "feat-b").unwrap();
     assert_eq!((opens.keeps.unwrap().take, opens.keeps.unwrap().ways().len()), (Some(Take::Both), 2));
     assert!(opens.notes.iter().any(|n| n.contains("leaves feat-b: “b: other words”")), "{:?}", opens.notes);
     pull_as(&git, "feat-b", Some(Take::Both), opens.shown().unwrap()).unwrap();
@@ -916,13 +916,13 @@ fn a_pull_of_a_branch_that_is_gone_on_origin_says_so_and_moves_nothing() {
 /// Taken off on origin after the plan was read, which did not name it.
 #[test]
 fn a_pull_takes_off_only_what_its_plan_said() {
-    let (t, work, git, _, mate) = pushed();
+    let (t, work, git, forge, mate) = pushed();
     commit(&work, "newest", "newest\n", "b: newest");
     push_branch(&git, "feat-b").unwrap();
     sh(&mate, &["pull", "-q"]);
     mate_adds(&mate, "hers", "hers\n", "mate: hers");
     sh(&work, &["fetch", "-q"]);
-    let read = plan::pull(&git, "feat-b").unwrap();
+    let read = plan::pull(&git, &forge, "feat-b").unwrap();
     let origin = t.path().join("origin.git");
     sh(&origin, &["update-ref", "refs/heads/feat-b", "feat-b~2"]);
     support::puts_on(&origin, "feat-b", "instead");
@@ -933,7 +933,7 @@ fn a_pull_takes_off_only_what_its_plan_said() {
         assert!(ran.unwrap_err().is::<plan::Moved>());
         assert_eq!(heads(&work), was);
     }
-    let again = plan::pull(&git, "feat-b").unwrap();
+    let again = plan::pull(&git, &forge, "feat-b").unwrap();
     assert!(again.notes.iter().any(|n| n.contains("b: newest")), "{:?}", again.notes);
     pull_as(&git, "feat-b", Some(Take::Both), again.shown().unwrap()).unwrap();
 }

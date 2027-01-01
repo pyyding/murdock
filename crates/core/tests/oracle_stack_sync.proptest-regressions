@@ -25,3 +25,8 @@ cc b4f029b9fdfb3e28cc5ac4fb7a9bffd698efc9180338c4a41e47a75735584e2e # deleted on
 cc 16b3593f9992184f8929554479ae4ec2f9317d497e6e788cfdeede9ba4132e0d # one declined elsewhere is looked at once what it sat on went
 cc c3424ebfee66924eced9c5725e46d8ea377c53e913be3fe36abea35cda728a80 # shrinks to (c, others) = (Case { host: Bitbucket, deletes: [false, false], later: false, fork: None, by_hand: None, fresh: false, bobs: None, back: [1, 1, 1], at: Index(6148914691236517206), into: Base, squash: false, late: None, edits: false, second: None, theirs: false, full: false }, Cast { clutter: [Worktree(Index(10908))], moves: [Move { who: Teammate, does: Deletes, of: Index(14911032538080197958), when: BeforeAgain }, Move { who: Teammate, does: MergesAndIsTakenOff, of: Index(8892837036239492657), when: BeforePress }] })
 cc 18e91096758eab2f80fa930aaad8564f11afb08d0066e0a1ebc84c165bfdca4c # oracle_stack_sync: b3 is still here, after a retarget on the host
+cc da37cdfc924105bdabcbf20ad6f26043d57d9fec9c84d5601b3dd5a620f86550 # merged into staging, where the host took what sat on it: a sync puts that where its branch sits
+cc f1c26fb324bbdff9d28800b6bd3fc7c36f583ade49b4e3ad4c36d0aa124d9039 # the step it names for a teammate's was done past whose it is
+cc 2b7d74954872d0552eec36c730c09970760e53b0c6113e646182631b63145c2c # it named a push for a teammate's branch that was deleted on origin, which a push refuses
+cc 5cb730082481b676b30b058a8941b2d9b0877040f1818e4e575cd53219ae5930 # the same
+cc 724e7ad4f39c171db5450e4bbeb933ce0dcbb2f73355fbc6a59f362793a87eb4 # it named a push for a teammate's, which would take the branch under it along and is refused

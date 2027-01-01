@@ -48,6 +48,7 @@ use proptest::prelude::*;
 use support::*;
 use world::campaign::{Judged, campaign, holds};
 use world::cast::When;
+use world::pulls::{MOVED_BACK, Pulls, Racing};
 use world::{Cast, World, cast};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -641,6 +642,40 @@ fn one_clean_up_tells_of_what_went_into_one_that_was_taken_off_trunk() {
     let (first, then) = (said(), said());
     let about = |all: &[String]| all.iter().any(|l| l.starts_with("high is kept"));
     assert_eq!(about(&first), about(&then), "first: {first:?}, then: {then:?}");
+}
+
+/// #1 is pointed at `staging` and merges there, and GitHub takes #2 along. Nobody chose that place for #2, so it may go
+/// where its branch sits. Where a person put it somewhere after that, or it went there with no merge, it may not.
+#[test]
+fn the_judge_knows_a_place_a_person_chose_from_one_the_host_did() {
+    let judged = |merges: bool, then: Option<&str>| {
+        let forge = FakeForge::new(ProviderKind::GitHub);
+        let ids =
+            [("low", "main"), ("high", "low")].map(|(b, on)| forge.create_pr(&opens(b, on)).unwrap().id);
+        let mut pulls = Pulls::default();
+        pulls.begins(forge.all_now(), Default::default());
+        pulls.plans();
+        forge.set_destination("low", "staging");
+        pulls.theirs(forge.all_now(), (&BTreeSet::new(), &BTreeSet::new()), Racing::No);
+        let gone: BTreeSet<String> = merges.then(|| "low".to_string()).into_iter().collect();
+        match merges {
+            true => {
+                let how = MergeRequest { close_source_branch: true, ..Default::default() };
+                forge.merge(ids[0], &how).unwrap();
+                assert_eq!(forge.pr("high").destination_branch, "staging", "the host took it along");
+            }
+            false => forge.set_destination("high", "staging"),
+        }
+        pulls.theirs(forge.all_now(), (&BTreeSet::new(), &gone), Racing::No);
+        if let Some(to) = then {
+            forge.set_destination("high", to);
+            pulls.theirs(forge.all_now(), (&BTreeSet::new(), &BTreeSet::new()), Racing::No);
+        }
+        forge.set_destination("high", "main");
+        pulls.ours(forge.all_now(), &BTreeSet::new());
+        pulls.unnamed(&[]).iter().filter(|d| d.kind == MOVED_BACK).count()
+    };
+    assert_eq!([judged(true, None), judged(true, Some("release")), judged(false, None)], [0, 1, 1]);
 }
 
 /// A branch merged into one that is then thrown away is what the law is for: the check says so.

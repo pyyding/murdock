@@ -251,8 +251,31 @@ struct Said {
 const SAID_AT_MOST: usize = 256 * 1024;
 const SAID_CAP: usize = 8 * 1024 * 1024;
 
-static DATA: std::sync::LazyLock<std::sync::Mutex<HashMap<(String, String), String>>> =
-    std::sync::LazyLock::new(Default::default);
+static DATA: std::sync::LazyLock<std::sync::Mutex<Texts>> = std::sync::LazyLock::new(Default::default);
+
+/// What was read of the data refs. Full, it lets go of the half that nobody asked for since it was last full, and never
+/// of what was asked for just now.
+#[derive(Debug, Default)]
+struct Texts {
+    new: HashMap<(String, String), String>,
+    old: HashMap<(String, String), String>,
+}
+
+impl Texts {
+    fn get(&mut self, key: &(String, String)) -> Option<String> {
+        if let Some(text) = self.old.remove(key) {
+            self.put(key.clone(), text);
+        }
+        self.new.get(key).cloned()
+    }
+
+    fn put(&mut self, key: (String, String), text: String) {
+        if self.new.len() >= DATA_MEMO_CAP / 2 {
+            self.old = std::mem::take(&mut self.new);
+        }
+        self.new.insert(key, text);
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct History {
@@ -1075,6 +1098,16 @@ impl Git {
         Ok(has.lines().filter_map(name).collect())
     }
 
+    /// The branches here that have one of `commits`.
+    pub(crate) fn heads_with(&self, commits: &[&str]) -> Result<Vec<String>> {
+        let mut asked = args!["for-each-ref", "--format=%(refname:lstrip=2)"].to_vec();
+        for commit in commits {
+            asked.extend(args!["--contains", self.rev(commit)?]);
+        }
+        asked.extend(args!["refs/heads"]);
+        Ok(self.run(&asked)?.lines().map(str::to_string).collect())
+    }
+
     fn holding_each(&self, shas: &[&str], globs: &[&str]) -> Result<Vec<Vec<(String, usize)>>> {
         self.each_against(shas, globs, Want::Over)
     }
@@ -1316,14 +1349,10 @@ impl Git {
         let Some(at) = at else { return Ok(None) };
         let key = (at.clone(), path.to_string());
         if let Some(text) = DATA.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
-            return Ok(Some(text.clone()));
+            return Ok(Some(text));
         }
         let text = self.read_data_at(&at, path)?;
-        let mut memo = DATA.lock().unwrap_or_else(|e| e.into_inner());
-        if memo.len() > DATA_MEMO_CAP {
-            memo.clear();
-        }
-        memo.insert(key, text.clone());
+        DATA.lock().unwrap_or_else(|e| e.into_inner()).put(key, text.clone());
         Ok(Some(text))
     }
 
@@ -3416,6 +3445,17 @@ mod tests {
         assert_eq!(history.count(&id("main"), &id("stacked")), Some(1));
         assert_eq!(history.count(&id("main"), &id("old")), Some(2));
         assert_eq!(history.is_ancestor(&id("old~1"), "0000000000000000000000000000000000000000"), None);
+    }
+
+    #[test]
+    fn what_was_just_read_is_not_let_go_of_by_one_more() {
+        let (mut all, key) = (Texts::default(), |n: usize| (n.to_string(), String::new()));
+        for n in 0..DATA_MEMO_CAP * 3 {
+            all.put(key(n), n.to_string());
+            assert!(all.get(&key(n)).is_some() && all.get(&key(0)).is_some(), "{n}");
+            assert!(all.new.len() + all.old.len() <= DATA_MEMO_CAP, "{n}");
+        }
+        assert!(all.get(&key(1)).is_none());
     }
 
     #[test]

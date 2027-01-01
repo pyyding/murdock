@@ -391,7 +391,10 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
         let has = files(&origin, there_now.get(to));
         // One it sits on has it there.
         let has_it = |f: &&String| under(to).iter().any(|u| files(&origin, there_now.get(*u)).contains(*f));
-        let back: Vec<&String> = off.intersection(&has).filter(|f| !has_it(f)).collect();
+        // What alpha had there all along did not come back by the fold. What came off alpha has its own turn here.
+        let had = if to == b { BTreeSet::new() } else { files(&origin, there.get(to)) };
+        let back = off.intersection(&has).filter(|f| !has_it(f) && !had.contains(*f));
+        let back: Vec<&String> = back.collect();
         let is_told = |f: &&String| match &plan {
             None => told.iter().any(|k| {
                 k.branch == *b
@@ -452,7 +455,11 @@ fn presses(c: &Case) -> Result<(), TestCaseError> {
             mate.asked_after || mate.sent.is_empty(),
             "origin was not asked after the fold went: {said}"
         );
-        prop_assert!(report.stopped.is_none() || mate.late.contains("beta") || stays, "{said}");
+        // No pull request can go to an alpha that they deleted just then.
+        let no_alpha = mate.late.contains("alpha")
+            && !there_now.contains_key("alpha")
+            && said.contains("goes to alpha instead of beta, which was not done");
+        prop_assert!(report.stopped.is_none() || mate.late.contains("beta") || stays || no_alpha, "{said}");
         if mate.beta_seen {
             let why = report.stopped.map(|s| s.reason).unwrap_or_default();
             prop_assert!(why.contains("beta") && why.contains("No pull request was touched"), "{said}");

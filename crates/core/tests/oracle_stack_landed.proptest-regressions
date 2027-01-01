@@ -11,3 +11,6 @@ cc 5fca7f83292babb6478423e6286e32f58b022899e6ede78084fcbc0fb579ebf7 # trunk put 
 cc cbe2490781b17ac385967744b72248a63bc409cbcd664f4eb993e560f51e06d8 # the same through a merge into a parent
 cc d7e471f0043ed92b6554ae7cab73550f0dcb6583f7586559c759d9af32ffbb01 # the same where a parent was put back
 cc aacafb7adcb9c4fe1a91d8d6ab6169647365441502d82a72d8dd1b67fdbbaf6d # trunk was put back past a commit that only a branch and the one on it still have, and the law wanted the first gone
+cc 8dc9bdf6793b1e484a6c4897a21d42caf05154d5cfe2e95b1aedabe090ecab3f # the branch under it was made again without its own commits, so it had the last of those and stayed
+cc d62146917d03b5f9d715fbdb817dada6bd84cee36ac98e86ba4ec3353ac404c0 # put back into what it was cut from, with one more copy only under a branch that is due for a restack
+cc efd2367661a6195efe3f381b9fc305abda5e51626d1031dcdc7e1b1b6cbfb567 # one that was put back landed and took a change out of trunk, which another here had still

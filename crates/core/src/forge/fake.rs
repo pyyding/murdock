@@ -663,6 +663,8 @@ fn land(s: &mut State, id: u64, req: &MergeRequest) -> Result<PullRequest> {
         (Some(origin), MergeStrategy::Squash | MergeStrategy::MergeCommit, Some(head)) => {
             let pr = s.prs.iter().find(|p| p.id == id).ok_or_else(|| anyhow!("no PR #{id}"))?;
             let out = |args: &[&str]| git_there(origin, args);
+            // Two that went to each other leave one on itself as the other merges. No host lands that.
+            anyhow::ensure!(pr.from_fork || pr.source_branch != pr.lands_on(), "405 #{id} goes to itself");
             let dest = format!("refs/heads/{}", pr.lands_on());
             let tree = out(&["merge-tree", "--write-tree", &dest, head])?;
             if !tree.status.success() {

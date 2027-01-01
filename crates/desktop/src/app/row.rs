@@ -944,6 +944,7 @@ mod tests {
 
     #[gpui::test]
     fn every_row_starts_with_the_same_columns(cx: &mut TestAppContext) {
+        when::tests::hold("2026-11-18T20:00:00Z");
         for w in [300., 372., 440., 480., 712., 800.] {
             let mut first: Option<[Pixels; 4]> = None;
             for (says, draws) in kinds(w) {

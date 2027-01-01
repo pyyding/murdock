@@ -438,6 +438,12 @@ fn read_after(
     let mut store = Store::load(git)?;
     super::as_open(git, forge, &mut store, open)?;
     super::ancestry_of_all(git, &store, &trunk, landed);
+    // As the sync does before all else. It counts only where something could be let go of.
+    if !store.let_go.is_empty() {
+        for (b, tip) in super::to_heal(git, &store)? {
+            store.branches.get_mut(&b).expect("listed").base = tip;
+        }
+    }
     let then = landing(git, &store, &trunk, (open, landed), strategy)?;
     let held = git.checkouts()?;
     for p in open.iter().filter(|p| lands_too(p)).map(|p| &p.destination_branch) {
@@ -700,10 +706,18 @@ fn read_after(
             moved.push(b);
         }
     }
-    // The sync asks for all of them, and leaves one that lacks somebody's commit with what sits on it.
-    let mut look = super::exact::Look::known(git, &all.iter().map(String::as_str).collect::<Vec<_>>())?;
+    // The sync leaves one that has the last of what merged before, with what sits on it.
+    let last = super::alone::last_of((git, &trunk), forge, &store, &moved, &Default::default())?.last;
+    let has_last =
+        |b: &String| last.contains_key(b) || store.ancestors(b).iter().any(|a| last.contains_key(a));
+    let asked: Vec<String> = all.iter().filter(|b| !has_last(b)).cloned().collect();
+    moved.retain(|b| !has_last(b));
+    after.notes.extend(last.iter().map(|(b, last)| super::said::has_the_last(git, b, last).says));
+    // It asks for all others, and leaves one that lacks somebody's commit in the same way.
+    let mut look = super::exact::Look::known(git, &super::strs(&asked))?;
+    look.knows(open.iter());
     super::spare_landed(git, Some(forge), &mut look)?;
-    let mut may = super::may_move(git, &store, &all, &look, None)?;
+    let mut may = super::may_move(git, &store, &asked, &look, None)?;
     moved.retain(|b| may.order.contains(b));
     moved.retain(|b| !kept.contains(b));
     if moved.iter().any(|b| held.contains_key(b)) {

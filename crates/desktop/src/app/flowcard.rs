@@ -1030,7 +1030,7 @@ fn read_plan_of(session: &Session, work: &Work, status: Option<&BranchStatus>) -
                 StackOp::Update(b) => flow_plan::restack(git, forge, b),
                 StackOp::SyncPr { branch, how, .. } => flow_plan::sync_pr(git, forge, branch, *how),
                 StackOp::PutOn { branch, onto } => flow_plan::put_on(git, forge, branch, onto),
-                StackOp::Pull { branch, take } => flow_plan::pull_as(git, branch, *take),
+                StackOp::Pull { branch, take } => flow_plan::pull_as(git, forge, branch, *take),
                 StackOp::PushOver(b) => flow_plan::push_over(git, Some(forge), b),
                 StackOp::PushTrunk(b) => flow_plan::push_trunk(git, b),
                 StackOp::Delete(b) => flow_plan::delete(git, forge, b),

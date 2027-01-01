@@ -70,6 +70,8 @@ pub struct Plan {
     pub link: Option<Link>,
     /// What sits elsewhere here first, as its pull request does.
     pub followed: Vec<Followed>,
+    /// What merged before and is on nothing but a branch it moves.
+    pub drops: Vec<String>,
 }
 
 impl Plan {
@@ -84,6 +86,7 @@ impl Plan {
     /// Whether it does what somebody has to say yes to.
     pub fn asks(&self) -> bool {
         !self.deeds.is_empty()
+            || !self.drops.is_empty()
             || self.approvals > 0
             || !self.puts_back.is_empty()
             || self.deleted
@@ -126,6 +129,7 @@ impl Plan {
         let followed = self.followed.iter().map(Followed::to_string);
         followed
             .chain(first)
+            .chain(self.drops.iter().cloned())
             .chain(self.news.iter().cloned())
             .chain(self.of_words())
             .chain(self.link.as_ref().map(Link::title))
@@ -162,7 +166,8 @@ impl Plan {
             let (branch, parent) = (&self.branch, &self.parent);
             format!("Somebody deleted {branch} on origin. What it has still goes into {parent}.")
         });
-        let new = self.news.iter().cloned().chain(self.words.iter().filter_map(Unsent::step));
+        let new =
+            self.drops.iter().chain(&self.news).cloned().chain(self.words.iter().filter_map(Unsent::step));
         let new = new.map(|n| format!("{n}.")).chain(self.words.iter().filter_map(Unsent::stays));
         let followed = self.followed.iter().map(|f| format!("{f}."));
         followed.chain(deeds).chain(approved).chain(back).chain(deleted).chain(new).collect()
@@ -344,7 +349,14 @@ pub fn plan(git: &Git, forge: &dyn Forge, branch: &str) -> Result<Plan> {
 
 /// Refuses a fold that would put back what somebody took off a branch on origin. What such a branch has dropped
 /// here too, and gets again from one it sits on, nobody can drop there any more: that is said and goes on.
-fn refuse_taken_off(git: &Git, look: &Look, plan: &Plan, stack: &Store, moves: &[Move]) -> Result<Vec<Back>> {
+/// `folded`: what the parent becomes. One that sits on another that stays where it is gets none of that.
+fn refuse_taken_off(
+    git: &Git,
+    look: &Look,
+    plan: &Plan,
+    stack: &Store,
+    (folded, moves): (&str, &[Move]),
+) -> Result<Vec<Back>> {
     let (branch, parent) = (plan.branch.as_str(), plan.parent.as_str());
     let sent = plan.moves.iter().filter(|m| m.pushed || m.branch == parent).map(|m| m.branch.as_str());
     let mut back = Vec::new();
@@ -352,8 +364,13 @@ fn refuse_taken_off(git: &Git, look: &Look, plan: &Plan, stack: &Store, moves: &
         if b == branch && look.is_gone(b) {
             continue;
         }
-        let (mut comes, rest) = look.refuse_taken_off(git, stack, b)?.part(git, &plan.tip)?;
-        if let Some(m) = moves.iter().find(|m| m.branch == b) {
+        let lost = look.refuse_taken_off(git, stack, b)?;
+        let moved = moves.iter().find(|m| m.branch == b);
+        let (mut comes, rest) = match moved.is_none_or(|m| git.is_ancestor(folded, &m.to)) {
+            true => lost.part(git, &plan.tip)?,
+            false => (Vec::new(), lost),
+        };
+        if let Some(m) = moved {
             comes.extend(rest.part(git, &m.to)?.0);
         }
         back.extend(comes.into_iter().map(|c| Back {
@@ -477,6 +494,7 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
         words: Vec::new(),
         link: None,
         followed,
+        drops: Vec::new(),
         tip,
         parent_tip: base,
         branch: branch.to_string(),
@@ -528,6 +546,8 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
     if let Some(held) = hold_back(git, &store, &mut moves, &mut bases)? {
         bail!("{branch} was not folded; nothing was changed: {}", left_reason(&held.left, "fold"));
     }
+    let moved: Vec<String> = moves.iter().map(|m| m.branch.clone()).collect();
+    plan.drops = super::alone::drops(git, forge, &store, &moved)?;
     plan.moves.extend(moves.iter().map(|m| Moved {
         branch: m.branch.clone(),
         pr: number(&m.branch),
@@ -536,7 +556,7 @@ fn read(git: &Git, forge: &dyn Forge, branch: &str, text: Option<&str>) -> Resul
         over: seen(&m.branch).and_then(|(_, over)| over),
         pushed: mine.contains(&m.branch.as_str()),
     }));
-    plan.puts_back = refuse_taken_off(git, &look, &plan, &stack, &moves)?;
+    plan.puts_back = refuse_taken_off(git, &look, &plan, &stack, (&folded, &moves))?;
     if plan.pushes() {
         plan.puts_back.extend(look.theirs(git, &stack, branch, false)?);
         for m in plan.moves.iter().filter(|m| m.pushed) {

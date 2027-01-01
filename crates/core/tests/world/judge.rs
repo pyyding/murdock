@@ -8,7 +8,7 @@
 use murdock_core::flow::Report;
 use murdock_core::forge::{PrState, PullRequest};
 use murdock_core::stack::deed::Deed;
-use murdock_core::stack::{Action, branch_states, plan, pull_remote};
+use murdock_core::stack::{Action, branch_states, plan, pull_remote, resubmit};
 
 use super::super::support::*;
 use super::World;
@@ -53,6 +53,7 @@ enum Step {
     Pulls(Vec<String>),
     PutsBack(Vec<String>),
     Deletes(String),
+    Restacks(String),
 }
 
 fn step(line: &str) -> Option<Step> {
@@ -63,6 +64,9 @@ fn step(line: &str) -> Option<Step> {
     }
     if let Some((of, _)) = after("Pull ").and_then(|rest| rest.split_once(" first")) {
         return Some(Step::Pulls(names(of)));
+    }
+    if let Some((of, _)) = after(". Restack ").and_then(|rest| rest.split_once(" to let that go")) {
+        return Some(Step::Restacks(of.to_string()));
     }
     let of = after(". Delete ").and_then(|rest| rest.split(' ').next());
     of.map(|of| Step::Deletes(of.to_string()))
@@ -306,6 +310,12 @@ impl Scene<'_> {
         out
     }
 
+    /// Whether `b` has an open pull request of somebody else's.
+    fn is_theirs(&self, b: &str) -> bool {
+        let of = |p: &PullRequest| p.state == PrState::Open && p.is_of(b) && !p.author_is_me;
+        self.w.forge.all_now().iter().any(of)
+    }
+
     /// Does the first step the report names, and looks whether its line is gone by that.
     fn does_as_told(&self, report: &Report, again: Again) -> Vec<Found> {
         let lines = report.left.iter().map(|l| l.typed());
@@ -313,17 +323,28 @@ impl Scene<'_> {
         let Some((line, step)) = lines.into_iter().find_map(|l| step(&l).map(|s| (l, s))) else {
             return Vec::new();
         };
+        // Their own push puts back what they took off, and mine to it may be refused.
+        if let Step::PutsBack(all) = &step
+            && let Some(b) = all.iter().find(|b| self.is_theirs(b))
+        {
+            let detail = format!("{b}: {line}");
+            return vec![Found { kind: "it names a push of somebody else's branch".into(), detail }];
+        }
         let git = &self.w.git;
         self.history().plans();
         let mut plan = Vec::new();
         if let Step::Pulls(all) = &step {
-            let all = all.iter().filter_map(|b| plan::pull(git, b).ok());
+            let all = all.iter().filter_map(|b| plan::pull(git, &*self.w.forge, b).ok());
             plan.extend(all.flat_map(|p| [p.steps, p.notes].concat()));
         }
         let did: anyhow::Result<()> = match &step {
             Step::Pulls(all) => all.iter().try_for_each(|b| pull_remote(git, b).map(drop)),
             Step::PutsBack(all) => all.iter().try_for_each(|b| puts_back(git, b).map(drop)),
             Step::Deletes(b) => deletes_here(git, &*self.w.forge, b).map(drop),
+            Step::Restacks(b) => plan::restack(git, &*self.w.forge, b).and_then(|shown| {
+                plan.extend([shown.steps, shown.notes].concat());
+                update(git, &*self.w.forge, b).map(drop)
+            }),
         };
         plan.push(line.clone());
         let mut out = self.unnamed(&plan, &[]);
@@ -367,6 +388,8 @@ fn names_a_step(line: &str) -> bool {
         "Check out ",
         "Commit ",
         "Move ",
+        "Ask ",
+        "Restack ",
         "Try again",
         "Clean up again",
     ];
@@ -410,6 +433,8 @@ mod its_own {
         let of = "b1 stays: somebody deleted it on origin. Push b1 to put it back there, which asks first";
         assert_eq!(step(of), Some(Step::PutsBack(all(&["b1"]))));
         assert_eq!(step("b1 is kept. Delete b1 if nobody needs that"), Some(Step::Deletes("b1".into())));
+        let of = "b1 is not restacked: it has the last of “x”. Restack b1 to let that go, or make a branch at 12 to keep it";
+        assert_eq!(step(of), Some(Step::Restacks("b1".into())));
         assert_eq!(step("b1 merged earlier and is still here"), None);
         assert!(names_a_step(of) && !names_a_step("b1 merged earlier. It is still here"));
     }

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7d259f59f80e4df228de4b64bf57e1b30c956947075149ad26914a0ce80971f8 # what alpha had on origin all along was called back by a fold into it
+cc 6614c3a51823b7d849a67657b75b3b6cf5a496ab280719019b2d7c3275b6034c # alpha deleted on origin while beta folds into it: the fold stops and says which pull request did not move

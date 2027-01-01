@@ -16,6 +16,8 @@ const TABLE: (usize, usize) = (part::BODY, 3);
 
 /// The page read with a thread of two comments open on it, and another that is not.
 fn page(cx: &mut TestAppContext) -> (Entity<Main>, &mut VisualTestContext, tempfile::TempDir) {
+    // The fake host's comments are of that year.
+    crate::when::tests::hold("2026-11-18T20:00:00Z");
     let (main, cx, fake, id, dir) = page_up(cx);
     let first = fake.comment_as("bo", id, "First words.\n\nAnd more.", None);
     let mut second = fake.comment_as("ann", id, "Second words.", None);

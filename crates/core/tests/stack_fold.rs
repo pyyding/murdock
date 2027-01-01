@@ -701,6 +701,30 @@ fn what_comes_back_through_a_branch_between_is_said_too() {
     assert!(w.files("delta").contains(&"delta-2".to_string()));
 }
 
+/// The same with gamma put back on origin's by hand, which no fold moves: delta goes on that, so nothing comes back on it.
+#[test]
+fn what_does_not_come_back_past_a_branch_that_stays_is_not_said() {
+    let w = world([2; 5]);
+    let lost = w.at("delta");
+    takes_off(&w.origin, "delta");
+    w.fetch();
+    sh(&w.work, &["branch", "-f", "delta", "origin/delta"]);
+    sh(&w.work, &["checkout", "-q", "beta"]);
+    sh(&w.work, &["cherry-pick", &lost]);
+    sh(&w.work, &["checkout", "-q", "main"]);
+    restack(&w.git, "alpha").unwrap();
+    sh(&w.work, &["branch", "-f", "gamma", "origin/gamma"]);
+    sh(&w.work, &["checkout", "-q", "gamma"]);
+    adds(&w.work, "gamma-3");
+    sh(&w.work, &["checkout", "-q", "main"]);
+    sh(&w.work, &["branch", "-f", "delta", "origin/delta"]);
+    let p = plan(&w.git, &w.forge, "beta").unwrap();
+    assert!(p.moves.iter().any(|m| m.branch == "delta"), "{:?}", p.moves);
+    assert!(!said(&p).contains("back on delta"), "{}", said(&p));
+    run(&w.git, &w.forge, &p, None).unwrap();
+    assert!(!w.files("delta").contains(&"delta-2".to_string()));
+}
+
 /// It was there as two commits, the second one rebased by somebody else.
 #[test]
 fn one_change_that_was_there_twice_is_named_once() {

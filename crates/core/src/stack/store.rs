@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::forge::PullRequest;
 use crate::git::{Git, Move};
 
 pub const DATA_REF: &str = crate::brand::DATA_REF;
@@ -22,19 +23,45 @@ pub struct Store {
     /// The branches that a person kept as their pull request, the number, merged (`Store::keeps`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kept: BTreeMap<String, u64>,
+    /// What merged and went from here while a branch above was still on it, by its last commit.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub let_go: BTreeMap<String, LetGo>,
     #[serde(skip)]
     read: Option<Box<Store>>,
 }
 
 impl PartialEq for Store {
     fn eq(&self, other: &Self) -> bool {
-        let Store { branches, hop, dismissed, opens_onto, kept, read: _ } = self;
-        (branches, hop, dismissed, opens_onto, kept)
-            == (&other.branches, &other.hop, &other.dismissed, &other.opens_onto, &other.kept)
+        let Store { branches, hop, dismissed, opens_onto, kept, let_go, read: _ } = self;
+        (branches, hop, dismissed, opens_onto, kept, let_go)
+            == (&other.branches, &other.hop, &other.dismissed, &other.opens_onto, &other.kept, &other.let_go)
     }
 }
 
 impl Eq for Store {}
+
+/// A branch that went once its work was elsewhere. A restack of what still has its commits looks whether it still is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LetGo {
+    pub branch: String,
+    /// What it was cut from.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub base: String,
+    /// What the host made of it, where it says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub made: Vec<String>,
+}
+
+impl LetGo {
+    pub(super) fn of(store: &Store, b: &str, pr: Option<&PullRequest>) -> Self {
+        let made = pr.into_iter().flat_map(|p| p.merge_commit.iter().chain(&p.joined_by));
+        Self {
+            branch: b.to_string(),
+            base: store.get(b).map(|t| t.base.clone()).unwrap_or_default(),
+            made: made.filter(|at| !at.is_empty()).cloned().collect(),
+        }
+    }
+}
 
 const STARTS: &str = "'s own commits start after ";
 const NOTED: &str = "what is noted of ";
@@ -545,6 +572,10 @@ fn merged(read: &Store, mine: &Store, theirs: Store) -> Store {
     for (b, pr) in mine.kept.iter().filter(|(b, pr)| read.kept.get(*b) != Some(*pr)) {
         out.kept.insert(b.clone(), *pr);
     }
+    for (at, of) in mine.let_go.iter().filter(|(at, of)| read.let_go.get(*at) != Some(*of)) {
+        out.let_go.insert(at.clone(), of.clone());
+    }
+    out.let_go.retain(|at, _| mine.let_go.contains_key(at) || !read.let_go.contains_key(at));
     out.kept.retain(|b, _| mine.kept.contains_key(b) || !read.kept.contains_key(b));
     out.hop = pick(&read.hop, &mine.hop, out.hop.take());
     out.opens_onto = pick(&read.opens_onto, &mine.opens_onto, out.opens_onto.take());

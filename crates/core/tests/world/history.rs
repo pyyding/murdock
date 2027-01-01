@@ -367,6 +367,11 @@ impl History {
             }
         }
         self.pulls.theirs(self.forge.all_now(), (&pushed, &gone_there), racing);
+        let origin = &self.there[Side::Origin as usize];
+        let back = pushed
+            .into_iter()
+            .filter(|b| origin.planned.get(b).is_some_and(|at| origin.at.get(b) == Some(at)));
+        self.pulls.is_back(&back.collect());
         self.pulls.they_say(self.said());
         self.writes = self.forge.writes().len();
     }

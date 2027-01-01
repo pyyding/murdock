@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cb8a45c493031cab099a43312f2376139cdd6620dff4f0122a70ce317554727f # a push was taken off again right away, so what was closed was as it was shown
+cc 222a4534f49062f61b6c0daa9a3f17b299ef03455023e11b7ac5a1f1959a5ead # merged into the branch on it and taken off again, it was said to be there, and a restack took it out of that
+cc 5aaf3caed7a033eec01632221d41fcb59b942eae1c717c47ab9f25a464f7da0d # the fake host merged a branch into itself, and its work was gone there

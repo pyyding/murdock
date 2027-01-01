@@ -328,7 +328,9 @@ fn holds(
     let old = commits(&work, &format!("feat..{pushed}"));
     let here_before = commits(&work, &format!("{first}..feat"));
     sh(&work, &["fetch", "-q"]);
-    let shown = plan::pull_as(&git, "feat", Some(Take::Both)).unwrap();
+    let shown =
+        plan::pull_as(&git, &murdock_core::forge::local::LocalForge::default(), "feat", Some(Take::Both))
+            .unwrap();
     prop_assert_eq!(&sh(&work, &["rev-parse", "feat"]), &was, "the plan moved it");
     let pulled = pull_remote(&git, "feat");
     let now = sh(&work, &["rev-parse", "feat"]);

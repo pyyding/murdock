@@ -204,12 +204,35 @@ fn a_tidy_retires_what_landed(steps: &[(usize, Step)]) -> Result<(), TestCaseErr
     let report = tidy(&git, &FakeForge::new(ProviderKind::Bitbucket)).unwrap();
     prop_assert!(report.stopped.is_none(), "{:?}", report.stopped);
     let after = tips(&work);
-    // What was put back lacks what it had, and a branch with the only copy of that stays. What sits on it is no other
-    // copy: a restack would take it out of that.
-    let backs = || steps.iter().filter(|(_, step)| matches!(step, Step::Back(_))).map(|(of, _)| *of);
-    let put_back = |b: &str| backs().any(|of| STACK.get(of).is_none_or(|(on, _)| sits_on(b, on)));
+    // What was put back, or made again without its own, lacks what it had, and a branch with the only copy of that stays.
+    // What sits on it is no other copy: a restack would take it out of that.
+    let mut backs = BTreeSet::new();
+    for (of, step) in steps {
+        let (b, on) = STACK.get(*of).map_or(("main", None), |(b, on)| (*b, Some(*on)));
+        match step {
+            Step::Back(_) | Step::Beside(false) => drop(backs.insert(b)),
+            // It takes the same out of what it lands on.
+            Step::Land(_) if backs.contains(b) => backs.extend(on),
+            _ => {}
+        }
+    }
+    let put_back = |b: &str| backs.iter().any(|of| *of == "main" || sits_on(b, of));
+    // Nor is one that has it only from where it was cut, off which the next restack takes it.
+    let now = Store::load(&git).unwrap();
+    let has = |of: &str, b: &str| git_ok(&work, &["merge-base", "--is-ancestor", b, of]);
+    let from_under = |o: &str, b: &str| {
+        let mut at = now.get(o);
+        while let Some(t) = at {
+            if has(&t.base, b) && !(there(&work, &t.parent) && has(&t.parent, b)) {
+                return true;
+            }
+            at = now.get(&t.parent);
+        }
+        false
+    };
     let alone = |b: &String| {
-        let others = after.keys().filter(|o| *o != b && !sits_on(o, b)).map(|o| format!("^{o}"));
+        let others = after.keys().filter(|o| *o != b && !sits_on(o, b) && !from_under(o, b));
+        let others = others.map(|o| format!("^{o}"));
         let asks: Vec<String> = ["rev-list".to_string(), b.clone()].into_iter().chain(others).collect();
         !sh(&work, &asks.iter().map(String::as_str).collect::<Vec<_>>()).is_empty()
     };

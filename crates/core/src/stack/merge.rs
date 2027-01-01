@@ -962,14 +962,18 @@ struct Rehearsal {
     store: Store,
     moved: HashMap<String, String>,
     stands: BTreeMap<String, String>,
+    /// What a restack would take the last copy of something off.
+    last: BTreeMap<String, super::alone::Last>,
 }
 
 impl Rehearsal {
     fn new(git: &Git, forge: &dyn Forge, infos: &[BranchInfo], trunk: &str) -> Result<Option<Self>> {
-        let Ok(trunk) = trunk_tip(git, trunk) else { return Ok(None) };
+        let Ok(at) = trunk_tip(git, trunk) else { return Ok(None) };
         let mut store = Store::load(git)?;
         super::as_open(git, forge, &mut store, &open_of(infos))?;
-        Ok(Some(Rehearsal { trunk, store, moved: HashMap::new(), stands: BTreeMap::new() }))
+        let all = store.topological();
+        let last = super::alone::last_of((git, trunk), forge, &store, &all, &Default::default())?.last;
+        Ok(Some(Rehearsal { trunk: at, store, moved: HashMap::new(), stands: BTreeMap::new(), last }))
     }
 
     fn squash(
@@ -1024,9 +1028,15 @@ impl Rehearsal {
         t.parent = self.trunk.clone();
         let mut order = vec![branch.to_string()];
         order.extend(self.store.descendants(branch));
-        let left = super::may_move(git, &self.store, &order, &super::known(git, None, &order)?, None)?.left;
+        let mut look = super::known(git, None, &order)?;
+        look.knows(infos.iter().filter_map(|i| i.pr.as_ref()).filter(|p| p.state == PrState::Open));
+        let left = super::may_move(git, &self.store, &order, &look, None)?.left;
         if !left.is_empty() {
             return Ok(Err(Blocked::Why(format!("{clashes}. {}", super::left_reason(&left, "Merge")))));
+        }
+        if let Some((b, last)) = order.iter().find_map(|b| self.last.get_key_value(b)) {
+            let why = super::said::has_the_last(git, b, last).says;
+            return Ok(Err(Blocked::Why(format!("{clashes}. {why}"))));
         }
         let planned = progress::unseen(|| {
             super::restack_in_memory(git, &self.store, &order, self.moved.clone(), &super::no_marks)

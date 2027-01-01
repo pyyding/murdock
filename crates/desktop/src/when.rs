@@ -38,6 +38,10 @@ pub fn short(stamp: &str) -> String {
 }
 
 pub(crate) fn now() -> DateTime<Local> {
+    #[cfg(test)]
+    if let Some(at) = tests::HELD.get() {
+        return at;
+    }
     static HELD: std::sync::OnceLock<Option<DateTime<Local>>> = std::sync::OnceLock::new();
     HELD.get_or_init(|| std::env::var("MURDOCK_NOW").ok().and_then(|v| parse(&v))).unwrap_or_else(Local::now)
 }
@@ -97,10 +101,19 @@ fn since(then: DateTime<Local>, now: DateTime<Local>) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chrono::Duration;
 
     use super::*;
+
+    thread_local! {
+        pub(super) static HELD: std::cell::Cell<Option<DateTime<Local>>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The rest of this test is on this day, whatever day it runs on.
+    pub(crate) fn hold(stamp: &str) {
+        HELD.set(Some(parse(stamp).unwrap()));
+    }
 
     pub(crate) fn now() -> DateTime<Local> {
         parse("2026-09-02T12:00:00+00:00").unwrap()

@@ -220,7 +220,7 @@ fn holds(c: &Case) -> Result<(), TestCaseError> {
     }
     prop_assert!(pulled.unwrap_err().is::<Unpicked>());
     prop_assert_eq!(&w.stands(), &was, "a pull nobody picked for leaves both");
-    let shown = plan::pull(git, "low").unwrap();
+    let shown = plan::pull(git, forge, "low").unwrap();
     prop_assert!(shown.blocked.is_some() && shown.keeps.is_some_and(|k| k.renames && k.take.is_none()));
     let known = known.expect("it was heard of");
     let subjects: Vec<_> = known.mine.iter().rev().map(|c| c.message.subject.clone()).collect();

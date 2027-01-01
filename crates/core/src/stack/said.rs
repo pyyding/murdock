@@ -2,10 +2,11 @@
 //! a sync in the window and on the phone. The command line prints the log of those as it is.
 
 use super::Submitted;
+use super::alone::Last;
 use super::effect::{Effect, named, named_in_log, restacked};
 use crate::flow::{Left, Next, Report, Stopped};
 use crate::forge::PullRequest;
-use crate::git::{Commit, Git};
+use crate::git::{Commit, Git, twelve};
 use crate::notice::Said;
 use crate::text::{and, in_quotes, plural};
 
@@ -230,6 +231,7 @@ pub(super) fn astray(
     b: &str,
     sits: Option<&str>,
     (gone, more, lost): (bool, bool, bool),
+    theirs: Option<&str>,
 ) -> String {
     let at = goes_to(id);
     let goes = match (gone, sits) {
@@ -239,6 +241,9 @@ pub(super) fn astray(
     };
     let goes = if more { format!("{goes}, so it shows commits that are not {b}'s own") } else { goes };
     match (gone, sits) {
+        (true, None) if let Some(who) = theirs => {
+            format!("{goes}. Ask {who} to put it back there, or decline #{id}")
+        }
         (true, None) => format!("{goes}. Push {to} to put it back there, or decline #{id}"),
         (true, Some(on)) => format!("{goes}. Push {b} to move #{id} onto {on}"),
         (false, None) if lost => format!("{goes}. {}", pull_then_restack(to, b)),
@@ -297,18 +302,60 @@ pub(super) fn not_sure_now(b: &str) -> Left {
     Left::of(b, format!("{b} is kept: origin changed or did not answer while this ran. Sync again"))
 }
 
+/// A restack of `b` would drop the last copy of what merged.
+pub(super) fn has_the_last(git: &Git, b: &str, last: &Last) -> Left {
+    let what = the_last(git, &last.commits);
+    let at: Vec<&str> = last.at.iter().map(|at| twelve(at)).collect();
+    let says = match last.unsure {
+        true => format!(
+            "{b} is not restacked: origin did not answer, so nobody can tell that {what}, which merged, is anywhere \
+             else. Try again once it does"
+        ),
+        false => format!(
+            "{b} is not restacked: it has the last of {what}, which merged and is nowhere else now. Restack {b} to let \
+             that go, or make a branch at {} to keep it",
+            and(&at)
+        ),
+    };
+    Left::of(b, says)
+}
+
+/// The same as a person restacks it.
+pub(super) fn lets_the_last_go(git: &Git, b: &str, last: &Last) -> String {
+    let at: Vec<&str> = last.at.iter().map(|at| twelve(at)).collect();
+    let now =
+        if last.unsure { "may be nowhere else, as origin did not answer" } else { "is nowhere else now" };
+    format!("{b} lets go of {}, which merged and {now}, at {}", the_last(git, &last.commits), and(&at))
+}
+
+fn the_last(git: &Git, commits: &[String]) -> String {
+    let title =
+        |at: &String| git.head_message_of(at).map_or_else(|_| twelve(at).into(), |m| in_quotes(&m.subject));
+    let titles: Vec<String> = commits.iter().take(3).map(title).collect();
+    match commits.len() {
+        n if n > 3 => format!("{n} commits, the newest {}", titles[0]),
+        _ => and(&titles.iter().map(String::as_str).collect::<Vec<_>>()),
+    }
+}
+
 /// Somebody deleted `b` on origin, and a sync leaves it here `with` what sits on it. `open`: its pull request, without
-/// which it could be deleted here.
-pub(super) fn deleted_there(b: &str, with: &[String], open: Option<u64>) -> Left {
+/// which it could be deleted here. Nobody can put back the branch of somebody else's.
+pub(super) fn deleted_there(b: &str, with: &[String], open: Option<&PullRequest>) -> Left {
     let with: Vec<&str> = with.iter().map(String::as_str).collect();
     let with = if with.is_empty() { String::new() } else { format!(" with {}", and(&with)) };
-    let then = match open {
-        Some(id) => format!("Push {b} to put it back there, which asks first, or decline #{id}"),
-        None => super::plan::send_again_or_delete(&[b]),
+    let (then, short) = match open {
+        Some(PullRequest { id, author, author_is_me: false, .. }) => (
+            format!("Ask {author} to put it back there, or decline #{id}"),
+            format!("ask {author}, or decline #{id}"),
+        ),
+        Some(PullRequest { id, .. }) => (
+            format!("Push {b} to put it back there, which asks first, or decline #{id}"),
+            format!("push it, or decline #{id}"),
+        ),
+        None => (super::plan::send_again_or_delete(&[b]), "push it, or delete it here too".to_string()),
     };
-    let or = open.map_or("delete it here too".to_string(), |id| format!("decline #{id}"));
     let long = format!("{b} stays as it is here{with}: somebody deleted it on origin. {then}");
-    let says = format!("Somebody deleted {b} on origin. It stays here: push it, or {or}");
+    let says = format!("Somebody deleted {b} on origin. It stays here: {short}");
     Left { at_length: Some(long), ..Left::of(b, says) }
 }
 
@@ -614,9 +661,14 @@ mod tests {
     /// The headline, and at most about two lines beside it.
     #[test]
     fn a_merge_beside_what_somebody_deleted_says_that_and_the_way_out() {
+        use crate::forge::fake::{FakeForge, opens};
+        use crate::forge::{Forge, ProviderKind};
         let done =
             ["#2 mid: destination low → main", "low: merged, branch deleted"].map(String::from).to_vec();
-        let left = vec![deleted_there("mid", &["top".to_string()], Some(2))];
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        forge.create_pr(&opens("low", "main")).unwrap();
+        let open = forge.create_pr(&opens("mid", "low")).unwrap();
+        let left = vec![deleted_there("mid", &["top".to_string()], Some(&open))];
         let said = Landed::all(vec![1], "main").says(Some(&Report { left, ..Report::ok(done) }));
         assert_eq!(said.title, "Merged #1 into main");
         let short = "Somebody deleted mid on origin. It stays here: push it, or decline #2";

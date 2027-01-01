@@ -366,7 +366,7 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
             (says, Box::new(move || put_on(git, forge, b, &onto, &pin)))
         }
         Pull => {
-            let made = plan::pull(git, b)?;
+            let made = plan::pull(git, forge, b)?;
             // Nothing is picked where there is nothing of mine.
             let take = made.keeps.map(|k| k.take.unwrap_or(Take::Both));
             let (says, _, pin) = of(made)?;
@@ -378,7 +378,9 @@ fn planned<'a>(op: Operation, on: &'a On<'a>) -> Result<(Vec<String>, Run<'a>)> 
                     let run = move || {
                         // Where that fails the pull says why.
                         let _ = git.fetch_branch("origin", b);
-                        w.read.replace(of(plan::pull(git, b)?).map(|(says, ..)| says).unwrap_or_default());
+                        w.read.replace(
+                            of(plan::pull(git, forge, b)?).map(|(says, ..)| says).unwrap_or_default(),
+                        );
                         pull_remote(git, b).map(one)
                     };
                     (vec![BY_ITSELF.to_string()], Box::new(run))

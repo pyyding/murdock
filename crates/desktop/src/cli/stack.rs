@@ -12,7 +12,7 @@ use murdock_core::config::{Commits, Config};
 use murdock_core::{
     brand::{CLI, NAME},
     cli,
-    forge::{PrState, ProviderKind, PullRequest, local::LocalForge, objection, stack_order},
+    forge::{Forge, PrState, ProviderKind, PullRequest, local::LocalForge, objection, stack_order},
     git::{Git, NO_ORIGIN, journal::Recording, twelve},
     link::Which,
     session::pull_request_number,
@@ -23,9 +23,9 @@ use murdock_core::{
         decline::{self, First, Picks},
         deed::Deed,
         delete_seen, fold, guard_rebase, hop, local_prs, merge, opening, parent_gone, placed,
-        plan::{self, Moved, Pin, Plan, ahead_of_parent},
-        pr_of, pr_text, pull_as, pull_remote, pull_trunk, push_chain, push_chains, rename, residue,
-        restack_explain, restack_seen, reused,
+        plan::{self, Moved, Pin, Plan, brings_and_drops},
+        pr_of, pr_text, pull_as, pull_drops, pull_remote, pull_trunk, push_chain, push_chains, rename,
+        residue, restack_explain, restack_seen, reused,
         said::{Landed, submodules},
         stack_of, stale_below, stays, submit_all_as, submit_named, submit_onto, submit_stack, sync_agreed,
         to_adopt, track, track_known, trunk_ahead, unasked_note, untrack, untracked_onto,
@@ -192,7 +192,7 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
                 if !stays {
                     println!("{branch}: applies cleanly");
                 }
-                for line in ahead_of_parent(git, &branch)? {
+                for line in brings_and_drops(git, s.forge.as_ref(), &branch)? {
                     println!("{line}");
                 }
                 say_stale_below(git, &branch);
@@ -219,10 +219,13 @@ pub(super) fn restack_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
     placed::follow(git, s.forge.as_ref(), &branch)?.iter().for_each(|f| println!("{f}"));
     // What it says came under the branch is what was there when it ran, or it does not run.
     let seen = Pin::of(git, &branch, None)?;
-    let under = ahead_of_parent(git, &branch).unwrap_or_default();
+    let under = brings_and_drops(git, s.forge.as_ref(), &branch).unwrap_or_default();
     let (mut r, unasked) = match restack_seen(git, Some(s.forge.as_ref()), &branch, &seen) {
         Err(e) if e.is::<Moved>() => {
-            ahead_of_parent(git, &branch).unwrap_or_default().iter().for_each(|line| println!("{line}"));
+            brings_and_drops(git, s.forge.as_ref(), &branch)
+                .unwrap_or_default()
+                .iter()
+                .for_each(|line| println!("{line}"));
             return Err(e);
         }
         r => r?,
@@ -330,6 +333,7 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
         println!("{branch} is up to date with origin");
         return Ok(());
     }
+    let s = connect()?;
     if !args.on("--theirs") {
         // A code is a yes to its own plan alone, which is read first.
         if args.on("--dry-run") || safe::must_ask() {
@@ -339,21 +343,27 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
                     println!("{why}");
                     Ok(())
                 }
-                None => on_top(git, &branch, args),
+                None => on_top(git, s.forge.as_ref(), &branch, args),
             };
         }
+        let drops = pull_drops(git, s.forge.as_ref(), &branch);
         let done = pull_remote(git, &branch);
-        let apart =
-            || plan::pull(git, &branch).is_ok_and(|p| p.keeps.is_some_and(|k| k.take == Some(Take::Theirs)));
+        let apart = || {
+            plan::pull(git, s.forge.as_ref(), &branch)
+                .is_ok_and(|p| p.keeps.is_some_and(|k| k.take == Some(Take::Theirs)))
+        };
         match done {
-            Err(why) if why.is::<Unpicked>() => return on_top(git, &branch, args),
+            Err(why) if why.is::<Unpicked>() => return on_top(git, s.forge.as_ref(), &branch, args),
             Err(why) if apart() => bail!("{why:#}. `{CLI} pull {branch} --theirs` gets only theirs"),
-            done => println!("{}", done?),
+            done => {
+                println!("{}", done?);
+                drops?.iter().for_each(|line| println!("{line}"));
+            }
         }
         return Ok(());
     }
     reused::hear(git, &branch)?;
-    let plan = plan::pull_as(git, &branch, Some(Take::Theirs))?;
+    let plan = plan::pull_as(git, s.forge.as_ref(), &branch, Some(Take::Theirs))?;
     if plan.keeps.is_some() || safe::must_ask() || args.on("--dry-run") {
         let mut said = safe::Plan::new();
         say_plan(&mut said, &plan, git, std::slice::from_ref(&branch))?;
@@ -366,8 +376,8 @@ pub(super) fn pull_cmd(rec: Option<&Recording>, args: &Args) -> Result<()> {
 }
 
 /// Mine stay on theirs, once a person has read what nobody can say of them.
-fn on_top(git: &Recording, branch: &str, args: &Args) -> Result<()> {
-    let plan = plan::pull_as(git, branch, Some(Take::Both))?;
+fn on_top(git: &Recording, forge: &dyn Forge, branch: &str, args: &Args) -> Result<()> {
+    let plan = plan::pull_as(git, forge, branch, Some(Take::Both))?;
     let mut said = safe::Plan::new();
     if plan.keeps.is_some_and(|k| k.renames) {
         said.say(format!(
