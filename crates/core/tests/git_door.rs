@@ -15,16 +15,22 @@ use std::path::{Path, PathBuf};
 
 use support::tool::files_under;
 
-/// The files that start git themselves, and why a branch's name cannot reach them.
+/// The files that start git themselves, and why `git::start` cannot do it for them.
+const STARTS: &[(&str, &str)] = &[
+    ("core/src/git/start.rs", "the place itself"),
+    ("desktop/build.rs", "asks which commit it builds, before core is built"),
+    ("desktop/src/app/line_written_on.rs", "a law's own repositories"),
+    ("release/src/main.rs", "the release tool, never in the app"),
+];
+
+/// The files that ask `git::start` for one, and why a branch's name cannot reach it.
 const APART: &[(&str, &str)] = &[
+    ("core/src/git/start.rs", "starts it"),
     ("core/src/git/mod.rs", "the place itself"),
     ("core/src/git/grep.rs", "reads its lines as they come; the revision goes through `Git::rev`"),
     ("core/src/forge/fake.rs", "the pretend host's own repository, as a host would hold it"),
-    ("desktop/build.rs", "asks which commit it builds, by names written in the code"),
-    ("desktop/src/app/line_written_on.rs", "a law's own repositories, by names written in the code"),
     ("desktop/src/app/onboarding.rs", "reads the person's email from git's settings"),
     ("desktop/src/update.rs", "the app's own checkout, by names written in the code"),
-    ("release/src/main.rs", "the release tool, never in the app"),
 ];
 
 /// What moves a branch, a checkout or the stack's own record, as a call is written.
@@ -192,7 +198,16 @@ fn where_refs_are_kept_is_known_in_one_place() {
 #[test]
 fn git_is_started_in_one_place() {
     assert_eq!(
-        files_that(|line| line.contains("Command::new(\"git\")")),
+        files_that(|line| {
+            let starts = line.contains("Command::new(") || line.contains(".program(");
+            starts && ["\"git\"", "/git\""].iter().any(|git| line.contains(git))
+        }),
+        apart(STARTS),
+        "start it with `git::start::git`: an app opened from the Dock finds no other git's hooks"
+    );
+    assert_eq!(
+        // Each names where it runs, however it was imported.
+        files_that(|line| ["At::Nowhere", "At::Folder(", "At::GitDir("].iter().any(|at| line.contains(at))),
         apart(APART),
         "run git through `git::Git`, or say in APART why no branch's name can reach it"
     );

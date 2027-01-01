@@ -32,6 +32,7 @@ pub mod own;
 mod plumbing;
 mod replay;
 pub(crate) mod rev;
+pub mod start;
 pub mod submodules;
 pub mod tags;
 pub mod undo;
@@ -44,6 +45,7 @@ use plumbing::literal;
 pub use rev::on_origin;
 pub(crate) use rev::{Arg, args, not_a_rev};
 pub use scan::{Checkout, checkouts_of};
+use start::At;
 
 #[derive(Debug, Clone)]
 pub struct Git {
@@ -470,7 +472,7 @@ pub struct Gone {
 const LOG_FORMAT: &str = "--format=%H%x00%an%x00%cI%x00%s%x00%b%x00";
 
 pub fn person() -> Option<String> {
-    let out = std::process::Command::new("git").args(["config", "--global", "user.name"]).output().ok()?;
+    let out = start::git(At::Nowhere, &["config", "--global", "user.name"]).output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|n| !n.is_empty())
 }
 
@@ -501,7 +503,7 @@ impl Git {
     pub fn of_a_folder(root: &Path) -> Result<Self> {
         let dir = root.join(".git");
         ensure!(dir.symlink_metadata().is_err(), "{} is there already", dir.display());
-        let out = Command::new("git").args(["init", "--quiet", "--template="]).arg(root).output()?;
+        let out = start::git(At::Nowhere, &["init", "--quiet", "--template="]).arg(root).output()?;
         if !out.status.success() {
             bail!("git init {}: {}", root.display(), String::from_utf8_lossy(&out.stderr));
         }
@@ -525,7 +527,7 @@ impl Git {
     fn object_store(root: &Path, url: &str) -> Result<Self> {
         if !root.join(".git").exists() {
             std::fs::create_dir_all(root)?;
-            let out = Command::new("git").args(["init", "--quiet"]).arg(root).output()?;
+            let out = start::git(At::Nowhere, &["init", "--quiet"]).arg(root).output()?;
             if !out.status.success() {
                 bail!("git init {}: {}", root.display(), String::from_utf8_lossy(&out.stderr));
             }
@@ -586,7 +588,7 @@ impl Git {
             "--git-common-dir",
         ];
         let start = std::time::Instant::now();
-        let out = Command::new("git").arg("-C").arg(path).args(args).output().context("running git")?;
+        let out = start::git(At::Folder(path), &args).output().context("running git")?;
         log_command(start, &args, out.status.success());
         if !out.status.success() {
             ensure!(path.exists(), "There is no folder {}", path.display());
@@ -625,7 +627,7 @@ impl Git {
         }
         let start = std::time::Instant::now();
         let out =
-            Command::new("git").arg("clone").arg(url).arg(dest).output().context("running git clone")?;
+            start::git(At::Nowhere, &["clone"]).arg(url).arg(dest).output().context("running git clone")?;
         tracing::info!(
             target: "murdock::git",
             ms = start.elapsed().as_millis(),
@@ -761,8 +763,8 @@ impl Git {
         use std::process::Stdio;
         let args = rev::line(args);
         let ask = || -> std::io::Result<std::process::Output> {
-            let mut cmd = Command::new("git");
-            cmd.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(&self.root).args(&args);
+            let mut cmd = start::git(At::Folder(&self.root), &args);
+            cmd.env("GIT_OPTIONAL_LOCKS", "0");
             if stdin.is_empty() {
                 return cmd.output();
             }
@@ -856,8 +858,8 @@ impl Git {
 
     /// A git in this checkout that is about to be started. In English, as what it says is read here.
     fn asks<A: AsRef<std::ffi::OsStr>>(&self, args: &[A]) -> Command {
-        let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(&self.root).args(args).env("LANGUAGE", "en").envs(lock::inside());
+        let mut cmd = start::git(At::Folder(&self.root), args);
+        cmd.env("LANGUAGE", "en").envs(lock::inside());
         cmd
     }
 
@@ -3043,8 +3045,7 @@ fn callers() -> Option<String> {
 fn output_at(git_dir: &Path, args: &[Arg]) -> Result<std::process::Output> {
     let args = rev::line(args);
     let start = std::time::Instant::now();
-    let out =
-        Command::new("git").arg("--git-dir").arg(git_dir).args(&args).output().context("running git")?;
+    let out = start::git(At::GitDir(git_dir), &args).output().context("running git")?;
     log_command(start, &args, out.status.success());
     Ok(out)
 }

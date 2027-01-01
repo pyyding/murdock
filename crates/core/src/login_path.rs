@@ -28,6 +28,16 @@ pub fn known() -> OsString {
     merge(SHELL.get().and_then(Option::as_ref))
 }
 
+/// Whether this is an app that takes the `PATH` of the login shell. A command keeps the one it was given.
+pub fn is_asked() -> bool {
+    ASK.load(Ordering::Relaxed)
+}
+
+/// Or it was given up on.
+pub fn has_answered() -> bool {
+    SHELL.get().is_some()
+}
+
 /// Whether what is `known` is all there is: an app that was started from the Dock misses folders until the shell answered.
 pub fn is_sure() -> bool {
     !ASK.load(Ordering::Relaxed) || matches!(SHELL.get(), Some(Some(_)))

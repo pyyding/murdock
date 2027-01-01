@@ -1,12 +1,12 @@
 use std::io::{BufRead, BufReader, Read};
 use std::ops::Range;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result, bail};
 use regex::{Regex, RegexBuilder};
 
-use super::{Arg, Git, args, log_command, not_a_rev, rev};
+use super::{Arg, Git, args, log_command, not_a_rev, rev, start};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Grep {
@@ -162,10 +162,7 @@ impl Git {
         args.push("--".into());
         let args = &rev::line(&args)[..];
         let start = std::time::Instant::now();
-        let mut git = Command::new("git")
-            .arg("-C")
-            .arg(&self.root)
-            .args(args)
+        let mut git = start::git(start::At::Folder(&self.root), args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

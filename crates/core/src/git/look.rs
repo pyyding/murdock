@@ -102,7 +102,7 @@ fn of_a_checkout(args: &[&str]) -> bool {
 
 /// Whether git says the same to these words until somebody changes something. One not named here is taken to change it.
 /// What makes an object is among them: the same words make the same one, and no ref has it.
-fn reads(args: &[&str]) -> bool {
+pub(super) fn reads(args: &[&str]) -> bool {
     match after_settings(args) {
         ["worktree", "list", ..] | ["remote", "get-url", ..] | ["reflog", "show", ..] => true,
         ["update-index", "-q", "--refresh"] | ["config", _] => true,

@@ -102,7 +102,7 @@ connect/gitlab.md cli:auth 391593b61855
 connect/gitlab.md crates/core/src/forge/access.rs c8fef39b2a36
 connect/gitlab.md crates/core/src/forge/gitlab.rs 8b7bbdb0d1d1
 connect/gitlab.md crates/core/src/forge/registry.rs 8e9e33dc44af
-connect/gitlab.md crates/desktop/src/app/onboarding.rs 8d78fac0e730
+connect/gitlab.md crates/desktop/src/app/onboarding.rs 825f3b4a72bb
 connect/gitlab.md crates/desktop/src/settings/connection.rs db3a5cfc1c44
 connect/gitlab.md docs/permissions.md 422f78a06d47
 phone.md cli:machines d524c074627b
@@ -155,7 +155,7 @@ start.md cli:feedback 00aca3e4c92b
 start.md cli:prs 9a0fa071670e
 start.md cli:repos edfa6cc5a3d9
 start.md cli:secrets 03063a60d871
-start.md crates/desktop/src/app/onboarding.rs 8d78fac0e730
+start.md crates/desktop/src/app/onboarding.rs 825f3b4a72bb
 start.md crates/desktop/src/cli/doctor.rs 73315efaf1de
 start.md docs/release.md#linux e41effebd9a8
 start.md docs/reports.md#crashes ef0443e01116

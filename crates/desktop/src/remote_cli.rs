@@ -148,6 +148,10 @@ fn qr(text: &str) -> Option<String> {
 }
 
 pub fn serve(args: &Args) -> Result<()> {
+    // Started by the system, it has the `PATH` of no terminal, as an app opened from the Dock.
+    if std::fs::File::open("/dev/tty").is_err() {
+        murdock_core::login_path::ask_login_shell();
+    }
     let port: u16 = args.val("--port").map(|p| p.parse()).transpose()?.unwrap_or(server::DEFAULT_PORT);
     let ip = if args.on("--tailscale") {
         server::tailscale_ip()?

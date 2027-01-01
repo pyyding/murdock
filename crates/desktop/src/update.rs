@@ -3,6 +3,7 @@ use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context as _, Result, bail};
 use murdock_core::brand;
+use murdock_core::git::start::{self as git_start, At};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Commit {
@@ -27,26 +28,21 @@ fn find_source() -> Option<(PathBuf, String)> {
     (!built.is_empty()).then(|| (checkout, built.into()))
 }
 
-fn git(checkout: &Path) -> Command {
-    let mut cmd = Command::new("git");
-    cmd.arg("-C")
-        .arg(checkout)
-        .env("PATH", murdock_core::login_path::path())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null());
+fn git(checkout: &Path, args: &[&str]) -> Command {
+    let mut cmd = git_start::git(At::Folder(checkout), args);
+    cmd.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
     cmd
 }
 
 pub fn behind(checkout: &Path, built: &str) -> Result<Vec<Commit>> {
     let fetch = murdock_core::trace::timed("update: fetch origin main", || {
-        git(checkout).args(["fetch", "--quiet", "origin", "main"]).output()
+        git(checkout, &["fetch", "--quiet", "origin", "main"]).output()
     })
     .context("git fetch")?;
     if !fetch.status.success() {
         bail!("git fetch origin main: {}", String::from_utf8_lossy(&fetch.stderr).trim());
     }
-    let log = git(checkout)
-        .args(["log", "--format=%h%x00%s", &format!("{built}..origin/main")])
+    let log = git(checkout, &["log", "--format=%h%x00%s", &format!("{built}..origin/main")])
         .output()
         .context("git log")?;
     if !log.status.success() {
@@ -56,7 +52,7 @@ pub fn behind(checkout: &Path, built: &str) -> Result<Vec<Commit>> {
 }
 
 pub fn head(checkout: &Path) -> Option<String> {
-    let out = git(checkout).args(["rev-parse", "--short", "HEAD"]).output().ok()?;
+    let out = git(checkout, &["rev-parse", "--short", "HEAD"]).output().ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 

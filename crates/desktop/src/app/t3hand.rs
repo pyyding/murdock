@@ -93,7 +93,11 @@ impl Main {
         let of = target.clone();
         murdock_core::work::spawn("resolve-in-t3", move || {
             let me = murdock_core::brand::program().unwrap_or_else(|| murdock_core::brand::CLI.into());
-            let ran = std::process::Command::new(me).args(["t3", "resolve", &of]).current_dir(&root).output();
+            let ran = std::process::Command::new(me)
+                .args(["t3", "resolve", &of])
+                .current_dir(&root)
+                .env("PATH", murdock_core::login_path::path())
+                .output();
             let result = match ran {
                 Ok(o) if o.status.success() => {
                     Ok(String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or_default().to_string())

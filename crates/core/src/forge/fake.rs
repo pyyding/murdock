@@ -9,6 +9,7 @@ use super::{
     InlineAnchor, Member, MergeAnswer, MergeRequest, MergeStrategy, Posting, PrState, ProviderKind,
     PullRequest, RanOn, Reviewer, Unasked, charts,
 };
+use crate::git::start::{self, At};
 
 const COMMENT_IDS_PER_PR: u64 = 1000;
 const FIRST_TALK_COMMENT: u64 = 500;
@@ -337,7 +338,7 @@ fn reviewer(id: &str, name: &str) -> Reviewer {
 
 /// `git` in the host's own repository.
 fn git_there(origin: &std::path::Path, args: &[&str]) -> std::io::Result<std::process::Output> {
-    std::process::Command::new("git").arg("-C").arg(origin).args(args).output()
+    start::git(At::Folder(origin), args).output()
 }
 
 /// What Bitbucket's adapter answers: whoever has no account is left out and named.
@@ -538,11 +539,8 @@ fn teammate_pushes(origin: &std::path::Path, branch: &str, file: &str) -> Result
     let index = origin.join(format!("mate-{}.index", std::process::id()));
     let git = |args: &[&str], input: Option<&str>| -> Result<String> {
         use std::io::Write;
-        let mut cmd = std::process::Command::new("git");
-        cmd.arg("-C")
-            .arg(origin)
-            .args(["-c", "user.name=Mate", "-c", "user.email=mate@example.com"])
-            .args(args);
+        let who = ["-c", "user.name=Mate", "-c", "user.email=mate@example.com"];
+        let mut cmd = start::git(At::Folder(origin), &[&who, args].concat());
         cmd.env("GIT_INDEX_FILE", &index);
         cmd.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped());
         let mut child = cmd.spawn()?;
@@ -687,8 +685,7 @@ fn land(s: &mut State, id: u64, req: &MergeRequest) -> Result<PullRequest> {
             let pr = s.prs.iter().find(|p| p.id == id).ok_or_else(|| anyhow!("no PR #{id}"))?;
             let made = |args: &[&str], env: &mut dyn Iterator<Item = (&str, &str)>| -> Result<String> {
                 let who = ["-c", "user.name=Host", "-c", "user.email=host@example.com"];
-                let mut git = std::process::Command::new("git");
-                let git = git.arg("-C").arg(origin).args(who).args(args).envs(env).output()?;
+                let git = start::git(At::Folder(origin), &[&who, args].concat()).envs(env).output()?;
                 if !git.status.success() {
                     bail!("409 the pull request has conflicts with {}", pr.lands_on());
                 }

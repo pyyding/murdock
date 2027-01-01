@@ -28,6 +28,9 @@ cache, not a copy to be trusted. The code cites the names below.
 | **E4** | A result that has no window to go to is logged, not swallowed |
 | **R1** | Every thread is started and sized by `work` or `off`, tests run on a 512 KiB stack, and the recursion ratchet (`crates/ratchet`) fails a recursion that is neither a worklist nor marked with a bound and a deep test. The ratchet reads syntax, a heuristic; a call graph from the compiler (a dylint lint over MIR) is the long-term shape |
 
+An app opened from the Dock starts git with the login shell's `PATH`, and until the shell has answered (5 s at most) a read goes on
+while a git that may run a hook, sign or talk to a host waits (`git/start.rs`). A command keeps the terminal's.
+
 ## The hourly budget (C7)
 
 Bitbucket allows about 1000 requests an hour for each person, shared by every window, the command line and the daemon. Prioritise what

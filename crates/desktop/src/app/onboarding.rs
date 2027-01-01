@@ -15,6 +15,7 @@ use gpui::{ClickEvent, Context, Entity, Subscription, Window, div, px};
 use murdock_core::brand::{self, NAME};
 use murdock_core::config::{Config, Connection, ProviderAuth};
 use murdock_core::forge::{ProviderKind, registry};
+use murdock_core::git::start;
 use murdock_core::session::repositories::connect_account;
 use std::path::PathBuf;
 
@@ -59,7 +60,7 @@ fn connected() -> bool {
 }
 
 pub(super) fn git_email() -> Option<String> {
-    let out = std::process::Command::new("git").args(["config", "--global", "user.email"]).output().ok()?;
+    let out = start::git(start::At::Nowhere, &["config", "--global", "user.email"]).output().ok()?;
     let email = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!email.is_empty() && !email.contains("noreply")).then_some(email)
 }
