@@ -10,3 +10,4 @@ cc f133e532f98115c00eac8327705e47205826c5a81b92349b018655dc7c062f5f # a staged f
 cc b4c0653ffcdef172f9084ffe7c3e879c43de7165946398e7facb0fada8680972 # a switch to the branch that was checked out already moved no file, and a read took it for a finished one
 cc 19ad7896093d4ece95bdb36f893df25a70308383ed32848f7504957f9d56385a # the files of a branch that had moved by then were not made whole
 cc 2b1e376679107ee6d79e3ce565d5f0e111e0d8ac96f961a29387fdaf7d1bff35 # what was staged after a cut while lines were taken out of a commit was thrown away
+cc 0f6e289c9d44c185627e27431c2699b70559171ac9d4df6710b141dbd49d15b6 # a delete was cut off after its worktree went and before the branch did: there is nothing to undo

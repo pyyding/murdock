@@ -36,7 +36,7 @@ use murdock_core::stack::{Store, decline, plan, submit_stack, sync, tidy, track,
 use proptest::prelude::*;
 use proptest::sample::Index;
 use support::*;
-use world::campaign::{Judged, campaign, holds};
+use world::campaign::{Judged, campaign, holds, nth};
 use world::cast::When;
 use world::{Cast, World, cast};
 
@@ -259,6 +259,11 @@ fn follows(c: Case, others: &Cast) -> Judged {
                     if !goes(forge, &names).contains_key(b) {
                         merged.insert(b.clone());
                         owed.remove(b);
+                        // What a person had put on it goes where that sat, as any other on it.
+                        let on_it: Vec<_> =
+                            put.extract_if(.., |_, (onto, _)| onto == b).map(|(up, _)| up).collect();
+                        firm.retain(|up| !on_it.contains(up));
+                        led.extend(on_it);
                     }
                 }
             }
@@ -437,6 +442,19 @@ fn level(
         );
     }
     Ok(())
+}
+
+/// Its pull request goes to trunk all along, and a person put it on the one under it, which merged.
+#[test]
+fn what_a_person_put_on_one_goes_where_that_merged() {
+    for host in [ProviderKind::Bitbucket, ProviderKind::GitHub, ProviderKind::GitLab] {
+        for hears in [Act::Syncs, Act::Refreshes] {
+            let acts = [Act::Puts(nth(1), nth(1)), Act::HostMerges(nth(0), true), hears];
+            let acts = acts.into_iter().map(|act| (act, None)).collect();
+            let case = Case { host, line: vec![(1, true), (0, true)], acts, last: nth(0) };
+            holds(follows(case, &Cast::default())).unwrap();
+        }
+    }
 }
 
 /// `just others`.

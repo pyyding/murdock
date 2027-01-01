@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use proptest::prelude::*;
+use proptest::sample::Index;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::{Config, RngAlgorithm, TestRng, TestRunner};
 
@@ -117,4 +118,12 @@ pub fn campaign<C: std::fmt::Debug + 'static>(cases: fn() -> BoxedStrategy<C>, l
         out += &format!("\n{n:5}  {kind}\n{seed}\n    {}\n", first.replace('\n', "\n    "));
     }
     std::fs::write(format!("{folder}/{}.txt", env!("CARGO_CRATE_NAME")), out).unwrap();
+}
+
+/// The index that is `n` of three, and as near as can be of two.
+pub fn nth(n: usize) -> Index {
+    use proptest::strategy::ValueTree;
+    let mut runner = proptest::test_runner::TestRunner::deterministic();
+    let mut any = || any::<Index>().new_tree(&mut runner).unwrap().current();
+    std::iter::repeat_with(&mut any).find(|i| i.index(3) == n && i.index(2) == n.min(1)).unwrap()
 }

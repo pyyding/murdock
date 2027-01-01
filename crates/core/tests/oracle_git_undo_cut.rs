@@ -1360,6 +1360,45 @@ fn what_is_staged_after_a_strike_was_cut_off_outlives_the_undo() {
     assert_eq!((has(&w.work, "src.rs"), differ(&before, &w.look())), (mine(), Vec::new()));
 }
 
+/// The command was cut off once a worktree had gone, and before any branch did. Nobody can take that back, and it says so.
+fn refused_as_nothing_moved<T: std::fmt::Debug>(
+    w: &World,
+    entry: &Entry,
+    out: &Result<T>,
+) -> Result<(), TestCaseError> {
+    let says = format!("{:#}", out.as_ref().expect_err("there is no way back"));
+    let gone = format!("it removed the worktree at {}", w.beside.display());
+    prop_assert!(says.contains(&gone) && !w.beside.exists(), "{}: {}", entry.id(), says);
+    Ok(())
+}
+
+#[test]
+fn a_delete_cut_off_after_its_worktree_loses_no_commit_and_no_staged_file() {
+    let w = World::new(&At { on: 1, staged: false, edited: false, loose: false, beside: 0 });
+    let (start, tips, kept) = (w.look(), w.tips(), w.kept());
+    let (_, steps) = steps_of(|| recorded(&w.work, Cmd::Delete(0)));
+    let mut met = 0;
+    for at in 0..steps.len() {
+        w.again(&kept);
+        let Some(entry) = cut_in(&w, at, Cmd::Delete(0)).filter(|e| matches!(e.way, Way::None(_))) else {
+            continue;
+        };
+        met += 1;
+        stage(&w.work, "new.txt", "of a person\n");
+        let out = journal::undo(&w.git(), &entry);
+        refused_as_nothing_moved(&w, &entry, &out).unwrap();
+        assert_eq!(has(&w.work, "new.txt"), ("of a person".into(), "of a person".into()));
+        assert_eq!(
+            (w.lost(&tips), w.look().get("here refs/heads/a")),
+            (None, start.get("here refs/heads/a"))
+        );
+        // Git may have its name still.
+        sh(&w.work, &["worktree", "prune"]);
+        sh(&w.work, &["worktree", "add", "-q", w.beside.to_str().unwrap(), "a"]);
+    }
+    assert!(met > 0, "{steps:?}");
+}
+
 proptest! {
     #![proptest_config(proptest::test_runner::Config { cases: 32, ..oracle::config() })]
 
@@ -1385,7 +1424,10 @@ proptest! {
             let out = journal::undo(&w.git(), &entry);
             let mine = ("of a person".to_string(), "of a person".to_string());
             prop_assert_eq!(has(to, file), mine, "{}: {:?}", file, out);
-            if let Err(e) = &out {
+            if matches!(entry.way, Way::None(_)) {
+                refused_as_nothing_moved(&w, &entry, &out)?;
+                prop_assert!(w.look() == before, "refused, and changed: {:#?}", differ(&before, &w.look()));
+            } else if let Err(e) = &out {
                 prop_assert!(file != "new.txt", "nothing of it is in the way: {:#}", e);
                 prop_assert!(w.look() == before, "refused, and changed: {:#} {:#?}", e, differ(&before, &w.look()));
             } else {

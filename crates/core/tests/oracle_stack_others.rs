@@ -34,7 +34,7 @@ use murdock_core::stack::*;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use support::*;
-use world::campaign::{Judged, campaign, holds};
+use world::campaign::{Judged, campaign, holds, nth};
 use world::cast::{Clutter, Does, Move, When, Who, at_it, at_the_host};
 use world::operation::Operation;
 use world::press::BY_ITSELF;
@@ -1435,12 +1435,4 @@ fn one_clean_up_is_enough_after_a_merge_from_the_top_under_a_commit_of_mine() {
     let was = heads(&w.work);
     let then = sync(git, forge).unwrap().lines();
     assert_eq!(heads(&w.work), was, "first: {first:?}, then: {then:?}");
-}
-
-/// The index that is `n` of three, and as near as can be of two.
-fn nth(n: usize) -> Index {
-    use proptest::strategy::ValueTree;
-    let mut runner = proptest::test_runner::TestRunner::deterministic();
-    let mut any = || any::<Index>().new_tree(&mut runner).unwrap().current();
-    std::iter::repeat_with(&mut any).find(|i| i.index(3) == n && i.index(2) == n.min(1)).unwrap()
 }
