@@ -8,10 +8,10 @@ Read `crates/desktop/AGENTS.md` before work on the window or the command line, a
 
 ## Where you are
 
-Several checkouts are worked on at once: the main one and git worktrees. Every script and `just`
-recipe (`just --list`) touches only the checkout it runs in.
+Several checkouts are worked on at once. Every script and `just`
+recipe (`just --list`) touches only its own checkout.
 
-- **Main checkout:** after a task that touches code, run `just run` to rebuild and relaunch the app.
+- **Main checkout:** after a task that touches code, run `just run` to rebuild and relaunch it.
 - **Worktree:** relaunch nothing unless asked. Finish with the headless command that shows the change.
 - After deleting `target/`: `./scripts/worktree-setup.sh` before a build, or every dependency is built again.
 - Run `murdock X`, wherever this file names it, as `cargo run -q -p murdock -- X`. A `murdock` on PATH is another build.
@@ -66,7 +66,7 @@ It sends nothing anywhere.
 ## Writing code
 
 - **Mistakes:** one that a linter could have caught becomes a rule, not a note. A test only as **Lasting tests** says.
-  A note is one line, at most two short sentences.
+  A note is at most two short sentences.
 - **Name:** paths, refs, usage lines and user-facing prose take the name from
   `crates/core/src/brand.rs` (`NAME`, `CLI`, `ID`, `SCHEME`). Never write the word itself.
 - **Secrets:** tokens go in the system's secret store (`core/secrets.rs`), never in `config.toml`,
@@ -80,7 +80,7 @@ It sends nothing anywhere.
 - **Oracles:** such code with a rule you can state gets an oracle or a new law in the same change
   (`skills/murdock-oracles-explore`). An edge case it finds that nobody decided goes under **Open** in
   `docs/oracle.md` with the law ignored. Do not decide it yourself.
-- **Speed:** measure before and after any change meant to make something faster.
+- **Speed:** measure before and after a change meant to be faster.
 
 ## Pull requests, comments and CI
 
