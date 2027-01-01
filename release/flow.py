@@ -9,6 +9,7 @@
   scripts/release.sh ship [--yes]
       check everything, then say what would go out; with --yes, tag it, push it, and take the
       branch back to main. Nobody gets it before the draft CI makes is published.
+      Not within 24 hours of the last published release, unless `cut --from` made it to fix that one.
   scripts/release.sh check [--ci]
       what a release needs, and what is missing in words; --ci leaves this machine out.
   scripts/release.sh gate [TAG]
@@ -25,6 +26,7 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)$")
@@ -32,6 +34,7 @@ DRAFT = "<!-- DRAFT"
 # What somebody who runs the desktop app cannot notice.
 UNSEEN = ["docs", "evals", "site", "scripts", "upkeep", "release", "testdata", "skills", "apps/mobile", ".github", ".murdock", "*.md"]
 NEEDS_YES = 3
+APART = timedelta(hours=24)
 
 
 class Refused(Exception):
@@ -286,6 +289,47 @@ def back_to_main(version):
     return None
 
 
+def last_published(files):
+    """The version that was published last and when, or nothing when none was. No answer is a refusal."""
+    asked = gh("release", "list", "--repo", files, "--limit", "100", "--json", "tagName,isDraft,publishedAt")
+    if asked is None:
+        raise Refused(f"GitHub does not say when the last release at {files} was published, so this could be a second one today: try again when it answers")
+    return max(
+        (
+            (datetime.strptime(r["publishedAt"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc), r["tagName"][1:])
+            for r in json.loads(asked or "[]")
+            if not r["isDraft"] and r["tagName"].startswith("v") and VERSION.match(r["tagName"][1:])
+        ),
+        default=None,
+    )
+
+
+def fixes(version, bad, out):
+    """Whether `cut --from` made this branch: a patch of `bad` whose first commit after it is the cut's own."""
+    if bad not in out or parts(version)[:2] != parts(bad)[:2]:
+        return False
+    since = git("log", "--first-parent", "--reverse", "--format=%s", f"{out[bad]}..HEAD").splitlines()
+    return since[:1] == [f"Murdock {version}"]
+
+
+def one_a_day(version, out, files):
+    last = last_published(files)
+    if not last:
+        return
+    at, bad = last
+    if datetime.now(timezone.utc) >= at + APART or fixes(version, bad, out):
+        return
+    # A `release/0.2.1` that is no fix is in the way of the number `cut --from` takes by itself.
+    major, minor, patch = parts(version)
+    free = f"{major}.{minor}.{patch + 1} " if (major, minor) == parts(bad)[:2] else ""
+    # Up to the next whole minute: at the time it says, it goes.
+    when = (at + APART + timedelta(seconds=59)).astimezone()
+    raise Refused(
+        f"v{bad} was published less than 24 hours ago, and at most one release goes out a day. The next one may go from {when:%d %b %H:%M %Z}.\n"
+        f"If v{bad} is bad, `scripts/release.sh cut {free}--from v{bad}` makes a fix to it, and that one does not wait"
+    )
+
+
 def ship(args):
     yes = "--yes" in args
     if [a for a in args if a != "--yes"]:
@@ -305,7 +349,9 @@ def ship(args):
         )
     if not tagged:
         follows(version, "HEAD", out)
-    check(["--ci"])
+    files = check(["--ci"])
+    if not tagged:
+        one_a_day(version, out, files)
     proven(head)
     if not yes:
         print(f"\n`scripts/release.sh ship --yes` then\n  tags {head[:7]} as {tag} and pushes it with {branch}")
@@ -487,6 +533,7 @@ def check(args):
         print("This machine, to build by hand")
         this_machine(look)
     look.done()
+    return files
 
 
 def this_machine(look):

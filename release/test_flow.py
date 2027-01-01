@@ -7,6 +7,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import flow
@@ -35,6 +36,9 @@ elif at == "variable list": print(json.dumps([{"name": n, "value": v} for n, v i
 elif at == "variable get": print(given["variables"].get(sys.argv[3], "")) if sys.argv[3] in given["variables"] else sys.exit(1)
 elif at == "repo view": print(json.dumps({"visibility": given["visibility"], "isEmpty": False}))
 elif at == "run list": print(json.dumps([{"headSha": (home / "rehearsed").read_text().strip()}]))
+elif at == "release list" and sys.argv[4] in given["releases"]:
+    print(json.dumps([{"tagName": t, "isDraft": not when, "publishedAt": when} for t, when in given["releases"][sys.argv[4]].items()]))
+elif at == "release list": sys.exit("no such repository")
 elif sys.argv[1] == "api": print(given["online"])
 """
 
@@ -80,7 +84,7 @@ class Release(unittest.TestCase):
 
     def github(self, **but):
         given = {"secrets": ["MURDOCK_SIGN_KEY", "MURDOCK_SIGN_PASSWORD"], "variables": {"MURDOCK_NOTARY_PROFILE": "p"}}
-        (self.home / "github.json").write_text(json.dumps({**given, "visibility": "PUBLIC", "online": "self-hosted macOS", **but}))
+        (self.home / "github.json").write_text(json.dumps({**given, "visibility": "PUBLIC", "online": "self-hosted macOS", "releases": {"o/r": {}}, **but}))
 
     def mirror(self):
         """A second address every push goes to, as docs/release.md has it, with `origin`'s main in it."""
@@ -117,6 +121,22 @@ class Release(unittest.TestCase):
         if self.git("status", "--porcelain"):
             self.land("Notes")
         self.flow("ship", "--yes")
+
+    def published(self, hours, tag="v0.2.0", **others):
+        """GitHub with `tag` published that many hours ago, beside two drafts and a release that is none of the app."""
+        def ago(h):
+            return (datetime.now(timezone.utc) - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.github(releases={"o/r": {"v0.9.0": None, "rehearsal": None, "packs-1": ago(0), "v0.1.0": ago(900), tag: ago(hours)}}, **others)
+
+    def next_up(self, *cut):
+        """0.2.0 is out, main went on, and `cut` made the next one ready to ship."""
+        self.out("0.2.0")
+        self.git("switch", "-q", "--detach", "origin/main")
+        self.land("New work", "crates/new.rs", push=True)
+        self.flow("cut", *cut)
+        version = self.git("branch", "--show-current").removeprefix("release/")
+        self.land(f"# Murdock {version}\n\n- News\n", f"release/notes/{version}.md")
+        return version
 
     def at_origin(self, ref):
         return self.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", at=self.home / "origin")
@@ -253,6 +273,72 @@ class Release(unittest.TestCase):
         self.write("Cargo.toml", CARGO.replace("0.1.0", "0.2.2"))
         self.land("Late")
         self.assertIn("0.2.2 is lower than 0.3.0", self.flow("ship", "--yes", code=1))
+
+    def test_a_second_release_waits_for_a_day_to_pass(self):
+        self.next_up()
+        self.published(23)
+        for args in [[], ["--yes"]]:
+            said = self.flow("ship", *args, code=1)
+            self.assertIn("v0.2.0 was published less than 24 hours ago", said)
+            self.assertIn("cut --from v0.2.0", said)
+            when = re.search(r"may go from (\d\d \w{3} \d\d:\d\d)", said)[1]
+            next_one = (datetime.now(timezone.utc) + timedelta(hours=1)).astimezone()
+            self.assertIn(when, [f"{next_one + timedelta(minutes=m):%d %b %H:%M}" for m in (-1, 0, 1)])
+        self.assertNotIn("v0.3.0", self.git("tag"))
+        self.published(24)
+        self.flow("ship", "--yes")
+        # Out today itself, it is still finished by the same command.
+        self.published(0, "v0.3.0")
+        self.assertIn("main has 0.3.0", self.flow("ship", "--yes"))
+
+    def test_a_release_by_hand_from_main_is_no_fix_whatever_it_is_called(self):
+        self.next_up("0.2.1")
+        self.published(1)
+        said = self.flow("ship", "--yes", code=1)
+        self.assertIn("at most one release", said)
+        # Its number is taken by this branch, so the way past it names the next.
+        self.flow(*re.search(r"release\.sh (cut .*?)`", said)[1].split())
+        self.land("# Murdock 0.2.2\n\n- Fixed\n", "release/notes/0.2.2.md")
+        self.flow("ship", "--yes")
+        self.assertFalse((self.repo / "crates/new.rs").exists())
+
+    def test_the_next_version_is_no_fix_where_main_stood_still(self):
+        self.out("0.2.0")
+        self.flow("cut", "0.3.0")
+        self.land("# Murdock 0.3.0\n\n- News\n", "release/notes/0.3.0.md")
+        self.published(1)
+        self.assertIn("at most one release", self.flow("ship", "--yes", code=1))
+
+    def test_a_fix_to_a_bad_release_does_not_wait(self):
+        self.assertEqual(self.next_up("--from", "v0.2.0"), "0.2.1")
+        self.published(1)
+        self.flow("ship", "--yes")
+        # CI failed: withdrawn, mended and shipped again, with main having the first try by now.
+        self.git("switch", "-q", "-c", "back", "origin/main")
+        self.git("merge", "-q", "--no-edit", "v0.2.1")
+        self.git("push", "-q", "origin", "HEAD:main")
+        self.git("push", "-q", "--delete", "origin", "v0.2.1")
+        self.git("switch", "-q", "release/0.2.1")
+        self.land("Mended", "crates/fix.rs")
+        self.flow("cut")
+        self.flow("ship", "--yes")
+        self.assertEqual(self.at_origin("v0.2.1"), self.git("rev-parse", "HEAD"))
+
+    def test_a_host_that_does_not_say_when_stops_it(self):
+        self.flow("cut")
+        self.github(releases={})
+        self.assertIn("GitHub does not say when", self.flow("ship", "--yes", code=1))
+        self.assertEqual(self.git("tag"), "")
+
+    def test_the_day_is_counted_where_the_files_go(self):
+        self.next_up()
+        self.write("release/release.toml", SET.replace("o/r", "o/files"))
+        self.land("Files elsewhere")
+        self.git("push", "-q", "origin", "HEAD")
+        (self.home / "rehearsed").write_text(self.git("rev-parse", "HEAD"))
+        elsewhere = {"MURDOCK_NOTARY_PROFILE": "p", "RELEASES_REPO": "o/files"}
+        self.published(1, variables=elsewhere, secrets=["MURDOCK_SIGN_KEY", "MURDOCK_SIGN_PASSWORD", "RELEASES_TOKEN"])
+        self.assertIn("the last release at o/files", self.flow("ship", code=1))
 
     def test_a_version_withdrawn_and_tagged_again_is_taken_by_another_clone(self):
         self.flow("cut")

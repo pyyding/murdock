@@ -179,6 +179,7 @@ check does, and clicks in projects that are traps. A file that is gone has to be
    `scripts/check.sh`) and says what would happen. With `--yes` it tags, pushes the branch and the
    tag, and takes the branch to main. Where main went on meanwhile that is a merge nobody has checked
    yet, so it prints the commands for it instead, and nothing more is cut or shipped until main has it.
+   At most one release goes out a day: within 24 hours of the last published one `ship` refuses and says when the next may go. Only a fix made with `cut --from` does not wait.
 4. **CI makes a draft release** with every file on it. Open the download on a Mac and a Linux machine
    that never had Murdock, then press **Publish**, with *Set as the latest release* ticked. From then on every installed copy is offered it.
 5. **The site offers it** once its number is in `version` in `site/site.config.ts` and that is on main. Not before Publish:
@@ -229,8 +230,8 @@ Nothing macOS does could be run where this was written, so the first time, in th
 1. `scripts/release.sh build --unsigned`: needs no account. Open the `.dmg` and look at the window in
    light and dark mode; drag the app out, start it, open a file with colours.
 2. `scripts/release.sh build` with the certificate and the notary profile.
-3. An update, before anyone else has a copy: install the signed 0.1.0 in Applications, `cut`
-   0.1.1 and publish it the same way. The app should offer it. Take it
+3. An update, before anyone else has a copy: install the signed 0.1.0 in Applications, `cut --from v0.1.0`
+   for 0.1.1 and publish it the same way. The app should offer it. Take it
    once with the button and once with `murdock update` in a terminal: macOS may ask to let the
    terminal change apps (Privacy & Security › App Management).
 
