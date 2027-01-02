@@ -11,7 +11,7 @@ covers:
   - skills/murdock-artifact-adapter/SKILL.md
 ---
 
-Murdock puts pictures, recordings and HTML pages on your pull requests. On Bitbucket they go to the repository's Downloads, with nothing to set up. GitLab takes them itself. On GitHub, pictures stay on your computer until you choose a place.
+Murdock puts pictures, recordings and HTML pages on your pull requests. On Bitbucket they go to the repository's Downloads, with nothing to set up. GitHub and GitLab take them themselves.
 
 You can choose your own place instead: S3, another store like it, an image host or your own server. A small program, the artifact adapter, uploads each file and answers with its address. Your coding agent can write it for you.
 

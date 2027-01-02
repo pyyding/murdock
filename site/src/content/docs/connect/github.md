@@ -31,7 +31,7 @@ Murdock lists these when you connect.
 |---|---|---|
 | Pull requests | Read and write | Read, open and review pull requests, change the target branch |
 | Commit statuses | Read | See the status reported for a commit |
-| Contents | Read and write | Read the repository's files, merge a pull request and delete its branch. **Read** is enough if you never merge |
+| Contents | Read and write | Read the repository's files, add pictures, merge a pull request and delete its branch. **Read** is enough to review without adding pictures |
 | Actions | Read | Read workflow runs, jobs and logs |
 
 Two more are optional. Your account also needs permission to do what they allow.

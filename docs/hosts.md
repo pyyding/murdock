@@ -115,8 +115,8 @@ same two, in any case ([docs](https://docs.gitlab.com/ci/pipelines/#skip-a-pipel
 - Pictures and recordings: `POST https://uploads.github.com/user-attachments/assets?name=…&content_type=…&repository_id=N`
   with the bytes as the body answers `{"url"}`. It is not in the REST docs; `gh` uses it. It wants write access (404 without),
   takes images and videos only, is not on Enterprise Server, says no to some tokens, and nothing sent can be deleted.
-  Murdock sends one only with the text that has it, and says "no place set up" beforehand, as no real token was tried yet
-  (2026-12-26). Never commit a picture to the repository instead.
+  A fine-grained token with Contents write works (2027-01-02, a private repository). Murdock sends one only with the text
+  that has it. Never commit a picture to the repository instead.
 - There is no caption. A title shows only on hover and is no caption, so a caption is an emphasised
   line joined under the picture by a `\` line break, with a blank line after it: words straight under
   it would join its line. GitLab is the same, also after its `{width=…}` block; an `<img>` takes the
