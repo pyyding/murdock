@@ -91,20 +91,23 @@ export function opens(app: HTMLElement) {
     else if (past.length) show(past.at(-1)!, undefined, true);
   });
 
-  for (const link of app.querySelectorAll<HTMLAnchorElement>('[data-open]')) {
-    const dialog = document.querySelector<HTMLDialogElement>('dialog#' + link.dataset.open)!;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-open]')) {
+    const large = link.dataset.open!;
+    const dialog = document.querySelector<HTMLDialogElement>('dialog#' + large)!;
     link.addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
       const inside = dialog.querySelector<HTMLImageElement | HTMLIFrameElement>('[data-src]')!;
       inside.src ||= inside.dataset.src!;
       dialog.showModal();
-      history.pushState({ large: true }, '');
+      history.pushState({ large }, '');
     });
     dialog.addEventListener('close', () => {
-      if (history.state?.large) history.back();
+      if (history.state?.large === large) history.back();
     });
-    addEventListener('popstate', () => dialog.close());
+    addEventListener('popstate', () => {
+      if (history.state?.large !== large) dialog.close();
+    });
   }
 
   for (const spots of frame.querySelectorAll<HTMLElement>('.spots')) spots.hidden = false;

@@ -17,7 +17,6 @@ import menu19 from './takes/19-menu.avif';
 import menu20 from './takes/20-menu.avif';
 import menu21 from './takes/21-menu.avif';
 import menu22 from './takes/22-menu.avif';
-import phone from './takes/phone.avif';
 
 /** Left, top, width and height in the app's window, which is 1280 by 800. */
 type Box = [number, number, number, number];
@@ -113,15 +112,16 @@ const first = views[0]!;
     <span class="scene">The fix is PR 2 of 5 in the stack.<span class="wide"> Click around, and drag the chart.</span></span>
     {released ? <>macOS and Linux <b>·</b> iPhone app coming</> : 'Coming soon for macOS and Linux'}
   </figcaption>
-  <div class="shot second">
-    <div class="frame"><img src={phone.src} width="752" height="470" loading="lazy" alt="The five pull requests of the stack, listed over the chart: Read the gate sensor, Slow down to board, Hold boarding speed, Detect station exit and Resume line speed." /></div>
-    <a class="zoom" href="/demo/rope-speed" data-open="chart" aria-label="Open the chart and try it"></a>
-  </div>
 </figure>
 
 <dialog id="whole" aria-label="Pull request #19, Slow down to board">
   <form method="dialog"><span>Slow down to board</span><button>Close</button></form>
-  <div class="pan" tabindex="0"><img data-src={beside.src} width="1280" height="800" alt={first.alt} /></div>
+  <div class="pan" tabindex="0">
+    <div>
+      <img data-src={beside.src} width="1280" height="800" alt={first.alt} />
+      <a href="/demo/rope-speed" data-open="chart" aria-label="Open the chart and try it" style={at(first.live!)}></a>
+    </div>
+  </div>
 </dialog>
 <dialog id="chart" aria-label="Rope speed">
   <form method="dialog"><span>Rope speed</span><button>Close</button></form>
@@ -157,18 +157,16 @@ const first = views[0]!;
   .menu { position: absolute; z-index: 1; filter: drop-shadow(0 .6cqw 1.2cqw #0009); pointer-events: none; }
   .menu button { pointer-events: auto; }
   .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .zoom, .second { display: none; }
-  .zoom { position: absolute; inset: 0; }
-  .zoom:focus-visible { outline: 2px solid #9cdaff; outline-offset: 3px; border-radius: 8px; }
+  .zoom { display: none; position: absolute; inset: 0; }
+  .zoom:focus-visible, .pan a:focus-visible { outline: 2px solid #9cdaff; outline-offset: 3px; border-radius: 8px; }
   figcaption { margin-top: 12px; font-size: 15px; line-height: 1.5; color: var(--sub); text-wrap: pretty; }
   .scene { display: block; color: var(--ink); }
   b { padding-inline: .5em; }
   @media (max-width: 900px) {
-    .zoom, .second { display: block; }
+    .zoom { display: block; }
     .wide { display: none; }
     .frame [data-to], .frame iframe { display: none; }
     figcaption { font-size: 14px; }
-    .second { margin-top: 20px; }
   }
 
   dialog {
@@ -205,6 +203,8 @@ const first = views[0]!;
   }
   form button:focus-visible { outline: 2px solid #9cdaff; outline-offset: -6px; border-radius: 12px; }
   .pan { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-  .pan img { height: 100%; width: auto; max-width: none; aspect-ratio: 8 / 5; }
+  .pan div { position: relative; height: 100%; aspect-ratio: 8 / 5; }
+  .pan img { width: 100%; height: 100%; }
+  .pan a { position: absolute; }
   dialog iframe { flex: 1; width: 100%; border: 0; background: #0d141e; }
 </style>
