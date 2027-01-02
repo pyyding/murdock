@@ -81,7 +81,11 @@ markdown: string, page: PageView | null,
  */
 note: string | null, };
 
-export type PageView = { html: string, scripts: boolean, };
+export type PageView = { html: string, scripts: boolean,
+/**
+ * Nothing in it comes from another site, so there is nothing to ask for.
+ */
+self_contained: boolean, };
 
 export type PictureRow = { href: string, key: string, width: number, height: number,
 /**

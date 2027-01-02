@@ -82,17 +82,38 @@ pub(super) enum Shown {
     Stopped(String),
 }
 
-/// What is said of a run: above the page, or above its text.
-pub(super) fn says(r: &PageRun) -> String {
-    match &r.shown {
-        Shown::Starting(_) => Page::STARTING.into(),
-        Shown::Running(p) if !p.shows() => Page::STARTING.into(),
-        Shown::Running(p) => p.runs(r.remote),
+/// Whether something in `html` comes from another site, and would load in the panel once that is asked for.
+pub(super) fn from_other_sites(html: &str) -> bool {
+    page::from_other_sites(html, allowed(true).scripts)
+}
+
+const ELSEWHERE: &str = "Parts of this page come from other sites.";
+
+/// What is said of a run: above the page, or above its text. Nothing of a page that stands for itself.
+pub(super) fn says(r: &PageRun) -> Option<String> {
+    Some(match &r.shown {
+        Shown::Starting(_) => return r.remote.then(|| Page::STARTING.into()),
+        Shown::Running(p) => match p.runs(r.remote) {
+            None => return r.elsewhere.then(|| ELSEWHERE.into()),
+            Some(_) if !p.shows() => Page::STARTING.into(),
+            Some(runs) if r.offers_the_web() => format!("{runs} {ELSEWHERE}"),
+            Some(runs) => runs,
+        },
         Shown::Refused(why) if r.unread.is_some() => format!("The page could not be read: {why}"),
         Shown::Refused(why) => format!("The page cannot run here ({why}). Its text is below."),
         Shown::NotAllowed(why) => why.clone(),
         Shown::Stopped(why) => format!("The page stopped ({why}). Its text is below."),
-    }
+    })
+}
+
+/// What stands in the page's place until it shows, where the line over it does not say so.
+pub(super) fn starts(r: &PageRun) -> Option<&'static str> {
+    let quiet = match &r.shown {
+        Shown::Starting(_) => !r.remote,
+        Shown::Running(p) => !p.shows() && p.runs(r.remote).is_none(),
+        _ => false,
+    };
+    quiet.then_some(Page::STARTING)
 }
 
 /// Whether the system lacks what would show it better, or at all: Settings says what.
@@ -122,6 +143,8 @@ pub(super) fn has_keyboard(run: Option<&PageRun>, window: &gpui::Window, cx: &gp
 pub(super) struct PageRun {
     pub(super) key: u64,
     pub(super) remote: bool,
+    /// Whether parts of it come from other sites: known once it is read, before it runs.
+    pub(super) elsewhere: bool,
     /// This run, apart from every earlier one of the same page.
     pub(super) run: u64,
     pub(super) shown: Shown,
@@ -142,7 +165,24 @@ impl PageRun {
         let stop = Arc::new(AtomicBool::new(false));
         let run = RUNS.fetch_add(1, Ordering::Relaxed);
         let shown = Shown::Starting(stop.clone());
-        (PageRun { key, remote, run, shown, dark: false, text: None, unread: None, no_engine: false }, stop)
+        let (text, unread) = (None, None);
+        let fresh = PageRun {
+            key,
+            remote,
+            elsewhere: false,
+            run,
+            shown,
+            dark: false,
+            text,
+            unread,
+            no_engine: false,
+        };
+        (fresh, stop)
+    }
+
+    /// Whether it runs without something of another site that it would load.
+    pub(super) fn offers_the_web(&self) -> bool {
+        self.elsewhere && !self.remote && matches!(self.shown, Shown::Running(_))
     }
 
     /// The window is dark now, or light: a running page is told once.

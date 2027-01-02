@@ -33,9 +33,9 @@ HERE = Path(__file__).resolve().parent.parent
 CANARY = "PAGE_CHECK_TOKEN"
 BRANCH = "pay-412-usage-rate-limits"
 GREEN, RED = (0, 160, 0), (200, 0, 0)
-# A window too narrow for the panel, so the artifact fills it: "Load remote content", in the line over the page
-# while that runs in a window of its own, and a place in the page.
-SIZE, REMOTE, IN_PAGE = "1200x900", (858, 94), (600, 600)
+# A window too narrow for the panel, so the artifact fills it: "Load remote content", the globe over the page, and a
+# place in the page.
+SIZE, REMOTE, IN_PAGE = "1200x900", (1126, 58), (600, 600)
 
 
 def stand_in(at):

@@ -233,11 +233,13 @@ impl Main {
             What::Own(at, a) => {
                 // One this cannot read is left to the system's app, as any other file.
                 let page = a.artifact(c).filter(|s| is_html(s) && self.reading.arts.unread(s).is_none());
+                let web = page.and_then(|s| self.with_the_web(s, cx));
                 if let Kind::Artifact(_) = a.kind {
-                    return none().children(page.map(|s| Self::in_browser(s, cx)));
+                    return none().children(web).children(page.map(|s| Self::in_browser(s, cx)));
                 }
                 let (id, picture) = (format!("artifact-{at}"), a.kind == Kind::Picture);
-                self.file_actions(id, &a.path, picture, page, a.remove.clone(), cx)
+                let file = self.file_actions(id, &a.path, picture, page, a.remove.clone(), cx);
+                none().gap_1().children(web).child(file)
             }
             _ => match self.piece_seen(p) {
                 Some(Seen::Picture(file, _)) => {
@@ -488,6 +490,10 @@ impl Main {
             .filter(|_| run.is_none_or(|r| r.text.is_some() && !runs_here(r)))
             .map(|why| format!("It could not be read: {why}."));
         let says = (is_html(s) && unread.is_none()).then(|| self.page_says(s, t, cx)).flatten();
+        let starts = run.and_then(artifact_page::starts).map(|says| {
+            let over = div().absolute().inset_0().flex().items_center().justify_center();
+            over.child(meta(t, says))
+        });
         if let Some(artifact_page::Shown::Running(page)) = run.map(|r| &r.shown)
             && let Some(page) = page.inside()
         {
@@ -495,8 +501,14 @@ impl Main {
             // On macOS the page is a view of the system's, whose corners gpui cannot cut.
             let ground = if self.reading.artifact_fills() { t.background } else { super::panel::ground(t) };
             let page = page.when(cfg!(not(target_os = "macos")), |d| d.children(rounded(ground, t)));
+            let page = page.children(starts);
             let box_ = div().flex().flex_col().size_full().min_w_0().gap_2().children(says).child(page);
             return box_.debug_selector(|| "artifact-large".into()).into_any_element();
+        }
+        if run.is_some_and(|r| matches!(r.shown, artifact_page::Shown::Starting(_))) {
+            // The page comes where this is, so nothing moves.
+            let box_ = div().flex().flex_col().size_full().min_w_0().gap_2().children(says);
+            return box_.child(sheet(t).children(starts).flex_1().min_h_0()).into_any_element();
         }
         let waits = arts.close.waits;
         let blocks = if waits { Default::default() } else { self.text_seen(s) };

@@ -11,6 +11,8 @@ use super::{Artifact, Kind, page_file};
 use crate::artifact_files::{Kind as Why, Refused, attached};
 use crate::forge::Forge;
 
+pub use super::elsewhere::from_other_sites;
+
 /// The most of a page that is shown.
 pub const MOST: u64 = 8 * 1024 * 1024;
 

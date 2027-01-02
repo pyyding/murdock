@@ -145,12 +145,12 @@ impl Page {
 
     pub(in crate::app) fn zoom(&self, _to: Zoom) {}
 
-    /// What the panel says while it runs: what is enforced, no more.
-    pub(in crate::app) fn runs(&self, remote: bool) -> String {
+    /// What the panel says while it runs: what is enforced, no more. Nothing where other sites are kept out of a
+    /// page in the panel.
+    pub(in crate::app) fn runs(&self, remote: bool) -> Option<String> {
         match self {
-            Page::Inside { .. } if remote => "The page runs with what other sites serve it.".into(),
-            Page::Inside { .. } => "The page runs with other sites kept out.".into(),
-            Page::Apart { window, why } => format!("{} {why}", window.runs(remote)),
+            Page::Inside { .. } => remote.then(|| "The page runs with what other sites serve it.".into()),
+            Page::Apart { window, why } => Some(format!("{} {why}", window.runs(remote))),
         }
     }
 

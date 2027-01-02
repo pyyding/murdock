@@ -148,7 +148,7 @@ export const contract: Contract = {
     "NoteView": {"says":"string","tone":"Tone"},
     "OpButton": {"label":"string","op":"OpKind"},
     "OpKind": ["push","restack","sync","pull","merge","cancel_auto_merge","undo","open","retarget","push_draft","push_stack","push_over","push_trunk","fold","delete","untrack","clean_up","open_on_host","hide","decline","ready"],
-    "PageView": {"html":"string","scripts":"boolean"},
+    "PageView": {"html":"string","scripts":"boolean","self_contained":"boolean"},
     "PairRequest": {"client":"ClientInfo","code":"string"},
     "PairResponse": {"machine":"MachineInfo","scope":"Scope","token":"string"},
     "PeekView": {"declared":"DeclaredRow[]","note":"string?","uses":"UseRow[]"},

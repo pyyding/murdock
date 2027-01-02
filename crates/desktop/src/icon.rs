@@ -98,6 +98,7 @@ icons! {
     Picture => "image",
     Code => "code",
     External => "external-link",
+    Web => "globe",
     Edit => "square-pen",
     Folder => "folder-open",
     Terminal => "terminal",

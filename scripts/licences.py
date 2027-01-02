@@ -53,7 +53,7 @@ SIMPLE = """bitbucket bitbucket-color github gitlab gitlab-color intellijidea
 LUCIDE = """arrow-down-to-line arrow-left arrow-up-from-line at-sign check chevron-down chevron-left
     chevron-right chevron-up chevrons-up-down circle-check circle-dashed circle-question-mark circle-slash circle-x
     cloud-alert code copy corner-down-left delete ellipsis-vertical external-link eye folder-open git-branch
-    git-fork git-merge git-pull-request git-pull-request-closed git-pull-request-create git-pull-request-draft history
+    git-fork git-merge git-pull-request git-pull-request-closed git-pull-request-create git-pull-request-draft globe history
     image info laptop layers maximize-2 message-square minimize-2 pause play plus refresh-cw
     rotate-ccw search settings skip-back square-pen tag terminal trash triangle-alert unfold-vertical x"""
 

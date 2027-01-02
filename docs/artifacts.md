@@ -122,7 +122,7 @@ and is stopped once nothing of it changed for 0.4 s, or after 3 s. That happens 
 ## Showing a page
 
 A press on an HTML artifact's tile shows it large and starts its page, made new for each run. It stops when the
-panel closes or shows another artifact, and at Escape. Until then, and for one that is only shown first, the
+panel closes or shows another artifact, and at Escape. Ended, and for one that is only shown first, the
 panel has the page's text and **Show the page**. Large is the panel right of the pull request; in a window too
 narrow for one the artifact fills it.
 
@@ -161,13 +161,18 @@ whose UDP no proxy carries, is switched off through WebKit's own (private) prefe
 where it does not stay off, the page does not run, and the panel shows its text with the reason. A
 script also removes WebRTC from each page it loads into, a second layer only, since WebKit does not
 run it in a frame's first empty document. DNS prefetching and link auditing are off where WebKit lets
-them be switched. That is less than no network, so the panel says only that other sites are kept
-out. The proxy functions are new in macOS 14 and are looked up at run time, so the app starts on 13;
+them be switched. That is less than no network. The proxy functions are new in macOS 14 and are looked up at run time, so the app starts on 13;
 `release-macos.sh` fails if one is linked. macOS 13 has no proxy setting: there the policy below
 alone keeps other sites out, and the panel says so. Where the proxy cannot be set on 14 or later,
 the app logs why and the panel says the network could not be shut off.
-**Load remote content** starts the page again, a new program or a new view that has the network,
-so what a page was allowed ends with it.
+
+**Asked only where a page wants something.** A page that names nothing of another site has no line over it. One that
+does says **Parts of this page come from other sites.**, with **Load them**. That is read from the page's own text
+before it runs (`core/forge/artifacts/elsewhere.rs`): an https address of a script, a style, a font or a picture, which
+the policy would let in. Links do not count, nor what stays shut either way (requests, frames, film and sound). What a
+script puts together while it runs is missed, so the globe beside the page's name, **Load remote content**, does the
+same for any page; pressed again it keeps other sites out. Both start the page again, a new program or a new view that
+has the network, so what a page was allowed ends with it.
 
 **The engine.** WPE WebKit or WebKitGTK on Linux, driven directly so its sandbox (bubblewrap) is on before any
 page process starts, and WKWebView on macOS, with delegates of the app's own. Every permission (camera, microphone,
@@ -258,7 +263,7 @@ press or key in the page, whatever they pressed, as a browser has it.
 
 **What the page can reach.** One more bubblewrap goes around WebKit's own: `/usr`, and the fonts and
 certificates of `/etc`, all to read; no home, no runtime folder, no display, nothing of `/sys`, none of the app's
-open files, and no network until **Load remote content**, which also brings the name lookup files of `/etc`. Even
+open files, and no network until it is asked for, which also brings the name lookup files of `/etc`. Even
 then the web process, where the page's scripts run, keeps a network of its own with nothing in it; WebKit's
 network process alone is outside it. It writes to the frame memory and to folders in memory. `/tmp` and `/dev/shm`
 are 64 MB each for the program and WebKit's network process. WebKit gives its web process two of its own in their
@@ -342,8 +347,9 @@ view (`ui/WebPage.tsx`), which is in Expo Go. The computer reads the page and pu
 - **Scripts never run.** With them on, `hostile.html` sent packets by WebRTC, which no policy stops and the web view
   has no switch for, and its `alert` and `prompt` looked like the app's own. A page that has scripts says they are off.
 - **Nothing loads from other sites until asked.** The policy is as on the computer. It says nothing of a `<link>` that
-  only opens a connection, so cut off a page has no `<link>` at all. **Load remote content** lets styles, fonts and
-  pictures come over https, for that page as it is now: written anew it asks again.
+  only opens a connection, so cut off a page has no `<link>` at all. A page that names a style, a font
+  or a picture of another site says so, and **Load them** lets these come over https, for that page as it is now:
+  written anew it asks again. Any other has no such line, and as no script runs, none asks for more.
 - **It goes nowhere.** A tap on a link to another place does nothing, and new windows are refused. It has no
   storage, no address, and nothing of the app's.
 

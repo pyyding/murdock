@@ -211,6 +211,8 @@ wire! {
     pub struct PageView {
         pub html: String,
         pub scripts: bool,
+        /// Nothing in it comes from another site, so there is nothing to ask for.
+        pub self_contained: bool,
     }
 
     pub struct PictureRow {

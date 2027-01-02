@@ -567,6 +567,7 @@ fn an_html_file_kept_with_the_change_runs_at_once_as_an_artifact_does() {
         let (key, remote, says) = run(&page).expect("its page is started");
         assert_eq!((key, remote), (shown.key, false), "with no network");
         // The program that runs a page is not beside a test.
+        let says = says.expect("it says why");
         assert!(says.starts_with("The page cannot run here ("), "{says}");
         assert_eq!(page.reads(&shown), ["Faster"], "as its file is now");
         page.keys("escape");
@@ -574,7 +575,7 @@ fn an_html_file_kept_with_the_change_runs_at_once_as_an_artifact_does() {
         std::fs::remove_file(&path).unwrap();
         page.opens();
         let says = run(&page).unwrap().2;
-        assert_eq!(says, "The page could not be read: its file is not here any more");
+        assert_eq!(says.as_deref(), Some("The page could not be read: its file is not here any more"));
         assert!(page.reads(&shown).is_empty(), "nor does what it said before stand under that");
     });
 }

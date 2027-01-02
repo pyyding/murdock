@@ -345,19 +345,19 @@ impl Page {
         self.native.focus_handle(cx).is_focused(window)
     }
 
-    /// What the panel says while it runs: what is enforced, no more.
-    pub(in crate::app) fn runs(&self, remote: bool) -> String {
-        match (remote, &self.walled.cut_off) {
+    /// What the panel says while it runs: what is enforced, no more. Nothing where other sites are kept out.
+    pub(in crate::app) fn runs(&self, remote: bool) -> Option<String> {
+        let says = match (remote, &self.walled.cut_off) {
             (true, _) | (_, Err(NoProxy::Remote)) => "The page runs with what other sites serve it.",
-            (false, Ok(())) => "The page runs with other sites kept out.",
+            (false, Ok(())) => return None,
             (false, Err(NoProxy::Older)) => {
                 "The page runs with other sites kept out by its policy alone, as macOS 13 allows."
             }
             (false, Err(NoProxy::Missing(_))) => {
                 "The page runs with other sites kept out by its policy alone: the network could not be shut off."
             }
-        }
-        .into()
+        };
+        Some(says.into())
     }
 
     /// Why the page stopped, once it has: its process ended, it did not load, or it did not show

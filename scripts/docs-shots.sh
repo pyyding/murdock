@@ -62,9 +62,10 @@ shot_file() {
 page_beside() {
   up "$1" "$2"
   open_ "murdock://diff$DOCK#artifact=$3"
-  headless point "Load remote content" >/dev/null || { echo "the page does not run here: murdock artifact setup" >&2; exit 1; }
   # The tiles draw their pages one after another, and one that moves takes three seconds.
   sleep 9
+  headless point "Load remote content" >/dev/null &&
+    ! headless names | grep -qE "Show the page|See Settings" || { echo "the page does not run here: murdock artifact setup" >&2; exit 1; }
 }
 desktop() {
   if want diagram || want list || want stack; then

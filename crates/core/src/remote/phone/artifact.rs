@@ -82,6 +82,7 @@ pub(super) fn read(s: &Session, r: &Reading, key: &str, to: Allowed) -> Result<A
             markdown: text::block(&no_pictures(&reading(&html))),
             page: Some(PageView {
                 scripts: page::has_scripts(&html),
+                self_contained: !page::from_other_sites(&html, to.scripts),
                 html: page::for_a_plain_view(&html, to),
             }),
             note: None,

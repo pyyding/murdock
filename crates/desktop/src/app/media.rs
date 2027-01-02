@@ -189,6 +189,8 @@ pub(super) fn small_width(w: f32, window: &gpui::Window) -> u32 {
 /// What an artifact says that commits came after: nobody knows whether it is still right.
 pub(super) const OLD: &str = "Maybe out of date";
 
+const LOAD: &str = "Run the page again, now with the network: it may load scripts, styles, fonts and pictures from other sites. Those sites see each request, and the page can put what it shows into one.";
+
 /// Where an artifact is: here only, or where the reviewers see it.
 pub(super) fn whereabouts(local: bool) -> &'static str {
     if local { "Only on this computer" } else { "On the pull request" }
@@ -447,10 +449,10 @@ impl Main {
             return Some(self.allow_strip(s, why, t, cx).into_any_element());
         }
         let runs = artifact_page::runs(&s.a);
-        let remote = runs && run.is_some_and(|r| !r.remote && matches!(r.shown, Shown::Running(_)));
+        let remote = runs && run.is_some_and(|r| r.offers_the_web());
         let again = runs && run.is_none_or(|r| matches!(r.shown, Shown::Refused(_) | Shown::Stopped(_)));
         let says = match run {
-            Some(r) => Some(artifact_page::says(r)),
+            Some(r) => artifact_page::says(r),
             None => runs.then(|| "This is its text. The page itself runs when you ask for it.".to_string()),
         };
         let says = says?;
@@ -461,29 +463,30 @@ impl Main {
             .flex_wrap()
             .items_center()
             .gap_x_2()
-            .child(meta(t, select::read(says)).whitespace_normal())
+            // grid: a small button, so the page stays where it is once there is none.
+            .min_h(px(20.))
+            .child(meta(t, select::read(says)).max_w_full().whitespace_normal())
             .when(run.is_some_and(artifact_page::lacks_something), |d| {
                 d.child(
                     button("artifact-setup", "See Settings")
                         .small()
-                        .tooltip("How HTML artifacts open on this system, and what would open them inside the app")
+                        .tooltip(
+                            "How HTML artifacts open on this system, and what would open them inside the app",
+                        )
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             this.open_artifact_settings(crate::settings::html::OPENS.into(), window, cx);
                         })),
                 )
             })
             .when(remote, |d| {
-                d.child(
-                    button("artifact-remote", "Load remote content")
-                        .small()
-                        .tooltip("Run the page again, now with the network: it may load scripts, styles, fonts and pictures from other sites. Those sites see each request, and the page can put what it shows into one.")
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start_page(&wider, true, cx))),
-                )
+                d.child(button("artifact-remote", "Load them").outlined().small().tooltip(LOAD).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.start_page(&wider, true, cx)),
+                ))
             })
             .when(again, |d| {
-                d.child(button("artifact-run", "Show the page").small().on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.start_page(&shown, false, cx),
-                )))
+                d.child(button("artifact-run", "Show the page").small().on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| this.start_page(&shown, false, cx)),
+                ))
             });
         let unread =
             run.and_then(|r| r.unread.clone()).map(|line| meta(t, select::read(line)).whitespace_normal());
@@ -567,6 +570,28 @@ impl Main {
         .detach();
     }
 
+    /// The way to load what comes from other sites for any page, as what its scripts ask for is known only to them.
+    pub(super) fn with_the_web(
+        &self,
+        s: &crate::change::ShownArtifact,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::ui::Button> {
+        let goes = |r: &artifact_page::PageRun| {
+            matches!(r.shown, artifact_page::Shown::Starting(_) | artifact_page::Shown::Running(_))
+        };
+        let on = self.media.page.as_ref().is_some_and(|r| r.key == s.key && r.remote && goes(r));
+        let shown = s.clone();
+        artifact_page::runs(&s.a).then(|| {
+            button("artifact-web", "")
+                .icon(Icon::Web)
+                .small()
+                .selected(on)
+                .spoken("Load remote content")
+                .tooltip(if on { "Run the page again with other sites kept out" } else { LOAD })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start_page(&shown, !on, cx)))
+        })
+    }
+
     /// The way to an HTML artifact's page in the system's browser.
     pub(super) fn in_browser(s: &crate::change::ShownArtifact, cx: &mut Context<Self>) -> crate::ui::Button {
         let opened = s.clone();
@@ -644,6 +669,7 @@ impl Main {
                     let stamp = Stamp::of(s.file.as_deref().unwrap_or(Path::new("")));
                     let html = artifact_page::html_of(&s, &through);
                     let elsewhere = s.a.body.is_empty() && s.read_from().is_some();
+                    let others = html.as_ref().is_ok_and(|html| artifact_page::from_other_sites(html));
                     let text = html.as_ref().ok().filter(|_| elsewhere);
                     let text = text.map(|html| {
                         let says = murdock_core::forge::artifacts::reading(html);
@@ -655,10 +681,10 @@ impl Main {
                     let unread = artifact_page::whereabouts(&s).filter(|_| html.is_err() && elsewhere);
                     let page =
                         html.and_then(|html| Page::launch(title, html, remote, card, room, dark, &stop));
-                    (text.map(|says| (says, stamp)), unread, page)
+                    (text.map(|says| (says, stamp)), unread, others, page)
                 })
                 .await;
-            let (text, unread, launched) = launched;
+            let (text, unread, others, launched) = launched;
             if closed.load(std::sync::atomic::Ordering::Relaxed) {
                 return;
             }
@@ -676,6 +702,7 @@ impl Main {
                         this.reading.arts.look_again(&again);
                     }
                     (r.text, r.unread, r.dark) = (text.map(|(says, _)| says), unread, dark);
+                    r.elsewhere = others;
                     let (shown, running) = match started {
                         Ok(p) => {
                             tracing::info!(target: "murdock::ui", "artifact page runs, remote {remote}");

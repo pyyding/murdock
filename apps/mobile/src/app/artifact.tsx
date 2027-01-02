@@ -34,6 +34,7 @@ function Artifact() {
   const row = change?.artifacts.find((a) => a.key === p.key);
   const age = useAgo(row?.updated ?? '');
   const page = android || stopped ? null : it?.page;
+  const elsewhere = page && !page.self_contained;
   const gone = change && !change.artifacts_unread && !row;
   const old = !it ? null : gone ? 'It was changed or removed since. Go back to see the artifacts as they are now.' : read.error ? oldBecause(read.error, machine.get()?.name) : null;
   const note = it?.note ?? (!it?.page ? null : android ? 'The page shows on an iPhone and on the computer. This is its text.' : stopped ? 'The page stopped. This is its text.' : null);
@@ -45,9 +46,9 @@ function Artifact() {
       {note ? <Text style={styles.says}>{note}</Text> : null}
       {page ? (
         <>
-          <Text style={styles.says}>{remote ? 'It loads from other sites, and they see each request.' : 'Nothing loads from other sites.'}</Text>
+          {elsewhere ? <Text style={styles.says}>{remote ? 'It loads from other sites, and they see each request.' : 'Parts of this page come from other sites, which see each request.'}</Text> : null}
           {page.scripts ? <Text style={styles.says}>Its scripts are off on the phone, so parts may be missing. The computer can run them.</Text> : null}
-          {remote ? null : <Word label="Load remote content" onPress={() => setRemote(true)} />}
+          {remote || !elsewhere ? null : <Word label="Load them" onPress={() => setRemote(true)} />}
         </>
       ) : null}
       {stopped ? <Word label="Show the page" onPress={() => setStopped(false)} /> : null}
