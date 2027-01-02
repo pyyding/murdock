@@ -221,7 +221,7 @@ pub fn unreachable(text: &str) -> bool {
 }
 
 /// How long what was done can be taken back where it was said.
-pub const TAKES_BACK: Duration = Duration::from_secs(8);
+pub const TAKES_BACK: Duration = Duration::from_secs(5);
 
 /// What the button of a toast is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,10 +236,11 @@ pub enum Button {
 /// How long it stays by itself. None: what went wrong, or asks, waits to be dismissed.
 pub fn lifetime(tone: Tone, button: Button) -> Option<Duration> {
     match (tone, button) {
-        (Tone::Error, _) | (_, Button::WayOn) | (Tone::Warning, Button::TakesBack) => None,
+        (Tone::Error, _) | (_, Button::WayOn) => None,
+        (Tone::Warning, Button::TakesBack) => Some(Duration::from_secs(8)),
         (Tone::Info | Tone::Success, Button::TakesBack) => Some(TAKES_BACK),
-        (Tone::Warning, Button::None) => Some(Duration::from_secs(6)),
-        (Tone::Info | Tone::Success, Button::None) => Some(Duration::from_secs(4)),
+        (Tone::Warning, Button::None) => Some(Duration::from_secs(5)),
+        (Tone::Info | Tone::Success, Button::None) => Some(Duration::from_secs(3)),
     }
 }
 
@@ -483,7 +484,7 @@ mod tests {
         for button in [Button::None, Button::TakesBack, Button::WayOn] {
             assert_eq!(lifetime(Tone::Error, button), None);
         }
-        assert_eq!(lifetime(Tone::Warning, Button::TakesBack), None);
+        assert_eq!(lifetime(Tone::Warning, Button::TakesBack), Some(Duration::from_secs(8)));
     }
 
     #[test]

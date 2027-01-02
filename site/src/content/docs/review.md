@@ -82,7 +82,7 @@ Bitbucket shows such a diagram as code, so there Murdock attaches it to the pull
 
 Every conversation on the change is listed under the description. Beside the code, **Threads** opens the same list. You can show only the open, new or resolved ones. **Shift+N** and **Shift+P** take you to the next and previous open thread, whichever file it is in. Comments that came since you last looked are marked **New**.
 
-Deleted a comment by mistake? Press **Undo** within 8 seconds.
+Deleted a comment by mistake? Press **Undo** within 5 seconds.
 
 ## Why a build failed
 

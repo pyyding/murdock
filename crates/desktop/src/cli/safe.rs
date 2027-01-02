@@ -442,6 +442,7 @@ fn undo_one(git: &Git, args: &Args, shown: &RefCell<Option<String>>) -> Result<(
     if entry.state == State::Undone {
         bail!("{id} was undone already; nothing was changed");
     }
+    entry.in_turn(git)?;
     *shown.borrow_mut() = Some(id.clone());
     let mut plan = Plan::new().run_as(format!("undo {id}"));
     plan.say(format!("{id}  {}, {}", entry.what, entry.by));

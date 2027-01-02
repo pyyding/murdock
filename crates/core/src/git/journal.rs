@@ -179,9 +179,14 @@ impl Entry {
         }
     }
 
+    /// Its undo began, and was cut off.
+    pub fn half_undone(&self) -> bool {
+        self.state == State::UndoCutOff
+    }
+
     /// What a button says that undoes it.
     pub fn undo_label(&self) -> &'static str {
-        if self.state == State::UndoCutOff { "Finish the undo" } else { "Undo" }
+        if self.half_undone() { "Finish the undo" } else { "Undo" }
     }
 
     pub fn undone_by(&self) -> String {
@@ -193,6 +198,37 @@ impl Entry {
         match (&self.undoing, &self.way) {
             (None, Way::Back(undo)) => Undo::check(undo, git),
             _ => Ok(()),
+        }
+    }
+
+    /// Refuses where a later command of this checkout moved a branch on from where this left it, and can be undone
+    /// itself: that one goes first.
+    pub fn in_turn(&self, git: &Git) -> Result<()> {
+        let (None, State::Done, Way::Back(undo)) = (&self.undoing, self.state, &self.way) else {
+            return Ok(());
+        };
+        let moved = undo.moved_since(git)?;
+        if moved.is_empty() {
+            return Ok(());
+        }
+        let all = Journal::of(git)?.list()?;
+        let later = all.iter().rev().filter(|e| e.number > self.number && e.root == self.root);
+        for (later, way) in later.filter_map(|e| Some((e, e.back()?))) {
+            let moved = moved.iter().find_map(|(name, at)| way.left(name, at.as_ref()));
+            let fits = || !later.check(git).is_err_and(|e| e.is::<Overtaken>());
+            if let Some(b) = moved.filter(|_| fits()) {
+                let (id, program) = (later.id(), format!("{CLI} "));
+                let what = later.what.strip_prefix(&program).unwrap_or(&later.what);
+                bail!(Overtaken(format!("{id} ({what}) moved {b} after this. Undo {id} first")));
+            }
+        }
+        Ok(())
+    }
+
+    fn back(&self) -> Option<&Undo> {
+        match &self.way {
+            Way::Back(undo) => Some(undo),
+            Way::None(_) => None,
         }
     }
 
@@ -786,6 +822,7 @@ pub fn undo(git: &Git, entry: &Entry) -> Result<Vec<String>> {
     let journal = Journal::of(git)?;
     let entry = journal.named(&id)?.with_context(|| format!("{id} is gone; nothing was undone"))?;
     ensure!(entry.state != State::Undone, "{id} was undone already; nothing was changed");
+    entry.in_turn(git)?;
     let earlier = entry.of_an_earlier_start();
     let (plan, here) = match (entry.undoing, entry.way) {
         (Some(Undoing { plan, back: false, .. }), _) => (plan, Here::NotYet),

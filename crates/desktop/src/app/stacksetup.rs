@@ -282,9 +282,9 @@ impl Main {
 
     fn save_stack_setup(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(s) = self.shut_setup() else { return };
-        let (repo, repo_ref) = (s.repo, s.repo_ref.clone());
+        let (ix, repo_ref) = (s.repo, s.repo_ref.clone());
         let prefs = StackMergePrefs { on, dismissed: !on, commits: s.commits, checked: s.checked.clone() };
-        let before = self.stack_prefs(repo).unwrap_or_default();
+        let before = self.stack_prefs(ix).unwrap_or_default();
         self.keep_stack_prefs(&repo_ref, prefs, "save the stack merge setup", cx, move |this, repo| {
             let what = if on { "Stack merges are on" } else { "Stack merges stay off" };
             let title = format!("{what} for {}", repo.full_name());
@@ -294,7 +294,8 @@ impl Main {
             this.note(title.clone());
             let detail = "A stack's panel now has Merge whole stack".to_string();
             let said = murdock_core::notice::Said { title: title.clone(), detail: Some(detail) };
-            let undo = super::toasts::ToastAct::StackPrefs { repo: repo.clone(), prefs: before };
+            let undo =
+                super::toasts::ToastAct::StackPrefs { at: Some(ix), repo: repo.clone(), prefs: before };
             this.notices.tell(murdock_core::notice::Tone::Success, &title, said, None, Some(undo));
         });
     }

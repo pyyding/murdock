@@ -372,26 +372,30 @@ Two changes are related by a task key in a title or a branch name. A key in a de
 
 ## Toasts
 
-A press always gets an answer. Where the screen does not show it by itself, a few words do, for four seconds
+A press always gets an answer. Where the screen does not show it by itself, a few words do, for three seconds
 ("Copied the branch"). Progress, and what the app did by itself, is in **History** only.
 
 A failure is told once, where the person is looking: on the card of the write that failed, else on the
 page that shows it, else as a toast. History keeps all of them. A read nobody pressed never interrupts. The
 second line is the error's own words, or plainer ones for what a person cannot read (`core/notice.rs`).
 
-An error, a question, and a warning with a button stay until dismissed, or until the button can do nothing more. An
-Undo of what was done stays eight seconds, as long as a deleted comment waits. The rest goes by itself sooner, a merge
-later. Every clock waits while the pointer or the keyboard is in the toasts or the window is behind. Toasts stand
-over menus and beside the card of a write, or under it where there is no room: never over its buttons. A press in one
-closes nothing under it. One is seen, the newest. An error stays in the corner until somebody was in the toasts, and a later answer is seen over it for its time. "2 more" over it says how
-many wait, with a red dot where one of them is an error. The pointer or the keyboard in them shows them all. How they behave is `crates/desktop/kit/src/toast.rs`.
+An error, a question, and a warning with a way on stay until dismissed, or until the button can do nothing more. An
+Undo of what was done stays five seconds, as long as a deleted comment waits, and eight on a warning. A title or
+description that was typed and not saved waits with its Undo for good. The rest goes by itself sooner, a merge after
+six. Only the newest step in a repository offers Undo (owner, 2027-01-02): a later one takes the button off the older
+notice, which goes as one without. What a person wrote keeps its own, as it has no other way back. Every clock waits
+while the pointer or the keyboard is in the toasts or the window is behind. Toasts stand over menus and beside the
+card of a write, or under it where there is no room: never over its buttons. A press in one closes nothing under it.
+One is seen, the newest. An error stays in the corner until somebody was in the toasts, and a later answer is seen
+over it for its time. "2 more" over it says how many wait, with a red dot where one of them is an error. The pointer
+or the keyboard in them shows them all. How they behave is `crates/desktop/kit/src/toast.rs`.
 
 No toast and no card shows git's own output: a few words say what happened (`core/notice.rs`). The whole of it is in
 History, in **Show git commands** and in what the copy button takes.
 
 The page a merge was pressed on stays open and says that it merged (owner, 2026-12-28).
 A merge is told in one toast, the sync after it included, or in its own window where that is up. What merged is first ("Merged #7. Stopped at #8"), then why
-it stopped, by the name of who pushed, then where the checkout went if its branch was deleted. It stands for ten seconds.
+it stopped, by the name of who pushed, then where the checkout went if its branch was deleted. It stands for six seconds.
 What a merge leaves here is no failure: one plain sentence each, never red, with **Clean up** where a sync would take it.
 
 A merge that stopped or failed comes up over no page by itself. **Open** on its toast, in History and on the page's own line

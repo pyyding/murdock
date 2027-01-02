@@ -171,7 +171,8 @@ impl Main {
     }
 
     pub(super) fn base_notice(&mut self, repo: &RepoRef, before: Option<Edit>, said: notice::Said) {
-        let act = before.map(|bases| ToastAct::Bases { repo: repo.clone(), bases });
+        let at = self.repos.iter().position(|r| r.session.repo.same(repo));
+        let act = before.map(|bases| ToastAct::Bases { at, repo: repo.clone(), bases });
         let title = said.title.clone();
         self.notices.tell(notice::Tone::Info, &title, said, None, act);
     }

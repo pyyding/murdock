@@ -294,7 +294,7 @@ A command that was killed halfway, or stopped by a full disk, can be undone too.
 
 One command changes a repository at a time, whichever worktree it runs in. A second one waits up to 30 seconds and says what it waits for. Commands that only look, and dry runs, never wait.
 
-Undo stops if it would lose work, for example if a teammate has pushed since. It also stops if a branch you pushed later sits on the one it would take back on origin. Undo that push first. If somebody else has an open pull request from a branch it takes back on origin, `murdock undo` names it and asks, and **Undo** in the app stops. If a pull request goes into a branch it would delete, nothing is undone until you point that one elsewhere. What someone else committed in another worktree while the command ran stays as it is. A worktree that was deleted is not made again.
+Undo stops if it would lose work, for example if a teammate has pushed since. If a later command here moved the same branch, it names that one: undo it first. It also stops if a branch you pushed later sits on the one it would take back on origin. Undo that push first. If somebody else has an open pull request from a branch it takes back on origin, `murdock undo` names it and asks, and **Undo** in the app stops. If a pull request goes into a branch it would delete, nothing is undone until you point that one elsewhere. What someone else committed in another worktree while the command ran stays as it is. A worktree that was deleted is not made again.
 
 It cannot take back what the host was told, such as a merge, an opened pull request or a new target. Then it changes nothing, and says what was told and how to put it right by hand. `murdock undo --list` marks those.
 

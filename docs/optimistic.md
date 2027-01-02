@@ -23,7 +23,7 @@ A merge takes a host about seven seconds. This is the rule for what a write show
    - **The host's read keeps its own marks**, as the host numbers lines by the head it said it has. A line comment posted while that head
      moves (a push on its way, or `origin/<branch>` past what the page read) waits, says so, and is sent, placed again, once the page is
      read. The merge card waits for that read too, so it counts what the host will merge.
-   - **Deleting a comment** reads as done with Undo, and the host is asked after 8 seconds, since no host can take it back. A quit before that
+   - **Deleting a comment** reads as done with Undo, and the host is asked after 5 seconds, since no host can take it back. A quit before that
      deletes nothing.
    - **Sending a review is never guessed:** what was sent and what was not has to be true.
    - **Merging a stack is never guessed:** each reads as merged when the host has merged it (`stack-merge.md`, "While it runs").

@@ -352,6 +352,8 @@ The base is never worked out from history.
     - **No half a stack on origin** (2026-12-23). Where one stacked on the branch would keep on origin what the undo
       takes off, it refuses and names that one. Undone from the top down each fits. A toast's Undo goes as soon as a
       later step makes the same check refuse it (`journal::overtaken`).
+    - **A later step goes first** (2027-01-02). Where a later command of the same checkout moved the branch on, the refusal
+      names it, with no plan before it: "u6 (restack) moved b after this. Undo u6 first" (`Entry::in_turn`).
     - **No ID, no undo** (2026-12-18). Every command that moved something ends with its ID. Without one the newest is
       shown, and only a person at a terminal is asked: the newest may be another's by then.
     - **The checkout goes back by one merge** of git's own, from the index the command left to the one it found

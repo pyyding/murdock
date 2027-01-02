@@ -495,6 +495,20 @@ impl Undo {
         keep(on.iter().map(String::as_str).collect(), trees.first().copied())
     }
 
+    /// Each branch, here or on origin, that is neither where the write found it nor where it left it, and where it is.
+    pub(super) fn moved_since(&self, git: &Git) -> Result<Vec<(&str, Option<String>)>> {
+        let now = git.refs_now()?;
+        let moved = self.changes.iter().filter(|c| c.name != DATA_REF).map(|c| (c, now.get(&c.name)));
+        let moved = moved.filter(|(c, at)| *at != c.before.as_ref() && *at != c.after.as_ref());
+        Ok(moved.map(|(c, at)| (&*c.name, at.cloned())).collect())
+    }
+
+    /// What `name` is called, if this write left it `at` there.
+    pub(super) fn left<'a>(&self, name: &'a str, at: Option<&String>) -> Option<&'a str> {
+        let it = self.changes.iter().any(|c| c.name == name && c.after.as_ref() == at);
+        it.then(|| name.strip_prefix(HEADS).or(name.strip_prefix("refs/remotes/")).unwrap_or(name))
+    }
+
     pub fn check(&self, git: &Git) -> Result<()> {
         if self.open { Ok(()) } else { self.plan(git).map(drop) }
     }

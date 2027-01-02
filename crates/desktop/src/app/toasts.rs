@@ -12,7 +12,7 @@ use gpui::{
 };
 use murdock_core::{
     forge::{ErrorKind, expiry},
-    git::journal::Entry,
+    git::journal::{Entry, State},
     stack::{PrField, deed::Deed},
 };
 
@@ -27,7 +27,7 @@ const BESIDE_MIN: f32 = 340.;
 const ROWS_MAX: usize = 4;
 /// Of what a toast says under its title: why a merge stopped and what to do about it ends whole.
 const DETAIL_ROWS_MAX: usize = 6;
-pub(super) const LANDED: Duration = Duration::from_secs(10);
+pub(super) const LANDED: Duration = Duration::from_secs(6);
 /// An answer's own padding.
 const ANSWER_PAD: f32 = 14.;
 const ANSWER_AIR: f32 = 9.;
@@ -100,6 +100,11 @@ impl Notices {
         prompt: Option<String>,
         action: Option<ToastAct>,
     ) {
+        if let Some(repo) = action.as_ref().and_then(ToastAct::undo_in) {
+            self.no_button(|t| {
+                t.full != text && t.action.as_ref().is_some_and(|a| a.step_in() == Some(repo))
+            });
+        }
         // Told again without its button or its prompt, it keeps the ones it had.
         let was = self.toasts.told(text, |t| (t.prompt.clone(), t.action.clone()));
         let (had, could) = was.unwrap_or_default();
@@ -143,17 +148,25 @@ impl Notices {
     /// Takes the Undo of `gone` away wherever it is offered. What was done stays said, as long as it would have been
     /// with no button.
     pub(super) fn drop_undo(&mut self, repo: usize, gone: &str) {
-        let it = |a: &ToastAct| a.undoes(repo).is_some_and(|e| e.id() == gone);
+        self.no_button(|t| t.action.as_ref().and_then(|a| a.undoes(repo)).is_some_and(|e| e.id() == gone));
+        let undoes = |r: &Resume| r.undoes(repo).is_some_and(|e| e.id() == gone);
+        self.held.take_if(|a| a.resume.as_ref().is_some_and(undoes));
+    }
+
+    /// Takes the button off `those`.
+    fn no_button(&self, those: impl Fn(&Told) -> bool) {
         self.toasts.change(|t| {
-            t.action.take_if(|a| it(a))?;
+            if !those(t) {
+                return None;
+            }
+            t.action = None;
             if let Some(d) = t.said.detail.take() {
                 let left: Vec<&str> = d.split(" · ").filter(|d| *d != super::undo::PUSHES).collect();
                 t.said.detail = Some(left.join(" · ")).filter(|d| !d.is_empty());
             }
-            Some(notice::lifetime(t.tone, Button::None))
+            let left = if t.open.is_some() { Button::WayOn } else { Button::None };
+            Some(notice::lifetime(t.tone, left))
         });
-        let undoes = |r: &Resume| r.undoes(repo).is_some_and(|e| e.id() == gone);
-        self.held.take_if(|a| a.resume.as_ref().is_some_and(undoes));
     }
 
     /// What was told as `text` is about the merge started on this one, and stays until somebody has seen to it.
@@ -202,10 +215,12 @@ pub(super) enum ToastAct {
     EditAgain(DetailKey),
     CopyTyped(String),
     Bases {
+        at: Option<usize>,
         repo: murdock_core::config::RepoRef,
         bases: super::bases::Edit,
     },
     StackPrefs {
+        at: Option<usize>,
         repo: murdock_core::config::RepoRef,
         prefs: murdock_core::config::StackMergePrefs,
     },
@@ -256,15 +271,38 @@ impl ToastAct {
         }
     }
 
+    /// The repository it undoes a step in, which can be undone elsewhere too. What was cut off is no step: each
+    /// waits for a person.
+    fn step_in(&self) -> Option<usize> {
+        match self {
+            ToastAct::UndoWrite { repo, .. } | ToastAct::Undismiss { repo, .. } => Some(*repo),
+            ToastAct::Bases { at, .. } | ToastAct::StackPrefs { at, .. } => *at,
+            ToastAct::Resume(Resume::Undo { repo, entry, .. }) if entry.state == State::Done => Some(*repo),
+            _ => None,
+        }
+    }
+
+    /// The same, of what a person wrote too. That has no other way back, so a later step leaves it its button.
+    fn undo_in(&self) -> Option<usize> {
+        match self {
+            ToastAct::RestoreEdit { key, .. }
+            | ToastAct::Unhold { key, .. }
+            | ToastAct::KeepDraft { key, .. }
+            | ToastAct::KeepComment { key, .. } => Some(key.repo()),
+            _ => self.step_in(),
+        }
+    }
+
     fn button(&self) -> Button {
         match self {
+            ToastAct::Resume(Resume::Undo { entry, .. }) if entry.half_undone() => Button::WayOn,
             ToastAct::UndoWrite { .. }
             | ToastAct::Undismiss { .. }
             | ToastAct::Bases { .. }
             | ToastAct::StackPrefs { .. }
             | ToastAct::Unhold { .. }
             | ToastAct::KeepDraft { .. }
-            | ToastAct::Resume(Resume::CleanUp { .. })
+            | ToastAct::Resume(Resume::CleanUp { .. } | Resume::Undo { .. })
             | ToastAct::WhatsNew => Button::TakesBack,
             // It goes as the host is asked ([`Notices::deleted`]), and never by a clock of its own.
             ToastAct::KeepComment { .. }
@@ -469,8 +507,8 @@ impl Main {
             ToastAct::Undismiss { repo, branch } => {
                 self.stack_op(repo, super::ops::StackOp::Undismiss(branch), cx)
             }
-            ToastAct::Bases { repo, bases } => self.apply_bases(&repo, bases, false, cx),
-            ToastAct::StackPrefs { repo, prefs } => self.restore_stack_prefs(&repo, prefs, cx),
+            ToastAct::Bases { repo, bases, .. } => self.apply_bases(&repo, bases, false, cx),
+            ToastAct::StackPrefs { repo, prefs, .. } => self.restore_stack_prefs(&repo, prefs, cx),
             ToastAct::UndoWrite { repo, what, entry, made } => self.undo_write(repo, what, *entry, made, cx),
             ToastAct::CopyBrief(brief) => self.copy_text("the fix brief", brief, cx),
             ToastAct::Review { key, verdict } => {
@@ -835,14 +873,11 @@ mod tests {
         main.update_in(cx, |main, window, cx| {
             window.activate_window();
             let from = main.session_of(&key).unwrap();
+            let keep = ToastAct::KeepComment { key: key.clone(), comment: 7 };
+            main.notice_with(Tone::Info, stays[0], Some(keep));
+            main.notice_with(Tone::Info, goes[1], Some(ToastAct::KeepDraft { from, key, draft }));
             let undo = ToastAct::UndoWrite { repo: 0, what: goes[0].into(), entry, made: None };
             main.notice_with(Tone::Success, goes[0], Some(undo));
-            main.notice_with(
-                Tone::Info,
-                goes[1],
-                Some(ToastAct::KeepDraft { from, key: key.clone(), draft }),
-            );
-            main.notice_with(Tone::Info, stays[0], Some(ToastAct::KeepComment { key, comment: 7 }));
             main.notice_with(Tone::Info, stays[1], Some(ToastAct::Resume(asks)));
             main.stopped(stays[2], Resume::Merge { repo: 0, pr: id });
             crate::frames::notify(cx);
@@ -855,7 +890,7 @@ mod tests {
             let up = |text: &&str| main.read_with(cx, |m, _| m.notices.toasts.told(text, |_| ()).is_some());
             (goes.map(|t| up(&t)), stays.map(|t| up(&t)))
         };
-        assert_eq!(wait(7_500), ([true; 2], [true; 3]));
+        assert_eq!(wait(4_500), ([true; 2], [true; 3]));
         assert_eq!(wait(1_000), ([false; 2], [true; 3]));
         assert_eq!(wait(60_000), ([false; 2], [true; 3]));
     }

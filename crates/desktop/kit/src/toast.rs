@@ -41,6 +41,8 @@ pub struct Toast<T> {
     says: SharedString,
     /// How much longer it stays. None: until it is dismissed.
     left: Option<Duration>,
+    /// How long its clock has run.
+    stood: Duration,
     /// No frame had it yet. Its clock starts with the first.
     new: bool,
     leaving: bool,
@@ -154,7 +156,15 @@ impl<T> Pile<T> {
         match self.list.iter().position(|t| !t.leaving && t.says == says) {
             Some(ix) => {
                 let was = self.list.remove(ix);
-                let toast = Toast { about, left: stays, new: true, holds, count: was.count + 1, ..was };
+                let toast = Toast {
+                    about,
+                    left: stays,
+                    stood: Duration::ZERO,
+                    new: true,
+                    holds,
+                    count: was.count + 1,
+                    ..was
+                };
                 self.list.insert(behind(&self.list), toast);
             }
             None => {
@@ -167,6 +177,7 @@ impl<T> Pile<T> {
                     count: 1,
                     says,
                     left: stays,
+                    stood: Duration::ZERO,
                     new: true,
                     leaving: false,
                     listed: true,
@@ -189,8 +200,11 @@ impl<T> Pile<T> {
         let gone = ran.map_or(Duration::ZERO, |ran| now.saturating_duration_since(ran));
         let mut out = false;
         for t in self.staying() {
-            let new = std::mem::take(&mut t.new);
-            if let Some(left) = t.left.as_mut().filter(|_| !new) {
+            if std::mem::take(&mut t.new) {
+                continue;
+            }
+            t.stood += gone;
+            if let Some(left) = t.left.as_mut() {
                 *left = left.saturating_sub(gone);
                 t.leaving = left.is_zero();
                 out |= t.leaving;
@@ -280,11 +294,11 @@ impl<T: 'static> Toasts<T> {
         self.0.borrow().list.iter().filter(|t| !t.leaving).map(|t| &t.about).filter_map(reads).collect()
     }
 
-    /// Changes those that `change` has something for, which stay as long as it says from now on.
+    /// Changes those that `change` has something for, which stay as long as it says from when they were told.
     pub fn change(&self, change: impl Fn(&mut T) -> Option<Option<Duration>>) {
         for t in self.0.borrow_mut().staying() {
             if let Some(stays) = change(&mut t.about) {
-                (t.left, t.new) = (stays, true);
+                t.left = stays.map(|stays| stays.saturating_sub(t.stood));
             }
         }
     }
