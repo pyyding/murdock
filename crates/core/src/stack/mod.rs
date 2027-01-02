@@ -4476,9 +4476,14 @@ impl Syncing<'_> {
                     && self.store.is_tracked(&b)
                     && went_in(sha)
                     && !self.was_taken_off((&b, sha), &merged)?
-                    && let Some(t) = self.store.branches.get_mut(&b)
                 {
-                    t.base = git.rev_parse(sha)?;
+                    // Elsewhere as of now. The restack that takes it off this one may come later, and looks again.
+                    let (at, went) = (git.rev_parse(sha)?, LetGo::of(&self.store, &b, Some(&pr)));
+                    if !git.is_ancestor(&at, &trunk) {
+                        self.store.let_go.insert(at.clone(), went);
+                        self.just.insert(at.clone());
+                    }
+                    self.store.branches.get_mut(&b).expect("it is tracked").base = at;
                     let since = git.subjects(sha, &b).map(|s| s.len()).unwrap_or(0);
                     self.store.save(
                         git,

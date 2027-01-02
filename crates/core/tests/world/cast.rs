@@ -291,7 +291,11 @@ impl Actor {
                 if git_ok(&self.origin, &["merge-base", "--is-ancestor", &at, "main"]) {
                     return;
                 }
-                takes_off(&self.origin, &b);
+                // A merge of ours may delete it meanwhile, as a sync reads from two threads.
+                let (head, to) = (format!("refs/heads/{b}"), format!("{at}^"));
+                if !git_ok(&self.origin, &["update-ref", &head, &to, &at]) {
+                    return;
+                }
             }
             Does::Deletes => drop(sh(&self.origin, &["update-ref", "-d", &format!("refs/heads/{b}")])),
             Does::TakesTrunkIn => {

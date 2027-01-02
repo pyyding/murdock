@@ -373,6 +373,7 @@ fn syncs(c: Case, others: &Cast) -> Judged {
         });
     }
     let run = |agreed: &[Deed]| run(full, agreed);
+    scene.history().shows();
     let asked = run(&[]).unwrap();
     prop_assert_eq!(forge.calls("decline"), 0, "closed with no yes; {:?}", asked);
     scene.now(When::BeforePress);

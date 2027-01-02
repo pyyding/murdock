@@ -567,7 +567,9 @@ The base is never worked out from history.
       answer it stays too, and says that nobody can tell. A merge that would restack such a branch on its way stops
       before it, with the same line.
     - One that merged and has commits since is a new draft of those alone only where what merged is on a branch that
-      stays. Else all of it is still its own, and it says so (2026-12-30). One that was declined landed nowhere, so with
+      stays. Else all of it is still its own, and it says so (2026-12-30). The restack that takes what merged off it may
+      come later than that look, as after a refresh, and looks again: it stays by the rule above where somebody took
+      that off in between (2027-01-02). One that was declined landed nowhere, so with
       commits since it keeps all of them, and so does what sits on it, and a sync says so.
       What sits on it is no such branch, also where the host merged it into that: a restack takes the work out of it
       (2027-01-01).

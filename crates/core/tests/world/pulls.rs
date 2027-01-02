@@ -135,13 +135,15 @@ impl Pulls {
     }
 
     /// What ours did so far is judged. What somebody changed since the plan stays known, where there is one: a clean-up
-    /// reads all as it starts.
-    pub fn starts(&mut self) {
-        if !std::mem::take(&mut self.planned) {
+    /// reads all as it starts. Whether it does.
+    pub fn starts(&mut self) -> bool {
+        let reads = !std::mem::take(&mut self.planned);
+        if reads {
             self.plans();
             self.planned = false;
         }
         (self.did, self.opened) = Default::default();
+        reads
     }
 
     pub fn plans(&mut self) {
@@ -193,7 +195,7 @@ impl Pulls {
         self.at = now;
     }
 
-    /// `heads`: the branches that are again at the commit that the plan was read with, as where a push was taken off.
+    /// `heads`: the branches that are again at a commit that somebody was shown, as where a push was taken off.
     pub fn is_back(&mut self, heads: &BTreeSet<String>) {
         for p in self.at.values().filter(|p| !p.from_fork && heads.contains(&p.source_branch)) {
             for all in [&mut self.changed, &mut self.racing] {

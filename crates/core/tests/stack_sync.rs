@@ -1138,6 +1138,63 @@ fn a_restack_does_not_drop_the_last_of_what_was_under_it() {
     }
 }
 
+/// Alpha merged into a base and got a commit since. A refresh saw the merge there, and a teammate took it
+/// off before the sync that restacks alpha.
+#[test]
+fn a_restack_does_not_drop_what_merged_and_was_taken_off_since() {
+    for (off, above) in [(true, false), (true, true), (false, false), (false, true)] {
+        let (_t, work, git) = repo();
+        let origin = _t.path().join("origin.git");
+        sh(&work, &["push", "-q", "origin", "main", "main:release"]);
+        sh(&work, &["fetch", "-q", "origin"]);
+        sh(&work, &["branch", "-q", "release", "origin/release"]);
+        sh(&work, &["checkout", "-q", "-b", "alpha", "release"]);
+        adds(&work, "alpha-1");
+        track(&git, "alpha", "release").unwrap();
+        sh(&work, &["push", "-q", "origin", "alpha"]);
+        let forge = FakeForge::new(ProviderKind::Bitbucket);
+        forge.moves_refs(&origin);
+        forge.create_pr(&opens("alpha", "release")).unwrap();
+        merges_there(&work, &forge, "alpha", true);
+        let merged = sh(&work, &["rev-parse", "alpha"]);
+        adds(&work, "since");
+        if above {
+            sh(&work, &["checkout", "-q", "-b", "beta"]);
+            adds(&work, "beta-1");
+            track(&git, "beta", "alpha").unwrap();
+        }
+        sh(&work, &["checkout", "-q", "main"]);
+        tidy(&git, &forge).unwrap();
+        assert_eq!(Store::load(&git).unwrap().get("alpha").unwrap().base, merged);
+        if off {
+            takes_off(&origin, "release");
+        }
+        puts_on(&origin, "release", "later");
+        sh(&work, &["fetch", "-q", "origin"]);
+        let was = tips(&work);
+        let has = |b: &str| sh(&work, &["ls-tree", "--name-only", b]).lines().any(|f| f == "alpha-1");
+        for _ in 0..2 {
+            let report = sync(&git, &forge).unwrap();
+            assert!(has("alpha") && (!above || has("beta")), "{report:?}");
+            if off {
+                let why = "alpha is not restacked: it has the last of “alpha-1”, which merged and is nowhere else now.";
+                assert!(says(&report).iter().any(|l| l.starts_with(why)), "{report:?}");
+                assert_eq!(tips(&work), was);
+            } else {
+                assert!(says(&report).is_empty(), "{report:?}");
+                assert_eq!(sh(&work, &["log", "--format=%s", "origin/release..alpha"]), "since");
+            }
+        }
+        if off {
+            let shown = plan::restack(&git, &forge, "alpha").unwrap();
+            assert!(shown.notes.iter().any(|n| n.starts_with("alpha lets go of “alpha-1”")), "{shown:?}");
+            update(&git, &forge, "alpha").unwrap();
+            assert!(!has("alpha") && says(&sync(&git, &forge).unwrap()).is_empty());
+        }
+        assert!(Store::load(&git).unwrap().let_go.is_empty());
+    }
+}
+
 /// `branches` merged and went from here by what origin still had of them, and a teammate took that off since.
 fn gone_everywhere(branches: &[&str]) -> Merged {
     let m = pushed_plainly();

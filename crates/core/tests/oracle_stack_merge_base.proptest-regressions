@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 32778476ade60e543155bb07bf9589589153cad14ec6fd377b57646ae5192291 # a commit on the base in the middle of its update, told in git's own words
 cc 5bcf94b33329fa15dd303f24d1c2db28a0cf0e9ed180d3cd0d9ff4c99c938f12 # my commit was pushed away before the merge, and its only copy would go with its branch
+cc b99a739fbb93207c8f9af6789695fb14b42ac12a4574be470645a7258126362d # what merged was taken off its base again, and a restack of the commit since dropped the last of it

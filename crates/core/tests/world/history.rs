@@ -116,6 +116,8 @@ pub struct History {
     /// Where origin had a branch that somebody took something off, or deleted, since the operation began, which had
     /// looked where else its work is by then.
     raced: BTreeSet<String>,
+    /// Where origin had its branches each time a person was shown something, which a yes to that is about.
+    shown: Vec<Refs>,
     /// What a yes took off origin. Where it is here still, a restack makes no more of it than it was.
     by_yes: BTreeSet<String>,
     /// Somebody took something off, also of what is on trunk.
@@ -146,6 +148,7 @@ impl History {
             taken: BTreeSet::new(),
             dropped: BTreeSet::new(),
             raced: BTreeSet::new(),
+            shown: Vec::new(),
             by_yes: BTreeSet::new(),
             took_off: false,
             deleted: BTreeSet::new(),
@@ -166,6 +169,7 @@ impl History {
             self.there[side as usize] = There { at: self.reads(side), ..There::default() };
         }
         self.pulls.begins(self.forge.all_now(), self.said());
+        self.shown.clear();
         self.writes = self.forge.writes().len();
         // Of what I sent, what I dropped or made again here before is meant to go.
         let both = SIDES.map(|side| self.all(&self.there[side as usize].at));
@@ -188,7 +192,9 @@ impl History {
     /// What ours did so far is judged, and what was taken off stays known.
     pub fn starts(&mut self) {
         (self.did, self.lost, self.raced, self.moved, self.wrote) = Default::default();
-        self.pulls.starts();
+        if self.pulls.starts() {
+            self.shows();
+        }
         self.was_off = self.there[Side::Origin as usize].off.clone();
     }
 
@@ -268,7 +274,14 @@ impl History {
     pub fn plans(&mut self) {
         self.there.iter_mut().for_each(|t| t.planned = t.at.clone());
         self.raced.clear();
+        self.shown.clear();
+        self.shows();
         self.pulls.plans();
+    }
+
+    /// What is shown now a person may say yes to.
+    pub fn shows(&mut self) {
+        self.shown.push(self.there[Side::Origin as usize].at.clone());
     }
 
     /// The heads of one side, with the commits that are new there.
@@ -370,7 +383,7 @@ impl History {
         let origin = &self.there[Side::Origin as usize];
         let back = pushed
             .into_iter()
-            .filter(|b| origin.planned.get(b).is_some_and(|at| origin.at.get(b) == Some(at)));
+            .filter(|b| self.shown.iter().any(|was| was.contains_key(b) && was.get(b) == origin.at.get(b)));
         self.pulls.is_back(&back.collect());
         self.pulls.they_say(self.said());
         self.writes = self.forge.writes().len();

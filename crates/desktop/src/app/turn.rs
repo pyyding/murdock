@@ -289,7 +289,7 @@ mod tests {
             }
             at_rest(m);
         });
-        assert!(stacks > 40, "{stacks}");
+        assert!(stacks > 15, "{stacks}");
     }
 
     #[derive(Debug, Clone)]

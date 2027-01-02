@@ -147,6 +147,13 @@ impl<'a> Branches<'a> {
         })
     }
 
+    /// The commits of `b` at `tip` that nothing else has, where [`Self::work_of`] found that.
+    fn left_of(&self, b: &str, tip: &str) -> Result<Vec<String>> {
+        let base = self.store.get(b).map(|t| t.base.clone()).filter(|base| self.git.is_ancestor(base, tip));
+        let left = self.lacked(tip, &self.heads(b, tip, &self.store.descendants(b))?)?;
+        self.its_own(b, base.as_deref(), left)
+    }
+
     /// Whether one of `merged` may have had `commit`: git is asked once for all of them, and then for each.
     fn may_have_had(&self, merged: &[PullRequest], commit: &str) -> Result<bool> {
         let heads: Vec<&str> = merged.iter().filter_map(|p| p.source_commit.as_deref()).collect();
@@ -677,8 +684,10 @@ pub(super) fn last_of(
             continue;
         }
         let landed = || gone.made.iter().any(|made| is_in(made, &trunk)) || is_in(tip, &trunk);
-        // Or somebody made it again.
-        if just.contains(tip) || landed() || (git.branch_exists(&gone.branch) && is_in(tip, &gone.branch)) {
+        // It got commits since, and its own start after this.
+        let went_on = store.get(&gone.branch).filter(|t| is_in(tip, &t.base));
+        let made_again = || went_on.is_none() && git.branch_exists(&gone.branch) && is_in(tip, &gone.branch);
+        if just.contains(tip) || landed() || made_again() {
             out.fine.insert(tip.clone(), on);
             continue;
         }
@@ -696,12 +705,18 @@ pub(super) fn last_of(
             none => none.insert(on_origin(git)?),
         };
         let mut as_it_was = store.clone();
-        let of = super::Tracked { parent: git.trunk()?, base: gone.base.clone(), ..Default::default() };
+        let parent = went_on.map_or_else(|| git.trunk(), |t| Ok(t.parent.clone()))?;
+        let of = super::Tracked { parent, base: gone.base.clone(), ..Default::default() };
         as_it_was.branches.insert(gone.branch.clone(), of);
         let all = Branches::of(git, (forge, &BTreeMap::new()), &as_it_was, there.clone(), (&[], &[]))?;
-        let Work::Alone(commits) = all.work_of(&gone.branch, tip)? else {
-            out.fine.insert(tip.clone(), on);
-            continue;
+        let commits = match all.work_of(&gone.branch, tip)? {
+            Work::Alone(commits) => commits,
+            // What sits on it goes where it goes.
+            Work::Above(_) if went_on.is_some() => all.left_of(&gone.branch, tip)?,
+            _ => {
+                out.fine.insert(tip.clone(), on);
+                continue;
+            }
         };
         for b in drop {
             let last = out.last.entry(b).or_default();
