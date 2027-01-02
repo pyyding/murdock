@@ -132,7 +132,10 @@ fn holds(
             }
             Why::FileName => prop_assert_eq!(alike(stem), alike(name)),
             Why::OtherSpelling if d.how() == How::ByWord => prop_assert_eq!(alike(stem), alike(name)),
-            Why::OtherSpelling => prop_assert_eq!(alike(&d.qualified), alike(name)),
+            // The name alone, without what it stands in: `make.order`.
+            Why::OtherSpelling => {
+                prop_assert_eq!(alike(d.qualified.rsplit('.').next().unwrap()), alike(name))
+            }
             _ => {}
         }
         prop_assert!(d.why != Why::Made || ix == 0, "{} is no guess to stand behind another", d.place());

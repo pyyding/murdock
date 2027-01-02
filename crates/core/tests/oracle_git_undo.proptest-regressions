@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc c92d4645887a53ef27483009f6832aa0ea68ce9f8ba13c6fc896fced2430c49c # shrinks to writes = [Create(2), Switch(2)], later = false
 cc 688681b0d732f4aa86879c7717301aac309142e7372b07c9f9f6c508e21ecf4d # shrinks to writes = [(Track(0), Some(Track(0))), (Track(0), None), (Delete(0), Some(Track(0)))], later = false, staged = false, detached = true, cleaned = false
+cc 51da046f9fa644b65f5f5fe22a9fe22cfddc2b3c08afa94ac6b830e698319e77 # shrinks to writes = [(Switch(1), None), (Commit(2), Some(Onto(0))), (Delete(0), None)], later = false, staged = false, detached = false, cleaned = false

@@ -395,6 +395,8 @@ The base is never worked out from history.
       down the refs its words say it moves (`git/moved.rs`). What moved meanwhile in another checkout is not
       ours and stays. Nor is what a person's hook moved besides: nothing tells it from somebody else's work.
       A branch somebody else moved between two of our moves has no way back, and the record says so.
+      Where they moved or deleted the branch the command started on, the undo is refused, as what is staged is
+      from before that (2027-01-02).
     - **What it needs is held**, the old tips and what was staged, by `refs/murdock/undo/ID`, one for each
       record, so no `git gc` removes it. While a command runs it holds every tip there was. The ref goes with its
       record, when 50 newer ones of the same checkout push that out. No list, picker, push or fetch here reads them.

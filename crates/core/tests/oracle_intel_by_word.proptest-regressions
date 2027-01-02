@@ -12,3 +12,4 @@ cc ee0e9d2d0970010090a148ca46fd46aa8c311d3d94bd4042a0f7e26a9ee69c3d # shrinks to
 cc deb860f05055e59f62c6f57f7f6878a53c6a143ed9f90678f620cca8b38d24b6 # shrinks to tree = {"LICENSE": [(7, 4), (0, 3)]}
 cc 3edaede88c9008186cc9e0a14fc968f57421170991a2a4d2a403a9939439802c # shrinks to tree = {"a/Makefile": [(10, 4)]}
 cc c0d2a1681dca3abd6d8f6abde457f82a30efaea0637cbc266af4775e82418596 # shrinks to tree = {"a/Makefile": [(5, 4), (8, 5), (1, 5)]}
+cc 65f798586e0d252e4c67c3938265f4d1890f18b4eef54acb317e1be20938109f # shrinks to tree = {"a/one.ts": [(0, 0), (0, 0), (6, 0), (6, 3), (0, 0), (4, 0)], "a/one.zzz": [(0, 1)]}

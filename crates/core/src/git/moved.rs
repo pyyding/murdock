@@ -245,13 +245,17 @@ impl Log {
         Ok(legs.windows(2).all(|two| two[0].left == two[1].found).then_some(legs))
     }
 
-    /// Where the branch was that was checked out when the first of it changed that.
+    /// Where the branch that it found checked out was when it began: before its own first move of that, too.
     pub fn on(&self) -> At {
-        let first = |line: &Line| match line {
-            Line::Moves { checkout: Some(found), .. } => Some(found.on.clone()),
+        let (n, found) = self.lines.iter().enumerate().find_map(|(n, line)| match line {
+            Line::Moves { checkout: Some(found), .. } => Some((n, found)),
             _ => None,
-        };
-        self.lines.iter().find_map(first).flatten()
+        })?;
+        let moved = self.lines[..n].iter().find_map(|line| match line {
+            Line::Moved { refs, .. } => refs.iter().find(|(name, ..)| Some(name) == found.at.head.as_ref()),
+            _ => None,
+        });
+        moved.map_or_else(|| found.on.clone(), |(_, from, _)| from.clone())
     }
 
     /// By ref, from where to where. More than one for a ref means that somebody else moved it in between.

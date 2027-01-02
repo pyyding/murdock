@@ -50,7 +50,7 @@ struct Checkout {
     root: PathBuf,
     head: Went,
     index: Vec<Trees>,
-    /// Where the branch it was on was, unless the write moved that.
+    /// Where the branch it was on was when the write began.
     on: Option<String>,
     /// Whether something was staged over the commit that was checked out.
     staged: bool,
@@ -325,7 +325,7 @@ impl Git {
         };
         Ok(Some(Checkout {
             root: log.root.clone(),
-            on: log.on().filter(|_| !changes.iter().any(|c| c.name == head)),
+            on: log.on(),
             staged: self.staged_over(&head, staged, changes),
             head: Went { found: head, left: head_left },
             index,
@@ -620,10 +620,18 @@ impl Undo {
         }
         let Some(here) = here else { return Ok(()) };
         // Its index went with the commit the branch was at: over another, that would read as work of its own.
-        if (head.moved() || !index.is_empty())
-            && on.as_ref().is_some_and(|on| now.get(&head.found) != Some(on))
-        {
-            bail!(Overtaken(format!("{} has moved since; nothing was undone", short(&head.found))));
+        if let Some(on) = on.as_ref().filter(|_| head.moved() || !index.is_empty()) {
+            let b = short(&head.found);
+            match self.changes.iter().find(|c| c.name == head.found).map(|c| c.before.as_ref()) {
+                Some(at) if at != Some(on) => bail!(Overtaken(format!(
+                    "somebody else {} while this ran, and what is staged here is from before that; nothing was undone",
+                    at.map_or_else(|| format!("deleted {b}"), |at| format!("moved {b} to {}", short(at)))
+                ))),
+                None if now.get(&head.found) != Some(on) => {
+                    bail!(Overtaken(format!("{b} has moved since; nothing was undone")))
+                }
+                _ => {}
+            }
         }
         held.remove(short(&head.left));
         if let Some(b) = self.head_back() {
