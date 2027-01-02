@@ -110,6 +110,15 @@ fn is_mark(c: char) -> bool {
     matches!(c as u32, 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)
 }
 
+pub fn named_well(name: &str) -> Result<()> {
+    if !valid_name(name) {
+        bail!(
+            "`{name}` cannot name an artifact: letters, digits, spaces, `.`, `-` and `_`, starting with a letter or digit and not all digits"
+        );
+    }
+    Ok(())
+}
+
 pub fn name_of(path: &Path) -> String {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("artifact");
     let kept: String = stem
@@ -355,11 +364,7 @@ pub fn publish(
     name: &str,
     commit: Option<&str>,
 ) -> Result<Published> {
-    if !valid_name(name) {
-        bail!(
-            "`{name}` cannot name an artifact: letters, digits, spaces, `.`, `-` and `_`, starting with a letter or digit and not all digits"
-        );
-    }
+    named_well(name)?;
     let text = std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
     let dir = file.parent().unwrap_or(Path::new("."));
     let kind = Kind::of(file);

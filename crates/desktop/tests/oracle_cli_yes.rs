@@ -1,7 +1,7 @@
 //! Law: a plan that is printed has a code, and `--yes=CODE` does what that plan said. Once the plan
 //! is another one, it is printed as it is now with its own code, nothing is changed, and the command
 //! ends with 3. The code stands for everything that was shown and that the command acts on.
-//! A push rewrites on origin the branches its plan calls rewritten, and no other.
+//! A push rewrites on origin the branches its plan calls rewritten, and no other. A dry run writes nothing.
 //!
 //! Source: `docs/oracle.md`, 2026-12-14; AGENTS.md, "Ask the person first".
 //! Domain: every command that asks, with nobody at a terminal, over a real repository and origin and
@@ -10,8 +10,8 @@
 //! comment written, answered or held back, a branch stacked here, another command run. Held apart:
 //! what changes between the plan of the second run and its last write (each command's own checks and
 //! the host's: `oracle_stack_merge`, `oracle_stack_others`, `oracle_forge_schedule`); what `push --over`
-//! rewrites, whose plan names the commits that go instead; `--dry-run`; a
-//! bare `--yes`, which is Open for all but a push; what needs a release or the network (`APART`).
+//! rewrites, whose plan names the commits that go instead; what a dry run
+//! fetches; a bare `--yes`, which is Open for all but a push; what needs a release or the network (`APART`).
 //! Reference: `judge`, over the texts alone: what was printed then, and what the same command prints
 //! now when it is asked again without a yes. What is printed beside a plan and says nothing of what
 //! it does (`said`) counts for nothing. It knows no command and no code. `rewritten`, over origin's
@@ -487,6 +487,7 @@ impl World {
 
 // ---- the commands that ask
 
+#[derive(Clone, Copy)]
 struct Asks {
     /// The command as the table of them has it.
     command: &'static str,
@@ -1357,6 +1358,50 @@ fn a_code_that_was_made_up_is_no_yes() {
             }
         }
         Ok(())
+    });
+}
+
+/// What takes `--dry-run`, with something to do and no plan to ask about.
+fn unasked() -> Vec<Asks> {
+    let new = "artifact publish ARTIFACT --name New 1";
+    fn asks(typed: &'static str, ready: fn(&mut World)) -> Asks {
+        Asks { command: "", typed, ready }
+    }
+    let here = |w: &mut World| w.here("a");
+    let apart = |w: &mut World| {
+        w.here("a");
+        w.there("a");
+    };
+    vec![
+        asks(new, |_| {}),
+        asks(new, |w| w.github = true),
+        asks("push a", here),
+        asks("pull a", |w| w.there("a")),
+        asks("pull a", apart),
+        asks("restack b", here),
+        asks("rename z y", |w| w.ok(&["create", "z"])),
+        asks("sync", apart),
+    ]
+}
+
+/// A dry run writes nothing, here or on the host, whether or not the command would have asked.
+#[test]
+fn a_dry_run_writes_nothing() {
+    let dry = ["fold", "delete", "rename", "clean-up", "undo", "push", "pull", "merge", "decline"];
+    let takes = |a: &Asks| dry.contains(&a.command) || a.command.ends_with("publish");
+    let all: Vec<Asks> = ASKS.iter().copied().filter(takes).chain(unasked()).collect();
+    each(&all, |a| {
+        let mut w = World::new();
+        (a.ready)(&mut w);
+        w.put();
+        let args = a.args(&w);
+        let args: Vec<&str> = args.iter().map(String::as_str).chain(["--dry-run"]).collect();
+        let before = w.kept();
+        let ran = w.run(&args);
+        match w.kept() == before && ran.code == 0 {
+            true => Ok(()),
+            false => Err(format!("`{} --dry-run`: {ran:?}", a.typed)),
+        }
     });
 }
 

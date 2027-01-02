@@ -83,7 +83,22 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                 Some(c) => Some(s.git()?.rev_parse(c)?),
                 None => pr.source_commit.clone(),
             };
-            if let Some(was) = artifacts::replaced(forge, pr.id, &name)? {
+            let with = || -> Result<String> {
+                let text =
+                    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+                let hash = &murdock_core::remote::hash(&text)[..12];
+                Ok(format!("  with {}: {} lines, {hash}", path.display(), text.lines().count()))
+            };
+            let over = artifacts::replaced(forge, pr.id, &name)?;
+            if over.is_none() && args.on("--dry-run") {
+                artifacts::named_well(&name)?;
+                let at =
+                    commit.as_deref().map(|c| format!(" at {}", artifacts::short(c))).unwrap_or_default();
+                println!("put on #{}: artifact `{name}`{at}\n{}", pr.id, with()?);
+                println!("dry run: nothing was changed");
+                return Ok(());
+            }
+            if let Some(was) = over {
                 let mut plan = super::safe::Plan::new();
                 plan.say(format!("replace on #{}: {}", pr.id, line(&was, None)));
                 plan.say(said_now(&was));
@@ -109,14 +124,7 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                         plan.say(format!("a page an earlier version left is deleted from {file}"));
                     }
                 }
-                let text =
-                    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-                plan.say(format!(
-                    "  with {}: {} lines, {}",
-                    path.display(),
-                    text.lines().count(),
-                    &murdock_core::remote::hash(&text)[..12]
-                ));
+                plan.say(with()?);
                 if !plan.ask(args, "Replace it?")? {
                     return Ok(());
                 }
