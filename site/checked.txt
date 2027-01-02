@@ -110,14 +110,6 @@ phone.md cli:serve 8b3572348719
 phone.md crates/core/src/review/viewed.rs 1da02ba05226
 phone.md docs/mobile.md 3b7b4a11409d
 phone.md docs/multi-machine.md#reachability-pairing-revocation-scoped-auth 175d1d8b109e
-reach.md cli:frameworks cd2fe9008ebf
-reach.md cli:intel 55f4e872c709
-reach.md cli:reach 5ca75ef2ec8b
-reach.md crates/desktop/src/reach/check.md 4649b04de898
-reach.md crates/desktop/src/reach/map.md 18167ddd6477
-reach.md docs/code-intelligence.md#door-states 44e9afae9e8c
-reach.md docs/code-intelligence.md#what-reach-is-for 12ccc41de897
-reach.md docs/code-intelligence.md#when-a-door-is-missing fe4538150901
 review.md cli:builds b41a8f1b8918
 review.md cli:merge 1e664485c32a
 review.md cli:packs dd0e2b55b778

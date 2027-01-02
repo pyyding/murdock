@@ -49,10 +49,6 @@ It has serious downsides. Anything uploaded in Bitbucket's own UI won't show in 
 
 But you can [write an adapter](docs/artifact-adapters.md) for PR artifacts, so ask your agent to plug any source into it.
 
-## Cross-repo impact
-
-Change an API in one repo and something in another can break. [Reach](https://getmurdock.com/docs/reach) shows which routes, jobs and screens a change touches, and your agent can map all your repos to find what calls them. Use it to make your local reviewer nicer, or build your own guardrails on it.
-
 ## With T3 Code
 
 I use it together with [T3 Code](https://github.com/pingdotgg/t3code) and you can go both ways. A PR in Murdock links to the T3 threads that built it. And your agent can post a web link in the chat that opens the PR in Murdock: `murdock link 12 --web`.
