@@ -72,6 +72,37 @@ fn scan_as(text: &str, mut lines: Lines) -> Vec<Shown> {
     out
 }
 
+/// `text` with a space for every byte of its code and of what a `\\` takes the meaning from, so each place stays.
+pub fn without_code(text: &str) -> String {
+    let (mut out, mut lines) = (Vec::with_capacity(text.len()), Lines::default());
+    for line in text.split_inclusive('\n') {
+        let b = line.as_bytes();
+        let blank = |out: &mut Vec<u8>, of: &[u8]| {
+            out.extend(of.iter().map(|c| if *c == b'\n' { b'\n' } else { b' ' }));
+        };
+        if matches!(lines.of(line), Kind::Fence | Kind::Indented) {
+            blank(&mut out, b);
+            continue;
+        }
+        let mut i = 0;
+        while i < b.len() {
+            let n = b[i..].iter().take_while(|c| **c == b'`').count();
+            let end = match b[i] {
+                b'\\' if b.get(i + 1).is_some_and(u8::is_ascii_punctuation) => i + 2,
+                b'`' => closing_ticks(b, i + n, n).unwrap_or(i + n),
+                _ => {
+                    out.push(b[i]);
+                    i += 1;
+                    continue;
+                }
+            };
+            blank(&mut out, &b[i..end]);
+            i = end;
+        }
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
 /// Puts a new link where an old one stood, in angle brackets when the new one has a space or a
 /// parenthesis that would end a bare Markdown link and the old one stood bare.
 pub fn put_href(text: &mut String, href: Range<usize>, link: &str) {

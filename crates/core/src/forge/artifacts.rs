@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::post::{Before, post};
 use super::{Comment, Forge, NewComment};
 use crate::artifact_files::{self, Refused, attached, scan};
+use crate::review::attachments::{StaysHere, kept_in, kept_in_page};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -368,6 +369,7 @@ pub fn publish(
     let text = std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
     let dir = file.parent().unwrap_or(Path::new("."));
     let kind = Kind::of(file);
+    pictures_are_here(&text, kind, dir)?;
     let body = match kind {
         Kind::Html => inline_pictures(&text, dir),
         Kind::Markdown => {
@@ -725,17 +727,32 @@ fn is_local(src: &str) -> bool {
         || src.starts_with("mailto:"))
 }
 
-/// Where the text shows a picture of `dir`, and its file.
+/// Refuses a text that would go up with the path of a picture on this computer, as the picture is not there.
+pub fn pictures_are_here(text: &str, kind: Kind, dir: &Path) -> Result<()> {
+    if kind == Kind::Html {
+        return StaysHere::none(&kept_in_page(&inline_pictures(text, dir)));
+    }
+    let goes: HashSet<_> = local_pictures(text, dir).into_iter().map(|(at, _)| at).collect();
+    let stay: Vec<_> = kept_in(text).into_iter().filter(|k| !goes.contains(&k.href)).collect();
+    StaysHere::none(&stay)?;
+    let gone = |s: &scan::Shown| s.target(text).starts_with("file://") && !goes.contains(&s.href);
+    match scan::scan(text).iter().find(|s| s.syntax == scan::Syntax::Markdown && gone(s)) {
+        Some(s) => bail!("there is no picture at {}, so nothing was sent", s.target(text)),
+        None => Ok(()),
+    }
+}
+
+/// Where the text shows a picture of `dir` or leads to one that is kept here, and its file.
 fn local_pictures(md: &str, dir: &Path) -> Vec<(Range<usize>, PathBuf)> {
-    let shown = scan::scan(md).into_iter().filter(|s| s.syntax == scan::Syntax::Markdown);
-    shown
-        .filter_map(|s| {
-            let src = s.target(md);
-            let path = dir.join(src.strip_prefix("file://").unwrap_or(src));
-            let local = (is_local(src) || src.starts_with("file://")) && path.is_file();
-            local.then_some((s.href, path))
-        })
-        .collect()
+    let file = |src: &str| {
+        let path = dir.join(src.strip_prefix("file://").unwrap_or(src));
+        ((is_local(src) || src.starts_with("file://")) && path.is_file()).then_some(path)
+    };
+    let shown = scan::scan(md).into_iter().filter(|s| s.syntax == scan::Syntax::Markdown).map(|s| s.href);
+    let mut all: Vec<Range<usize>> = shown.chain(kept_in(md).into_iter().map(|k| k.href)).collect();
+    all.sort_by_key(|at| at.start);
+    all.dedup();
+    all.into_iter().filter_map(|at| Some((at.clone(), file(&md[at])?))).collect()
 }
 
 const INLINE_MAX: u64 = 8 * 1024 * 1024;

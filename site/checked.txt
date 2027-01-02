@@ -123,7 +123,7 @@ review.md cli:merge 1e664485c32a
 review.md cli:packs dd0e2b55b778
 review.md crates/core/src/forge/rules.rs 2237e817026c
 review.md crates/core/src/review/pending.rs b51766f436fd
-review.md crates/core/src/session/pending.rs f045df3b2d9d
+review.md crates/core/src/session/pending.rs 3235ba82c2dd
 review.md docs/ui-flow.md#shortcuts fc98dc3ce638
 stacks.md cli:branches 89ef7130d171
 stacks.md cli:create f64adba63f4f

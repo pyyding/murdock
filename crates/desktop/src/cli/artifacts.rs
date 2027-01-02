@@ -83,18 +83,19 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                 Some(c) => Some(s.git()?.rev_parse(c)?),
                 None => pr.source_commit.clone(),
             };
-            let with = || -> Result<String> {
-                let text =
-                    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+            let text =
+                std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+            let with = || {
                 let hash = &murdock_core::remote::hash(&text)[..12];
-                Ok(format!("  with {}: {} lines, {hash}", path.display(), text.lines().count()))
+                format!("  with {}: {} lines, {hash}", path.display(), text.lines().count())
             };
+            artifacts::pictures_are_here(&text, artifacts::Kind::of(path), path.parent().unwrap_or(path))?;
             let over = artifacts::replaced(forge, pr.id, &name)?;
             if over.is_none() && args.on("--dry-run") {
                 artifacts::named_well(&name)?;
                 let at =
                     commit.as_deref().map(|c| format!(" at {}", artifacts::short(c))).unwrap_or_default();
-                println!("put on #{}: artifact `{name}`{at}\n{}", pr.id, with()?);
+                println!("put on #{}: artifact `{name}`{at}\n{}", pr.id, with());
                 println!("dry run: nothing was changed");
                 return Ok(());
             }
@@ -124,7 +125,7 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
                         plan.say(format!("a page an earlier version left is deleted from {file}"));
                     }
                 }
-                plan.say(with()?);
+                plan.say(with());
                 if !plan.ask(args, "Replace it?")? {
                     return Ok(());
                 }

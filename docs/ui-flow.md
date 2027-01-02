@@ -175,7 +175,9 @@ A branch is in exactly one state, with at most one primary action. Core decides
   and every push from here takes it along (`review::words`). **Send now** sends it before them.
 - It never goes over what somebody else wrote on the host since. Then both stay, and the person picks.
 - Leaving the title's field sends nothing.
-- A picture is uploaded when its comment is sent, before it. If it cannot be, nothing is sent.
+- A picture is uploaded when its comment is sent, before it. If it cannot be, nothing is sent. It is found by its
+  name in the store, also after the clone moved. No text goes to the host with the path of a kept file: the last look is
+  in `forge/cache.rs`. A path in code or plain words is the person's own.
 - Only my own comments open for writing. A title and a description do on any open pull request, unless the host has said
   that I may not (`review::words::editable`). Where it has not said, it decides as they are written.
 - On a teammate's branch new words wait only for commits on top of theirs, never for an older copy of it here.

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use super::attachments::{FileKind, Store};
+use super::attachments::{FileKind, StaysHere, Store, kept_in};
 use crate::forge::Forge;
 use crate::git::Git;
 
@@ -389,8 +389,9 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
         Have(KeptFile),
         File(PathBuf),
     }
+    let here = store.shown(text);
     let mut found = Vec::new();
-    for (_, _, name) in &names {
+    for (at, _, name) in &names {
         found.push(match name {
             Named::Kept(n) => {
                 let a = n.checked_sub(1).and_then(|i| snapshot.get(i)).with_context(|| {
@@ -404,12 +405,13 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
                 Found::Have(a.clone())
             }
             Named::Stored(p) => {
+                let file = here.iter().find(|(r, _)| r == at).map_or(Path::new(p), |(_, file)| file);
                 anyhow::ensure!(
-                    store.holds_top(Path::new(p)),
+                    store.holds_top(file),
                     "the description names file://{p}, which is no branch's artifact in the store; \
                      name the file by its path instead"
                 );
-                Found::File(PathBuf::from(p))
+                Found::File(file.to_path_buf())
             }
             Named::File(f) => {
                 let raw = Path::new(f);
@@ -595,9 +597,14 @@ pub fn send_local(
 }
 
 /// A review comment's pictures, pasted into it and kept in the store or a private review's folder,
-/// sent up and their addresses swapped for the host's. A description takes `send_local`.
+/// sent up and their addresses swapped for the host's; one that is not here any more stops it ([`StaysHere`]). A
+/// description takes `send_local`.
 pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result<String> {
-    let shown = Store::new(git.git_common_dir()).shown(text);
+    let store = Store::new(git.git_common_dir());
+    if let Some(gone) = kept_in(text).iter().find(|k| store.here(k).is_none()) {
+        return Err(StaysHere::of(gone).into());
+    }
+    let shown = store.shown(text);
     let mut urls: Vec<(String, String)> = Vec::new();
     for (_, file) in &shown {
         let stored = file.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
@@ -640,10 +647,14 @@ pub fn record_sent(git: &Git, branch: &str, pr: u64, sent: &[SentFile]) -> Resul
 }
 
 /// Why a description cannot go to this host, before anything is sent: it shows a stored file that
-/// is no artifact of `branch`, or files the host takes none of from here.
+/// is no artifact of `branch` or is not here any more, or files the host takes none of from here.
 pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> Result<Option<String>> {
     if let Some(p) = foreign_media(git, branch, text)? {
         return Ok(Some(format!("the description shows {}, which is no artifact of {branch}", p.display())));
+    }
+    let store = Store::new(git.git_common_dir());
+    if let Some(gone) = kept_in(text).iter().find(|k| store.here(k).is_none()) {
+        return Ok(Some(StaysHere::of(gone).to_string()));
     }
     let shown = local_media(git, branch, text)?;
     if !shown.is_empty() {

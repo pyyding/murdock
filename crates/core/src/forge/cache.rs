@@ -15,6 +15,7 @@ use crate::brand::CLI;
 use crate::config::RepoRef;
 use crate::git::journal::{self, Told};
 use crate::git::same_commit;
+use crate::review::attachments::{StaysHere, kept_in, kept_in_page};
 
 use super::kept::{self, Rows, Shelf};
 use super::page;
@@ -1041,6 +1042,11 @@ impl Cached {
     }
 }
 
+/// The last look at a text before the host is called: no address of a file kept on this computer goes out.
+fn stays_out(text: &str) -> Result<()> {
+    StaysHere::none(&kept_in(text))
+}
+
 fn said(what: impl Into<String>, by_hand: impl Into<String>) -> Option<Told> {
     Some(Told { what: what.into(), by_hand: by_hand.into() })
 }
@@ -1662,6 +1668,7 @@ impl Forge for Cached {
     }
 
     fn comment(&self, posting: Posting, id: u64, body: &str, on: &CommentOn) -> Result<Comment> {
+        stays_out(body)?;
         let says =
             |_: Option<&Comment>| said(format!("commented on #{id}"), "delete the comment on its page");
         let write = |f: &dyn Forge, body: &str| f.comment(posting, id, body, on);
@@ -1673,6 +1680,7 @@ impl Forge for Cached {
     }
 
     fn open_pr(&self, req: &CreatePr, ids: &[&str]) -> Result<Asked> {
+        stays_out(&req.description)?;
         let asked = self.opened_with_charts(req, |req| {
             let now = self.now();
             let as_of = super::AsOf::asked();
@@ -1704,9 +1712,10 @@ impl Forge for Cached {
         landed: &mut dyn FnMut(super::Landed) -> Result<()>,
     ) -> Result<()> {
         let summary = review.summary.unwrap_or_default();
-        let bodies = review.comments.iter().map(|c| c.body.as_str()).chain([summary]);
+        let mut bodies = review.comments.iter().map(|c| c.body.as_str()).chain([summary]);
+        bodies.clone().try_for_each(stays_out)?;
         let charted = |t: &str| !charts::found(t).is_empty() || !charts::names(t).is_empty();
-        if self.inner.kind().draws_charts() || !bodies.into_iter().any(charted) {
+        if self.inner.kind().draws_charts() || !bodies.any(charted) {
             return self.write(Action::Comment, Changes::Pr(id), |f| f.submit_review(id, review, landed));
         }
         let out = |text: &str| -> Result<String> { Ok(self.taken_out(id, text, "")?.0.into_owned()) };
@@ -1762,6 +1771,7 @@ impl Forge for Cached {
     }
 
     fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
+        stays_out(why.unwrap_or_default())?;
         let says = |_: Option<&PullRequest>| {
             said(
                 format!("declined #{id}"),
@@ -1955,6 +1965,7 @@ impl Forge for Cached {
     }
 
     fn update_pr_text(&self, id: u64, title: Option<&str>, description: Option<&str>) -> Result<PullRequest> {
+        stays_out(description.unwrap_or_default())?;
         let says = |_: Option<&PullRequest>| {
             said(format!("changed the text of #{id}"), "write it as it was on its page")
         };
@@ -2007,6 +2018,10 @@ impl Forge for Cached {
     }
 
     fn put_artifact(&self, id: u64, a: &super::artifacts::NewArtifact) -> Result<super::artifacts::Artifact> {
+        match a.kind {
+            super::artifacts::Kind::Html => StaysHere::none(&kept_in_page(&a.body))?,
+            super::artifacts::Kind::Markdown => stays_out(&a.body)?,
+        }
         self.write(Action::Comment, Changes::Pr(id), |f| f.put_artifact(id, a))
     }
 
@@ -2015,6 +2030,7 @@ impl Forge for Cached {
     }
 
     fn update_comment(&self, id: u64, comment: u64, body: &str) -> Result<Comment> {
+        stays_out(body)?;
         let before = self.comment_before(id, comment)?;
         self.with_charts(
             id,

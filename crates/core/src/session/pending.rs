@@ -384,10 +384,11 @@ impl Session {
         rewrite_comment(self.forge.as_ref(), id, comment, Was::Read(was), &body)
     }
 
-    fn with_pictures_up(&self, text: &str) -> Result<String> {
-        match text.contains("](file://") {
-            true => kept_files::send_comment_pictures(&self.review_git()?, self.forge.as_ref(), text),
-            false => Ok(text.into()),
+    /// `text` with each picture that is kept here sent up, and its address the host's.
+    pub fn with_pictures_up(&self, text: &str) -> Result<String> {
+        match crate::review::attachments::kept_in(text).is_empty() {
+            true => Ok(text.into()),
+            false => kept_files::send_comment_pictures(&self.review_git()?, self.forge.as_ref(), text),
         }
     }
 

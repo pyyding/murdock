@@ -90,6 +90,7 @@ impl ErrorKind {
                 || c.is::<murdock_http::ActionRefused>()
                 || c.is::<Moved>()
                 || c.is::<Unsupported>()
+                || c.is::<crate::review::attachments::StaysHere>()
                 || c.is::<expiry::Expired>()
                 || c.is::<expiry::Limited>()
                 || c.is::<murdock_bitbucket::RateLimited>()
