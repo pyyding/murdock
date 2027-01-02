@@ -1,0 +1,44 @@
+---
+import { offered, released } from '../../lib/releases';
+
+const links = released ? offered.map(({ name, to }) => ({ label: 'Download for ' + name, to })) : [{ label: 'Read the docs', to: '/docs' }];
+---
+<div class:list={['actions', { released }]}>
+  {links.map(({ label, to }) => (
+    <a href={to}>{label}
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d={released ? 'M10 2v14m-6-6 6 6 6-6' : 'M2 10h15m-6-6 6 6-6 6'} />
+      </svg>
+    </a>
+  ))}
+  {released && <a class="docs" href="/docs">Read the docs</a>}
+</div>
+<style>
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.2em;
+    min-height: 50px;
+    padding: 0 24px;
+    font-weight: 600;
+    color: #09131d;
+    font-size: 16px;
+    letter-spacing: -.025em;
+    background: #e6f4ff;
+    border-radius: 999px;
+    text-decoration: none;
+  }
+  .released { width: 100%; }
+  .released a { width: min(19em, 100%); justify-content: space-between; }
+  .released .docs { width: 10em; justify-content: center; }
+  a:hover { background: white; }
+  a.docs { color: white; background: #050b134d; text-shadow: 0 1px 3px #000; text-decoration: underline; text-underline-offset: .3em; }
+  a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+  a:active { background: #afdaf7; }
+  @media (prefers-reduced-motion: no-preference) {
+    a, svg { transition: background-color .18s, transform .18s; }
+    a:hover svg { transform: translateX(3px); }
+  }
+</style>

@@ -1,12 +1,14 @@
-sha256-+a9sNV7EJ5rtHQ9jnG1uKtjz88rKbdenKLfFm7DzGL8=  index.html
-sha256-AjqvrHZYxJ4WfEVLkW7r8KlHhLV4+0ovuCwlaq0RgHw=  index.html
 sha256-AnRsxSn4j4UydXINyxwrahiwx6krc/roLKJzjmRQC80=  pagefind/pagefind.js
 sha256-B5jEpfNLOG5JJxwfEfeuaVzA3xSOjoDoh7Q0thWmZto=  changelog.html
+sha256-ESmBwAhxrPbbKkMWiUvs2ObqUzfWF7eX6X3Hutxa5OY=  index.html
+sha256-G0Of40hiup48BAiLL6ypB3DNokwg1WGOg1W9717Gj3M=  index.html
 sha256-GnJ+rKbWzOZubYMfmYd+2l1LVqA5Fh2l55SlpTg0K04=  open.html
 sha256-MCgA3VnJiQMWgJyEgVJpn5MBfdW3qV1QnwurptMiDD0=  changelog.html
+sha256-XcJ9UlYAW6oauMRI6fLa2+sLTojJqaHVdLb18kbv0KM=  index.html
 sha256-bPcus0GaIukIa97lvo6bDwk7vJoVzg6qhGxfq9pWvsE=  404.html
 sha256-c/IH7IaaPhJZcOou/EVZ92rmQTWRt/8aPc2KIHy6+QQ=  index.html
 sha256-eBFeNlHxHSnwOh8+sndqeQHCJTK9+iO3rnPGk8CGe9o=  pagefind/pagefind-worker.js
 sha256-fIWbQ4sLDKFm+EGjcslhvEtTp/Ng33yHySrJaTeaT1I=  docs.html
-sha256-t9b+X5F0Ft1njad4RgsYnqXPld7eIJKSRHcDAFHymms=  index.html
+sha256-lflK8DyDtxr/Yb5Q1aI8j0kknRMemthQmYFTsnzyRS4=  demo/rope-speed.html
 sha256-wMQS+6Vipme4HkH1wvCqe86538ZVX4U6s9m4CpyJTY4=  changelog.html
+sha256-wUH6B8/E59AQ6XG4KPR9RrD5zcRKzgzkY4Tt1xOa7mc=  demo/rope-speed.html

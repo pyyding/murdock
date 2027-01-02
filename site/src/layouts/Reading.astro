@@ -1,6 +1,7 @@
 ---
 import '../styles/reading.css';
 import { site } from '../../site.config';
+import GithubLink from '../components/GithubLink.astro';
 import Logo from '../components/Logo.astro';
 import Search from '../components/Search.astro';
 import Theme from '../components/Theme.astro';
@@ -29,9 +30,9 @@ const here = Astro.url.pathname;
     <a href="/" class="logo" aria-label={`${site.name}, home`}><Logo /></a>
     <nav class="tabs" aria-label="Site">
       {tabs.map(({ to, name }) => <a href={to} aria-current={here.startsWith(to) ? 'true' : undefined}>{name}</a>)}
-      {site.github && <a href={site.github}>GitHub</a>}
     </nav>
     <div class="find"><Search /></div>
+    <div class="source"><GithubLink /></div>
     <div class="switch"><ThemeSwitch name="theme" /></div>
     <details class="menu">
       <summary>
@@ -41,7 +42,6 @@ const here = Astro.url.pathname;
       <div class="panel">
         <div class="tree"><Tree /></div>
         <div class="foot">
-          {site.github && <a href={site.github}>GitHub</a>}
           <span>Theme</span>
           <ThemeSwitch name="menu-theme" />
         </div>
@@ -99,6 +99,13 @@ const here = Astro.url.pathname;
     flex: 1;
     justify-content: flex-end;
   }
+  .source {
+    margin-inline: -14px;
+    color: var(--soft);
+  }
+  .source:hover {
+    color: var(--ink);
+  }
   .skip {
     position: absolute;
     z-index: 3;
@@ -128,6 +135,9 @@ const here = Astro.url.pathname;
     }
   }
   @media (max-width: 760px) {
+    .source {
+      margin-inline: -5px;
+    }
     .tabs,
     .switch,
     .pages {

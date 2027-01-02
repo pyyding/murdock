@@ -35,7 +35,7 @@ for (const list of ['sitemap.xml', 'llms.txt', 'llms-full.txt']) {
 }
 const cards = new Set<string>();
 for (const [file, html] of pages) {
-  if (file === '404.html') continue;
+  if (file === '404.html' || file.startsWith('demo/')) continue;
   const meta = new Map([...html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)"/g)].map(([, key, value]) => [key, value]));
   const image = meta.get('og:image');
   if (!image || !URL.canParse(image) || !image.startsWith('https://') || image !== meta.get('twitter:image')) {

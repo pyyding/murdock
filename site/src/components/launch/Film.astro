@@ -1,0 +1,134 @@
+---
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  poster: ImageMetadata;
+  src: string;
+  alt: string;
+  name: string;
+  captions?: [number, string][];
+}
+const { poster, src, alt, name, captions = [] } = Astro.props;
+const first = !captions.length;
+---
+<figure class="film">
+  <div class="frame">
+    <img src={poster.src} width={poster.width} height={poster.height} alt={alt}
+      loading={first ? 'eager' : 'lazy'} fetchpriority={first ? 'high' : 'auto'} />
+    <video hidden muted playsinline loop preload="none" data-src={src} aria-hidden="true"></video>
+  </div>
+  <figcaption>
+    <slot />
+    {captions.map(([at, text], i) => <span data-at={at} hidden={i !== 0}>{text}</span>)}
+    <button hidden type="button" aria-label={'Play ' + name} data-name={name}>
+      <svg viewBox="0 0 36 36" width="36" height="36" fill="currentColor" aria-hidden="true">
+        <circle cx="18" cy="18" r="16" stroke="currentColor" opacity=".3" fill="none" />
+        <circle class="progress" cx="18" cy="18" r="16" pathLength="1" stroke="currentColor" stroke-width="2"
+          stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 18 18)" fill="none" />
+        <path class="pause" d="M13 12h3v12h-3zm7 0h3v12h-3z" />
+        <path class="play" d="M14 11l11 7-11 7z" />
+      </svg>
+    </button>
+  </figcaption>
+</figure>
+
+<script>
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const films = [...document.querySelectorAll<HTMLElement>('.film')].map((film) => {
+    const video = film.querySelector('video')!;
+    const button = film.querySelector('button')!;
+    const ring = button.querySelector('.progress')!;
+    const captions = [...film.querySelectorAll<HTMLElement>('[data-at]')];
+    const steps = [...film.parentElement!.querySelectorAll<HTMLElement>('[data-step]')];
+    const update = () => {
+      button.hidden = !!video.error;
+      button.classList.toggle('paused', video.paused);
+      button.ariaLabel = (video.paused ? 'Play ' : 'Pause ') + button.dataset.name;
+      ring.setAttribute('stroke-dashoffset', String(1 - (video.currentTime / video.duration || 0)));
+      const active = video.hidden ? captions[0] : captions.findLast(c => video.currentTime >= Number(c.dataset.at));
+      const step = !video.hidden && steps.findLast(p => video.currentTime >= Number(p.dataset.step));
+      for (const p of steps) p.classList.toggle('active', p === step);
+      for (const caption of captions) caption.hidden = caption !== active;
+    };
+    return { film, video, button, update, seen: 0, stopped: false };
+  });
+  type Film = (typeof films)[number];
+
+  function choose(pressed?: Film) {
+    const visible = films.filter(f => f.seen >= .5);
+    const on = pressed ?? (still.matches
+      ? visible.find(f => !f.video.paused)
+      : visible.toSorted((a, b) => b.seen - a.seen)[0]);
+    for (const f of films) {
+      if (f !== on || f.stopped) f.video.pause();
+      else if (f.video.paused) {
+        f.video.loop = !still.matches;
+        f.video.src ||= f.video.dataset.src!;
+        f.video.play().catch(f.update);
+      }
+
+      f.update();
+    }
+  }
+
+  const watch = new IntersectionObserver(entries => {
+    for (const e of entries) films.find(f => f.film === e.target)!.seen = e.intersectionRatio;
+    choose();
+  }, { threshold: [.25, .5, .65, .8, .95, 1] });
+
+  for (const f of films) {
+    f.video.addEventListener('playing', () => { f.video.hidden = false; f.update(); });
+    f.video.addEventListener('pause', f.update);
+    f.video.addEventListener('ended', f.update);
+    f.video.addEventListener('timeupdate', f.update);
+    f.video.addEventListener('error', () => { f.video.hidden = true; f.update(); });
+    f.button.addEventListener('click', () => { f.stopped = !f.video.paused; choose(f); });
+  }
+  still.addEventListener('change', () => {
+    if (still.matches) {
+      for (const { video } of films) {
+        video.pause();
+        video.hidden = true;
+        video.currentTime = 0;
+      }
+    }
+    choose();
+  });
+  const start = () => films.forEach(f => watch.observe(f.film));
+  if (document.readyState === 'complete') start();
+  else addEventListener('load', start, { once: true });
+</script>
+
+<style>
+  figure { margin: 0; min-width: 0; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; }
+  figcaption {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-right: 44px;
+    min-height: 52px;
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.35;
+    color: var(--sub);
+  }
+  button {
+    position: absolute;
+    right: -4px;
+    padding: 4px;
+    color: var(--sub);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  figcaption span { text-wrap: pretty; }
+  button:hover { color: white; }
+  button:active { color: var(--ice); }
+  .play, .paused .pause { display: none; }
+  .paused .play { display: block; }
+  @media (max-width: 760px) {
+    figcaption { font-size: 14px; margin-top: 0; min-height: 48px; }
+  }
+</style>

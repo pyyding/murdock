@@ -1,118 +1,317 @@
 ---
-import { Font } from 'astro:assets';
 import { site } from '../../site.config';
 import Base from '../layouts/Base.astro';
-import { released } from '../lib/releases';
-import Dog from './launch/Dog.astro';
-import Get from './launch/Get.astro';
-import PhoneDemo from './launch/PhoneDemo.astro';
-import Poster from './launch/Poster.astro';
-import StackDemo from './launch/StackDemo.astro';
+import GithubLink from './GithubLink.astro';
 import Logo from './Logo.astro';
-import '../styles/launch.css';
+import App from './launch/App.astro';
+import Buttons from './launch/Buttons.astro';
+import Film from './launch/Film.astro';
+import face from '@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2?inline';
+import mountain from './launch/takes/alpine.avif';
+import share from './launch/takes/share.png';
+import stack from './launch/takes/shop.avif';
+import stackFilm from './launch/takes/stack.mp4';
+import booking from './launch/takes/booking.avif';
+import bookingFilm from './launch/takes/booking.mp4';
+import code from './launch/takes/code.avif';
 
-const tabs = [
-  ['intro', 'Intro'],
-  ['stacks', 'Stacks'],
-  ['iphone', 'iPhone'],
-];
+const title = `${site.name} makes Bitbucket nice`;
 ---
-
-<Base description={`${site.name} is an open-source PR workbench for Bitbucket Cloud, GitHub and GitLab. Stack pull requests, review them and approve from your iPhone.`} theme={{ light: '#f7f3e7' }}>
-  <Font cssVariable="--font-poster" preload slot="head" />
-  <header>
-    <a href="/" aria-label={`${site.name}, home`}><Logo /></a>
-    <nav aria-label="Site">
-      {site.github && <a href={site.github}>View source <span aria-hidden="true">↗</span></a>}
-      <a href="/docs">Docs</a>
-      <a href="/changelog">Changelog</a>
-      {released && <a href="#get">Download <span aria-hidden="true">↓</span></a>}
-    </nav>
-  </header>
-
+<Base
+  title={title}
+  description="A desktop app for stacked pull requests on Bitbucket. Your agent can leave its test on the PR for you to try. Free and open source for macOS and Linux."
+  image={share.src}
+  imageAlt={`${title}. A pull request in the app, before a mountain with a chairlift at night`}
+  theme={{ dark: '#030a13' }}
+  withoutTextFont
+>
+  <style slot="head" is:inline set:html={`
+    @font-face { font-family: 'Space Grotesk'; src: url(${face}) format('woff2'); font-weight: 300 700; font-display: block; }
+    @font-face { font-family: 'Space Grotesk room'; src: local('Arial'), local('Liberation Sans'); size-adjust: 107%; }
+  `} />
   <main>
-    <Poster id="intro" first kicker={`${site.name} · An open-source PR workbench`} colors={{ bg: '#f7f3e7', red: '#f44825' }}>
-      <Fragment slot="title">Good news,<br />Bitbucket<em>.</em></Fragment>
-      Stack PRs on Bitbucket Cloud. Read every comment and build beside the diff. Approve a PR from your iPhone.
-      <Fragment slot="actions">
-        <div class="for-computers" id="get"><Get /></div>
-        <div class="pills for-phones">
-          <button type="button" class="pill full" data-share>Send to my computer</button>
-          <a class="pill" href="/docs">Read the docs</a>
+    <div class="top">
+      <div class="scene" aria-hidden="true">
+        <img src={mountain.src} width={mountain.width} height={mountain.height} alt="" />
+        <canvas width="1350" height="1500"></canvas>
+      </div>
+      <header>
+        <div class="brand"><Logo /></div>
+        <nav aria-label="Site"><a href="/docs">Docs</a><GithubLink /></nav>
+      </header>
+      <div class="intro">
+        <h1>{site.name} makes <br />Bitbucket nice.</h1>
+        <p>A desktop app for stacked pull requests. <br />Your agent can leave its test on the PR for you to try.</p>
+        <div class="ways"><Buttons /></div>
+      </div>
+      <App />
+    </div>
+
+    <section class="stacks" aria-labelledby="stacks">
+      <div class="wrap">
+        <h2 id="stacks">Stacked pull requests <span>on Bitbucket</span></h2>
+        <div class="story">
+          <Film src={stackFilm} poster={stack} name="stack demo"
+            alt="Card schema, Payments API and Checkout form. Payments API needs a restack after a change to Card schema."
+            captions={[[0, 'Payments API needs a restack after the fix to Card schema.'], [3.8, 'Rebase and push Payments API and Checkout form.'], [5.8, 'Restacked and pushed #285 and #286.'], [9.6, 'Merge all three PRs, schema first.'], [12.6, 'Merged #284, #285 and #286 into main.']]} />
+          <div class="steps">
+            <p data-step="0"><strong>Don’t wait for the review.</strong> Start the next PR while the first is still open. Each shows only its own changes.</p>
+            <p data-step="2.6"><strong>Fix the first, restack the rest.</strong> Push your fix, then press Restack on the next PR. {site.name} rebases and pushes the PRs on top.</p>
+            <p data-step="8.3"><strong>Merge one or the whole stack.</strong> See what will land before you say yes.</p>
+            <p data-step="12.6"><strong>Your team can stay on Bitbucket.</strong> They review each PR there as usual.</p>
+          </div>
         </div>
-        <a class="cue" href="#stacks">See how it works <span aria-hidden="true">↓</span></a>
-      </Fragment>
-      <a slot="aside" href="/docs">(Works with GitHub and GitLab too.)</a>
-      <Dog slot="picture" />
-    </Poster>
+        <nav class="guides" aria-label="Stack guides">
+          <a class="learn" href="/docs/bitbucket/stacked-pull-requests">Your first stack</a>
+          <a class="learn" href="/docs/bitbucket/merge-a-stack">How stacks merge</a>
+          <a class="learn" href="/docs/bitbucket/graphite-alternative" aria-label={`Compare tools: Graphite, git-spice and ${site.name}`}>Compare tools</a>
+        </nav>
+      </div>
+    </section>
 
-    <Poster id="stacks" kicker="Stacked PRs · Bitbucket Cloud" colors={{ bg: '#ffd8ad', red: '#cf3716' }} more={{ doc: 'bitbucket/stacked-pull-requests', text: 'Stacks on Bitbucket' }}>
-      <Fragment slot="title">Three PRs<em>.</em><br />One stack<em>.</em></Fragment>
-      The checkout form needs the API. The API needs the schema. Change the schema and {site.name} can rebase both PRs above it.
-      <Fragment slot="aside">Your teammates review each PR in Bitbucket, as they do now.</Fragment>
-      <StackDemo slot="picture" />
-    </Poster>
+    <section class="artifacts" aria-labelledby="demos">
+      <div class="wrap">
+        <div class="lead">
+          <h2 id="demos">Artifacts, inline on a Bitbucket pull request</h2>
+          <div class="copy">
+            <p>Open a PR in {site.name} to see screenshots, watch recordings and try out pages right there. GitHub now has artifacts on pull requests. {site.name} brings them to Bitbucket.</p>
+            <p>Your agent can add them. {site.name} has no AI of its own.</p>
+          </div>
+        </div>
+        <Film src={bookingFilm} poster={booking} name="booking demo"
+          alt="Keep dates across months. A booking calendar on the PR shows a five-night stay, with before and after screenshots and a recording."
+          captions={[[0, 'May 30 to June 4. All five nights count.'], [1.9, 'Pick a check-in date in May.'], [3.3, 'Check out in June.'], [4.6, 'Before the fix, the two nights in May were lost.']]} />
+        <div class="storage">
+          <p>Files go to the repository’s Downloads or a place you choose.</p>
+          <a class="learn" href="/docs/bitbucket/images-in-pull-requests">Put a picture on a PR</a>
+        </div>
+      </div>
+    </section>
 
-    <Poster id="iphone" kicker="Bitbucket Cloud · iPhone" colors={{ bg: '#d6d1ff', red: '#533bf3', burst: '#a89bff' }} more={{ doc: 'bitbucket/iphone', text: 'Bitbucket on an iPhone' }}>
-      <Fragment slot="title">Away from<br />your desk<em>?</em></Fragment>
-      Your teammate pushed a fix. See what changed since you last looked, read the diff and approve or merge from your iPhone.
-      <Fragment slot="aside">Your computer has to be on. Both devices need Tailscale.</Fragment>
-      <PhoneDemo slot="picture" />
-    </Poster>
+    <section class="reading" aria-labelledby="read">
+      <div class="wrap">
+        <div class="lead">
+          <h2 id="read">Read code without opening your IDE</h2>
+          <div class="copy">
+            <p>Cmd+click a name in the diff to see where it’s declared, even in a file the PR didn’t touch. The Files tab has the rest of the repository, with colours for 278 languages.</p>
+            <p>Read a teammate’s PR this way, or your own. Turn your branch into a local PR and it stays on your computer until you push.</p>
+            <p>{site.name} is for reading code. Write it where you like.</p>
+          </div>
+        </div>
+        <div class="example">
+          <div class="frame"><img src={code.src} width={code.width} height={code.height} loading="lazy"
+            alt="Pull request #87, Charge weekend nights at the weekend rate, in the code view. A click on rateFor in the diff of quote.ts opens a card with its declaration in src/rates/rate.ts and its four uses." /></div>
+          <p>Here, <code>rateFor</code> in <code>quote.ts</code> is declared in <code>rate.ts</code>.</p>
+          <div class="storage">
+            <p>Following a name needs a local clone. For names the PR adds in other files, check out the PR or turn on exact Cmd+click. On Linux, use Ctrl+click.</p>
+            <a class="learn" href="/docs/review#jump-to-a-declaration">How to read a PR in {site.name}</a>
+          </div>
+        </div>
+        <div class="more">
+          <div>
+            <h3>More than one workspace?</h3>
+            <p>Bitbucket’s lists show one at a time. {site.name} puts open PRs from every repository you pick in one list.</p>
+            <a class="learn" href="/docs/bitbucket/all-pull-requests">How the list works</a>
+          </div>
+          <div>
+            <h3>Over 200 files?</h3>
+            <p>Bitbucket loads them one at a time. {site.name} shows the whole diff.</p>
+            <a class="learn" href="/docs/bitbucket/large-pull-requests">Large pull requests</a>
+          </div>
+          <div>
+            <h3>Prefer a terminal?</h3>
+            <p>You and your agent can stack, review and merge with the <code>{site.cli}</code> command.</p>
+            <a class="learn" href="/docs/bitbucket/cli">Command line</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="end" aria-labelledby="get">
+      <div class="scene" aria-hidden="true">
+        <img src={mountain.src} width={mountain.width} height={mountain.height} alt="" loading="lazy" />
+        <canvas width="1350" height="1500"></canvas>
+      </div>
+      <div class="wrap">
+        <h2 id="get">Free and open source</h2>
+        <p>macOS and Linux. Bitbucket Cloud, GitHub and GitLab. MIT licence.</p>
+        <Buttons />
+      </div>
+    </section>
   </main>
-
-  <footer>
-    <span class="number" aria-hidden="true">01 / 03</span>
-    <nav aria-label="On this page">
-      {tabs.map(([id, name], i) => <a href={`#${id}`} aria-current={i === 0 ? 'true' : undefined}>{name}</a>)}
-    </nav>
-    <span class="systems">macOS + Linux · Desktop + CLI</span>
-    <button type="button" aria-label="Previous poster" data-move="-1">↑</button><button type="button" aria-label="Next poster" data-move="1">↓</button>
+  <footer class="wrap">
+    <nav aria-label="More"><a href="/docs">Docs</a><a href="/changelog">Changelog</a><GithubLink words="Source on GitHub" /></nav>
+    <small>{site.name} is an independent app, not made by or affiliated with Atlassian.</small>
   </footer>
 </Base>
 
 <script>
-  const posters = [...document.querySelectorAll<HTMLElement>('.poster')];
-  const tabs = [...document.querySelectorAll<HTMLAnchorElement>('footer a')];
-  const number = document.querySelector('.number')!;
-  const theme = document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
-  let current = 0;
-
-  const watch = new IntersectionObserver(
-    (entries) => {
-      const on = entries.find((e) => e.isIntersecting)?.target as HTMLElement | undefined;
-      if (!on) return;
-      current = posters.indexOf(on);
-      theme.content = on.dataset.bg!;
-      document.body.style.setProperty('--bg', on.dataset.bg!);
-      number.textContent = `0${current + 1} / 0${posters.length}`;
-      tabs.forEach((tab, i) => (i === current ? tab.setAttribute('aria-current', 'true') : tab.removeAttribute('aria-current')));
-    },
-    { rootMargin: '-50% 0px -50% 0px' },
-  );
-  posters.forEach((poster) => watch.observe(poster));
-
-  const move = (by: number) => posters[(current + by + posters.length) % posters.length]!.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' });
-  for (const button of document.querySelectorAll<HTMLElement>('[data-move]')) button.addEventListener('click', () => move(Number(button.dataset.move)));
-  addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === 'ArrowRight') move(1);
-    if (event.key === 'ArrowLeft') move(-1);
-  });
-
-  if (!still.matches)
-    addEventListener('pointermove', (event) => {
-      if (event.pointerType !== 'mouse') return;
-      document.body.style.setProperty('--x', `${(event.clientX / innerWidth - 0.5) * 24}px`);
-      document.body.style.setProperty('--y', `${(event.clientY / innerHeight - 0.5) * 24}px`);
-    });
-
-  const share = document.querySelector<HTMLElement>('[data-share]')!;
-  share.addEventListener('click', async () => {
-    const link = { title: document.title, url: location.origin };
-    if (navigator.share) return navigator.share(link).catch(() => {}); // Closing the sheet is not a failure.
-    await navigator.clipboard.writeText(link.url);
-    share.textContent = 'Link copied';
-  });
+  import { drive } from './launch/lift';
+  for (const canvas of document.querySelectorAll<HTMLCanvasElement>('.scene canvas')) drive(canvas);
 </script>
+
+<style>
+  :global(body) {
+    --ink: #f3f8ff;
+    --bg: #050b13;
+    --sub: #b6cadd;
+    --ice: #9cdaff;
+    --font-text: 'Space Grotesk', 'Space Grotesk room', sans-serif;
+    --gutter: clamp(32px, 6.25vw, 128px);
+    --gap: 24px;
+    --pad: clamp(77px, 7.9vw, 144px);
+    --step: min(4vw, 64px);
+    --rule: 1px solid #c1e2ff30;
+    letter-spacing: -.025em;
+    font-size: clamp(18px, 1.4vw, 24px);
+    line-height: 1.48;
+    font-weight: 420;
+  }
+  .wrap { width: min(100% - var(--gutter) * 2, 1580px); margin-inline: auto; }
+  p, h1, h2, h3 { margin: 0; text-wrap: pretty; }
+  h1, h2, h3 { font-weight: 480; line-height: 1.03; letter-spacing: -.06em; text-wrap: balance; }
+  h1 { font-size: min(4.1vw, 78px); font-weight: 540; line-height: .98; letter-spacing: -.065em; }
+  h2 { font-size: min(4.5vw, 82px); }
+  h3 { font-size: min(3.55vw, 66px); }
+  p { color: var(--sub); }
+  strong { color: var(--ink); font-weight: 570; }
+  .brand { width: clamp(125px, 9vw, 160px); }
+  header, footer, nav { display: flex; align-items: center; justify-content: space-between; }
+  nav { gap: 24px; font-size: 16px; font-weight: 510; }
+  nav a, nav :global(.github) { color: #d7e6f4; line-height: 44px; text-decoration: none; }
+  a:hover, nav :global(.github:hover) { color: white; }
+  a:active, nav :global(.github:active) { color: var(--ice); }
+  header { height: clamp(66px, 5vw, 90px); }
+  header nav { margin-right: -12px; gap: 18px; }
+  header nav a { min-width: 44px; text-align: center; }
+  .top { position: relative; isolation: isolate; overflow: clip; --edge: max(4.5vw, (100vw - 1755px) / 2); padding-inline: var(--edge); }
+  .scene { position: absolute; z-index: -1; inset: 0 0 auto; aspect-ratio: 8 / 5; mask-image: linear-gradient(black 84%, transparent); }
+  .scene img { width: 100%; height: 100%; }
+  .scene canvas { position: absolute; top: 0; left: 43.75%; width: 56.25%; height: 100%; }
+  .intro { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 44px; padding-block: min(.65vw, 12px) min(1.9vw, 36px); }
+  .intro h1 { width: 100%; }
+  .intro p, .end p { color: #e3f0ff; line-height: 1.36; }
+  .intro p { font-size: clamp(16px, 1.22vw, 23px); }
+  .top header { height: clamp(60px, 4.25vw, 80px); }
+  .top :global(.app) { width: min(100%, 82vw, 1500px); }
+  .end .wrap { display: grid; justify-items: center; text-align: center; gap: var(--gap); }
+  .end h2, .end p { width: 100%; }
+  .end p { max-width: 29em; font-size: 1.1em; text-wrap: balance; }
+  main :global(.frame) {
+    width: 100%;
+    aspect-ratio: 8 / 5;
+    position: relative;
+    border-radius: clamp(8px, 1vw, 16px);
+    overflow: hidden;
+    background: #020509;
+    box-shadow: 0 0 0 1px #b3dbff47, 0 4px 8px #03091328, 0 24px 56px -18px #0007138c;
+  }
+  main :global(.frame img) { width: 100%; height: auto; }
+  .stacks { padding-block: var(--pad); background: linear-gradient(#050b13, #10243d 40%, #081321); }
+  .stacks h2 { font-size: min(5.35vw, 96px); text-align: center; }
+  .stacks h2 span { color: var(--ice); }
+  .lead { display: grid; justify-content: space-between; align-items: center; }
+  .story { margin-block: var(--step); }
+  .story :global(figure) { width: min(81%, 1240px); margin-inline: auto; }
+  .steps, .copy, .example, .storage { display: grid; justify-items: start; gap: var(--gap); }
+  .steps { grid-template-columns: repeat(4, 1fr); gap: 3vw; margin-top: 32px; font-size: .9em; }
+  .steps strong { display: block; margin-bottom: 8px; }
+  .steps p { position: relative; }
+  .steps .active { color: var(--ink); }
+  .steps .active::before { content: ''; position: absolute; inset: .3em auto .3em -1em; width: 3px; border-radius: 2px; background: var(--ice); }
+  .guides { justify-content: center; gap: 48px; font-size: inherit; }
+  .learn { display: inline-flex; gap: .6em; align-items: center; color: var(--ice); font-size: max(.83em, 16px); font-weight: 550; text-decoration: none; }
+  .learn::after { content: '→' / ''; font-size: 1.3em; line-height: 1; }
+  .learn:hover { color: white; }
+  .learn:active { color: #bdd9ff; }
+  .artifacts {
+    --ice: #ffc9b1;
+    --sub: #e1d4e4;
+    padding-block: var(--pad);
+    background: radial-gradient(ellipse at 74% 60%, #472539, transparent 62%), linear-gradient(130deg, #17162a, #160e1e);
+    border-radius: 48px 48px 0 0;
+    box-shadow: 0 -48px #081321;
+  }
+  .lead { grid-template-columns: 46% 46%; margin-bottom: var(--step); }
+  .artifacts :global(figure), .storage { width: min(100%, 69vw, 1200px); margin-inline: auto; }
+  .storage { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  .storage p, .example p { font-size: max(.82em, 16px); }
+  .reading { padding-top: var(--pad); background: linear-gradient(160deg, #0c2229, var(--bg) 80%); --ice: #a6e5ec; }
+  .example { width: min(100%, 66vw, 1150px); margin-inline: auto; gap: 16px; }
+  .example .storage { width: 100%; margin-top: 0; gap: 48px; align-items: start; }
+  .example .storage p { max-width: 62ch; }
+  .example .learn { flex: none; }
+  .more {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 6%;
+    margin-top: var(--pad);
+    border-top: var(--rule);
+    padding-top: 56px;
+    font-size: .9em;
+  }
+  .more > div { display: flex; flex-direction: column; gap: 16px; align-items: start; }
+  .more .learn { margin-top: auto; }
+  .more h3 { font-size: 1.45em; letter-spacing: -.045em; }
+  code { font-size: .88em; color: var(--ink); }
+  .end { padding-block: var(--pad) min(24vw, 430px); position: relative; isolation: isolate; overflow: clip; }
+  .end .scene { inset: auto 0 0; width: 100%; mask-image: linear-gradient(transparent 24%, black 66%); }
+  .end h2 { font-size: min(6.4vw, 116px); }
+  .end p { max-width: 38ch; }
+  footer { padding-block: 24px; gap: 20px; }
+  small { font-size: 14px; color: var(--sub); }
+  @media (prefers-reduced-motion: no-preference) {
+    .learn::after, a, .steps p { transition: color .18s, transform .18s; }
+    .learn:hover::after { transform: translateX(4px); }
+  }
+  @media (max-width: 1200px) {
+    .steps { grid-template-columns: 1fr 1fr; gap: 24px 44px; font-size: 1em; }
+    .story :global(figure) { width: 100%; }
+    .artifacts :global(figure), .storage, .example { width: 100%; }
+    .end p { font-size: 1em; }
+    footer { flex-direction: column; text-align: center; }
+  }
+  @media (max-width: 980px) {
+    .lead, .storage, .example .storage { display: flex; flex-direction: column; align-items: stretch; gap: var(--gap); }
+    .story { margin: var(--step) 0; }
+    .steps { margin-top: var(--gap); }
+    .lead { margin-bottom: var(--step); }
+    .guides { justify-content: space-between; gap: 8px; }
+    .more { grid-template-columns: 1fr; gap: 48px; }
+  }
+  @media (max-width: 760px) {
+    :global(body) { --gutter: 16px; --gap: 18px; --pad: 72px; --step: 24px; font-size: 17px; }
+    .wrap { max-width: 560px; }
+    .top header { height: 64px; }
+    .brand { width: 114px; }
+    nav { font-size: 15px; }
+    h1 { font-size: 11.6vw; }
+    h2, .stacks h2, .end h2 { font-size: min(9.4vw, 52px); }
+    .top { display: flex; flex-direction: column; padding-inline: 16px; }
+    .intro { display: contents; }
+    .intro h1 { margin-top: 4vw; }
+    .intro p { margin-top: 3vw; font-size: 4.25vw; }
+    .intro p br { display: none; }
+    .ways { order: 1; margin-top: 34px; }
+    .top :global(.app) { width: 100%; margin-top: 106vw; }
+    .scene { inset: 53vw auto auto -107%; width: 207%; mask-image: linear-gradient(transparent, black 13%, black 89%, transparent); }
+    .stacks { padding-bottom: calc(var(--pad) / 2); }
+    .stacks h2 { text-align: left; }
+    .steps { grid-template-columns: 1fr; gap: var(--gap); }
+    .steps strong { display: inline; }
+    .steps .active::before { left: -10px; }
+    .guides .learn { font-size: min(3.65vw, 16px); text-decoration: underline; text-underline-offset: .25em; }
+    .guides .learn::after { display: none; }
+    .learn { font-size: 16px; }
+    .artifacts { border-radius: 24px 24px 0 0; box-shadow: 0 -24px #081321; padding-block: calc(var(--pad) / 2); }
+    .reading { padding-top: calc(var(--pad) / 2); }
+    .example, .more > div { gap: var(--gap); }
+    .storage { margin-top: var(--gap); }
+    .more { gap: 48px; padding-top: 0; border-top: 0; font-size: 1em; }
+    .end { padding-bottom: 176px; }
+    .end .scene { inset: auto 0 0; width: 100%; mask-image: linear-gradient(transparent 24%, black 66%); }
+    footer { gap: 14px; padding-block: 10px 32px; }
+    footer nav { width: 100%; gap: 6px; font-size: 14px; }
+    small { max-width: 36ch; font-size: 13px; }
+  }
+</style>

@@ -16,8 +16,6 @@ class OneIcon(unittest.TestCase):
         for out, draw in icons.DRAWINGS.items():
             with self.subTest(out):
                 self.assertEqual((icons.ROOT / out).read_text(), draw(), RUN)
-        page = (icons.ROOT / icons.LAUNCH).read_text()
-        self.assertEqual(page, icons.launch(page), RUN)
 
     def test_every_picture_was_drawn_from_the_current_drawing(self):
         self.assertEqual(json.loads(icons.DRAWN.read_text()), icons.drawn(), RUN)

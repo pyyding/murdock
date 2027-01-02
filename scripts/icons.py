@@ -15,7 +15,6 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOGO = ROOT / "crates/desktop/assets/logo"
-LAUNCH = "site/src/components/launch/Dog.astro"
 # What each picture was drawn from, so a test without the tools can name one that is not current.
 DRAWN = ROOT / "brand/drawn.json"
 BLACK, RED = 'fill="#0D0D0F"', 'fill="#FF3B1F"'
@@ -67,12 +66,6 @@ def tab():
 DRAWINGS = {"brand/svg/icon-red.svg": red, "brand/svg/dog.svg": dog, "brand/favicon/favicon.svg": tab}
 
 
-def launch(page):
-    """The website's page with the dog in it: an <img> could not be styled with the rest."""
-    inside = dog().split("\n", 1)[1].rsplit("</svg>", 1)[0]
-    return re.sub(r'(<div class="dog">\n  <svg[^>]*>\n).*?(</svg>)', lambda m: m[1] + inside + m[2], page, count=1, flags=re.S)
-
-
 def digest(path):
     return hashlib.sha256((ROOT / path).read_bytes()).hexdigest()[:16]
 
@@ -85,8 +78,6 @@ if __name__ == "__main__":
     shutil.copyfile(LOGO / "icon-rounded.svg", ROOT / "brand/svg/icon.svg")
     for out, draw in DRAWINGS.items():
         (ROOT / out).write_text(draw())
-    page = ROOT / LAUNCH
-    page.write_text(launch(page.read_text()))
     for out, (svg, size) in PICTURES.items():
         subprocess.run(["rsvg-convert", "-w", str(size), ROOT / svg, "-o", ROOT / out], check=True)
     tabs = [ROOT / f"brand/favicon/favicon-{n}.png" for n in [16, 32, 48]]

@@ -14,7 +14,7 @@ export const filesOf = (v: Version) => ({
 });
 
 export const site = {
-  home: 'holding' as 'holding' | 'launch',
+  home: 'launch' as 'holding' | 'launch',
 
   name: 'Murdock',
   cli,
@@ -24,6 +24,8 @@ export const site = {
   url: (address || links.url).replace(/\/+$/, ''),
 
   version,
+  source,
+  /** The pages and files there that only make sense once a version is out. */
   github: version && source,
 
   downloads: version ? filesOf(version) : { macos: '', linux: '' },

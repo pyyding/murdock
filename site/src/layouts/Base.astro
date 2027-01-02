@@ -9,6 +9,7 @@ interface Props {
   withoutTextFont?: boolean;
   description?: string;
   image?: string;
+  imageAlt?: string;
   theme: { light?: string; dark?: string };
 }
 const { title, description = site.description, image = '/og.png', theme } = Astro.props;
@@ -19,7 +20,7 @@ const canonical = new URL(path, Astro.site).href;
 const card = new URL(image, Astro.site);
 card.searchParams.set('v', '2');
 const cardTitle = image === '/og.png' ? `${site.name} · ${site.tagline}` : path === '/docs' ? 'Documentation' : title;
-const alt = `Muri, the red-eyed dog beside “${cardTitle}”`;
+const alt = Astro.props.imageAlt ?? `Muri, the red-eyed dog beside “${cardTitle}”`;
 ---
 
 <!doctype html>

@@ -7,8 +7,8 @@ const home = (process.env.SITE_HOME ?? site.home) === 'launch' ? 'Launch' : 'Hol
 
 export default defineConfig({
   vite: {
-    // The home page's script is a little over Vite's 4 kB, and in the page it costs no request.
-    build: { assetsInlineLimit: 5120 },
+    // In the page a script costs no request, and scripts/ships.ts lets no other into the site.
+    build: { assetsInlineLimit: (file, content) => file.endsWith('.js') || content.length < 5120 },
     resolve: { alias: { '#home': new URL(`./src/components/${home}.astro`, import.meta.url).pathname } },
   },
   site: site.url,
@@ -31,15 +31,6 @@ export default defineConfig({
           { src: ['./src/assets/fonts/arimo.woff2'], weight: '400 700', style: 'normal' },
           { src: ['./src/assets/fonts/arimo-italic.woff2'], weight: '400 700', style: 'italic' },
         ],
-      },
-    },
-    {
-      provider: fontProviders.local(),
-      name: 'Noto Sans Black',
-      cssVariable: '--font-poster',
-      fallbacks: ['Arial', 'sans-serif'],
-      options: {
-        variants: [{ src: ['./src/assets/fonts/noto-sans-black.woff2'], weight: 400, style: 'normal' }],
       },
     },
   ],

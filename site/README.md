@@ -18,9 +18,12 @@ kept. Every command here installs the packages when they are missing or older th
   rules, and `link-cases.json` holds both to one list.
 - **On release day**, once the release is published, write its number in `version` in `site.config.ts` and land it. The
   download buttons, the links to the source and the changelog follow. Each later release is the same edit.
-- **For the launch page** set `home` to `'launch'`.
-  `SITE_HOME=launch npm run preview` shows that page before then. Its posters are in
-  `src/components/launch/`; one links to its docs page once that page exists.
+- **The front page** is the one `home` in `site.config.ts` names: `launch`, the ski lift and the window to click through, or
+  `holding`, the name and a link to the docs. `SITE_HOME=holding npm run preview` shows the other one.
+- **The window on the front page** is pictures of the app (`src/components/launch/takes/`) with a button over each place that
+  leads on; `App.astro` lists them with their places in a window of 1280 by 800. The chart in it is a page of its own,
+  `/demo/rope-speed`, which runs in a sandboxed frame and has its own policy in `public/_headers`. Take every picture from
+  one made-up repository in the dark theme at 1280 by 800 and twice the pixels, and the phone's second one at 752 by 470.
 - Logos and icons are copies of `brand/`; fonts are in `src/assets/fonts` with their licence.
 
 ## Writing a docs page
@@ -147,11 +150,13 @@ Only the owner can do these, and nothing here has been run against a real accoun
 
 ### Share previews
 
-The build makes a 1200 × 630 PNG for the home page, the changelog and each published guide.
+The build makes a 1200 × 630 PNG for the holding page, the changelog and each published guide.
 A new guide gets its title, section and description from its front matter. Check the output in
 `dist/og.png` and `dist/og/` after `npm run check`. The check also verifies each page’s image,
 description and alternative text. When the design changes, bump the image version in
 `src/layouts/Base.astro` so clients can fetch the new card.
+
+The launch page has a picture of its own, `src/components/launch/takes/share.png`: take it again when the top of the page changes.
 
 Run `./scripts/holding-fonts.sh` after changing the holding page copy or source fonts. It uses
 `uv` to regenerate the small web fonts and the full title face used for share images.

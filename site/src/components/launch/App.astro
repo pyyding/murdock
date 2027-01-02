@@ -1,0 +1,210 @@
+---
+import type { ImageMetadata } from 'astro';
+import { site } from '../../../site.config';
+import { released } from '../../lib/releases';
+import beside from './takes/19-beside.avif';
+import small from './takes/19-beside-small.avif';
+import page from './takes/19-page.avif';
+import chart from './takes/19-chart.avif';
+import code from './takes/19-code.avif';
+import card from './takes/19-card.avif';
+import gate from './takes/18.avif';
+import hold from './takes/20.avif';
+import exit from './takes/21.avif';
+import resume from './takes/22.avif';
+import menu18 from './takes/18-menu.avif';
+import menu19 from './takes/19-menu.avif';
+import menu20 from './takes/20-menu.avif';
+import menu21 from './takes/21-menu.avif';
+import menu22 from './takes/22-menu.avif';
+import phone from './takes/phone.avif';
+
+/** Left, top, width and height in the app's window, which is 1280 by 800. */
+type Box = [number, number, number, number];
+interface Spot { to: string; name: string; box: Box }
+interface View { id: string; picture: ImageMetadata; alt: string; spots: Spot[]; menu?: ImageMetadata; shift?: number; live?: Box }
+
+const stack = [
+  { n: 18, id: '18', title: 'Read the gate sensor', picture: gate, menu: menu18 },
+  { n: 19, id: '19', title: 'Slow down to board', picture: page, menu: menu19 },
+  { n: 20, id: '20', title: 'Hold boarding speed', picture: hold, menu: menu20 },
+  { n: 21, id: '21', title: 'Detect station exit', picture: exit, menu: menu21 },
+  { n: 22, id: '22', title: 'Resume line speed', picture: resume, menu: menu22 },
+];
+
+const nameOf = (n: number) => `#${n} ${stack[n - 18]!.title}`;
+const arrows = (n: number, shift = 0): Spot[] => [
+  ...(n > 18 ? [{ to: String(n - 1), name: `Previous in the stack: ${nameOf(n - 1)}`, box: [165 + shift, 6, 24, 24] as Box }] : []),
+  { to: 'menu', name: `${n - 17} of 5 in the stack`, box: [190 + shift, 6, 74, 24] },
+  ...(n < 22 ? [{ to: String(n + 1), name: `Next in the stack: ${nameOf(n + 1)}`, box: [265 + shift, 6, 24, 24] as Box }] : []),
+];
+const rows = (n: number, x: number, y: number): Spot[] =>
+  stack.filter((pr) => pr.n !== n).map((pr) => ({ to: pr.id, name: nameOf(pr.n), box: [x, y + (pr.n - 18) * 38, 250, 36] }));
+const back: Spot = { to: 'back', name: 'Back', box: [6, 4, 30, 28] };
+const artifacts = (to: string): Spot => ({ to, name: 'Artifacts', box: [994, 7, 66, 22] });
+const codeOf19: Spot = { to: 'code', name: 'Code', box: [1064, 7, 40, 22] };
+
+const views: View[] = [
+  {
+    id: '19', picture: beside, menu: menu19, live: [781, 81, 470, 686],
+    alt: 'Pull request #19, Slow down to board, second in a stack of five. Two people approved it and its build passes. Beside its description a chart shows the rope at 5 metres per second before the fix and 1 after it, when people board.',
+    spots: [back, ...arrows(19), artifacts('page'), codeOf19, { to: 'chart', name: 'Fill the window with the chart', box: [1228, 50, 24, 24] }, { to: 'code', name: 'View code', box: [672, 519, 64, 24] }, ...rows(19, 28, 571)],
+  },
+  {
+    id: 'page', picture: page, menu: menu19,
+    alt: 'Pull request #19 with its reviewers, stack and build on the right, and the chart as a small picture above the description.',
+    spots: [back, ...arrows(19), artifacts('19'), codeOf19, { to: '19', name: 'Rope speed, artifact', box: [56, 194, 160, 142] }, { to: 'code', name: 'View code', box: [1164, 470, 64, 24] }, ...rows(19, 903, 184)],
+  },
+  {
+    id: 'chart', picture: chart, menu: menu19, live: [29, 85, 1222, 690],
+    alt: 'The chart fills the window. Under it are ten test runs by commit: the boarding test began to fail at 4ddeed3 and passes again with this pull request.',
+    spots: [back, ...arrows(19), artifacts('page'), codeOf19, { to: '19', name: 'Description', box: [26, 46, 88, 24] }],
+  },
+  {
+    id: 'code', picture: code, menu: menu19, shift: -34,
+    alt: 'The code of pull request #19. In gate.ts a hanger is now told from snow by its width, where it took five readings in a row.',
+    spots: [...arrows(19, -34), { to: 'card', name: 'sees, show where it is declared', box: [362, 376, 34, 20] }, { to: '19', name: 'Back to the pull request', box: [1244, 6, 26, 24] }],
+  },
+  {
+    id: 'card', picture: card,
+    alt: 'A card over the code shows the method sees, declared in src/sensors/gate.ts, and its four uses in two files.',
+    spots: [{ to: 'code', name: 'Close the card', box: [984, 391, 42, 24] }],
+  },
+  ...stack.filter((pr) => pr.n !== 19).map(({ n, id, title, picture, menu }) => ({
+    id, picture, menu,
+    alt: `Pull request #${n}, ${title}, ${n - 17} of 5 in the stack.`,
+    spots: [back, ...arrows(n), ...rows(n, 903, 158)],
+  })),
+];
+
+const at = ([x, y, w, h]: Box) => `left:${x / 12.8}%;top:${y / 8}%;width:${w / 12.8}%;height:${h / 8}%`;
+const first = views[0]!;
+---
+<figure class="app">
+  <div class="shot">
+    <div class="frame" role="group" aria-label={`${site.name}’s window`}>
+      {views.map(({ id, picture, alt, spots, menu, shift = 0, live }) => (
+        <div class="view" data-view={id} data-live={live && at(live)} hidden={id !== first.id}>
+          {id === first.id
+            ? <img src={beside.src} srcset={`${small.src} 1600w, ${beside.src} 2560w`} sizes="(max-width: 760px) 92vw, min(82vw, 1500px)" width="1280" height="800" alt={alt} fetchpriority="high" />
+            : <img data-src={picture.src} width="1280" height="800" alt={alt} />}
+          <div class="spots" hidden>
+            {spots.map(({ to, name, box }) => (
+              <button type="button" data-to={to} aria-label={name} aria-haspopup={to === 'menu' ? 'true' : undefined} aria-expanded={to === 'menu' ? 'false' : undefined} style={at(box)}></button>
+            ))}
+            {menu && (
+              <div class="menu" hidden role="group" aria-label="Stack" style={at([164.5 + shift, 5.5, 468, 182])}>
+                <img data-src={menu.src} width="468" height="182" alt="" />
+                {stack.map((pr, i) => (
+                  <button type="button" data-to={pr.id} aria-label={nameOf(pr.n)} aria-current={(pr.id === id || (pr.n === 19 && Number.isNaN(Number(id)))) ? 'true' : undefined}
+                    style={`left:${30 / 4.68}%;width:${432 / 4.68}%;top:${(32 + i * 29) / 1.82}%;height:${28 / 1.82}%`}></button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+      <iframe hidden title="Rope speed, the chart on this pull request" sandbox="allow-scripts" data-src="/demo/rope-speed"></iframe>
+      <p class="said" role="status"></p>
+    </div>
+    <a class="zoom" href={beside.src} data-open="whole" aria-label="Open the pull request large"></a>
+  </div>
+  <figcaption>
+    <span class="scene">The fix is PR 2 of 5 in the stack.<span class="wide"> Click around, and drag the chart.</span></span>
+    {released ? <>macOS and Linux <b>·</b> iPhone app coming</> : 'Coming soon for macOS and Linux'}
+  </figcaption>
+  <div class="shot second">
+    <div class="frame"><img src={phone.src} width="752" height="470" loading="lazy" alt="The five pull requests of the stack, listed over the chart: Read the gate sensor, Slow down to board, Hold boarding speed, Detect station exit and Resume line speed." /></div>
+    <a class="zoom" href="/demo/rope-speed" data-open="chart" aria-label="Open the chart and try it"></a>
+  </div>
+</figure>
+
+<dialog id="whole" aria-label="Pull request #19, Slow down to board">
+  <form method="dialog"><span>Slow down to board</span><button>Close</button></form>
+  <div class="pan" tabindex="0"><img data-src={beside.src} width="1280" height="800" alt={first.alt} /></div>
+</dialog>
+<dialog id="chart" aria-label="Rope speed">
+  <form method="dialog"><span>Rope speed</span><button>Close</button></form>
+  <iframe title="Rope speed, the chart on this pull request" sandbox="allow-scripts" data-src="/demo/rope-speed"></iframe>
+</dialog>
+
+<script>
+  import { opens } from './app';
+  opens(document.querySelector('.app')!);
+</script>
+
+<style>
+  figure { margin: 0; }
+  .shot { position: relative; }
+  .app .frame { background: #010409; }
+  .view img, .pan img { display: block; }
+  .frame [data-to] {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    border-radius: min(.5cqw, 7px);
+    background: transparent;
+    cursor: pointer;
+  }
+  .frame { container-type: inline-size; }
+  .frame [data-to]:hover { background: #b9d7ff1f; }
+  .frame [data-to]:active { background: #b9d7ff33; }
+  .frame [data-to]:focus-visible { outline: 2px solid #9cdaff; outline-offset: 2px; }
+  .frame [data-to='menu'][aria-expanded='true'] { background: transparent; }
+  .frame [data-to]:disabled { background: transparent; cursor: default; }
+  .frame iframe { position: absolute; border: 0; border-radius: .55cqw; background: #0d141e; }
+  .frame iframe:not(.ready) { visibility: hidden; }
+  .menu { position: absolute; z-index: 1; filter: drop-shadow(0 .6cqw 1.2cqw #0009); pointer-events: none; }
+  .menu button { pointer-events: auto; }
+  .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .zoom, .second { display: none; }
+  .zoom { position: absolute; inset: 0; }
+  .zoom:focus-visible { outline: 2px solid #9cdaff; outline-offset: 3px; border-radius: 8px; }
+  figcaption { margin-top: 12px; font-size: 15px; line-height: 1.5; color: var(--sub); text-wrap: pretty; }
+  .scene { display: block; color: var(--ink); }
+  b { padding-inline: .5em; }
+  @media (max-width: 900px) {
+    .zoom, .second { display: block; }
+    .wide { display: none; }
+    .frame [data-to], .frame iframe { display: none; }
+    figcaption { font-size: 14px; }
+    .second { margin-top: 20px; }
+  }
+
+  dialog {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    color: var(--ink);
+    background: #010409;
+    overflow: hidden;
+  }
+  dialog[open] { display: flex; flex-direction: column; }
+  form {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: env(safe-area-inset-top) 6px 0 16px;
+    background: #0d141e;
+    border-bottom: 1px solid #293542;
+    font-weight: 570;
+  }
+  form button {
+    min-height: 52px;
+    padding: 0 14px;
+    border: 0;
+    color: var(--ice);
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  form button:focus-visible { outline: 2px solid #9cdaff; outline-offset: -6px; border-radius: 12px; }
+  .pan { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .pan img { height: 100%; width: auto; max-width: none; aspect-ratio: 8 / 5; }
+  dialog iframe { flex: 1; width: 100%; border: 0; background: #0d141e; }
+</style>
