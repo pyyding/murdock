@@ -174,9 +174,9 @@ export function draws(c: CanvasRenderingContext2D) {
     for (let x = 704; x < 1615; x += 5) a.push(x, wire(x));
     path(a, grad(704, 0, 960, 0, '#03091400', '#040a13', '#020711'), 2.1);
     path(a.map((p, i) => (i % 2 ? p - .95 : p)), grad(734, 0, 1120, 0, '#49647b00', '#7896a866', '#6c8caa44'), .55);
-    for (let i = 9; i >= -2; i--) {
-      const x = 711 + (i + rope) * 126 - (i % 2 !== 0 ? 54 : 0);
-      if (x > 722 && x < 1660) chair(x, t, Math.abs(i) % 2 === 1);
+    for (let i = 11; i >= 0; i--) {
+      const x = 711 + (i - rope) * 126 - (i % 2 ? 54 : 0);
+      if (x > 722 && x < 1660) chair(x, t, i % 2 === 1);
     }
   }
 
