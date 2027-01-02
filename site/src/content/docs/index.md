@@ -34,4 +34,4 @@ Add `.md` to any page address for plain Markdown. [llms.txt](/llms.txt) lists th
 
 ## What this site counts
 
-Visits, in Europe too, with [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/). It uses no cookies.
+Visits, with [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/). It uses no cookies, and visitors in Europe are not counted.
