@@ -7,7 +7,7 @@ kept. Every command here installs the packages when they are missing or older th
 |---|---|
 | `npm run dev` | The pages, reloading as you edit |
 | `npm run preview` | The built site in Cloudflare's own runtime, on this machine: its headers and its 404 page too |
-| `npm run check` | Types, lint, tests, the build, every link between pages, and that no docs page is due. Must pass before a commit |
+| `npm run check` | Types, lint, tests, the build, every link between pages, what kinds of files go up, and that no docs page is due. Must pass before a commit |
 
 - **`site.config.ts`** holds what is a decision: the name, the addresses, and which home page is
   live. A blank address hides what would link to it.
@@ -82,8 +82,19 @@ Never write `checked.txt` by hand. An ack with no edit needs a reason in the com
 ## Publishing it
 
 `.github/workflows/site.yml` does it: a push to `main` that changes `site/`, `docs/cli.md` or
-`release/notes/` runs `npm run check` and deploys. To run it by hand:
-Actions › site › Run workflow.
+`release/notes/` runs `npm run check` on a machine with no secrets, and a second machine with the token puts up the
+`dist` of the first. To run it by hand: Actions › site › Run workflow.
+
+- `scripts/ships.ts` says what may go up, in the check and once more before the token is there: a short list of file
+  endings, no name that starts with a dot, no picture that no page shows, no script from another address.
+- It refuses a download link that is not in `site.config.ts` and a signing key that is not the one in `release/release.toml`.
+- `scripts/allowed.txt` has the hash of every script the site runs, and the content policy in `public/_headers` allows only those. After
+  a change to a script, or a new version of a package that makes one, `npm run allow` writes the list again for both home
+  pages: look at what it changed. A new version number on release day changes none.
+- `npm run live` compares three pages of the live site with `dist`, and the workflow does so after each deploy. What
+  Cloudflare puts in by itself is named in `scripts/live.ts`; anything else is a change somebody has to look at.
+- Cloudflare AI Search answers `/.well-known/search` and adds four `agent:` tags to every page. It and the visitor counter are
+  switched on in Cloudflare, not here.
 
 ### The first time
 
@@ -132,7 +143,7 @@ Only the owner can do these, and nothing here has been run against a real accoun
 | `/docs/reference/cli`, `/changelog` | Made from `docs/cli.md` and `release/notes/` at build time |
 | `public/_headers`, `wrangler.jsonc` | The headers of each answer, and how an address finds its file |
 | `scripts/covers.ts`, `checked.txt` | Docs and the code they describe, and what each page was read against |
-| `scripts/built.ts` | What is checked on the built site |
+| `scripts/built.ts`, `scripts/ships.ts` | What is checked on the built site, and what may go up |
 
 ### Share previews
 

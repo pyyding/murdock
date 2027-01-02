@@ -22,15 +22,18 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 # Apart, since one that waits is dropped when another starts.
 concurrency: release-${{ github.event_name }}
 jobs:
   ready:
+    if: github.repository == 'pyyding/murdock'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: ./scripts/release.sh gate "$TAG"
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -42,51 +45,63 @@ jobs:
           RELEASES_REPO: ${{ vars.RELEASES_REPO }}
 
   linux:
+    if: github.repository == 'pyyding/murdock'
     needs: ready
     # An old Ubuntu on purpose: a build runs on the glibc it was made with and later.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/ci-page-deps.sh
       - run: ./scripts/rust.sh
       - run: ./scripts/release.sh build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: target/release-out/*/*
           if-no-files-found: error
 
   macos:
+    if: github.repository == 'pyyding/murdock'
     needs: ready
     runs-on: [self-hosted, macOS]
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: ./scripts/release.sh build
         env:
           MURDOCK_NOTARY_PROFILE: ${{ vars.MURDOCK_NOTARY_PROFILE }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
           path: target/release-out/*/*
           if-no-files-found: error
 
   draft:
+    if: github.repository == 'pyyding/murdock'
     needs: [linux, macos]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/rust.sh
-      # The signing tool is built before the key is in the environment of anything.
+      # The signing tool is built before the key is in the environment of anything, and `manifest` calls it as it is.
       - run: cargo build -p murdock-release --locked
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: target/release-out
-          merge-multiple: true
+          path: target/release-in
+      # Each machine's own files and no others: what is signed below is what goes out.
+      - run: python3 release/files.py target/release-in
       - run: ./scripts/release.sh manifest
         env:
           MURDOCK_SIGN_KEY: ${{ secrets.MURDOCK_SIGN_KEY }}

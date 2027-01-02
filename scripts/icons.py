@@ -26,7 +26,7 @@ COPIES = {
     "apps/mobile/assets/icon.png": "crates/desktop/assets/appicon/square.png",
     "apps/mobile/assets/splash.png": "crates/desktop/assets/appicon/rounded.png",
     **{f"site/public/{n}": f"brand/favicon/{n}" for n in
-       ["apple-touch-icon.png", "favicon.svg", "favicon.ico", "favicon-16.png", "favicon-32.png", "favicon-48.png"]},
+       ["apple-touch-icon.png", "favicon.svg", "favicon.ico"]},
 }
 
 # Each picture: the drawing it is of, and its size.

@@ -1,8 +1,11 @@
-import { site } from '../../site.config.ts';
+import { cli } from './cli.ts';
 
 export interface Opens {
   /** The app's own link, written anew: only letters, digits and `-_.~/:%`. */
   url: string;
+  /** Empty for a local link. */
+  host: string;
+  /** Empty for a local folder with a name that could be read as a message. */
   repository: string;
   which: string;
 }
@@ -29,11 +32,18 @@ const isBranch = (name: string) =>
   !/^-|\.$|\.\.|@\{|[\0-\x20\x7f~^:?*[\\]/.test(name) &&
   name.split('/').every((part) => part && !part.startsWith('.') && !part.endsWith('.lock'));
 
+/** Anybody writes the link, and this stands in the page's headline. */
+const isShown = (folder: string) => /^[\p{L}\p{M}\p{N}._~-]{1,40}$/u.test(folder);
+
+/** A character that turns, hides or spaces out the text around it is shown as one that is not there. The last two are blank
+ *  and count as signs: an empty braille pattern and an empty note head. */
+export const shown = (name: string) => name.replace(/[\p{Zs}\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\u{1D159}]/gu, '\ufffd');
+
 const isPlain = (part: string) => !['', '.', '..'].includes(part);
 
 /** What follows the `#`, held to the rules by which the app reads its own links (`parse_pr`). Null is not one of ours. */
 export function read(fragment: string): Opens | null {
-  const scheme = `${site.cli}://`;
+  const scheme = `${cli}://`;
   if (!fragment.startsWith(KIND) || new TextEncoder().encode(scheme + fragment).length > LONGEST) return null;
   const rest = fragment.slice(KIND.length);
   if (/[\p{White_Space}\p{Cc}?#]/u.test(rest)) return null;
@@ -51,7 +61,8 @@ export function read(fragment: string): Opens | null {
     if (branch === null || folder === null || /\p{Cc}/u.test(folder)) return null;
     const parts = folder.split('/');
     if (!parts.every(isPlain)) return null;
-    return { url: `${scheme}${KIND}${host}/${encode(folder)}:${encode(branch)}`, repository: parts.at(-2) ?? '', which: branch };
+    const name = parts.at(-2) ?? '';
+    return { url: `${scheme}${KIND}${host}/${encode(folder)}:${encode(branch)}`, host: '', repository: isShown(name) ? name : '', which: branch };
   }
 
   if (host === NO_HOST || host.startsWith('-') || !host.split('.').every((part) => /^[a-z0-9-]+$/.test(part))) return null;
@@ -61,5 +72,5 @@ export function read(fragment: string): Opens | null {
   if (names.length < 2 || !names.every((name) => isPlain(name) && /^[\w.~-]+$/.test(name))) return null;
   const repository = names.join('/');
   const which = branch === null ? `/${number}` : `:${encode(branch)}`;
-  return { url: `${scheme}${KIND}${host}/${repository}${which}`, repository, which: branch ?? `#${number}` };
+  return { url: `${scheme}${KIND}${host}/${repository}${which}`, host, repository, which: branch ?? `#${number}` };
 }

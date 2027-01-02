@@ -10,14 +10,16 @@
     "predev": "npm run -s packages",
     "dev": "astro dev",
     "prebuild": "npm run -s packages",
-    "build": "astro build --force && pagefind --site dist --silent",
+    "build": "astro build --force && pagefind --site dist --silent && node scripts/ships.ts finish",
     "preview": "npm run build && wrangler dev",
     "precheck": "npm run -s packages",
     "check": "node scripts/covers.ts check && astro check && oxlint && npm test && npm run build && node scripts/built.ts",
     "pretest": "npm run -s packages",
     "test": "node --test --test-reporter=dot scripts/*.test.mjs",
     "deploy": "npm run check && npm run deploy:built",
-    "deploy:built": "wrangler deploy"
+    "deploy:built": "node scripts/ships.ts && wrangler deploy",
+    "allow": "SITE_HOME=launch npm run -s build && node scripts/ships.ts allow && SITE_HOME=holding npm run -s build && node scripts/ships.ts allow more",
+    "live": "node scripts/live.ts"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

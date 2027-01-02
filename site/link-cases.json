@@ -4,41 +4,81 @@
     {
       "link": "github.com/acme/billing-api/12",
       "repository": "acme/billing-api",
-      "which": "#12"
+      "which": "#12",
+      "host": "github.com"
     },
     {
       "link": "GitLab.com/acme/tools/pull/12/18446744073709551615",
       "as": "gitlab.com/acme/tools/pull/12/18446744073709551615",
       "repository": "acme/tools/pull/12",
-      "which": "#18446744073709551615"
+      "which": "#18446744073709551615",
+      "host": "gitlab.com"
     },
     {
       "link": "bitbucket.org/acme/webapp:feat%2Fa%23b",
       "as": "bitbucket.org/acme/webapp:feat/a%23b",
       "repository": "acme/webapp",
-      "which": "feat/a#b"
+      "which": "feat/a#b",
+      "host": "bitbucket.org"
     },
     {
       "link": "git.acme-9.dev/~ada/x_y.z:%C3%BC/50%25",
       "repository": "~ada/x_y.z",
-      "which": "\u00fc/50%"
+      "which": "\u00fc/50%",
+      "host": "git.acme-9.dev"
     },
     {
       "link": "github.com/acme/webapp:<img-src=x-onerror=alert(1)>",
       "as": "github.com/acme/webapp:%3Cimg-src%3Dx-onerror%3Dalert%281%29%3E",
       "repository": "acme/webapp",
-      "which": "<img-src=x-onerror=alert(1)>"
+      "which": "<img-src=x-onerror=alert(1)>",
+      "host": "github.com"
     },
     {
       "link": "github.com/acme/webapp:it's!",
       "as": "github.com/acme/webapp:it%27s%21",
       "repository": "acme/webapp",
-      "which": "it's!"
+      "which": "it's!",
+      "host": "github.com"
     },
     {
       "link": "local/home/ada/my%20app/.git:fix",
       "repository": "my app",
-      "which": "fix"
+      "which": "fix",
+      "host": "",
+      "shown": ""
+    },
+    {
+      "link": "local/home/ada/app/.git:fix",
+      "repository": "app",
+      "which": "fix",
+      "host": ""
+    },
+    {
+      "link": "local/home/ada/m%C3%BCsli_2.0/.git:fix",
+      "repository": "m\u00fcsli_2.0",
+      "which": "fix",
+      "host": ""
+    },
+    {
+      "link": "local/home/ada/Your%20account%20is%20locked.%20Call%20555%200100/.git:fix",
+      "repository": "Your account is locked. Call 555 0100",
+      "which": "fix",
+      "host": "",
+      "shown": ""
+    },
+    {
+      "link": "local/home/ada/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/.git:fix",
+      "repository": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "which": "fix",
+      "host": "",
+      "shown": ""
+    },
+    {
+      "link": "github.com.evil.example/acme/webapp/12",
+      "repository": "acme/webapp",
+      "which": "#12",
+      "host": "github.com.evil.example"
     }
   ],
   "refused": [

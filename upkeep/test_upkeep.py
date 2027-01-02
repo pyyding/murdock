@@ -211,8 +211,8 @@ class Npm(unittest.TestCase):
     def lock(self, version, **more):
         tree = {
             "": {"name": "murdock-mobile", "version": "0.1.0"},
-            "node_modules/@s/x": {"version": version, "resolved": f"{cve.NPM}/@s/x/-/x-{version}.tgz"},
-            "node_modules/a/node_modules/y": {"version": "1.0.0", "resolved": f"{cve.NPM}/y/-/y-1.0.0.tgz"},
+            "node_modules/@s/x": {"version": version, "resolved": f"{cve.NPM}/@s/x/-/x-{version}.tgz", "integrity": f"sha512-{version}"},
+            "node_modules/a/node_modules/y": {"version": "1.0.0", "resolved": f"{cve.NPM}/y/-/y-1.0.0.tgz", "integrity": "sha512-y"},
         }
         return json.dumps({"lockfileVersion": 3, "packages": tree | more})
 
@@ -238,7 +238,7 @@ class Npm(unittest.TestCase):
         self.assertEqual(run(self.lock("2.0.1")), [])
         self.assertIn("published 2026-12-12", run(self.lock("2.0.2"))[0])
         odd = {"node_modules/z": {"version": "1.0.0", "resolved": "https://example.com/z.tgz"}}
-        self.assertEqual(run(self.lock("2.0.1", **odd)), ["z 1.0.0 comes from https://example.com/z.tgz, not npm"])
+        self.assertEqual(run(self.lock("2.0.1", **odd))[0], "z 1.0.0 comes from https://example.com/z.tgz, not npm")
 
 
 class Models(unittest.TestCase):

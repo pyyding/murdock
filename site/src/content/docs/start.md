@@ -35,6 +35,15 @@ tar xzf murdock-*-linux-x86_64.tar.gz
 
 It puts the app in `~/.local/opt/murdock`, an entry in your launcher and the command at `~/.local/bin/murdock`. Add `~/.local/bin` to your `PATH` if the installer asks. Murdock needs glibc 2.35 or later, which Ubuntu has had since 22.04. HTML pages that agents attach to pull requests open inside the app if your system has the parts for it. **Settings › Artifacts** says whether it does, and gives the command that installs what is missing.
 
+**Check the download first**, if you like. Each release on GitHub carries `SHA256SUMS` and `SHA256SUMS.minisig`. Put both beside the file you downloaded, install [minisign](https://jedisct1.github.io/minisign/) and run:
+
+```sh
+minisign -Vm SHA256SUMS -P RWT+Icrr9ixOhPRaomPJML7OpuiF20vXoSeIfIw5rkQ6CQc22GRJexab
+shasum -a 256 -c --ignore-missing SHA256SUMS
+```
+
+The first line says whether the list is ours, the second whether your file is the one on it.
+
 ## Connect
 
 The first time you open Murdock, it asks where your code lives.

@@ -1,6 +1,7 @@
 import { globSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import links from '../app-links.json' with { type: 'json' };
+import { known, wrong } from './ships.ts';
 
 const dist = new URL('../dist', import.meta.url).pathname;
 const media = new URL('../src/content/docs/media', import.meta.url).pathname;
@@ -12,7 +13,7 @@ const fileOf = (path: string) =>
     .map((p) => p.replace(/^\//, ''))
     .find((p) => p && existsSync(join(dist, p)) && /\.\w+$/.test(p));
 
-const broken: string[] = [];
+const broken = wrong(dist, known());
 const appOrigin = (process.env.MURDOCK_SITE_URL?.trim() || links.url).replace(/\/+$/, '');
 for (const path of [links.artifacts, links.agents, ...Object.values(links.stacks)]) {
   const url = new URL(path, links.url);

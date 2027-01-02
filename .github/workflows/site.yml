@@ -1,6 +1,6 @@
 # Puts the site up (site/README.md, "Publishing it") when a push to main changes what it is built from.
 #
-# Secrets:    CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID. Without them it says so and stops, green.
+# Secrets:    CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID. Without them it builds, says so and stops, green.
 name: site
 on:
   push:
@@ -17,10 +17,39 @@ concurrency:
   group: site
   cancel-in-progress: false
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+  # Runs the packages the site is built with, so it is given no secret.
+  build:
+    if: github.repository == 'pyyding/murdock' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      # v6 or later: the ones before cannot read a SHA-256 repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Each docs page shows the date it was last checked, which is read from the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/package.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: site/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  # A machine the build never ran on: of it only the files in `dist` are here, and nothing from them is run.
+  deploy:
+    needs: build
+    if: github.repository == 'pyyding/murdock' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     env:
       READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     defaults:
@@ -30,24 +59,27 @@ jobs:
       - if: env.READY != 'true'
         working-directory: .
         run: echo "::notice::The site was not put up. This repository has no CLOUDFLARE_API_TOKEN or no CLOUDFLARE_ACCOUNT_ID, see site/README.md."
-      # v6 or later: the ones before cannot read a SHA-256 repository.
       - if: env.READY == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Each docs page shows the date it was last checked, which is read from the history.
-          fetch-depth: 0
           persist-credentials: false
       - if: env.READY == 'true'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: site/package.json
       - if: env.READY == 'true'
-        run: npm ci
-      # Its own step, so that the token is not in the environment of the build and the tests.
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site/dist
       - if: env.READY == 'true'
-        run: npm run check
+        run: node scripts/ships.ts
       - if: env.READY == 'true'
-        run: npm run deploy:built
+        run: npm ci --ignore-scripts
+      - if: env.READY == 'true'
+        run: npx --no-install wrangler deploy --config wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - if: env.READY == 'true'
+        run: node scripts/live.ts

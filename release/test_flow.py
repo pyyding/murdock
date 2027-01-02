@@ -432,3 +432,25 @@ class Packs(unittest.TestCase):
         tags = re.search(r"^ +tags: (\[.*\])$", workflow, re.M)
         self.assertEqual(json.loads(tags[1]), ["v*"])
         self.assertNotIn("branches:", workflow.split("jobs:")[0])
+
+
+def unpinned(workflow):
+    """The lines that bring in an action or an image, but for an action in the one way that is allowed."""
+    allowed = re.compile(r"\s*(- )?uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+    brings = re.compile(r"""\buses\b|\b(container|image)\b["']?\s*:|"[^"]*\\[xuU][^"]*"\s*:""")
+    return [line for line in workflow.splitlines() if not line.lstrip().startswith("#") and brings.search(line) and not allowed.fullmatch(line)]
+
+
+class Workflows(unittest.TestCase):
+    def test_every_action_is_pinned_to_a_commit(self):
+        """A version tag can be moved to other code by whoever holds the action."""
+        for file in sorted((HERE.parent / ".github").rglob("*.y*ml")):
+            self.assertEqual(unpinned(file.read_text()), [], file.name)
+
+    def test_it_sees_one_however_it_is_written(self):
+        for line in (
+            "- uses: a/b@v1", "- {uses: a/b@v1}", '- "uses": a/b@v1', "- 'uses' : a/b@v1", "uses : a/b@v1", "- uses: a/b@" + "0" * 40, "uses: ./mine",
+            "uses: >-", "uses: docker://alpine:3", "container: alpine:latest", "  image: alpine", '"container": {image: alpine}', '- "\\x75ses": a/b@v1', "- ? uses",
+        ):
+            self.assertEqual(len(unpinned(f"steps:\n  {line}\n")), 1, line)
+        self.assertEqual(unpinned("  # uses nothing\n  - uses: a/b@" + "0" * 40 + " # v1.2.3\n"), [])

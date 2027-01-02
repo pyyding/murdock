@@ -49,8 +49,11 @@ KINDS = ("cve", "models")
 SHA = re.compile(r"^[0-9a-f]{40}$")
 BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$")
 WORKFLOW = "murdock-upkeep.ts"
-# What decides whether a fix is good is not a fix's to change.
-JUDGES = ("upkeep/*", ".murdock/*", ".github/*", "scripts/*", "release/*", "skills/*", "AGENTS.md", "justfile", "t3.json")
+# What decides whether a fix is good, and what puts the site up, is not a fix's to change.
+JUDGES = ("upkeep/*", ".murdock/*", ".github/*", "scripts/*", "release/*", "skills/*", "AGENTS.md", "justfile", "t3.json",
+          "site/scripts/*", "site/wrangler*", "site/.*", "site/public/_headers", "site/site.config.ts",
+          ".claude/*", "CLAUDE.md", "*/CLAUDE.md", "*/AGENTS.md", "REVIEW.md", ".cargo/*", "*/.cargo/*", "rust-toolchain*",
+          "build.rs", "*/build.rs", "*/build_release.rs", "crates/release/*", "crates/core/src/update/*")
 
 
 def clean_env(**more):
@@ -73,6 +76,11 @@ def git(*args, at=None):
     if ran.returncode:
         raise SystemExit(f"git {' '.join(args)}: {ran.stderr.strip()}")
     return ran.stdout.strip()
+
+
+def paths(*args):
+    """The names `git` lists. Without -z it writes one with an accent or a quote in it in another way, which no rule here knows."""
+    return [name for name in git(args[0], "-z", *args[1:]).split("\0") if name]
 
 
 def holds(old, new):
@@ -124,12 +132,12 @@ def read_plan(file):
 
 def locks(commit):
     """Every lockfile of `commit` that can be read: its text by its path."""
-    files = git("ls-tree", "-r", "--name-only", commit).splitlines()
+    files = paths("ls-tree", "-r", "--name-only", commit)
     return {f: git("show", f"{commit}:{f}") for f in files if f.rsplit("/", 1)[-1] in cve.ECOSYSTEMS}
 
 
 def unread(commit):
-    return [f for f in git("ls-tree", "-r", "--name-only", commit).splitlines() if f.rsplit("/", 1)[-1] in cve.UNREAD]
+    return [f for f in paths("ls-tree", "-r", "--name-only", commit) if f.rsplit("/", 1)[-1] in cve.UNREAD]
 
 
 def offered():
@@ -138,17 +146,25 @@ def offered():
     )
 
 
+def commands(commit, path):
+    """The `scripts` of a package.json. Those of one that is not there are none."""
+    if not git("ls-tree", commit, "--", path):
+        return {}
+    return json.loads(git("show", f"{commit}:{path}")).get("scripts", {})
+
+
 def job_gate(kind, commit, plan):
     """Whether `commit` is only what its job may do, as sentences."""
     known(kind, commit)
     base = git("merge-base", "origin/main", commit)
-    changed = [line for line in git("diff", "--name-only", "--no-renames", base, commit).splitlines() if line]
+    changed = paths("diff", "--name-only", "--no-renames", base, commit)
     if not changed:
         return ["the commit changes nothing"]
     if kind == "models":
         pins = SETTINGS["models"]["pins"]
         return [f"{path} is not a file this job may change" for path in changed if not any(fnmatch(path, p) for p in pins)]
     wrong = [f"{path} is not a file this job may change" for path in changed if any(fnmatch(path, p) for p in JUDGES)]
+    wrong += [f"{path}: this job may not change what its `scripts` run" for path in changed if Path(path).name == "package.json" and commands(base, path) != commands(commit, path)]
     return wrong + cve.gate(locks(base), locks(commit), plan["moves"], set(plan["allowed"]), SETTINGS["min_age_days"])
 
 

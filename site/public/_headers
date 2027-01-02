@@ -1,10 +1,14 @@
+# The build writes the hashes in scripts/allowed.txt where "scripts" stands (scripts/ships.ts). Cloudflare puts its visitor
+# counter into every page by itself.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com {scripts}; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 
-# It reads a link that anybody may have written: nothing is loaded but its own fonts and icon.
+# It reads a link that anybody may have written: nothing is loaded but its own fonts and icon. A browser holds
+# it to the policy above as well, so the visitor counter does not run here.
 /open
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 

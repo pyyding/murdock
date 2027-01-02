@@ -17,6 +17,8 @@ const USAGE: &str = "usage:
   murdock-release manifest OUT --version V --commit SHA --date D --files-url URL --notes DIR PLATFORM=ARCHIVE…
       write OUT and OUT.minisig, with DIR/V.md and the notes before it, signed with the key in MURDOCK_SIGN_KEY (its text) or
       MURDOCK_SIGN_KEY_FILE (its path)
+  murdock-release sums OUT FILE…
+      write OUT, the SHA-256 of each file as `sha256sum -c` reads it, and OUT.minisig by the same key
   murdock-release verify MANIFEST KEY [DIR]
       check the signature, and the archives in DIR against it, as an installed copy would";
 
@@ -25,6 +27,7 @@ fn main() {
     let done = match args.first().map(String::as_str) {
         Some("keygen") if args.len() == 2 => keygen(Path::new(&args[1])),
         Some("manifest") if args.len() > 2 => manifest(Path::new(&args[1]), &args[2..]),
+        Some("sums") if args.len() > 2 => sums(Path::new(&args[1]), &args[2..]),
         Some("verify") if (3..=4).contains(&args.len()) => {
             verify(Path::new(&args[1]), &args[2], args.get(3).map(Path::new))
         }
@@ -138,13 +141,30 @@ fn manifest(out: &Path, args: &[String]) -> Result<()> {
         files,
     };
     let text = serde_json::to_string_pretty(&made)? + "\n";
-    let sk = secret_key()?;
-    let pk = minisign::PublicKey::from_secret_key(&sk)?;
-    let comment = format!("Murdock {version}");
-    let signature =
-        minisign::sign(Some(&pk), &sk, Cursor::new(text.as_bytes()), Some(&comment), None)?.to_string();
+    let (signature, pk) = signed(&text, &format!("Murdock {version}"))?;
     // Read back the way an installed copy reads it, so a manifest it would refuse is never written.
     Manifest::verified(text.as_bytes(), &signature, &pk.to_base64())?;
+    std::fs::write(out, &text)?;
+    std::fs::write(signature_of(out), signature)?;
+    println!("{} and its signature, by key {}", out.display(), pk.to_base64());
+    Ok(())
+}
+
+fn signed(text: &str, comment: &str) -> Result<(String, minisign::PublicKey)> {
+    let sk = secret_key()?;
+    let pk = minisign::PublicKey::from_secret_key(&sk)?;
+    let signature = minisign::sign(Some(&pk), &sk, Cursor::new(text.as_bytes()), Some(comment), None)?;
+    Ok((signature.to_string(), pk))
+}
+
+fn sums(out: &Path, files: &[String]) -> Result<()> {
+    let mut text = String::new();
+    for path in files.iter().map(Path::new) {
+        let bytes = std::fs::read(path).with_context(|| path.display().to_string())?;
+        let name = path.file_name().context("file name")?.to_string_lossy();
+        text += &format!("{}  {name}\n", hex(&Sha256::digest(&bytes)));
+    }
+    let (signature, pk) = signed(&text, "Murdock downloads")?;
     std::fs::write(out, &text)?;
     std::fs::write(signature_of(out), signature)?;
     println!("{} and its signature, by key {}", out.display(), pk.to_base64());

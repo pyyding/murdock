@@ -10,20 +10,22 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux:
+    if: github.repository == 'pyyding/murdock'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - run: ./scripts/ci-linux-deps.sh
       - run: ./scripts/ci-page-deps.sh
       - run: ./scripts/ci-test-deps.sh
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: site/package.json
       - run: ./scripts/rust.sh
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
           path: |
@@ -38,7 +40,7 @@ jobs:
       - run: ./scripts/check.sh
       # Also after a check that failed, if it got as far as building the app. A key is never written twice, so half a
       # build would stay until Cargo.lock changes. GitHub throws the oldest away at 10 GB.
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && hashFiles('target/check/app/debug/murdock') != '' && steps.cache.outputs.cache-hit != 'true' }}
         with:
           path: |

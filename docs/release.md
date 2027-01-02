@@ -139,8 +139,23 @@ session of its own, where the certificate cannot be used (`errSecInternalCompone
 The screen has to stay unlocked until the release is done, as a locked one hides the notary profile. It needs `brew install cmake python`, [rustup](https://rustup.rs), and in this
 checkout `RUSTUP_TOOLCHAIN="$(./scripts/rust.sh)" rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 **Once the repository is public**, set Settings › Actions › General › *Require approval for all
-external contributors*: a runner on your own Mac must never run a stranger's pull request. The
-workflow uses it for tags alone.
+external contributors*: a runner on your own Mac must never run a stranger's pull request. Ours uses it for
+tags and rehearsals, but a pull request can bring a workflow of its own that asks for the Mac, and then only that approval
+is in its way. So the runner is off between releases. On, before a rehearsal or `ship`:
+
+```sh
+cd ~/actions-runner && ./svc.sh start && ./svc.sh status
+```
+
+Off, when the draft is there. The second line keeps it off at the next login too:
+
+```sh
+cd ~/actions-runner && ./svc.sh stop
+launchctl disable gui/$(id -u)/actions.runner.OWNER-murdock.NAME   # NAME is the runner's own, as `./svc.sh status` says it
+```
+
+Every action in the workflows is named by its full commit, with its version behind it. To take a newer one, look up the
+commit its version tag is on. The draft job takes the files that `release/files.py` names and stops at any other.
 
 `scripts/release.sh check` reads what is set there with `gh` and says what is missing and where it
 goes. The workflow's first job looks again before anything is built, so a forgotten secret costs a
@@ -208,7 +223,7 @@ licences of the iOS code it links come from that build.
 | CI failed for a missing setting | mend it, then rerun the failed jobs: the draft is made again |
 | CI failed, or the draft is bad, and the code must change | nobody has it yet, so the version can be used again: delete the draft, `git push --delete origin v0.2.0`, commit on `release/0.2.0`, `cut`, `ship` |
 | A **published** version is bad | stop it first: `gh release edit v0.1.0 --latest --repo OWNER/murdock-releases` makes the one before the latest again, and copies that have not looked yet are not offered the bad one. Then a higher one, at once: `scripts/release.sh cut --from v0.2.0` makes `release/0.2.1` from what is out, without what main has since. Commit the fix there (`git cherry-pick -x` when main has it already), then notes and `ship`, which takes it to main |
-| CI waits at `macos` | the Mac is asleep or its runner is stopped; it goes on when the Mac is back |
+| CI waits at `macos` | the Mac is asleep or its runner is off ("7. CI" has the command); it goes on when the Mac is back |
 
 Installed copies never go to a lower version, whatever the manifest says. A copy that a bad version
 stops from starting puts the one before back by itself.

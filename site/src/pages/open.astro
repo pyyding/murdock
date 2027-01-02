@@ -17,6 +17,7 @@ import { theme } from '../lib/theme';
     </noscript>
     <section id="ours" hidden>
       <h1><bdi id="repository"></bdi> <bdi id="which"></bdi></h1>
+      <p class="quiet" id="host"></p>
       <div id="here">
         <p>Your browser may ask first. If nothing happens, press the button.</p>
         <a class="go" id="go">Open in {site.name}</a>
@@ -36,13 +37,11 @@ import { theme } from '../lib/theme';
 </Base>
 
 <script>
-  import { read } from '../lib/link';
+  import { read, shown } from '../lib/link';
 
   const at = (id: string) => document.getElementById(id)!;
   // The phone app takes no such link. An iPad says it is a Mac.
   const phone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
-  // A character that turns or hides the text around it is shown as one that is not there.
-  const shown = (name: string) => name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '\ufffd');
 
   const show = (start: boolean) => {
     const link = read(location.hash.slice(1));
@@ -51,7 +50,8 @@ import { theme } from '../lib/theme';
     at('here').hidden = phone;
     at('phone').hidden = !phone;
     if (!link) return at('go').removeAttribute('href');
-    at('repository').textContent = shown(link.repository);
+    at('repository').textContent = link.repository ? shown(link.repository) : 'A local repository';
+    at('host').textContent = link.host ? `On ${link.host}` : 'Only on a computer, not on a host';
     at('which').textContent = shown(link.which);
     at('go').setAttribute('href', link.url);
     if (start && !phone) location.assign(link.url);
@@ -115,6 +115,10 @@ import { theme } from '../lib/theme';
   .quiet {
     color: var(--soft);
     font-size: 14px;
+  }
+  #host {
+    margin-bottom: 20px;
+    overflow-wrap: anywhere;
   }
   #phone .quiet,
   #refused .quiet {

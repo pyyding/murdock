@@ -25,7 +25,9 @@ repository; the machine holds an installed copy of one file and a cache that can
    the second round. Threads settle themselves.
 4. **An agent proposes, code decides.** `upkeep/upkeep.py`, run from a
    checkout of `origin/main`, says whether it is only what the job may do, builds it in a checkout of
-   its own, and pushes it. A fix cannot change `upkeep/`, `scripts/` or CI, which judge it.
+   its own, and pushes it. A fix cannot change `upkeep/`, `scripts/`, `release/` or
+   CI, which judge it, nor what builds, signs and updates a release, what agents are told, what puts the site up, nor the `scripts` of a
+   `package.json`: `JUDGES` in `upkeep.py` is the list. In a lockfile, a package that is another file at the same version is refused.
 5. **Every change is tried as a release.** `scripts/release-smoke.sh` makes the release build,
    installs it into an empty home, runs its commands and opens its window, and bundles the phone app. Then the `smoke` reviewer
    (`upkeep/reviewers/smoke.md`) looks, for the cve job, at what came out and tries what the change could have broken.

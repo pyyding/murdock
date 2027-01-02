@@ -421,7 +421,7 @@ SETTINGS = {
 PIPELINE = [
     ".github/workflows/release.yml", "scripts/release*.sh", "scripts/ci-linux-deps.sh", "scripts/ci-page-deps.sh",
     "scripts/rust.sh", "rust-toolchain.toml", "scripts/icon.sh", "crates/release",
-    "AppBundleInfo.plist", "release", ":(exclude)release/notes", ":(exclude)release/*.py",
+    "AppBundleInfo.plist", "release", ":(exclude)release/notes", ":(exclude)release/flow.py", ":(exclude)release/test_*.py",
 ]
 
 
@@ -527,7 +527,7 @@ def check(args):
         set_there = {*variables, *(s["name"] for s in json.loads(secrets))}
         the_host(look, here, files, set_there.__contains__)
         online = gh("api", f"repos/{here}/actions/runners", "--jq", '[.runners[] | select(.status == "online") | .labels[].name] | join(" ")')
-        look.need("macOS" in (online or "").split(), "the Mac that builds is online", f"a self-hosted runner, https://github.com/{here}/settings/actions/runners")
+        look.need("macOS" in (online or "").split(), "the Mac that builds is online", f"its runner is off between releases, on it: cd ~/actions-runner && ./svc.sh start (https://github.com/{here}/settings/actions/runners)")
         rehearsed(look, here)
     if "--ci" not in args:
         print("This machine, to build by hand")

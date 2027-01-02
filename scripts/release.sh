@@ -6,7 +6,7 @@
 #   scripts/release.sh ship [--yes]         check it all, then tag, push and take it back to main
 #   scripts/release.sh check [--ci]         what is ready and what is missing; --ci leaves this machine out
 #   scripts/release.sh build [--unsigned]   this machine's archives (macOS or Linux)
-#   scripts/release.sh manifest             sign a manifest over every archive in the directory
+#   scripts/release.sh manifest             sign a manifest over every archive in the directory, and SHA256SUMS
 #   scripts/release.sh verify               read it all back the way an installed copy will
 #
 # `cut`, `ship` and `check` are release/flow.py, which has the details (`scripts/release.sh cut --help`).
@@ -19,6 +19,22 @@ build() {
     Linux) ./scripts/release-linux.sh "$@" ;;
     *) die "nothing is built on $(uname -s)" ;;
   esac
+}
+
+toolchain() {
+  RUSTUP_TOOLCHAIN="$(./scripts/rust.sh)"
+  if [ -n "$RUSTUP_TOOLCHAIN" ]; then export RUSTUP_TOOLCHAIN; else unset RUSTUP_TOOLCHAIN; fi
+}
+
+# A build runs code of every crate it takes in, so it is not given the key. CI has built the tool a step before, where
+# there was none to find.
+TOOL="$TARGET_DIR/debug/murdock-release"
+tool() {
+  if [ -n "${CI:-}" ]; then
+    [ -x "$TOOL" ] || die "the signing tool is not built: cargo build -p murdock-release --locked, in a step without the key"
+  else
+    (unset MURDOCK_SIGN_KEY MURDOCK_SIGN_KEY_FILE MURDOCK_SIGN_PASSWORD; toolchain; cargo build -q -p murdock-release --locked)
+  fi
 }
 
 manifest() {
@@ -38,21 +54,26 @@ manifest() {
     done
   fi
   [ "$#" -gt 0 ] || die "no archives in $OUT"
-  cargo run -q -p murdock-release --locked -- manifest "$OUT/manifest.json" --version "$VERSION" \
+  tool
+  "$TOOL" manifest "$OUT/manifest.json" --version "$VERSION" \
     --commit "$COMMIT" --date "$DATE" --files-url "$FILES_URL" --notes "$NOTES_DIR" "$@"
+  # What a person downloads, for who wants to check it before opening it (site/src/content/docs/start.md).
+  set --
+  for f in "$OUT/Murdock-$VERSION.dmg" "$OUT/murdock-$VERSION-linux-"*.tar.gz; do
+    [ ! -f "$f" ] || set -- "$@" "$f"
+  done
+  [ "$#" -eq 0 ] || "$TOOL" sums "$OUT/SHA256SUMS" "$@"
   verify
 }
 
 verify() {
   [ -n "$PUBLIC_KEY" ] || die "public_key is empty in release/release.toml"
-  cargo run -q -p murdock-release --locked -- verify "$OUT/manifest.json" "$PUBLIC_KEY" "$OUT"
+  tool
+  "$TOOL" verify "$OUT/manifest.json" "$PUBLIC_KEY" "$OUT"
 }
 
 case "${1:-}" in
-  ship | check | build | manifest | verify)
-    RUSTUP_TOOLCHAIN="$(./scripts/rust.sh)"
-    if [ -n "$RUSTUP_TOOLCHAIN" ]; then export RUSTUP_TOOLCHAIN; else unset RUSTUP_TOOLCHAIN; fi
-    ;;
+  ship | check | build) toolchain ;;
 esac
 case "${1:-}" in
   cut | ship | check | gate) exec python3 release/flow.py "$@" ;;

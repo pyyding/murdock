@@ -31,3 +31,7 @@ Murdock is a PR workbench for Bitbucket Cloud, GitHub and GitLab. You can read, 
 ## For an agent
 
 Add `.md` to any page address for plain Markdown. [llms.txt](/llms.txt) lists them all.
+
+## What this site counts
+
+Visits, in Europe too, with [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/). It uses no cookies.

@@ -124,6 +124,23 @@ def packages(path, lock):
     return ours, other
 
 
+def origins(path, lock):
+    """Each package of a lockfile with what it is fetched by: by its place in the tree for npm, by name and version for
+    cargo. None where npm would not take it from the package's own address, or could not tell if it was changed."""
+    if not lock:
+        return {}
+    if ecosystem(path) != "npm":
+        return {(p["name"], p["version"], p.get("source")): p.get("checksum") for p in tomllib.loads(lock).get("package", [])}
+    out = {}
+    for where, p in json.loads(lock)["packages"].items():
+        if "node_modules/" not in where:
+            continue
+        name, version = where.rsplit("node_modules/", 1)[1], p.get("version")
+        own = p.get("name", name) == name and p.get("resolved") == f"{NPM}/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz" and not p.get("link")
+        out[where, name, version] = p["integrity"] if own and p.get("integrity") else None
+    return out
+
+
 def question(eco, name, version=None):
     return {"package": {"name": name, "ecosystem": eco}} | ({"version": version} if version else {})
 
@@ -291,6 +308,14 @@ def gate(base, head, moves, allowed, min_age_days, now=None, advisories=None, in
         eco = ecosystem(path)
         (was, was_other), (now_has, other) = packages(path, base.get(path)), packages(path, head.get(path))
         wrong += [f"{n} {v} comes from {s}, not {eco}" for n, v, s in sorted(other - was_other)]
+        had, has = origins(path, base.get(path)), origins(path, head.get(path))
+        kept = {(key[-2:] if eco == "npm" else key): told for key, told in had.items()}
+        for key, told in has.items():
+            (name, version), same = (key[-2:] if eco == "npm" else key[:2]), key[-2:] if eco == "npm" else key
+            if eco == "npm" and told is None:
+                wrong.append(f"{name} {version} in {path} is not fetched from its own address on npm, with a hash")
+            elif same in kept and told != kept[same]:
+                wrong.append(f"{name} {version} in {path} is another file than before, and its version is the same")
         for name, version in sorted(now_has - was):
             at = index.versions(eco, name).get(version)
             if at is None:
