@@ -2951,6 +2951,10 @@ fn submit_chain(
             if let Some(why) = crate::review::kept_files::media_refused(git, forge, branch, &msg.body)? {
                 bail!("{branch}: {why}; nothing was pushed");
             }
+            // One that a commit's message shows by its path is no artifact.
+            crate::review::typed::none(&msg.body, "").with_context(|| {
+                format!("{branch}: nothing was pushed. `{cli} pr {branch} description edit` takes a picture along", cli = crate::brand::CLI)
+            })?;
             // A host that may refuse them is sent them before the branches, which would be left with no
             // pull request. `create_pr` finds them sent.
             if forge.files_go().may_be_refused() {

@@ -12,7 +12,7 @@ use crate::review::pending::{Library, PendingComments, Receipt};
 use crate::review::{
     Scope,
     ahead::{Ahead, LineMap},
-    kept_files,
+    kept_files, typed,
 };
 use crate::text::plural;
 use std::{collections::HashMap, rc::Rc};
@@ -355,7 +355,7 @@ impl Session {
     }
 
     pub fn post(&self, id: u64, c: &NewComment, before: Before) -> Result<Comment> {
-        let c = NewComment { body: self.with_pictures_up(&c.body)?, ..c.clone() };
+        let c = NewComment { body: self.with_pictures_up(&c.body, "")?, ..c.clone() };
         self.base_stands(&c)?;
         post::post(self.forge.as_ref(), id, &c, before)
     }
@@ -380,15 +380,28 @@ impl Session {
     /// `was`: what the comment said as its edit was opened.
     pub fn rewrite(&self, id: u64, comment: u64, was: &str, body: &str) -> Result<Comment> {
         use crate::review::words::{Was, rewrite_comment};
-        let body = self.with_pictures_up(body)?;
+        let body = self.with_pictures_up(body, was)?;
         rewrite_comment(self.forge.as_ref(), id, comment, Was::Read(was), &body)
     }
 
-    /// `text` with each picture that is kept here sent up, and its address the host's.
-    pub fn with_pictures_up(&self, text: &str) -> Result<String> {
-        match crate::review::attachments::kept_in(text).is_empty() {
-            true => Ok(text.into()),
-            false => kept_files::send_comment_pictures(&self.review_git()?, self.forge.as_ref(), text),
+    /// `text` with each picture that is kept here or written by its path sent up, and its address the host's. What the
+    /// host has in `before` already stays where it is no file here.
+    pub fn with_pictures_up(&self, text: &str, before: &str) -> Result<String> {
+        let mut written = HashMap::new();
+        let root = self.git.as_ref().map(Git::root);
+        let text = typed::filed(text, before, root, |file, path| {
+            let kept = kept_files::description_media(file).and_then(|()| self.own_pictures());
+            let href = kept.and_then(|store| kept_files::stage(&store, file));
+            let href = href.map_err(|e| kept_files::PictureStayed::written(path, e))?;
+            written.insert(href.rsplit('/').next().unwrap_or_default().to_string(), path.to_string());
+            Ok(href)
+        })?;
+        match crate::review::attachments::kept_in(&text).is_empty() {
+            true => Ok(text),
+            false => {
+                let git = self.review_git()?;
+                kept_files::send_comment_pictures(&git, self.forge.as_ref(), &text, &written)
+            }
         }
     }
 
@@ -516,7 +529,15 @@ impl Session {
             return Err(changed(batch.comments.len()));
         }
         let ups = batch.comments.iter().map(|c| c.body.as_str()).chain(words);
-        let ups = ups.map(|was| anyhow::Ok((was.trim().to_string(), self.with_pictures_up(was)?)));
+        // All are there before one goes up.
+        ups.clone().try_for_each(|was| {
+            typed::filed(was, "", self.git.as_ref().map(Git::root), |file, path| {
+                let fits = kept_files::description_media(file);
+                fits.map(|()| path.into()).map_err(|e| kept_files::PictureStayed::written(path, e).into())
+            })
+            .map(drop)
+        })?;
+        let ups = ups.map(|was| anyhow::Ok((was.trim().to_string(), self.with_pictures_up(was, "")?)));
         let ups: std::collections::HashMap<_, _> = ups.collect::<Result<_>>()?;
         let up = |text: &str| ups.get(text.trim()).filter(|now| *now != text).cloned();
         let words = words.map(|w| &**said.get_or_init(|| up(w).unwrap_or_else(|| w.into())));

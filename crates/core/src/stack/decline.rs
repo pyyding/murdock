@@ -688,6 +688,8 @@ pub fn run(
     bases: &[String],
 ) -> Result<Report> {
     let (id, picks) = (shown.pr, picks.into());
+    // Before one that stands on it is moved.
+    crate::review::typed::none(&shown.why, "")?;
     let changed = || {
         Changed(format!(
             "#{id} or what stands on it changed since this was shown, so nothing was done; look again"

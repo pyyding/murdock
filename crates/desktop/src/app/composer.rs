@@ -29,7 +29,7 @@ use murdock_core::{
     review::{
         Scope,
         drafts::Place,
-        kept_files::PictureStayed,
+        kept_files::{PictureStayed, stayed_for},
         pending,
         words::{self, Edit, Unsent, WrittenSince},
     },
@@ -1815,10 +1815,11 @@ impl Main {
         cx: &mut Context<Self>,
     ) {
         let unsure = e.downcast_ref::<Unsure>();
-        let says = match unsure {
-            Some(u) if !u.looked => "Couldn’t confirm delivery.",
-            None if e.is::<PictureStayed>() => STAYED,
-            _ => why,
+        let says: SharedString = match (unsure, stayed_for(e)) {
+            (Some(u), _) if !u.looked => "Couldn’t confirm delivery.".into(),
+            (None, Some(named)) => named.into(),
+            (None, _) if e.is::<PictureStayed>() => STAYED.into(),
+            _ => why.into(),
         };
         match murdock_core::forge::ErrorKind::of(e).is_credentials() {
             true => self.fail_with("sending the comment", e),
@@ -1826,7 +1827,7 @@ impl Main {
         }
         let Some(mut written) = written else { return };
         written.known = unsure.map(|u| u.known.clone()).or(written.known);
-        written.told = Some(Told { stayed: says == STAYED, ..Told::new(says, e) });
+        written.told = Some(Told { stayed: e.is::<PictureStayed>(), ..Told::new(says.clone(), e) });
         self.box_back(key, written, says, window, cx);
     }
 
@@ -1835,7 +1836,7 @@ impl Main {
         &mut self,
         key: &DetailKey,
         mut written: Composer,
-        says: &'static str,
+        says: SharedString,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1864,7 +1865,7 @@ impl Main {
         &mut self,
         key: &DetailKey,
         mut written: Composer,
-        says: &'static str,
+        says: SharedString,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

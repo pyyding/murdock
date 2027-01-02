@@ -1762,7 +1762,7 @@ fn a_refused_upload_says_what_it_needs_and_leaves_the_connection_alone() {
 #[test]
 fn a_markdown_artifact_takes_its_pictures_along() {
     let dir = tempfile::tempdir().unwrap();
-    shot(dir.path(), "a.png");
+    std::fs::write(dir.path().join("a.png"), b"\x89PNG").unwrap();
     let notes = dir.path().join("notes.md");
     std::fs::write(&notes, "See ![the list](a.png)").unwrap();
     let up = "/user-attachments/assets?name=a.png&content_type=image%2Fpng&repository_id=42";

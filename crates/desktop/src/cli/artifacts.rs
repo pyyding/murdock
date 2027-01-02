@@ -85,11 +85,16 @@ pub(super) fn artifact_cmd(args: &Args) -> Result<()> {
             };
             let text =
                 std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+            let (kind, dir) = (artifacts::Kind::of(path), path.parent().unwrap_or(path));
             let with = || {
                 let hash = &murdock_core::remote::hash(&text)[..12];
-                format!("  with {}: {} lines, {hash}", path.display(), text.lines().count())
+                let mut with = format!("  with {}: {} lines, {hash}", path.display(), text.lines().count());
+                for file in artifacts::goes_up_before(&text, kind, dir) {
+                    with.push_str(&format!("\n  {file} goes up with it"));
+                }
+                with
             };
-            artifacts::pictures_are_here(&text, artifacts::Kind::of(path), path.parent().unwrap_or(path))?;
+            artifacts::pictures_are_here(&text, kind, dir)?;
             let over = artifacts::replaced(forge, pr.id, &name)?;
             if over.is_none() && args.on("--dry-run") {
                 artifacts::named_well(&name)?;

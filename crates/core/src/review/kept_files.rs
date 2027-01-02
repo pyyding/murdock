@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 use super::attachments::{FileKind, StaysHere, Store, kept_in};
+use super::typed;
 use crate::forge::Forge;
 use crate::git::Git;
 
@@ -291,7 +292,7 @@ pub fn description_media(src: &Path) -> Result<()> {
             anyhow::bail!("{} is named a {} and holds none", src.display(), m.label())
         }
         (other, _) => anyhow::bail!(
-            "only a picture or a recording can go in a description; {} is a {}",
+            "only a picture or a recording can be shown in a text; {} is a {}",
             src.display(),
             other.unwrap_or(FileKind::File).label()
         ),
@@ -339,12 +340,12 @@ pub enum Named {
 }
 
 /// The addresses of `text` to take in, by the range of each: an artifact number, a file, or a
-/// `file://` address. A web address, a page anchor, GitLab's `/uploads/…` and any address
-/// `before` already holds are left alone.
-pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, String, Named)> {
-    use crate::artifact_files::scan::scan;
+/// `file://` address. A web address, a page anchor, GitLab's `/uploads/…`, a quote's path of no file
+/// here and any address `before` already holds are left alone.
+pub fn named(text: &str, before: Option<&str>, cwd: &Path) -> Vec<(std::ops::Range<usize>, String, Named)> {
+    use crate::artifact_files::scan::{scan, written};
     let kept: std::collections::HashSet<&str> =
-        before.map(|b| scan(b).into_iter().map(|s| s.target(b)).collect()).unwrap_or_default();
+        before.map(|b| written(b).into_iter().map(|at| &b[at]).collect()).unwrap_or_default();
     let mut out = Vec::new();
     for s in scan(text) {
         let target = s.target(text);
@@ -360,6 +361,7 @@ pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, S
             || target.starts_with("data:")
             || target.starts_with("mailto:")
             || target.starts_with("/uploads/")
+            || typed::elsewhere(text, s.href.start, typed::file_of(target, Some(cwd)).as_deref())
         {
             continue;
         } else {
@@ -367,24 +369,31 @@ pub fn named(text: &str, before: Option<&str>) -> Vec<(std::ops::Range<usize>, S
         };
         out.push((s.href.clone(), s.alt(text).to_string(), named));
     }
+    // What no host draws as it is written, and would show with the path.
+    for t in typed::typed(text, Some(cwd)) {
+        let stays = kept.contains(t.written) || typed::elsewhere(text, t.href.start, t.file.as_deref());
+        if !stays && !out.iter().any(|(at, ..)| *at == t.href) {
+            let path = t.written.strip_prefix("file://").unwrap_or(t.written);
+            out.push((t.href, String::new(), Named::File(path.to_string())));
+        }
+    }
+    out.sort_by_key(|(at, ..)| at.start);
     out
 }
 
 /// Files every picture and recording `text` names by path or `artifact:N` as an artifact of `branch`
 /// and points its address at the stored file, where it stands; every other byte stays. All are
 /// found and checked before any is filed: a name that is no picture or recording, a path outside
-/// the checkout and the temporary folder, a temporary file another user owns, or a private
+/// the checkout, the temporary folder and `/tmp`, a temporary file another user owns, or a private
 /// review's picture refuses the whole text. The stored files go up to the host with the rest
 /// (`send_local`), now or at push.
 pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<String> {
-    let names = named(text, takes.before);
+    let names = named(text, takes.before, takes.cwd);
     if names.is_empty() {
         return Ok(text.to_string());
     }
     let store = Store::new(git.git_common_dir());
     let snapshot = list(git, branch)?;
-    let checkout = git.root().canonicalize().ok();
-    let temp = std::env::temp_dir().canonicalize().ok();
     enum Found {
         Have(KeptFile),
         File(PathBuf),
@@ -414,21 +423,16 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
                 Found::File(file.to_path_buf())
             }
             Named::File(f) => {
-                let raw = Path::new(f);
-                let real = takes.cwd.join(raw).canonicalize().with_context(|| {
+                let cwd = Some(takes.cwd);
+                let path = typed::file_of(f, cwd).or_else(|| typed::full(f, cwd));
+                let path = path.context("there is no home folder")?;
+                let real = path.canonicalize().with_context(|| {
                     format!("the description names {f} as a picture or recording, and there is no such file")
                 })?;
                 anyhow::ensure!(real.is_file(), "the description names {f}, which is no file");
-                let inside = checkout.as_ref().is_some_and(|c| real.starts_with(c));
-                let in_temp = !inside && temp.as_ref().is_some_and(|t| real.starts_with(t));
-                anyhow::ensure!(
-                    inside || in_temp,
-                    "the description names {f}, which is outside this checkout and the temporary folder"
-                );
-                anyhow::ensure!(
-                    !in_temp || own_file(&real),
-                    "the description names {f}, a temporary file another user owns"
-                );
+                if let Some(why) = typed::stays_for(&real, Some(git.root())) {
+                    anyhow::bail!("the description names {f}, which {why}");
+                }
                 description_media(&real)?;
                 Found::File(real)
             }
@@ -474,14 +478,6 @@ pub fn take_in(git: &Git, branch: &str, text: &str, takes: &Takes) -> Result<Str
     Ok(out)
 }
 
-/// Whether the user running this owns `path`.
-fn own_file(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    // SAFETY: getuid cannot fail and touches no memory.
-    let me = unsafe { libc::getuid() };
-    std::fs::metadata(path).is_ok_and(|m| m.uid() == me)
-}
-
 /// Each stored file `text` shows that is an artifact of `branch`, with the range of its address.
 pub fn local_media(git: &Git, branch: &str, text: &str) -> Result<Vec<(std::ops::Range<usize>, PathBuf)>> {
     let mine: std::collections::HashSet<String> = list(git, branch)?.into_iter().map(|a| a.file).collect();
@@ -500,18 +496,36 @@ pub fn foreign_media(git: &Git, branch: &str, text: &str) -> Result<Option<PathB
     Ok(store.addressed(text).into_iter().find(|p| !mine.contains(p)))
 }
 
+/// The path it was written by, where it was, and why.
 #[derive(Debug)]
-pub struct PictureStayed(anyhow::Error);
+pub struct PictureStayed(Option<String>, anyhow::Error);
+
+impl PictureStayed {
+    pub fn written(path: &str, why: anyhow::Error) -> Self {
+        Self(Some(path.to_string()), why)
+    }
+}
+
+/// What to say of a text that was not sent for a picture on this computer, where that is why and its path is known.
+pub fn stayed_for(e: &anyhow::Error) -> Option<String> {
+    let path = e.downcast_ref::<PictureStayed>().and_then(|p| p.0.as_ref());
+    let said = path.map(|path| format!("{path} could not be uploaded. The text was not sent"));
+    let said = said.or_else(|| e.downcast_ref::<StaysHere>().map(ToString::to_string))?;
+    Some(format!("{}.", crate::notice::capitalised(&said)))
+}
 
 impl std::fmt::Display for PictureStayed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("the picture could not be uploaded")
+        match &self.0 {
+            Some(path) => write!(f, "{path} could not be uploaded, so the text was not sent"),
+            None => f.write_str("the picture could not be uploaded"),
+        }
     }
 }
 
 impl std::error::Error for PictureStayed {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        Some(self.0.as_ref())
+        Some(self.1.as_ref())
     }
 }
 
@@ -577,7 +591,7 @@ pub fn send_local(
             continue;
         }
         let name = list_all_names(git, &stored).unwrap_or_else(|| stored.clone());
-        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(PictureStayed)?);
+        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(|e| PictureStayed(None, e))?);
         let (url, new) = match sent_once(git, &stored, upload) {
             Err(e) if e.is::<PictureStayed>() => return Err(e.context(SentPart { sent: files })),
             sent => sent?,
@@ -598,8 +612,13 @@ pub fn send_local(
 
 /// A review comment's pictures, pasted into it and kept in the store or a private review's folder,
 /// sent up and their addresses swapped for the host's; one that is not here any more stops it ([`StaysHere`]). A
-/// description takes `send_local`.
-pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result<String> {
+/// description takes `send_local`. `written`: the path of each that was written by one, by its name in the store.
+pub fn send_comment_pictures(
+    git: &Git,
+    forge: &dyn Forge,
+    text: &str,
+    written: &std::collections::HashMap<String, String>,
+) -> Result<String> {
     let store = Store::new(git.git_common_dir());
     if let Some(gone) = kept_in(text).iter().find(|k| store.here(k).is_none()) {
         return Err(StaysHere::of(gone).into());
@@ -611,8 +630,11 @@ pub fn send_comment_pictures(git: &Git, forge: &dyn Forge, text: &str) -> Result
         if urls.iter().any(|(s, _)| *s == stored) {
             continue;
         }
-        let name = list_all_names(git, &stored).unwrap_or_else(|| stored.clone());
-        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(PictureStayed)?);
+        let path = written.get(&stored);
+        let own = || Path::new(path?).file_name().and_then(|n| n.to_str()).map(str::to_owned);
+        let name = own().or_else(|| list_all_names(git, &stored)).unwrap_or_else(|| stored.clone());
+        let stayed = |e| PictureStayed(path.cloned(), e);
+        let upload = || Ok(upload_named(forge, file, &name, "picture").map_err(stayed)?);
         let (url, new) = sent_once(git, &stored, upload)?;
         if !new && crate::artifact_files::cached(&url).is_none() {
             crate::artifact_files::keep(&url, file);
@@ -662,13 +684,16 @@ pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> 
     }
     let goes = forge.files_go();
     let why = goes.why_not().filter(|_| !shown.is_empty());
+    let name = |p: &PathBuf| {
+        let stored = p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        list_all_names(git, &stored).unwrap_or(stored)
+    };
+    let names: std::collections::BTreeSet<String> = shown.iter().map(|(_, p)| name(p)).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
     Ok(why.map(|why| {
         format!(
-            "the description shows {} that cannot go up. {why} (Settings, under Artifacts, sets a place up)",
-            match shown.len() {
-                1 => "a picture or recording".to_string(),
-                n => format!("{n} pictures or recordings"),
-            }
+            "the description shows {}, which cannot go up. {why} (Settings, under Artifacts, sets a place up)",
+            crate::text::and(&names)
         )
     }))
 }
@@ -745,6 +770,11 @@ fn keep_sent(git: &Git, stored: String, at: &str) -> Result<()> {
 
 pub fn stage_picture(store: &Store, src: &Path) -> Result<String> {
     only_pictures(src)?;
+    stage(store, src)
+}
+
+/// A picture or a recording, kept in `store`. Its address.
+pub fn stage(store: &Store, src: &Path) -> Result<String> {
     let stored = store.ingest(src)?;
     Ok(format!("file://{}", store.dir().join(stored).display()))
 }
@@ -840,8 +870,10 @@ mod tests {
     fn only_new_names_are_taken_in() {
         let text = "Intro ![a](shot.png) and ![b](https://x.io/b.png).\n\n![run](<out/a run.mp4> \"Run\")\n\n![c](artifact:2)\n\n`![d](code.png)`\n\n```\n![e](fenced.png)\n```\n\n![f](notes.txt)\n![g](file:///s/h.png)\n![h](/uploads/abc/x.png)\n![i](docs/kept.png)";
         let before = "Old.\n\n![i](docs/kept.png)";
-        let names: Vec<(&str, Named)> =
-            named(text, Some(before)).into_iter().map(|(r, _, n)| (&text[r], n)).collect();
+        let names: Vec<(&str, Named)> = named(text, Some(before), std::path::Path::new("/none"))
+            .into_iter()
+            .map(|(r, _, n)| (&text[r], n))
+            .collect();
         assert_eq!(
             names,
             [

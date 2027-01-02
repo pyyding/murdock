@@ -67,7 +67,7 @@ impl Out {
 
 fn without_comments(src: &str) -> String {
     let mut out = String::with_capacity(src.len());
-    let (mut walk, mut at, mut unclosed) = (Lines::drawn(), 0, false);
+    let (mut walk, mut at, mut unclosed) = (Lines::default(), 0, false);
     while at < src.len() {
         // A comment that began on this line may have ended lines below.
         let (mut line, mut rest) = (String::new(), at..line_end(src, at));
@@ -135,7 +135,7 @@ struct At<'a> {
 
 fn put(src: &str) -> String {
     let lines: Vec<&str> = src.split_inclusive('\n').collect();
-    let mut walk = Lines::drawn();
+    let mut walk = Lines::default();
     let mut kinds: Vec<Kind> = lines.iter().map(|line| walk.of(line)).collect();
     // What stands in `<pre>` is code.
     let mut at = 0;

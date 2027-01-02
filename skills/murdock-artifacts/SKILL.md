@@ -63,6 +63,12 @@ murdock pr BRANCH description edit --file pr.md   # or: track main --title … -
   A title, `![alt](FILE "The list, after")`, is no caption: hosts show it only on hover. Only a
   picture on a line of its own takes a caption.
 
+## A picture in a comment
+
+Write it into a comment, a reply or an edit by its path, `![after](shots/after.png)`: it goes up and the comment carries
+the host's address. It must lie in the checkout, the temporary folder or `/tmp`, and outside a `>` quote. If it does not go
+up, nothing is sent and the message names the file.
+
 ## Notes
 
 - Run from the change's checkout (the branch is the checked-out one), or pass `--branch B`.

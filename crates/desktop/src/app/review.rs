@@ -20,7 +20,7 @@ use gpui::{
     Stateful, Task, Window, div, px,
 };
 use murdock_core::forge::{Capabilities, Comment, Moved, PrState, Verdict};
-use murdock_core::review::kept_files::PictureStayed;
+use murdock_core::review::kept_files::{PictureStayed, stayed_for};
 use murdock_core::session::{Answer, LinesChanged, PartSent, Shown, pushed_since};
 use murdock_core::text::plural;
 use std::collections::HashSet;
@@ -891,7 +891,9 @@ impl Main {
         let part = e.downcast_ref::<PartSent>();
         let moved = e.downcast_ref::<Moved>().copied().or_else(|| part.and_then(PartSent::moved));
         let lines = e.is::<LinesChanged>();
+        let named = stayed_for(e).filter(|_| part.is_none());
         let says: SharedString = match part {
+            _ if named.is_some() => named.unwrap_or_default().into(),
             Some(part) => part.says().into(),
             None if moved.is_some() => "Nothing was sent.".into(),
             None if lines => "Some lines have changed. Nothing was sent.".into(),

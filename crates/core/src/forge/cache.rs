@@ -15,7 +15,8 @@ use crate::brand::CLI;
 use crate::config::RepoRef;
 use crate::git::journal::{self, Told};
 use crate::git::same_commit;
-use crate::review::attachments::{StaysHere, kept_in, kept_in_page};
+use crate::review::attachments::{StaysHere, kept_in};
+use crate::review::typed;
 
 use super::kept::{self, Rows, Shelf};
 use super::page;
@@ -1042,9 +1043,15 @@ impl Cached {
     }
 }
 
-/// The last look at a text before the host is called: no address of a file kept on this computer goes out.
-fn stays_out(text: &str) -> Result<()> {
-    StaysHere::none(&kept_in(text))
+/// The last look at a text before the host is called: no picture goes out by its path on this computer, but for one that
+/// the host has by now in what it writes over. That is read only where there is one.
+fn stays_out(text: &str, on_host: impl FnOnce() -> Result<String>) -> Result<()> {
+    StaysHere::none(&kept_in(text))?;
+    typed::none(text, "").or_else(|_| typed::none(text, &on_host()?))
+}
+
+fn nothing() -> Result<String> {
+    Ok(String::new())
 }
 
 fn said(what: impl Into<String>, by_hand: impl Into<String>) -> Option<Told> {
@@ -1662,7 +1669,7 @@ impl Forge for Cached {
     }
 
     fn comment(&self, posting: Posting, id: u64, body: &str, on: &CommentOn) -> Result<Comment> {
-        stays_out(body)?;
+        stays_out(body, nothing)?;
         let says =
             |_: Option<&Comment>| said(format!("commented on #{id}"), "delete the comment on its page");
         let write = |f: &dyn Forge, body: &str| f.comment(posting, id, body, on);
@@ -1674,7 +1681,19 @@ impl Forge for Cached {
     }
 
     fn open_pr(&self, req: &CreatePr, ids: &[&str]) -> Result<Asked> {
-        stays_out(&req.description)?;
+        // A renamed branch's new one has the words of its old one.
+        let copied = || {
+            let said = |pr: &PullRequest| {
+                [Some(&pr.description), pr.description_raw.as_ref()].contains(&Some(&req.description))
+            };
+            let on_host = Self::lock_ignoring_poison(&self.entries).values().any(|e| match &e.value {
+                Value::Pr(pr) => said(pr),
+                Value::List(all) => all.iter().any(said),
+                _ => false,
+            });
+            Ok(if on_host { req.description.clone() } else { String::new() })
+        };
+        stays_out(&req.description, copied)?;
         let asked = self.opened_with_charts(req, |req| {
             let now = self.now();
             let as_of = super::AsOf::asked();
@@ -1707,7 +1726,7 @@ impl Forge for Cached {
     ) -> Result<()> {
         let summary = review.summary.unwrap_or_default();
         let mut bodies = review.comments.iter().map(|c| c.body.as_str()).chain([summary]);
-        bodies.clone().try_for_each(stays_out)?;
+        bodies.clone().try_for_each(|t| stays_out(t, nothing))?;
         let charted = |t: &str| !charts::found(t).is_empty() || !charts::names(t).is_empty();
         if self.inner.kind().draws_charts() || !bodies.any(charted) {
             return self.write(Action::Comment, Changes::Pr(id), |f| f.submit_review(id, review, landed));
@@ -1765,7 +1784,7 @@ impl Forge for Cached {
     }
 
     fn decline(&self, id: u64, why: Option<&str>) -> Result<PullRequest> {
-        stays_out(why.unwrap_or_default())?;
+        stays_out(why.unwrap_or_default(), nothing)?;
         let says = |_: Option<&PullRequest>| {
             said(
                 format!("declined #{id}"),
@@ -1962,7 +1981,7 @@ impl Forge for Cached {
     }
 
     fn update_pr_text(&self, id: u64, title: Option<&str>, description: Option<&str>) -> Result<PullRequest> {
-        stays_out(description.unwrap_or_default())?;
+        stays_out(description.unwrap_or_default(), || Ok(self.raw_pr(id)?.written().to_string()))?;
         let says = |_: Option<&PullRequest>| {
             said(format!("changed the text of #{id}"), "write it as it was on its page")
         };
@@ -2016,8 +2035,8 @@ impl Forge for Cached {
 
     fn put_artifact(&self, id: u64, a: &super::artifacts::NewArtifact) -> Result<super::artifacts::Artifact> {
         match a.kind {
-            super::artifacts::Kind::Html => StaysHere::none(&kept_in_page(&a.body))?,
-            super::artifacts::Kind::Markdown => stays_out(&a.body)?,
+            super::artifacts::Kind::Html => super::artifacts::page_is_whole(&a.body)?,
+            super::artifacts::Kind::Markdown => stays_out(&a.body, nothing)?,
         }
         self.write(Action::Comment, Changes::Pr(id), |f| f.put_artifact(id, a))
     }
@@ -2027,7 +2046,10 @@ impl Forge for Cached {
     }
 
     fn update_comment(&self, id: u64, comment: u64, body: &str) -> Result<Comment> {
-        stays_out(body)?;
+        stays_out(body, || {
+            let was = self.raw_comments(id)?.into_iter().find(|c| c.id == comment);
+            Ok(was.map(|c| c.body_raw.unwrap_or(c.body)).unwrap_or_default())
+        })?;
         let before = self.comment_before(id, comment)?;
         self.with_charts(
             id,

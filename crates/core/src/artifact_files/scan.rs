@@ -39,21 +39,23 @@ impl Shown {
 
 /// Every picture and recording `text` shows, in reading order.
 pub fn scan(text: &str) -> Vec<Shown> {
-    scan_as(text, Lines::default())
+    let mut lines = Hosted::default();
+    scan_as(text, |line| lines.of(line))
 }
 
 /// The same, where code is what the page draws as code.
 pub fn scan_drawn(text: &str) -> Vec<Shown> {
-    scan_as(text, Lines::drawn())
+    let mut lines = Lines::default();
+    scan_as(text, |line| lines.of(line))
 }
 
-fn scan_as(text: &str, mut lines: Lines) -> Vec<Shown> {
+fn scan_as(text: &str, mut kind: impl FnMut(&str) -> Kind) -> Vec<Shown> {
     let mut out = Vec::new();
     let mut at = 0;
     for line in text.split_inclusive('\n') {
         let start = at;
         at += line.len();
-        if matches!(lines.of(line), Kind::Fence | Kind::Indented) {
+        if matches!(kind(line), Kind::Fence | Kind::Indented) {
             continue;
         }
         let body = line.trim_end_matches(['\n', '\r']);
@@ -74,7 +76,7 @@ fn scan_as(text: &str, mut lines: Lines) -> Vec<Shown> {
 
 /// `text` with a space for every byte of its code and of what a `\\` takes the meaning from, so each place stays.
 pub fn without_code(text: &str) -> String {
-    let (mut out, mut lines) = (Vec::with_capacity(text.len()), Lines::default());
+    let (mut out, mut lines) = (Vec::with_capacity(text.len()), Hosted::default());
     for line in text.split_inclusive('\n') {
         let b = line.as_bytes();
         let blank = |out: &mut Vec<u8>, of: &[u8]| {
@@ -103,6 +105,102 @@ pub fn without_code(text: &str) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
+/// The address of every picture and recording somebody wrote in `text`, in reading order: what it shows, a tag over more
+/// than one line, one by its name, and a bare address with a space in it, which a host shows as plain words.
+pub fn written(text: &str) -> Vec<Range<usize>> {
+    let seen = without_code(text);
+    let mut all: Vec<Range<usize>> = scan(text).into_iter().map(|s| s.href).collect();
+    let more: Vec<_> = tags(&seen).into_iter().chain(spaced(&seen)).chain(by_name(&seen)).collect();
+    for at in more {
+        if !all.iter().any(|a| a.start < at.end && at.start < a.end) {
+            all.push(at);
+        }
+    }
+    all.sort_by_key(|at| at.start);
+    all
+}
+
+/// The `src` and the `poster` of every `<img>`, `<video>` and `<source>`, over line ends too.
+pub fn tags(text: &str) -> Vec<Range<usize>> {
+    let named = |at: &usize| ["<img", "<video", "<source"].iter().any(|t| starts_word(&text[*at..], t));
+    let of = |at: usize| {
+        let inside = &text[at..tag_end(text, at).unwrap_or(at)];
+        let value = |name| attr(inside, name).filter(|v| !v.is_empty()).map(|v| at + v.start..at + v.end);
+        ["src", "poster"].into_iter().filter_map(value).collect::<Vec<_>>()
+    };
+    text.match_indices('<').map(|(at, _)| at).filter(named).flat_map(of).collect()
+}
+
+/// Where the tag at `at` ends. A `>` in a quoted value is that value's.
+fn tag_end(text: &str, at: usize) -> Option<usize> {
+    let mut quote = None;
+    let end = text[at..].char_indices().find(|(i, c)| {
+        match (quote, c) {
+            (Some(q), c) if q == *c => quote = None,
+            (None, '"' | '\'') if text[at..at + i].trim_end().ends_with('=') => quote = Some(*c),
+            (None, '>') => return true,
+            _ => {}
+        }
+        false
+    });
+    end.map(|(i, _)| at + i + 1)
+}
+
+/// An address without the `"title"` after it.
+fn without_title(address: &str) -> &str {
+    let title = |quote: char| address.strip_suffix(quote)?.rfind(quote);
+    ['"', '\''].into_iter().find_map(title).map_or(address, |at| address[..at].trim_end())
+}
+
+/// The address of every `[name]: …` that a picture of `text` is shown by: `![words][name]`, or `![name]`.
+fn by_name(text: &str) -> Vec<Range<usize>> {
+    let name = |(at, _): (usize, &str)| {
+        let (words, rest) = text[at + 2..].split_once(']')?;
+        let named = rest.strip_prefix('[').and_then(|r| r.split_once(']')).map(|(name, _)| name);
+        Some(named.filter(|n| !n.trim().is_empty()).unwrap_or(words).trim().to_lowercase())
+    };
+    let names: std::collections::HashSet<String> = text.match_indices("![").filter_map(name).collect();
+    let mut at = 0;
+    let defined = text.split_inclusive('\n').filter_map(|line| {
+        let start = at;
+        at += line.len();
+        let (name, rest) = line.trim_start().strip_prefix('[')?.split_once("]:")?;
+        names.contains(&name.trim().to_lowercase()).then_some(())?;
+        let address = rest.trim_start();
+        let from = start + line.len() - address.len();
+        let address = address.trim_end();
+        match address.strip_prefix('<') {
+            Some(inside) => Some(from + 1..from + 1 + inside.find('>')?),
+            None => Some(from..from + without_title(address).len()),
+        }
+    });
+    defined.filter(|at| !at.is_empty()).collect()
+}
+
+/// What stands between the parentheses of every `![…](…)`, without its title.
+fn spaced(text: &str) -> Vec<Range<usize>> {
+    let closes = |part: &str, open: char, close: char| {
+        let mut deep = 0;
+        part.find(|c| {
+            deep += i32::from(c == open) - i32::from(c == close);
+            deep < 0
+        })
+    };
+    let one = |(at, _): (usize, &str)| {
+        let block = &text[at..at + text[at..].find("\n\n").unwrap_or(text.len() - at)];
+        let from = 2 + closes(&block[2..], '[', ']')? + 1;
+        let inside = block[from..].strip_prefix('(')?;
+        let inside = &inside[..closes(inside, '(', ')')?];
+        let from = from + 1 + inside.len() - inside.trim_start().len();
+        let inside = without_title(inside.trim());
+        let bracketed = inside.strip_prefix('<').and_then(|s| s.strip_suffix('>'));
+        let from = at + from + usize::from(bracketed.is_some());
+        let inside = bracketed.unwrap_or(inside);
+        (!inside.is_empty()).then_some(from..from + inside.len())
+    };
+    text.match_indices("![").filter_map(one).collect()
+}
+
 /// Puts a new link where an old one stood, in angle brackets when the new one has a space or a
 /// parenthesis that would end a bare Markdown link and the old one stood bare.
 pub fn put_href(text: &mut String, href: Range<usize>, link: &str) {
@@ -126,11 +224,9 @@ pub(super) enum Kind {
     Words,
 }
 
-/// Says of each line of a text, from the first on, what it is.
+/// Says of each line of a text, from the first on, what the page draws it as. A fence opens and closes at any depth.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Lines {
-    /// As the page draws it, where a fence opens and closes at any depth. A host has it under four spaces.
-    drawn: bool,
     fence: Option<(char, usize)>,
     after_words: bool,
     indented: bool,
@@ -138,31 +234,22 @@ pub(super) struct Lines {
 }
 
 impl Lines {
-    pub(super) fn drawn() -> Self {
-        Self { drawn: true, ..Self::default() }
-    }
-
     pub(super) fn of(&mut self, line: &str) -> Kind {
         let body = line.trim_end_matches(['\n', '\r']);
         let lead = body.len() - body.trim_start_matches(' ').len();
         let trimmed = body.trim_start();
-        let fences = self.drawn || lead < 4;
-        if let Some((c, n)) = self.fence {
-            let run = trimmed.chars().take_while(|x| *x == c).count();
-            if fences && run >= n && trimmed[run * c.len_utf8()..].trim().is_empty() {
+        if let Some(fence) = self.fence {
+            if closes(fence, trimmed) {
                 self.fence = None;
             }
             return Kind::Fence;
         }
-        if fences && let Some(c) = trimmed.chars().next().filter(|c| matches!(c, '`' | '~')) {
-            let n = trimmed.chars().take_while(|x| *x == c).count();
-            if n >= 3 && (self.drawn || c != '`' || !trimmed[n..].contains('`')) {
-                self.fence = Some((c, n));
-                (self.after_words, self.indented) = (true, false);
-                return Kind::Fence;
-            }
+        if let Some((c, n)) = run(trimmed).filter(|(_, n)| *n >= 3) {
+            self.fence = Some((c, n));
+            (self.after_words, self.indented) = (true, false);
+            return Kind::Fence;
         }
-        if body.trim().trim_matches('\u{200c}').is_empty() {
+        if blank(body) {
             (self.after_words, self.indented) = (false, false);
             return Kind::Blank;
         }
@@ -174,6 +261,153 @@ impl Lines {
         self.after_words = true;
         if self.indented { Kind::Indented } else { Kind::Words }
     }
+}
+
+/// The backticks or tildes `line` starts with.
+fn run(line: &str) -> Option<(char, usize)> {
+    let c = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    Some((c, line.chars().take_while(|x| *x == c).count()))
+}
+
+fn closes((c, n): (char, usize), line: &str) -> bool {
+    run(line).is_some_and(|(with, m)| with == c && m >= n && line[m..].trim().is_empty())
+}
+
+fn blank(line: &str) -> bool {
+    line.trim().trim_matches('\u{200c}').is_empty()
+}
+
+/// Says of each line of a text, from the first on, what a host reads it as (CommonMark): first come the quotes and the
+/// list items it stands in, and code is code by its depth in those.
+#[derive(Default)]
+struct Hosted {
+    around: Vec<Around>,
+    fence: Option<(char, usize)>,
+    /// A paragraph is open, which an indented line goes on with.
+    words: bool,
+    /// The last line only began a list item, which ends where a blank one follows.
+    bare: bool,
+}
+
+enum Around {
+    Quote,
+    /// By how far its text stands in.
+    Item(usize),
+}
+
+impl Around {
+    /// What `line` has within, where it still is.
+    fn within<'a>(&self, line: &'a str) -> Option<&'a str> {
+        match self {
+            Self::Quote => of_quote(line),
+            Self::Item(_) if line.trim().is_empty() => Some(""),
+            Self::Item(n) => (lead(line) >= *n).then(|| &line[*n..]),
+        }
+    }
+}
+
+fn lead(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+fn of_quote(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches(' ').strip_prefix('>').filter(|_| lead(line) < 4)?;
+    Some(rest.strip_prefix(' ').unwrap_or(rest))
+}
+
+/// How far the text of the list item stands in that `line` starts, and that text. Only one that has a text and no
+/// number over 1 ends a paragraph.
+fn of_item(line: &str, in_words: bool) -> Option<(usize, &str)> {
+    let text = line.trim_start_matches(' ');
+    (lead(line) < 4 && list_item(text)).then_some(())?;
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    let rest = &text[digits + 1..];
+    let empty = rest.trim().is_empty();
+    (digits < 10 && !(in_words && (empty || digits > 0 && text[..digits].parse() != Ok(1)))).then_some(())?;
+    let gap = if empty || lead(rest) > 4 { 1 } else { lead(rest) };
+    Some((lead(line) + digits + 1 + gap, rest.get(gap..).unwrap_or_default()))
+}
+
+impl Hosted {
+    fn of(&mut self, line: &str) -> Kind {
+        let line = untabbed(line.trim_end_matches(['\n', '\r']));
+        let (mut rest, mut held) = (line.as_str(), 0);
+        while let Some(inside) = self.around.get(held).and_then(|a| a.within(rest)) {
+            (rest, held) = (inside, held + 1);
+        }
+        let all = held == self.around.len();
+        if let Some(fence) = self.fence.filter(|_| all) {
+            if lead(rest) < 4 && closes(fence, rest.trim_start()) {
+                self.fence = None;
+            }
+            return Kind::Fence;
+        }
+        self.fence = None;
+        if std::mem::take(&mut self.bare) && all && blank(rest) {
+            self.around.pop();
+        }
+        let mut new = Vec::new();
+        loop {
+            if let Some(inside) = of_quote(rest) {
+                new.push(Around::Quote);
+                rest = inside;
+            } else if let Some((n, inside)) = of_item(rest, self.words && all && new.is_empty()) {
+                new.push(Around::Item(n));
+                rest = inside;
+            } else {
+                break;
+            }
+        }
+        let text = rest.trim_start();
+        let fence =
+            run(text).filter(|(c, n)| *n >= 3 && lead(rest) < 4 && (*c != '`' || !text[*n..].contains('`')));
+        // A paragraph goes on without the marks of what it stands in.
+        let goes_on = self.words && new.is_empty() && fence.is_none() && !blank(rest) && !ends_itself(rest);
+        if !all && goes_on {
+            return Kind::Words;
+        }
+        let bare = matches!(new.last(), Some(Around::Item(_)));
+        if !all || !new.is_empty() {
+            self.around.truncate(held);
+            self.around.append(&mut new);
+            self.words = false;
+        }
+        if blank(rest) {
+            self.bare = bare;
+            self.words = false;
+            return Kind::Blank;
+        }
+        if fence.is_some() {
+            (self.fence, self.words) = (fence, false);
+            return Kind::Fence;
+        }
+        if lead(rest) >= 4 && !self.words {
+            return Kind::Indented;
+        }
+        self.words = !ends_itself(rest);
+        Kind::Words
+    }
+}
+
+fn ends_itself(line: &str) -> bool {
+    let text = line.trim();
+    let hashes = text.len() - text.trim_start_matches('#').len();
+    let heading = (1..=6).contains(&hashes) && text[hashes..].chars().next().is_none_or(|c| c == ' ');
+    let marks: String = text.chars().filter(|c| *c != ' ').collect();
+    let rule = marks.len() >= 3 && ['-', '*', '_'].iter().any(|m| marks.chars().all(|c| c == *m));
+    lead(line) < 4 && (heading || rule)
+}
+
+/// `line` with each tab as the spaces up to the next fourth place.
+fn untabbed(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut at = 0;
+    for c in line.chars() {
+        let wide = if c == '\t' { 4 - at % 4 } else { 1 };
+        out.extend(std::iter::repeat_n(if c == '\t' { ' ' } else { c }, wide));
+        at += wide;
+    }
+    out
 }
 
 pub(super) fn list_item(line: &str) -> bool {
@@ -321,7 +555,7 @@ fn tag(line: &str, at: usize) -> Option<Shown> {
         _ if starts_word(rest, "<video") => Syntax::Video,
         _ => return None,
     };
-    let end = at + rest.find('>')? + 1;
+    let end = tag_end(line, at)?;
     let inside = &line[at..end];
     let src = attr(inside, "src")?;
     let href = at + src.start..at + src.end;

@@ -5,13 +5,15 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
 use super::post::{Before, post};
 use super::{Comment, Forge, NewComment};
 use crate::artifact_files::{self, Refused, attached, scan};
 use crate::review::attachments::{StaysHere, kept_in, kept_in_page};
+use crate::review::kept_files::{PictureStayed, description_media};
+use crate::review::typed;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -730,29 +732,59 @@ fn is_local(src: &str) -> bool {
 /// Refuses a text that would go up with the path of a picture on this computer, as the picture is not there.
 pub fn pictures_are_here(text: &str, kind: Kind, dir: &Path) -> Result<()> {
     if kind == Kind::Html {
-        return StaysHere::none(&kept_in_page(&inline_pictures(text, dir)));
+        return page_is_whole(&inline_pictures(text, dir));
     }
     let goes: HashSet<_> = local_pictures(text, dir).into_iter().map(|(at, _)| at).collect();
     let stay: Vec<_> = kept_in(text).into_iter().filter(|k| !goes.contains(&k.href)).collect();
     StaysHere::none(&stay)?;
-    let gone = |s: &scan::Shown| s.target(text).starts_with("file://") && !goes.contains(&s.href);
-    match scan::scan(text).iter().find(|s| s.syntax == scan::Syntax::Markdown && gone(s)) {
-        Some(s) => bail!("there is no picture at {}, so nothing was sent", s.target(text)),
-        None => Ok(()),
-    }
+    typed::typed(text, None).into_iter().filter(|t| !goes.contains(&t.href)).try_for_each(|t| {
+        let quoted = typed::quoted(text, t.href.start);
+        Err(match &t.file {
+            None if quoted => return Ok(()),
+            None => StaysHere::typed(&t).into(),
+            Some(_) if quoted => StaysHere::quoted(&t).into(),
+            Some(file) => {
+                PictureStayed::written(t.written, takes_along(file).err().context("it stays here")?).into()
+            }
+        })
+    })
 }
 
-/// Where the text shows a picture of `dir` or leads to one that is kept here, and its file.
-fn local_pictures(md: &str, dir: &Path) -> Vec<(Range<usize>, PathBuf)> {
-    let file = |src: &str| {
-        let path = dir.join(src.strip_prefix("file://").unwrap_or(src));
-        ((is_local(src) || src.starts_with("file://")) && path.is_file()).then_some(path)
+/// Refuses a page that leads to a file of this computer, which is not inside it.
+pub fn page_is_whole(html: &str) -> Result<()> {
+    StaysHere::none(&kept_in_page(html))?;
+    typed::in_page(html).first().map_or(Ok(()), |t| Err(StaysHere::in_page(t).into()))
+}
+
+/// The files that go up before a Markdown text does, as it names them.
+pub fn goes_up_before(text: &str, kind: Kind, dir: &Path) -> Vec<String> {
+    let mut all: Vec<String> = match kind {
+        Kind::Html => Vec::new(),
+        Kind::Markdown => local_pictures(text, dir).into_iter().map(|(at, _)| text[at].to_string()).collect(),
     };
-    let shown = scan::scan(md).into_iter().filter(|s| s.syntax == scan::Syntax::Markdown).map(|s| s.href);
-    let mut all: Vec<Range<usize>> = shown.chain(kept_in(md).into_iter().map(|k| k.href)).collect();
-    all.sort_by_key(|at| at.start);
-    all.dedup();
-    all.into_iter().filter_map(|at| Some((at.clone(), file(&md[at])?))).collect()
+    let mut seen = HashSet::new();
+    all.retain(|one| seen.insert(one.clone()));
+    all
+}
+
+/// A text takes along no file but the person's own pictures and recordings, by what each holds.
+fn takes_along(file: &Path) -> Result<()> {
+    ensure!(typed::own(file), "{} is another user's file", file.display());
+    description_media(file)
+}
+
+/// Where the text shows a picture of `dir` or leads to one that is kept here, and its file. One that it does not take
+/// along stays as a missing one does.
+fn local_pictures(md: &str, dir: &Path) -> Vec<(Range<usize>, PathBuf)> {
+    let typed = typed::typed(md, Some(dir)).into_iter().filter(|t| !typed::quoted(md, t.href.start));
+    let typed = typed.filter_map(|t| Some((t.href, t.file.filter(|f| takes_along(f).is_ok())?)));
+    let kept = kept_in(md).into_iter().filter_map(|k| {
+        let path = Path::new(md[k.href.clone()].trim_start_matches("file://")).to_path_buf();
+        path.is_file().then_some((k.href, path))
+    });
+    let mut all: Vec<_> = typed.chain(kept).collect();
+    all.sort_by_key(|(at, _)| at.start);
+    all
 }
 
 const INLINE_MAX: u64 = 8 * 1024 * 1024;
@@ -774,9 +806,9 @@ pub fn inline_pictures(html: &str, dir: &Path) -> String {
             continue;
         };
         let src = &from[1..1 + end];
-        let path = dir.join(src);
+        let path = typed::file_of(src, Some(dir)).unwrap_or_else(|| dir.join(src));
         let mime = crate::artifact_files::protocol::mime(src);
-        let data = (is_local(src) && mime.starts_with("image/"))
+        let data = ((is_local(src) || src.starts_with("file://")) && mime.starts_with("image/"))
             .then(|| std::fs::metadata(&path).ok().filter(|m| m.is_file() && m.len() <= INLINE_MAX))
             .flatten()
             .and_then(|_| std::fs::read(&path).ok());

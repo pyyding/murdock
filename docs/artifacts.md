@@ -97,7 +97,10 @@ murdock artifact setup                           # how pages open in the app on 
   needs nothing else wherever it opens.
 - **Pictures beside a Markdown file** go up first, where any picture of the connection goes (`docs/artifact-adapters.md`).
   If one does not, nothing is sent: make it a page instead, which carries its pictures inside.
-  Nor is anything where a `file://` picture is not there.
+  Only the person's own pictures and recordings go, by what each file holds, and none from a quote. Any other file
+  stops the artifact where it is written by a whole path (`/…`, `~/…`, `file://…`), as one that is not there does. A
+  relative path stays as it is written. `--dry-run` names
+  those that would go up.
 - Publishing a name again replaces it. On GitHub that adds a version. Elsewhere it edits the same
   comment, which keeps no earlier version, so `artifact publish` prints its plan and waits for a yes
   (exit 3, then `--yes=CODE`). The plan names the file and what it says, so a yes covers those words

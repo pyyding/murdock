@@ -65,7 +65,7 @@ fn on_github_the_host_keeps_them_and_a_page_carries_its_pictures() {
     assert!(artifacts::list(&f, pr, None).unwrap().is_empty());
     // One before it did, and stays.
     for name in ["one.png", "two.png"] {
-        std::fs::write(dir.path().join(name), name).unwrap();
+        std::fs::write(dir.path().join(name), [b"\x89PNG", name.as_bytes()].concat()).unwrap();
     }
     std::fs::write(dir.path().join("both.md"), "![](one.png) ![](two.png)").unwrap();
     f.fail_next("upload_picture", 2, "404");

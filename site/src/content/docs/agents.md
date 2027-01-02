@@ -94,6 +94,8 @@ When you say “make this one pull request”, the command is `murdock fold`. It
 
 Your agent can read a thread with `murdock comments 12 COMMENT`, check whether it is right and tell you what it found. Answer the reviewer yourself.
 
+A comment can show a picture by its path on your computer, as in `![after](shots/after.png)`. Murdock uploads the file and puts the host's address in the comment. The file must be in the checkout, the temporary folder or `/tmp`. If it is anywhere else, missing, or inside a quote, nothing is sent. A quoted path that isn't a file on your computer goes out as text.
+
 To name a person in a comment, take their handle from `murdock members`. A typed name notifies nobody.
 
 ## Write the description

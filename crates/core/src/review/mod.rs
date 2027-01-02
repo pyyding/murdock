@@ -13,6 +13,7 @@ pub mod private;
 pub mod quote;
 pub mod seen;
 pub mod settings;
+pub mod typed;
 pub mod viewed;
 pub mod words;
 

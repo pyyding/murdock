@@ -286,14 +286,62 @@ fn opens(before: &str, page: bool) -> Option<Ends> {
     }
 }
 
-/// A text shows a file that is kept on this computer and did not go up, by its path here. It was not sent.
+/// A text shows a file of this computer that did not go up, by its path here. It was not sent.
 #[derive(Debug)]
 pub struct StaysHere(String);
 
 impl StaysHere {
     pub fn of(k: &KeptHere) -> Self {
         let (hash, ext) = k.name().split_once('.').unwrap_or((k.name(), ""));
-        Self(format!("{}.{ext}", hash.get(..8).unwrap_or(hash)))
+        Self(format!(
+            "picture:{}.{ext} is kept on this computer and did not go up, so the text was not sent. \
+             Add the picture again or take it out",
+            hash.get(..8).unwrap_or(hash)
+        ))
+    }
+
+    /// The same of one that is written by its path.
+    pub fn typed(t: &super::typed::Typed) -> Self {
+        Self(match t.file {
+            Some(_) => format!(
+                "{} is on this computer and did not go up. The text was not sent: take the picture out, or \
+                 write it in a comment or a description",
+                t.written
+            ),
+            None => format!(
+                "there is no file {}. The text was not sent: correct the picture's path or take it out. \
+                 One that is on the host is written with its whole address, https://…",
+                t.written
+            ),
+        })
+    }
+
+    /// The same of a file that does not go up from where it is.
+    pub fn place(t: &super::typed::Typed, why: &str) -> Self {
+        Self(format!(
+            "{} {why}. The text was not sent: copy the picture into the checkout, add it with \
+             `{} artifact add FILE`, or paste it in the window",
+            t.written,
+            crate::brand::CLI
+        ))
+    }
+
+    /// The same of one that stands in a quote.
+    pub fn quoted(t: &super::typed::Typed) -> Self {
+        Self(format!(
+            "{} is in a quote, and no file goes up for quoted words. The text was not sent: take the picture out of the \
+             quote",
+            t.written
+        ))
+    }
+
+    /// The same of a page, which takes no more in.
+    pub fn in_page(t: &super::typed::Typed) -> Self {
+        Self(format!(
+            "{} is on this computer and not inside the page, which was not sent. Only a picture that is there and is at most \
+             8 MB goes inside one: make it smaller or take it out",
+            t.written
+        ))
     }
 
     /// Refuses a text that would name one of `kept`.
@@ -304,12 +352,7 @@ impl StaysHere {
 
 impl std::fmt::Display for StaysHere {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "picture:{} is kept on this computer and did not go up, so the text was not sent. \
-             Add the picture again or take it out",
-            self.0
-        )
+        f.write_str(&self.0)
     }
 }
 

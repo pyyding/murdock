@@ -178,6 +178,10 @@ A branch is in exactly one state, with at most one primary action. Core decides
 - A picture is uploaded when its comment is sent, before it. If it cannot be, nothing is sent. It is found by its
   name in the store, also after the clone moved. No text goes to the host with the path of a kept file: the last look is
   in `forge/cache.rs`. A path in code or plain words is the person's own.
+- A picture written by its path on this computer goes the same way (`review::typed`): `/…`, `~/…`, `file://…`, and a
+  relative path where a command runs and the file is there. Any other relative one stays, as on a host it may be a file
+  of the repository. It goes up only from the checkout, the temporary folder or `/tmp`, and never from a quote, whose
+  words are somebody else's: a path there that is no file here goes out as text, and one that is stops it. What is pasted, dropped or picked goes from anywhere. What the host has already in the text that is written over stops nothing.
 - Only my own comments open for writing. A title and a description do on any open pull request, unless the host has said
   that I may not (`review::words::editable`). Where it has not said, it decides as they are written.
 - On a teammate's branch new words wait only for commits on top of theirs, never for an older copy of it here.

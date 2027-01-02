@@ -120,7 +120,11 @@ pub(super) fn rewrite_comment(s: &Session, id: u64, comment: u64, text: &str) ->
     let read =
         git.as_ref().map(|g| words::last_printed_comment(g, forge, id, comment)).transpose()?.flatten();
     let was = read.as_deref().map_or(words::Was::Unread, words::Was::Read);
-    let text = s.with_pictures_up(text)?;
+    // Where nobody read it, nothing is written.
+    let text = match &read {
+        Some(was) => s.with_pictures_up(text, was)?,
+        None => text.to_string(),
+    };
     let done = words::rewrite_comment(forge, id, comment, was, &text);
     let changed = match done {
         Ok(c) => {

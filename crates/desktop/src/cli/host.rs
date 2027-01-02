@@ -588,7 +588,7 @@ fn comment_id(typed: &str) -> Result<u64> {
 pub(super) fn threads_cmd(args: &Args) -> Result<()> {
     let id = pr_number(args.need(1)?)?;
     let target = comment_id(args.need(2)?)?;
-    let body = text(args.need(3)?)?;
+    let body = comment_text(args.need(3)?)?;
     let session = connect()?;
     let comments = session.forge.comments(id)?;
     let mut root = target;
@@ -613,6 +613,12 @@ pub(super) fn threads_cmd(args: &Args) -> Result<()> {
     let posted = say(&session, id, &NewComment::reply(root, &body), Before::Read(&comments))?;
     println!("replied to thread #{root} on pull request #{id} as comment #{}", posted.id);
     Ok(())
+}
+
+/// A comment's words, which may show a picture by its path from here.
+fn comment_text(typed: &str) -> Result<String> {
+    let cwd = std::env::current_dir()?;
+    Ok(murdock_core::review::typed::from_here(&text(typed)?, &cwd))
 }
 
 fn say(s: &Session, id: u64, c: &NewComment, before: Before) -> Result<Comment> {
@@ -788,8 +794,8 @@ pub(super) fn pr_cmd(args: &Args) -> Result<()> {
     // Before the host is asked for anything.
     let written = match rest {
         ["title" | "description", "edit", ..] => Some(pr_text_arg(args)?),
-        ["comment", "add", typed] => Some(text(typed)?),
-        ["comment", _, "edit", typed] => Some(text(typed)?),
+        ["comment", "add", typed] => Some(comment_text(typed)?),
+        ["comment", _, "edit", typed] => Some(comment_text(typed)?),
         _ => None,
     };
     let written = written.unwrap_or_default();
