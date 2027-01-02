@@ -2178,6 +2178,26 @@ fn a_push_plan_says_what_it_puts_back() {
     }
 }
 
+/// Release is in no stack and was brought up to trunk. A teammate took that off, as they want none of it there yet.
+#[test]
+fn a_push_asks_about_trunks_own_where_somebody_took_it_off() {
+    let (t, work, git) = repo();
+    let origin = t.path().join("origin.git");
+    sh(&work, &["push", "-q", "origin", "main", "main:release"]);
+    sh(&work, &["fetch", "-q", "origin"]);
+    sh(&work, &["checkout", "-q", "-b", "release", "origin/release"]);
+    let was = sh(&work, &["rev-parse", "release"]);
+    puts_on(&origin, "main", "of-trunk");
+    sh(&work, &["fetch", "-q", "origin"]);
+    sh(&work, &["merge", "-q", "--ff-only", "origin/main"]);
+    push_branch(&git, "release").unwrap();
+    sh(&origin, &["update-ref", "refs/heads/release", &was]);
+    sh(&work, &["fetch", "-q", "origin"]);
+    let why = push_branch(&git, "release").map_err(|e| format!("{e:#}"));
+    assert!(why.as_ref().is_err_and(|e| e.contains("\"of-trunk\"")), "{why:?}");
+    assert_eq!(sh(&origin, &["rev-parse", "release"]), was);
+}
+
 /// Whoever heard of it here and whoever did not, no push puts it back that nobody was told of.
 #[test]
 fn a_push_puts_back_nothing_that_nobody_was_told_of() {

@@ -1711,7 +1711,7 @@ fn a_picture_goes_up_as_an_attachment_of_the_person() {
     assert_eq!(github.upload_picture(&shot(dir.path(), "Shot 1.png")).unwrap(), at);
     let sent = server.find("POST", UPLOAD);
     assert_eq!((sent.body.as_str(), sent.auth.as_deref()), ("png bytes", Some("Bearer secret")));
-    assert!(!github.takes_pictures() && github.tries_pictures(), "nothing promises it yet");
+    assert!(github.files_go().takes());
 }
 
 /// A token or an account it does not take is told in words, and is no sign that the token is bad: that
@@ -1719,6 +1719,7 @@ fn a_picture_goes_up_as_an_attachment_of_the_person() {
 #[test]
 fn a_refused_upload_says_what_it_needs_and_leaves_the_connection_alone() {
     use murdock_core::artifact_files::{Kind, Refused};
+    use murdock_core::forge::access;
     let dir = tempfile::tempdir().unwrap();
     let file = shot(dir.path(), "Shot 1.png");
     for (status, body, says) in [
@@ -1739,6 +1740,8 @@ fn a_refused_upload_says_what_it_needs_and_leaves_the_connection_alone() {
         assert!(format!("{e:#}").contains(says), "{status}: {e:#}");
         assert!(!matches!(ErrorKind::of(&e), ErrorKind::Auth | ErrorKind::Scope), "{status}: {e:#}");
         assert_eq!(Refused::about_the_file(&e), says != "again later", "{status}: {e:#}");
+        let kept = access::read_refusal(&e, access::Action::Pictures).is_some();
+        assert_eq!(kept, says.contains("write access") || says.contains("this token"), "{status}: {e:#}");
     }
     let server = serve(|_| vec![]);
     for (name, bytes) in [("notes.pdf", &b"pdf"[..]), ("empty.png", b"")] {
@@ -1751,7 +1754,7 @@ fn a_refused_upload_says_what_it_needs_and_leaves_the_connection_alone() {
     let e = client(&server).upload_picture(&dir.path().join("big.png")).unwrap_err();
     assert_eq!(Refused::kind_of(&e), Kind::TooBig);
     let own = GitHub::with_base_url(&server.base, "https://git.acme.test", repo(), "secret");
-    assert!(!own.tries_pictures() && own.upload_picture(&file).is_err());
+    assert!(!own.files_go().takes() && own.upload_picture(&file).is_err());
     assert!(server.seen.lock().unwrap().is_empty(), "none of them was sent");
 }
 

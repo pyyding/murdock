@@ -2517,13 +2517,14 @@ impl Git {
     }
 
     /// Every commit origin had `branch` at since a push from here took it to the last of them, as far as was heard
-    /// here and is still here. Where no such push is written down, `sent` is what was noted of it.
-    pub fn had_since_push(&self, branch: &str, sent: &[&str]) -> Vec<String> {
+    /// here and is still here. Where no such push is written down, `sent` is what was noted of it. Where nothing is, it is
+    /// a guess, and has where the branch is here too.
+    pub fn had_since_push(&self, branch: &str, sent: &[&str]) -> (Vec<String>, bool) {
         let (mut had, is_guess) = self.known_since_push(branch, sent);
         if is_guess {
             had.extend(self.rev_parse(branch).ok().filter(|at| !had.contains(at)));
         }
-        had
+        (had, is_guess)
     }
 
     /// The same by what is written down alone, and whether that says nothing of where the branch here came from: it

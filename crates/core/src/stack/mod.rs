@@ -2951,9 +2951,9 @@ fn submit_chain(
             if let Some(why) = crate::review::kept_files::media_refused(git, forge, branch, &msg.body)? {
                 bail!("{branch}: {why}; nothing was pushed");
             }
-            // A host that promises nothing is sent them before the branches, which would be left with no
+            // A host that may refuse them is sent them before the branches, which would be left with no
             // pull request. `create_pr` finds them sent.
-            if !forge.files_go().takes() {
+            if forge.files_go().may_be_refused() {
                 crate::review::kept_files::send_local(git, forge, branch, &msg.body, &mut |_| {})
                     .with_context(|| format!("{branch}: nothing was pushed"))?;
             }

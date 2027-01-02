@@ -418,6 +418,11 @@ pub fn no_adapter(conn: &Connection) -> String {
         crate::forge::ProviderKind::GitLab => {
             format!("`{id}` has no artifact adapter and needs none: GitLab takes pictures and files itself")
         }
+        crate::forge::ProviderKind::GitHub if goes::is_public(conn) => {
+            format!(
+                "`{id}` has no artifact adapter and needs none: GitHub takes pictures and recordings itself"
+            )
+        }
         _ => format!("`{id}` has no artifact adapter. {}", choose_a_place(&id)),
     }
 }
@@ -470,7 +475,7 @@ fn send(
     downloads: impl FnOnce() -> Result<String>,
 ) -> Result<String> {
     let there = match goes_of(conn, scope) {
-        goes::Goes::Own { rest: Err(goes::Why::NoPlace { .. }), .. } => Err("there is no other place".into()),
+        goes::Goes::Own { rest: Err(goes::Why::NoPlace), .. } => Err("there is no other place".into()),
         goes::Goes::Own { rest, .. } => rest.map_err(|why| why.to_string()),
         goes::Goes::Downloads { .. } => Ok(()),
         goes::Goes::Nowhere(why) => Err(why.to_string()),
@@ -801,14 +806,12 @@ mod tests {
         let says = |provider: &str| {
             no_adapter(&serde_json::from_value(json!({"name": "work", "provider": provider})).unwrap())
         };
-        for provider in ["bitbucket", "github"] {
+        let bitbucket = says("bitbucket");
+        assert!(bitbucket.contains("artifact storage setup work"), "{bitbucket}");
+        for provider in ["github", "gitlab"] {
             let says = says(provider);
-            assert!(
-                says.contains("has no artifact adapter") && says.contains("artifact storage setup work"),
-                "{says}"
-            );
+            assert!(says.contains("needs none") && !says.contains("artifact storage setup"), "{says}");
         }
-        assert!(says("gitlab").contains("needs none") && !says("gitlab").contains("artifact storage setup"));
     }
 
     /// Called by the one test here that notes problems: they are the program's.

@@ -661,7 +661,7 @@ pub fn media_refused(git: &Git, forge: &dyn Forge, branch: &str, text: &str) -> 
         forge.ask_where_files_go();
     }
     let goes = forge.files_go();
-    let why = goes.why_not().filter(|_| !shown.is_empty() && !goes.may_take());
+    let why = goes.why_not().filter(|_| !shown.is_empty());
     Ok(why.map(|why| {
         format!(
             "the description shows {} that cannot go up. {why} (Settings, under Artifacts, sets a place up)",

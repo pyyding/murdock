@@ -10,7 +10,7 @@ use crate::text;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Goes {
-    /// The host takes them itself.
+    /// The host takes them itself. GitHub may still refuse this account or token (`may_be_refused`).
     Host(ProviderKind),
     /// The place its artifact adapter puts them. What that cannot take goes to Downloads, or stays for the reason.
     Own {
@@ -24,14 +24,16 @@ pub enum Goes {
     Nowhere(Why),
 }
 
-/// Why nothing goes to Downloads.
+/// Why a file goes nowhere, or not to Downloads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Why {
     Off,
-    /// Of a host without Downloads. `tries`: its own upload is asked all the same (`Forge::tries_pictures`).
-    NoPlace {
-        tries: bool,
-    },
+    /// `artifacts` names no place that is there, on a host that would take them itself.
+    Chosen,
+    /// A server of one's own, which takes none.
+    NoPlace,
+    /// The host's own upload refused the account or the token in this repository.
+    Access(String),
     /// Every workspace asked about is on the Free plan.
     Free(Vec<String>),
     Scope,
@@ -82,7 +84,7 @@ pub fn puts_in_downloads(conn: &Connection, link: Option<&Link>) -> bool {
             .unwrap_or_else(|| conn.artifacts.is_none() && link.is_none_or(|l| l.connection != conn.id()))
 }
 
-fn is_public(conn: &Connection) -> bool {
+pub(super) fn is_public(conn: &Connection) -> bool {
     conn.provider.is_public(conn.auth.host.as_deref())
 }
 
@@ -93,7 +95,7 @@ pub fn has_downloads(conn: &Connection) -> bool {
 
 fn downloads(conn: &Connection, link: Option<&Link>, at: At) -> Result<Vec<String>, Why> {
     if !has_downloads(conn) {
-        return Err(Why::NoPlace { tries: conn.provider == ProviderKind::GitHub && is_public(conn) });
+        return Err(Why::NoPlace);
     }
     if !puts_in_downloads(conn, link) {
         return Err(Why::Off);
@@ -138,7 +140,19 @@ pub fn of(conn: &Connection, link: Option<&Link>, at: At) -> Goes {
     match (own(conn, link), downloads(conn, link, at)) {
         (Some(place), there) => Goes::Own { place, rest: there.map(drop) },
         (None, Ok(free)) => Goes::Downloads { free },
+        (None, Err(_)) if conn.provider == ProviderKind::GitHub && is_public(conn) => github(conn, link, at),
         (None, Err(why)) => Goes::Nowhere(why),
+    }
+}
+
+fn github(conn: &Connection, link: Option<&Link>, at: At) -> Goes {
+    if conn.artifacts.is_some() || link.is_some_and(|l| l.connection == conn.id()) {
+        return Goes::Nowhere(Why::Chosen);
+    }
+    let At::Repository(name) = at else { return Goes::Host(ProviderKind::GitHub) };
+    match access::status(conn.provider, &conn.id(), Some(name), Action::Pictures) {
+        Status::Missing(_) => Goes::Nowhere(Why::Access(name.into())),
+        Status::Granted | Status::Untried => Goes::Host(ProviderKind::GitHub),
     }
 }
 
@@ -205,7 +219,14 @@ impl Why {
     fn reason(&self) -> String {
         match self {
             Why::Off => "Downloads is off for this connection.".into(),
-            Why::NoPlace { .. } => "No place set up yet.".into(),
+            Why::Chosen => "Pictures are off for this connection, by `artifacts` in its settings.".into(),
+            Why::NoPlace => {
+                "This server takes no pictures or recordings. They need a place of your own.".into()
+            }
+            Why::Access(repo) => format!(
+                "GitHub took no picture from you in {repo}. Your account and the token both need write access there (`{}`). Then save the token again in Settings.",
+                Action::Pictures.scope(ProviderKind::GitHub)
+            ),
             Why::Free(all) => format!("{}, whose Downloads take no files.", on_free(all)),
             Why::Scope => {
                 let bb = ProviderKind::Bitbucket;
@@ -223,29 +244,20 @@ impl Why {
 
     pub fn fix(&self) -> Fix {
         match self {
-            Why::Scope => Fix::NewToken,
+            Why::Scope | Why::Access(_) => Fix::NewToken,
             _ => Fix::ChoosePlace,
         }
     }
 
     /// What a description's editor says of `files` its host was not sent, which are kept as the change's artifacts.
-    pub fn not_in_text(&self, host: ProviderKind, files: &str) -> String {
-        let why = match self {
-            Why::NoPlace { .. } => {
-                format!(
-                    "{} takes no picture or recording from here without a place set up for them.",
-                    host.label()
-                )
-            }
-            why => why.reason(),
-        };
-        format!("{why} Nothing went into the text. {files} stays with this change's artifacts.")
+    pub fn not_in_text(&self, files: &str) -> String {
+        format!("{} Nothing went into the text. {files} stays with this change's artifacts.", self.reason())
     }
 
     /// Where a picture was not added for it.
     pub fn not_added(&self) -> String {
         match self {
-            Why::NoPlace { .. } => "Pictures aren’t available here. Paste a link instead.".into(),
+            Why::NoPlace => "Pictures aren’t available here. Paste a link instead.".into(),
             why => format!("{} Nothing was added.", why.reason()),
         }
     }
@@ -263,9 +275,9 @@ impl Goes {
         !matches!(self, Goes::Nowhere(_))
     }
 
-    /// Whether sending one is worth asking the host: it takes them, or nobody knows that it does not.
-    pub fn may_take(&self) -> bool {
-        self.takes() || matches!(self, Goes::Nowhere(Why::NoPlace { tries: true }))
+    /// Whether the host may still refuse one, which it does not say before it is asked.
+    pub fn may_be_refused(&self) -> bool {
+        matches!(self, Goes::Host(ProviderKind::GitHub))
     }
 
     /// Why no picture goes up.
@@ -292,10 +304,12 @@ impl Goes {
     pub fn says(&self) -> String {
         let stay = crate::notice::capitalised(STAY);
         match self {
-            Goes::Host(kind) => format!("Nothing to set up: {} takes pictures itself.", kind.label()),
+            Goes::Host(kind) => {
+                format!("Nothing to set up: {} takes pictures and recordings itself.", kind.label())
+            }
             Goes::Own { place, rest } => match rest {
                 Ok(()) => format!("Your own place: {place}. Files it cannot take go to Downloads."),
-                Err(Why::Off | Why::NoPlace { .. }) => format!("Your own place: {place}."),
+                Err(Why::Off | Why::NoPlace) => format!("Your own place: {place}."),
                 Err(why) => format!(
                     "Your own place: {place}. Files it cannot take do not go to Downloads. {}",
                     why.reason()
@@ -308,8 +322,8 @@ impl Goes {
                 "Pictures and artifacts go to the repository's Downloads. Not in {}, on Bitbucket's Free plan: there {STAY}.",
                 text::and(&free.iter().map(String::as_str).collect::<Vec<_>>())
             ),
-            Goes::Nowhere(Why::Off) => format!("Off. {stay}."),
-            Goes::Nowhere(why @ (Why::Scope | Why::NoPlace { .. })) => why.reason(),
+            Goes::Nowhere(Why::Off | Why::Chosen) => format!("Off. {stay}."),
+            Goes::Nowhere(why @ (Why::Scope | Why::NoPlace | Why::Access(_))) => why.reason(),
             Goes::Nowhere(why) => format!("{} {stay}.", why.reason()),
         }
     }
@@ -332,7 +346,7 @@ impl Goes {
             Goes::Nowhere(Why::Scope) => {
                 "This token cannot write to Downloads, so pictures stay on this computer.".into()
             }
-            Goes::Nowhere(Why::Off) => format!("{}.", crate::notice::capitalised(STAY)),
+            Goes::Nowhere(Why::Off | Why::Chosen) => format!("{}.", crate::notice::capitalised(STAY)),
             other => other.says(),
         }
     }
@@ -343,7 +357,7 @@ impl Goes {
             Goes::Host(_) => "Add a picture".into(),
             Goes::Own { .. } => "Add a picture. It goes to your own place.".into(),
             Goes::Downloads { .. } => "Add a picture. It goes to the repository's Downloads.".into(),
-            Goes::Nowhere(Why::NoPlace { .. }) => "Pictures aren’t available here".into(),
+            Goes::Nowhere(Why::NoPlace) => "Pictures aren’t available here".into(),
             Goes::Nowhere(why) => why.reason(),
         }
     }
@@ -421,9 +435,13 @@ mod tests {
         let off = at(&conn(id, json!({"downloads": false})));
         assert_eq!(off.says(), "Off. Pictures stay on this computer, where only you see them.");
         let gh = at(&conn(id, json!({"provider": "github"})));
-        assert!(!gh.takes() && gh.may_take(), "its upload is asked and not promised");
-        assert!(at(&conn(id, json!({"provider": "github", "host": "github.com"}))).may_take());
-        assert!(!at(&conn(id, json!({"provider": "github", "host": "git.acme.test"}))).may_take());
+        assert!(gh.takes() && gh.fix().is_none());
+        for named in ["none", "browser"] {
+            let off = at(&conn(id, json!({"provider": "github", "artifacts": named})));
+            assert_eq!(off, Goes::Nowhere(Why::Chosen), "an upload to GitHub cannot be taken back");
+        }
+        assert!(at(&conn(id, json!({"provider": "github", "host": "github.com"}))).takes());
+        assert!(!at(&conn(id, json!({"provider": "github", "host": "git.acme.test"}))).takes());
     }
 
     #[test]

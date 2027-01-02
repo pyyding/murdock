@@ -31,12 +31,12 @@ pub(super) fn explained(mine: &Mine, answers: &Answers) -> Vec<String> {
     out
 }
 
-/// By what is kept here alone: no host is asked. One whose own upload is still tried is not said to take none.
+/// By what is kept here alone: no host is asked.
 fn pictures_that_stay(mine: &Mine) -> Vec<String> {
     let (cli, link) = (&mine.cli, browser::linked());
     let all = mine.cfg.configured();
     let used = all.iter().filter(|c| !goes::repositories(&mine.cfg, c).is_empty());
-    used.filter(|c| !goes::of_connection(&mine.cfg, c, link.as_ref()).may_take())
+    used.filter(|c| !goes::of_connection(&mine.cfg, c, link.as_ref()).takes())
         .map(|c| {
             let id = c.id();
             let named = crate::text::shell_arg(&id);

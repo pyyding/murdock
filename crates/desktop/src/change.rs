@@ -1625,7 +1625,7 @@ impl Change {
                 people: Arc::default(),
                 drafts: Vec::new(),
                 files_go: murdock_core::artifact_files::goes::Goes::Nowhere(
-                    murdock_core::artifact_files::goes::Why::NoPlace { tries: false },
+                    murdock_core::artifact_files::goes::Why::NoPlace,
                 ),
                 writing: None,
                 ahead: None,
@@ -3745,7 +3745,7 @@ pub(crate) mod tests {
             summary: String::new(),
             drafts: Vec::new(),
             files_go: murdock_core::artifact_files::goes::Goes::Nowhere(
-                murdock_core::artifact_files::goes::Why::NoPlace { tries: false },
+                murdock_core::artifact_files::goes::Why::NoPlace,
             ),
             unknown: false,
             comments,

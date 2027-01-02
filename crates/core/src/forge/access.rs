@@ -32,6 +32,7 @@ pub enum Action {
     MergeChecks,
     BuildStatus,
     Downloads,
+    Pictures,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -274,6 +275,15 @@ pub const NEEDS: &[Need] = &[
         gitlab: "",
         role: Role::Write,
     },
+    Need {
+        action: Action::Pictures,
+        label: "Add pictures",
+        what: "pictures and recordings in a description or a comment, where the connection has no place of its own",
+        bitbucket: "",
+        github: "Contents: Read and write",
+        gitlab: "",
+        role: Role::Write,
+    },
 ];
 
 impl Action {
@@ -350,6 +360,9 @@ fn bitbucket_scope_in_one_spelling(scope: &str) -> String {
 }
 
 pub fn covers(granted: &[String], needed: &str) -> bool {
+    if needed.is_empty() {
+        return true;
+    }
     let needed = bitbucket_scope_in_one_spelling(needed);
     let held: BTreeSet<String> = granted.iter().map(|g| bitbucket_scope_in_one_spelling(g)).collect();
     let (level, resource) = needed.split_once(':').unwrap_or(("read", needed.as_str()));
@@ -732,6 +745,9 @@ pub fn wanting_said(connection: &str) -> Option<String> {
 /// only where the host spoke of the token.
 pub fn read_refusal(e: &anyhow::Error, action: Action) -> Option<(Vec<String>, Option<Vec<String>>, String)> {
     for cause in e.chain() {
+        if let Some(r) = cause.downcast_ref::<crate::artifact_files::Refused>() {
+            return r.access.clone().map(|said| (Vec::new(), None, said));
+        }
         if let Some(h) = cause.downcast_ref::<murdock_bitbucket::HttpError>() {
             let counts = if action.lands() { h.refuses_the_token() } else { h.status == 403 };
             if !counts {

@@ -728,7 +728,7 @@ impl Look {
         let noted = stack.get(branch);
         let mut there = noted.map(Tracked::once_there).unwrap_or_default();
         there.extend(sent.as_deref().filter(|at| !there.contains(at)));
-        let mut once = git.had_since_push(branch, &there);
+        let (mut once, is_guess) = git.had_since_push(branch, &there);
         once.extend(noted.and_then(|t| t.kept.clone()).filter(|at| git.has_commit(at)));
         if once.iter().all(|at| **at == **now) || git.sent_unheard(branch, now, &once) {
             return Ok(TakenOff::default());
@@ -736,6 +736,9 @@ impl Look {
         let below = stack.ancestors(branch);
         let lowest = below.first().map_or(branch, String::as_str);
         let bottom = stack.get(lowest).and_then(|t| parent_tip(git, &t.parent).ok()).map(|onto| onto.tip);
+        // By a guess all that is here was there, and what a rebase onto a newer trunk brought was not.
+        let trunk = || git.trunk().ok().and_then(|trunk| git.remote_tip("origin", &trunk));
+        let bottom = bottom.or_else(|| is_guess.then(trunk).flatten());
         let on_origin = below.iter().filter_map(|b| match self.pair(b) {
             Some((_, over)) => over.map(str::to_string),
             None => git.remote_tip("origin", b),

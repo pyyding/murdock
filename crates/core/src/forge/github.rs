@@ -1122,11 +1122,15 @@ impl Forge for GitHub {
         self.web == "https://github.com"
     }
     /// The call GitHub's own command line makes, which its REST pages do not have. An address it gives cannot
-    /// be taken back. A refusal is none of the connection's: which tokens it takes is not written down, so
-    /// one that comments well may still be refused here.
+    /// be taken back. Which tokens it takes is not written down, so a refusal is of `Action::Pictures` alone
+    /// (`Refused::access`): one that comments well may still be refused here.
     fn upload_picture(&self, file: &std::path::Path) -> Result<String> {
         use crate::artifact_files::{Kind, Refused, protocol::mime};
         let refuse = |kind, says: String| anyhow::Error::from(Refused::new(kind, says));
+        let no_access = |says: String, said: &str| {
+            let access = Some(said.to_string());
+            anyhow::Error::from(Refused { access, ..Refused::new(Kind::Unsupported, says) })
+        };
         if !self.tries_pictures() {
             return Err(refuse(Kind::Unsupported, "a GitHub server of your own takes no pictures".into()));
         }
@@ -1188,11 +1192,11 @@ impl Forge for GitHub {
                 Ok(string(&said, "url").context("GitHub answered the upload with no address")?.to_string())
             }
             // It hides a repository that may not be written to.
-            404 => Err(refuse(
-                Kind::Unsupported,
+            404 => Err(no_access(
                 format!(
                     "GitHub did not take {name}: that needs write access to {place}, of the account and of the token"
                 ),
+                message,
             )),
             _ if slow_down => {
                 let when = after.map_or("later".into(), |s| match s.parse::<u64>() {
@@ -1201,10 +1205,9 @@ impl Forge for GitHub {
                 });
                 Err(refuse(Kind::Other, format!("GitHub asks for a pause: try {name} again {when}")))
             }
-            401 | 403 => Err(refuse(
-                Kind::Unsupported,
-                format!("GitHub does not take {name} with this token: {message}"),
-            )),
+            401 | 403 => {
+                Err(no_access(format!("GitHub does not take {name} with this token: {message}"), message))
+            }
             422 => Err(refuse(Kind::Unsupported, format!("GitHub did not take {name}: {message}"))),
             _ => Err(HttpError { status, message: message.into() }.into()),
         }

@@ -73,8 +73,8 @@ murdock pr BRANCH description edit --file pr.md   # or: track main --title … -
 - If the pull request is not on the host yet (a local PR), a `--describe` artifact is **queued** and
   goes up when `murdock push` creates the pull request. Say so to the user; do not push to get it
   there unless they asked you to push.
-- On Bitbucket a picture goes to the repository's Downloads, or through the artifact adapter the user chose, as
-  on GitHub (`murdock artifact storage` says which). If it does not go up, the artifact stays queued: tell the user what
+- GitHub and GitLab take a picture themselves. On Bitbucket it goes to the repository's Downloads. Where the user chose
+  an artifact adapter on Bitbucket or GitHub, it goes through that (`murdock artifact storage` says which). If it does not go up, the artifact stays queued: tell the user what
   `murdock artifact storage` says, and do not retry in a loop. Only where `murdock artifact storage` says nothing takes it, leave `--describe` off: the artifact still shows on the change's page,
   and a local PR whose description shows a picture is refused at `murdock push`.
 - No pull request is needed, local or on the host: an artifact is filed by branch and shows on the

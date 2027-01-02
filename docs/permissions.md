@@ -22,7 +22,8 @@ pull request's real build: the head is pushed again without `[skip ci]`, and the
 - **GitHub** does not say what a fine-grained token may do. An action stays live until GitHub
   refuses it once (a 403 that is not a rate limit). From then on it is disabled in that
   repository the same way: *GitHub refused this token in acme/app: it needs Pull requests: Read
-  and write · Settings*. GitLab is read the same way.
+  and write · Settings*. GitLab is read the same way. Of a picture (Add pictures) a 401 and a 404 count as well:
+  GitHub hides a repository that may not be written to.
 - **A refused merge** (2026-12-18) is kept only where the host spoke of the token. Who may merge is
   decided per branch, so any other refusal is shown for that press and kept nowhere, and the button stays
   live. What a branch asks is said before the press, by its rules (`merge-rules.md`). Each adapter knows its

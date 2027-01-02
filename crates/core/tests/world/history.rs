@@ -221,8 +221,9 @@ impl History {
             let has = self.has_with_merged(tips);
             lost.retain(|d| !self.is_in(&d.key, &has));
         }
-        let (named, not): (Vec<Did>, Vec<Did>) =
-            std::mem::take(&mut self.did).into_iter().partition(|d| d.is_named(says));
+        let (named, not): (Vec<Did>, Vec<Did>) = std::mem::take(&mut self.did)
+            .into_iter()
+            .partition(|d| d.is_named(says) || self.went_in(d, says));
         for d in named.into_iter().filter(|d| d.kind.starts_with(LEFT)) {
             self.taken.insert(d.key.clone());
             if d.side == Side::Origin {
@@ -232,6 +233,22 @@ impl History {
         }
         self.was_off = self.there[Side::Origin as usize].off.clone();
         not.into_iter().chain(lost).collect()
+    }
+
+    /// Whether a line says that the branch goes on without what merged, this is of that, and origin has it on another: the
+    /// next push writes over what it has of this one.
+    fn went_in(&self, d: &Did, says: &[String]) -> bool {
+        let of_it = |l: &String| {
+            let rest = l.strip_prefix(&format!("{}: #", d.branch)).filter(|l| l.ends_with(" a new draft"));
+            let at = rest.and_then(|l| l.split_once(" merged at ")).and_then(|(_, l)| l.split_once(';'));
+            let at = at.and_then(|(at, _)| self.works.keys().find(|id| id.starts_with(at)));
+            at.is_some_and(|at| self.has(Some(at)).all.contains_key(&d.key))
+        };
+        let mut others = self.there[Side::Origin as usize].at.iter().filter(|(b, _)| **b != d.branch);
+        d.side == Side::Here
+            && d.kind.starts_with(LEFT)
+            && says.iter().any(of_it)
+            && others.any(|(_, at)| self.is_in(&d.key, &self.has(Some(at))))
     }
 
     /// Whether that has it, or its lines.

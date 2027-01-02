@@ -155,11 +155,16 @@ fn needs(a: Action) -> (&'static str, Role) {
         CiLogs => ("read:pipeline", Role::Read),
         RepoRules => ("admin:repository", Role::Admin),
         BuildStatus | Downloads => ("write:repository", Role::Write),
+        // GitHub's own: no scope of Bitbucket's.
+        Pictures => ("", Role::Write),
     }
 }
 
 /// Whether a token of these scopes has `need`, a scope that implies another counting as it.
 fn has(scopes: &BTreeSet<String>, need: &str) -> bool {
+    if need.is_empty() {
+        return true;
+    }
     let of = |s: &str| {
         let (level, what) = s.trim_end_matches(":bitbucket").split_once(':').unwrap();
         (["read", "write", "admin"].iter().position(|l| *l == level).unwrap(), what.to_string())

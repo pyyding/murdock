@@ -355,8 +355,15 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
     if case.lost != Lost::No && nothing && !back.is_empty() {
         // Origin has nothing new: an ordinary push of what is on top, or the way to take it off is named.
         let on_top = git_ok(&work, &["merge-base", "--is-ancestor", "origin/feat", "feat"]);
-        prop_assert!(on_top || said.contains("--theirs"), "{told}");
+        // So it is with all of it on a newer trunk, where the app's own note is older than what plain git pushed after it.
+        let rebased = case.tracked && case.sent == Sent::AppThenGit && case.mine.contains(&Mine::Rebase);
+        let rebased = rebased && there.is_subset(&has);
+        prop_assert!(on_top || rebased || said.contains("--theirs"), "{told}");
         prop_assert_eq!(heads(&work), was, "it said nothing and moved something: {}", &told);
+        if rebased && !on_top {
+            let why = push_branch(&git, "feat").map_or_else(|e| format!("{e:#}"), |_| String::new());
+            prop_assert!(!why.contains("off origin/"), "nothing to pull, and a push says {why}: {told}");
+        }
         return Ok(());
     }
     let asked = unknown && take == Take::Both;

@@ -1246,12 +1246,6 @@ impl Cached {
         }
     }
 
-    /// Whether nothing is set up here and the host's own upload, which may refuse, is what is left.
-    fn only_the_host_may(&self) -> bool {
-        let goes = self.files_go();
-        !goes.takes() && goes.may_take()
-    }
-
     /// False where it is known without asking that nothing here attaches a file.
     fn attaches(&self) -> bool {
         match (self.inner.file_scope(), self.connection.as_deref()) {
@@ -1832,17 +1826,20 @@ impl Forge for Cached {
             said(format!("uploaded {}", name_of(file)), by_hand)
         };
         let connection = self.connection.as_deref();
-        let way = self.inner.file_scope().zip(connection).filter(|_| !self.inner.takes_pictures());
-        let Some((scope, connection)) = way.filter(|_| !self.only_the_host_may()) else {
+        let itself = || matches!(self.files_go(), crate::artifact_files::goes::Goes::Host(_));
+        let way = self.inner.file_scope().zip(connection).filter(|_| !itself());
+        let Some((scope, connection)) = way else {
             use crate::artifact_files::{Refused, choose_a_place};
-            return self.tell(Action::Comment, says, |f| f.upload_picture(file)).map_err(
-                |e| match connection.filter(|_| Refused::about_the_file(&e)) {
+            let named = Action::Pictures.applies(self.inner.kind());
+            let action = if named { Action::Pictures } else { Action::Comment };
+            return self.tell(action, says, |f| f.upload_picture(file)).map_err(|e| {
+                match connection.filter(|_| Refused::about_the_file(&e)) {
                     Some(c) => {
                         Refused::new(Refused::kind_of(&e), format!("{e:#}. {}", choose_a_place(c))).into()
                     }
                     None => e,
-                },
-            );
+                }
+            });
         };
         refuse_unasked()?;
         Self::telling(says, || {
@@ -1859,7 +1856,7 @@ impl Forge for Cached {
     }
 
     fn tries_pictures(&self) -> bool {
-        self.files_go().may_take()
+        self.takes_pictures()
     }
 
     fn ask_where_files_go(&self) {

@@ -136,7 +136,7 @@ impl Main {
     fn pictures_refused(&self) -> String {
         match self.files_go().and_then(Goes::why_not) {
             Some(why) => why.not_added(),
-            None => goes::Why::NoPlace { tries: false }.not_added(),
+            None => goes::Why::NoPlace.not_added(),
         }
     }
 

@@ -234,9 +234,12 @@ impl Settings {
             .spoken(format!("Copy setup prompt for {id}"))
             .tooltip(setup::prompt(self.agent_prompt.command(), &id))
             .on_click(cx.listener(move |this, _, _, cx| this.copy_artifacts_prompt(&id, cx)));
-        // Off is what they chose, so nothing is urged there.
-        let settled = goes.takes() || goes.why_not() == Some(&Why::Off);
-        Some(if settled { copy.outlined() } else { copy.primary() })
+        Some(match &goes {
+            Goes::Host(_) => copy,
+            // Off is what they chose, so nothing is urged there.
+            _ if goes.takes() || matches!(goes.why_not(), Some(Why::Off | Why::Chosen)) => copy.outlined(),
+            _ => copy.primary(),
+        })
     }
 
     /// Where the files of the connection that is open go, for its own page: its row in Artifacts.

@@ -82,6 +82,8 @@ pub enum Kind {
 pub struct Refused {
     pub kind: Kind,
     pub message: String,
+    /// What the host said, where it refuses the account or the token and not this file.
+    pub access: Option<String>,
 }
 
 impl std::fmt::Display for Refused {
@@ -94,7 +96,7 @@ impl std::error::Error for Refused {}
 
 impl Refused {
     pub fn new(kind: Kind, message: impl Into<String>) -> Self {
-        Self { kind, message: message.into() }
+        Self { kind, message: message.into(), access: None }
     }
 
     pub fn kind_of(e: &anyhow::Error) -> Kind {
@@ -133,7 +135,7 @@ pub fn answer(v: Value) -> Result<Value> {
     }
     let message = v.get("error").and_then(Value::as_str).unwrap_or(NO_WORDS).to_string();
     let kind = v.get("kind").and_then(|k| serde_json::from_value(k.clone()).ok()).unwrap_or(Kind::Other);
-    Err(Refused { kind, message }.into())
+    Err(Refused::new(kind, message).into())
 }
 
 pub fn identity_of(v: &Value) -> Option<Identity> {

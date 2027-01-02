@@ -1024,12 +1024,11 @@ impl Main {
         let host = c.pr.as_ref().map(|p| p.id);
         // A host that takes no upload from here: the file is kept as the change's artifact, to go
         // up once it can, and the editor says so rather than putting in a line that shows nothing.
-        let nowhere = || Goes::Nowhere(Why::NoPlace { tries: false });
+        let nowhere = || Goes::Nowhere(Why::NoPlace);
         let goes = host.map(|_| c.source.as_ref().map_or_else(nowhere, |s| s.files_go.clone()));
         let why = goes.and_then(|goes| goes.why_not().cloned());
         let refused = why.is_some();
         let raw = written_description(c).trim().to_string();
-        let kind = session.forge.kind();
         let Some(branch) =
             c.pr.as_ref()
                 .map(|p| p.source_branch.clone())
@@ -1091,8 +1090,8 @@ impl Main {
                         .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
                         .collect();
                     match editing {
-                        true => this.editing.media_note = Some((note_key, refused_note(why, kind, &names))),
-                        false => this.answer(refused_note(why, kind, &names)),
+                        true => this.editing.media_note = Some((note_key, refused_note(why, &names))),
+                        false => this.answer(refused_note(why, &names)),
                     }
                     crate::frames::notify(cx);
                     return;
@@ -2121,12 +2120,12 @@ impl super::state::OnScreen {
 }
 
 /// What the description's editor says when nothing takes a file from here, with what became of the files.
-fn refused_note(why: &Why, kind: murdock_core::forge::ProviderKind, names: &[String]) -> String {
+fn refused_note(why: &Why, names: &[String]) -> String {
     let files = match names {
         [one] => one.clone(),
         many => format!("{} files", many.len()),
     };
-    why.not_in_text(kind, &files)
+    why.not_in_text(&files)
 }
 
 /// What the page has written as its title or its description.

@@ -149,8 +149,8 @@ pub const REVIEWERS_ENV: &str = crate::env_var!("FAKE_REVIEWERS");
 
 pub const KEEP_ENV: &str = crate::env_var!("FAKE_KEEP");
 
-/// Set to `itself`: a Bitbucket takes pictures itself, which the real one does not: there files go through
-/// the connection's artifact adapter and Downloads, as they do here where nothing is set. `adapter`: so on
+/// Set to `itself`: the host takes pictures whatever the connection names, as GitLab. Where nothing is set the
+/// connection decides: its artifact adapter, else Downloads on Bitbucket and GitHub's own upload. `adapter`: so on
 /// every host. `attachments`: it keeps a pull request's attachments itself, with no adapter.
 pub const PICTURES_ENV: &str = crate::env_var!("FAKE_PICTURES");
 
@@ -173,7 +173,8 @@ fn scopes_when(kind: ProviderKind, downloads: &str) -> Option<Vec<String>> {
     if kind != ProviderKind::Bitbucket {
         return None;
     }
-    let mut all: Vec<String> = super::access::Action::all().map(|a| a.scope(kind).to_string()).collect();
+    let mut all: Vec<String> =
+        super::access::Action::all().filter(|a| a.applies(kind)).map(|a| a.scope(kind).to_string()).collect();
     all.dedup();
     let lacks = downloads == "scope";
     all.retain(|s| !lacks || (s != WRITES_DOWNLOADS && !s.starts_with("admin:repository")));
@@ -1209,9 +1210,8 @@ impl FakeForge {
         let mut s = self.state.lock().unwrap();
         let pictures = std::env::var(PICTURES_ENV).unwrap_or_default();
         s.attaches = pictures == "attachments";
-        s.through_adapter = s.attaches
-            || pictures == "adapter"
-            || (pictures.is_empty() && self.kind == ProviderKind::Bitbucket);
+        s.through_adapter =
+            s.attaches || pictures == "adapter" || (pictures.is_empty() && self.kind != ProviderKind::GitLab);
         s.downloads_say = downloads_say();
         drop(s);
         self
@@ -2408,7 +2408,7 @@ impl Forge for FakeForge {
         !self.state.lock().unwrap().through_adapter
     }
 
-    /// As `github.rs`: asked without a promise.
+    /// As `github.rs`.
     fn tries_pictures(&self) -> bool {
         self.takes_pictures() || self.kind == ProviderKind::GitHub
     }

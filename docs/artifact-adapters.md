@@ -6,7 +6,8 @@ A pull request's pictures and files go wherever you like. Where they go with not
 |---|---|
 | Bitbucket Cloud | the repository's Downloads (below) |
 | GitLab | GitLab takes them itself, always |
-| GitHub | nowhere yet that is certain: sending text with a local picture tries the host's own upload (`hosts.md`) |
+| GitHub | github.com takes pictures and recordings itself, and keeps a page as the pull request's own artifact |
+| GitHub Enterprise Server, a Bitbucket server | nowhere, until the connection has a place of its own |
 
 A connection can name an **artifact adapter**, a program of your choice: it puts a file up (answering the
 address to write in markdown) and reads back the addresses it claims. It goes first, and where it fails nothing

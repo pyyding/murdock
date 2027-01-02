@@ -278,7 +278,7 @@ mod tests {
         };
         for elsewhere in [None, Some(link("home"))] {
             assert!(says("bitbucket", json!(null), elsewhere.clone()).contains("repository's Downloads"));
-            assert_eq!(says("github", json!(null), elsewhere), "No place set up yet.");
+            assert!(says("github", json!(null), elsewhere).contains("GitHub takes"));
         }
         assert!(says("gitlab", json!(null), None).contains("GitLab takes"));
         let work = |artifacts| says("bitbucket", artifacts, Some(link("work")));

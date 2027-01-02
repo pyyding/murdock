@@ -31,3 +31,4 @@ cc 2b7d74954872d0552eec36c730c09970760e53b0c6113e646182631b63145c2c # it named a
 cc 5cb730082481b676b30b058a8941b2d9b0877040f1818e4e575cd53219ae5930 # the same
 cc 724e7ad4f39c171db5450e4bbeb933ce0dcbb2f73355fbc6a59f362793a87eb4 # it named a push for a teammate's, which would take the branch under it along and is refused
 cc 756d2bd526999b51a23f648aeda7a468e710bdc686bc58f25de53df8170ccdc1 # its head moved after the yes and was back at the commit of the yes as it closed, which is right
+cc c7ece115d662db508ff76b97897be632f2f2765f5c538102580b426367d49d1f # the sync said that it merged and only the commit since stays on it, and origin has the rest on another branch, which is right

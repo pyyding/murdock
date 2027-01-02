@@ -1788,7 +1788,8 @@ pub trait Forge: Send + Sync {
     fn takes_pictures(&self) -> bool {
         false
     }
-    /// Whether `upload_picture` is worth a call where nothing is set up, though nobody promises that it works.
+    /// Whether it takes them where the connection names no place of its own, though it may refuse this account or
+    /// token.
     fn tries_pictures(&self) -> bool {
         self.takes_pictures()
     }
@@ -1797,9 +1798,9 @@ pub trait Forge: Send + Sync {
     /// Where a picture or an artifact of this repository goes, or why nowhere.
     fn files_go(&self) -> crate::artifact_files::goes::Goes {
         use crate::artifact_files::goes::{Goes, Why};
-        match self.takes_pictures() {
+        match self.tries_pictures() {
             true => Goes::Host(self.kind()),
-            false => Goes::Nowhere(Why::NoPlace { tries: self.tries_pictures() }),
+            false => Goes::Nowhere(Why::NoPlace),
         }
     }
     /// Put `file` on pull request `pr` as a file of its own (an artifact's page), answering its

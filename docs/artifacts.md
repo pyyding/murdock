@@ -360,7 +360,6 @@ check runs it. On Android the web view lets a page go on when the app is slow to
 
 ## Not done
 
-- GitHub's upload for a Markdown artifact's pictures has not run against GitHub yet (`docs/hosts.md`).
 - Version history is read as the newest version only. `GET …/artifacts/{name}` has the rest.
 - The phone shows an `.html` file kept here only as **Open in another app**; an `.md` one it reads.
 - The phone runs no scripts of a page, has no way to add or remove an artifact, and shows a page's text on Android.
