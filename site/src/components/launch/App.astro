@@ -78,55 +78,39 @@ const views: View[] = [
 
 const at = ([x, y, w, h]: Box) => `left:${x / 12.8}%;top:${y / 8}%;width:${w / 12.8}%;height:${h / 8}%`;
 const first = views[0]!;
+// A narrow screen always gets the largest picture, so that the words stay sharp when somebody pinches in.
 ---
 <figure class="app">
-  <div class="shot">
-    <div class="frame" role="group" aria-label={`${site.name}’s window`}>
-      {views.map(({ id, picture, alt, spots, menu, shift = 0, live }) => (
-        <div class="view" data-view={id} data-live={live && at(live)} hidden={id !== first.id}>
-          {id === first.id
-            ? <img src={beside.src} srcset={`${small.src} 1600w, ${beside.src} 2560w`} sizes="(max-width: 760px) 92vw, min(82vw, 1500px)" width="1280" height="800" alt={alt} fetchpriority="high" />
-            : <img data-src={picture.src} width="1280" height="800" alt={alt} />}
-          <div class="spots" hidden>
-            {spots.map(({ to, name, box }) => (
-              <button type="button" data-to={to} aria-label={name} aria-haspopup={to === 'menu' ? 'true' : undefined} aria-expanded={to === 'menu' ? 'false' : undefined} style={at(box)}></button>
-            ))}
-            {menu && (
-              <div class="menu" hidden role="group" aria-label="Stack" style={at([164.5 + shift, 5.5, 468, 182])}>
-                <img data-src={menu.src} width="468" height="182" alt="" />
-                {stack.map((pr, i) => (
-                  <button type="button" data-to={pr.id} aria-label={nameOf(pr.n)} aria-current={(pr.id === id || (pr.n === 19 && Number.isNaN(Number(id)))) ? 'true' : undefined}
-                    style={`left:${30 / 4.68}%;width:${432 / 4.68}%;top:${(32 + i * 29) / 1.82}%;height:${28 / 1.82}%`}></button>
-                ))}
-              </div>
-            )}
-          </div>
+  <div class="frame" role="group" aria-label={`${site.name}’s window`}>
+    {views.map(({ id, picture, alt, spots, menu, shift = 0, live }) => (
+      <div class="view" data-view={id} data-live={live && at(live)} hidden={id !== first.id}>
+        {id === first.id
+          ? <img src={beside.src} srcset={`${small.src} 1600w, ${beside.src} 2560w`} sizes="(max-width: 900px) 2560px, min(82vw, 1500px)" width="1280" height="800" alt={alt} fetchpriority="high" />
+          : <img data-src={picture.src} width="1280" height="800" alt={alt} />}
+        <div class="spots" hidden>
+          {spots.map(({ to, name, box }) => (
+            <button type="button" data-to={to} aria-label={name} aria-haspopup={to === 'menu' ? 'true' : undefined} aria-expanded={to === 'menu' ? 'false' : undefined} style={at(box)}></button>
+          ))}
+          {menu && (
+            <div class="menu" hidden role="group" aria-label="Stack" style={at([164.5 + shift, 5.5, 468, 182])}>
+              <img data-src={menu.src} width="468" height="182" alt="" />
+              {stack.map((pr, i) => (
+                <button type="button" data-to={pr.id} aria-label={nameOf(pr.n)} aria-current={(pr.id === id || (pr.n === 19 && Number.isNaN(Number(id)))) ? 'true' : undefined}
+                  style={`left:${30 / 4.68}%;width:${432 / 4.68}%;top:${(32 + i * 29) / 1.82}%;height:${28 / 1.82}%`}></button>
+              ))}
+            </div>
+          )}
         </div>
-      ))}
-      <iframe hidden title="Rope speed, the chart on this pull request" sandbox="allow-scripts" data-src="/demo/rope-speed"></iframe>
-      <p class="said" role="status"></p>
-    </div>
-    <a class="zoom" href={beside.src} data-open="whole" aria-label="Open the pull request large"></a>
+      </div>
+    ))}
+    <iframe hidden title="Rope speed, the chart on this pull request" sandbox="allow-scripts" data-src="/demo/rope-speed"></iframe>
+    <p class="said" role="status"></p>
   </div>
   <figcaption>
     <span class="scene">The fix is PR 2 of 5 in the stack.<span class="wide"> Click around, and drag the chart.</span></span>
     {released ? <>macOS and Linux <b>·</b> iPhone app coming</> : 'Coming soon for macOS and Linux'}
   </figcaption>
 </figure>
-
-<dialog id="whole" aria-label="Pull request #19, Slow down to board">
-  <form method="dialog"><span>Slow down to board</span><button>Close</button></form>
-  <div class="pan" tabindex="0">
-    <div>
-      <img data-src={beside.src} width="1280" height="800" alt={first.alt} />
-      <a href="/demo/rope-speed" data-open="chart" aria-label="Open the chart and try it" style={at(first.live!)}></a>
-    </div>
-  </div>
-</dialog>
-<dialog id="chart" aria-label="Rope speed">
-  <form method="dialog"><span>Rope speed</span><button>Close</button></form>
-  <iframe title="Rope speed, the chart on this pull request" sandbox="allow-scripts" data-src="/demo/rope-speed"></iframe>
-</dialog>
 
 <script>
   import { opens } from './app';
@@ -135,9 +119,8 @@ const first = views[0]!;
 
 <style>
   figure { margin: 0; }
-  .shot { position: relative; }
   .app .frame { background: #010409; }
-  .view img, .pan img { display: block; }
+  .view img { display: block; }
   .frame [data-to] {
     position: absolute;
     padding: 0;
@@ -157,54 +140,12 @@ const first = views[0]!;
   .menu { position: absolute; z-index: 1; filter: drop-shadow(0 .6cqw 1.2cqw #0009); pointer-events: none; }
   .menu button { pointer-events: auto; }
   .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .zoom { display: none; position: absolute; inset: 0; }
-  .zoom:focus-visible, .pan a:focus-visible { outline: 2px solid #9cdaff; outline-offset: 3px; border-radius: 8px; }
   figcaption { margin-top: 12px; font-size: 15px; line-height: 1.5; color: var(--sub); text-wrap: pretty; }
   .scene { display: block; color: var(--ink); }
   b { padding-inline: .5em; }
   @media (max-width: 900px) {
-    .zoom { display: block; }
     .wide { display: none; }
     .frame [data-to], .frame iframe { display: none; }
     figcaption { font-size: 14px; }
   }
-
-  dialog {
-    width: 100%;
-    height: 100%;
-    max-width: none;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    color: var(--ink);
-    background: #010409;
-    overflow: hidden;
-  }
-  dialog[open] { display: flex; flex-direction: column; }
-  form {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    padding: env(safe-area-inset-top) 6px 0 16px;
-    background: #0d141e;
-    border-bottom: 1px solid #293542;
-    font-weight: 570;
-  }
-  form button {
-    min-height: 52px;
-    padding: 0 14px;
-    border: 0;
-    color: var(--ice);
-    background: none;
-    font: inherit;
-    cursor: pointer;
-  }
-  form button:focus-visible { outline: 2px solid #9cdaff; outline-offset: -6px; border-radius: 12px; }
-  .pan { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-  .pan div { position: relative; height: 100%; aspect-ratio: 8 / 5; }
-  .pan img { width: 100%; height: 100%; }
-  .pan a { position: absolute; }
-  dialog iframe { flex: 1; width: 100%; border: 0; background: #0d141e; }
 </style>
