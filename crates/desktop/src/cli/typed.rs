@@ -316,7 +316,7 @@ pub(super) fn checked(path: &[&'static Spec], typed: &[String]) -> Result<(Args,
         _ => format!("{} does not go like that", called(path)),
     };
     let meant = words.first().and_then(|w| {
-        let subs = spec.subs.iter().filter(|s| !s.after);
+        let subs = spec.listed().filter(|s| !s.after);
         nearest(w, subs.flat_map(|s| s.names.iter().copied()))
     });
     let meant = meant.map(|n| format!("; did you mean `{} {n}`?", called(path))).unwrap_or_default();
@@ -354,8 +354,8 @@ fn refused(path: &[&'static Spec], why: &str) -> String {
         out.push_str(format!("{name} {form}").trim_end());
     };
     spec.forms.iter().for_each(|f| line(&name, f));
-    if spec.subs.len() <= FEW {
-        for sub in spec.subs {
+    if spec.listed().count() <= FEW {
+        for sub in spec.listed() {
             let mut path = path.to_vec();
             path.push(sub);
             let name = called(&path);

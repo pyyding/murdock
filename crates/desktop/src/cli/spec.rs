@@ -52,13 +52,13 @@ pub(super) enum Group {
     Publish,
     Pr,
     Agents,
-    Reach,
+    Code,
     Setup,
 }
 
 impl Group {
     pub const ALL: [Group; 7] =
-        [Group::Read, Group::Stack, Group::Publish, Group::Pr, Group::Agents, Group::Reach, Group::Setup];
+        [Group::Read, Group::Stack, Group::Publish, Group::Pr, Group::Agents, Group::Code, Group::Setup];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -67,7 +67,7 @@ impl Group {
             Group::Publish => "Pushing and merging",
             Group::Pr => "Pull requests on the host",
             Group::Agents => "Artifacts and agents",
-            Group::Reach => "What a change reaches",
+            Group::Code => "Code and languages",
             Group::Setup => "Setup and this machine",
         }
     }
@@ -158,6 +158,11 @@ impl Spec {
 
     pub fn name(&self) -> &'static str {
         self.names[0]
+    }
+
+    /// Those of its commands a person is told of.
+    pub fn listed(&self) -> impl Iterator<Item = &'static Spec> + use<> {
+        self.subs.iter().filter(|s| !s.hidden)
     }
 
     pub fn flag(&self, name: &str) -> Option<&'static Flag> {
@@ -768,14 +773,15 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
         ]),
     ),
     (
-        Group::Reach,
-        s(&["intel"], Reads, "What code declares, and where a change is felt")
+        Group::Code,
+        s(&["intel"], Reads, "What code declares, and where its names are written")
             .forms(&["COMMAND …"])
             .notes(&["Built from syntax trees, not a compiler: a mention is a name that matches."])
             .subs(&[
                 s(&["entrypoints"], Reads, "The routes, jobs and screens a change reaches")
                     .forms(&["TARGET [--all] [--json]"])
-                    .flags(&[on(&["--all"], "also those more than five calls away"), JSON, REBUILD]),
+                    .flags(&[on(&["--all"], "also those more than five calls away"), JSON, REBUILD])
+                    .hidden(),
                 s(&["impact"], Reads, "What it declares or edits, and every place that writes those names")
                     .forms(&["TARGET [--json]"])
                     .flags(&[JSON, REBUILD]),
@@ -796,7 +802,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                         REBUILD,
                     ]),
                 s(&["symbols"], Reads, "A file's declarations").forms(&["PATH"]),
-                s(&["doors"], Reads, "The front doors found in one file").forms(&["PATH"]),
+                s(&["doors"], Reads, "The front doors found in one file").forms(&["PATH"]).hidden(),
                 s(&["tree"], Reads, "A file's syntax tree")
                     .forms(&["PATH [--lines A-B] [--all]"])
                     .flags(&[val(&["--lines"], "A-B", "only those lines"), on(&["--all"], "punctuation too")]),
@@ -807,7 +813,7 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             ]),
     ),
     (
-        Group::Reach,
+        Group::Code,
         s(&["reach"], Reads, "Label and check what Reach finds").forms(&["COMMAND …"]).subs(&[
             s(&["label"], Reads, "A commit's doors, and what was said of each").forms(&["REV"]).subs(&[
                 s(&["mark"], Here, "Say whether a reviewer should open them")
@@ -833,10 +839,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
             s(&["map"], Here, "For an agent: how to map this folder of repositories, so that any agent can say which app a commit broke")
                 .forms(&["[--to FOLDER]"])
                 .flags(&[val(&["--to"], "FOLDER", "where the map is kept, outside every repository")]),
-        ]),
+        ]).hidden(),
     ),
     (
-        Group::Reach,
+        Group::Code,
         s(&["frameworks"], Reads, "Which framework packs apply here, and why").forms(&["[list]"]).subs(&[
             s(&["list"], Reads, "Every pack and whether it applies"),
             s(&["test"], Here, "Run the packs' own samples")
@@ -846,10 +852,10 @@ pub(super) static TABLE: &[(Group, Spec)] = &[
                 .forms(&["DIR --key FILE"])
                 .flags(&[val(&["--key"], "FILE", "the 32-byte hex seed")]),
             s(&["keygen"], Reads, "For the catalog's maintainer: print a new key"),
-        ]),
+        ]).hidden(),
     ),
     (
-        Group::Reach,
+        Group::Code,
         s(&["packs"], Reads, "Language packs: the grammars that colour and index code").forms(&["[list]"]).subs(&[
             s(&["list"], Reads, "Every pack installed or built in"),
             s(&["status"], Reads, "How well names in each repository can be looked up, and which of its languages are coloured")

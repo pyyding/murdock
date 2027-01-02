@@ -828,18 +828,16 @@ Copy the prompt from Settings › Agents and paste it into your agent in any fol
 | `murdock setup share [DIR] [--yes]` | Share your setup with a team through its repository | asks first |
 | `murdock setup unshare [DIR] [--yes]` | Remove the shared setup from a repository | asks first |
 
-## What a change reaches
+## Code and languages
 
 | Command | | Safety |
 |---|---|---|
-| [`intel`](#murdock-intel) | What code declares, and where a change is felt | reads |
-| [`reach`](#murdock-reach) | Label and check what Reach finds | reads |
-| [`frameworks`](#murdock-frameworks) | Which framework packs apply here, and why | reads |
+| [`intel`](#murdock-intel) | What code declares, and where its names are written | reads |
 | [`packs`](#murdock-packs) | Language packs: the grammars that colour and index code | reads |
 
 ### murdock intel
 
-What code declares, and where a change is felt.
+What code declares, and where its names are written.
 
 ```
 murdock intel COMMAND …
@@ -849,51 +847,13 @@ Built from syntax trees, not a compiler: a mention is a name that matches.
 
 | | | Safety |
 |---|---|---|
-| `murdock intel entrypoints TARGET [--all] [--json]` | The routes, jobs and screens a change reaches | reads |
 | `murdock intel impact TARGET [--json]` | What it declares or edits, and every place that writes those names | reads |
 | `murdock intel uses NAME… [--calls] [--json]` | Every place a name is written | reads |
 | `murdock intel peek NAME [--from PATH] [--at LINE[:COLUMN]] [--rev REV] [--on RECEIVER] [--here] [--fetch] [--lines N] [--json]` | A name’s declarations, most likely first. The code of a library that is not here can be fetched | local |
 | `murdock intel symbols PATH` | A file's declarations | reads |
-| `murdock intel doors PATH` | The front doors found in one file | reads |
 | `murdock intel tree PATH [--lines A-B] [--all]` | A file's syntax tree | reads |
 | `murdock intel deps [PATH] [--json]` | Where libraries' sources are, and what a file imports | reads |
 | `murdock intel index [--rebuild]` | What the index holds, and the grammars | reads |
-
-### murdock reach
-
-Label and check what Reach finds.
-
-```
-murdock reach COMMAND …
-```
-
-| | | Safety |
-|---|---|---|
-| `murdock reach label REV` | A commit's doors, and what was said of each | reads |
-| `murdock reach label mark REV N[,N…] real\|wrong [WHY]` | Say whether a reviewer should open them | local |
-| `murdock reach label missed REV LABEL PATH [WHY]` | Write down one it should list and does not | local |
-| `murdock reach label gap LABEL PATH WHY [--rev REV]` | Write down one that is not found and may stay so | local |
-| `murdock reach label rename REV LABEL PATH NEW_LABEL NEW_PATH` | Keep a verdict under the name a door has now | local |
-| `murdock reach label drop LABEL PATH [--rev REV]` | Take a verdict away | local |
-| `murdock reach why REV N` | One door's chain, line by line | reads |
-| `murdock reach check [--since REV] [--save]` | What the packs see and stopped seeing, and recall and precision over the repository's labels | local |
-| `murdock reach teach [FOLDER]` | For an agent: how to teach Reach a missing door, in this clone | reads |
-| `murdock reach map [--to FOLDER]` | For an agent: how to map this folder of repositories, so that any agent can say which app a commit broke | local |
-
-### murdock frameworks
-
-Which framework packs apply here, and why.
-
-```
-murdock frameworks [list]
-```
-
-| | | Safety |
-|---|---|---|
-| `murdock frameworks list` | Every pack and whether it applies | reads |
-| `murdock frameworks test [NAME] [--bless]` | Run the packs' own samples | local |
-| `murdock frameworks sign DIR --key FILE` | For the catalog's maintainer: sign packs | local |
-| `murdock frameworks keygen` | For the catalog's maintainer: print a new key | reads |
 
 ### murdock packs
 

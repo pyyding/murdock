@@ -29,7 +29,7 @@ pub(super) fn unknown(name: &str) -> String {
 }
 
 pub(super) fn overview() -> String {
-    let mut out = format!("{CLI} — stacked pull requests, comments and what a change reaches\n\n");
+    let mut out = format!("{CLI} — stacked pull requests, comments and builds\n\n");
     let _ = writeln!(
         out,
         "With no command it opens {NAME}. `{CLI} COMMAND --help` says the rest of any of these."
@@ -64,7 +64,7 @@ pub(super) fn page(path: &[&'static Spec]) -> String {
     }
     if !spec.subs.is_empty() {
         out.push_str("\nCommands\n");
-        for s in spec.subs {
+        for s in spec.listed() {
             let _ = writeln!(out, "  {:<18} {}", s.name(), s.what);
         }
         let _ = writeln!(out, "  Each takes --help.");
@@ -109,8 +109,7 @@ fn command_json(path: &[&'static Spec]) -> serde_json::Value {
     let s = path[path.len() - 1];
     let called = called(path);
     let subs: Vec<_> = s
-        .subs
-        .iter()
+        .listed()
         .map(|sub| {
             let mut p = path.to_vec();
             p.push(sub);
@@ -259,7 +258,7 @@ fn details(out: &mut String, path: &[&'static Spec]) {
 // help_json_on_the_smallest_stack
 fn rows(out: &mut String, path: &[&'static Spec]) {
     let cell = |t: &str| t.replace('|', "\\|");
-    for sub in path[path.len() - 1].subs {
+    for sub in path[path.len() - 1].listed() {
         let mut p = path.to_vec();
         p.push(sub);
         let name = super::spec::called(&p);
@@ -316,7 +315,7 @@ pub(super) fn candidates(words: &[String], current: &str) -> Vec<(String, String
             } else {
                 let deep = path.iter().skip(1).map(|s| 1 + usize::from(s.after)).sum::<usize>();
                 let past = rest.len().saturating_sub(deep);
-                out.extend(spec.subs.iter().filter(|s| past == usize::from(s.after)).map(own));
+                out.extend(spec.listed().filter(|s| past == usize::from(s.after)).map(own));
                 if top.name() == "help" && rest.is_empty() {
                     out.extend(listed().map(|(_, s)| own(s)));
                 }

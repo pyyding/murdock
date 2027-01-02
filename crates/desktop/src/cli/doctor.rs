@@ -176,13 +176,9 @@ fn repository(found: &mut Found, git: &Git) {
     }
 }
 
-/// Reach's setup: the repository's problems, and Murdock's own packs.
+/// What is wrong with Reach's setup, and nothing where nothing is.
 fn reach(found: &mut Found, git: &Git) {
     let setup = murdock_core::intel::reach_setup::check(git.root());
-    if setup.problems.is_empty() {
-        found.ok("reach", "every pack and review file it reads is in use");
-        return;
-    }
     for p in &setup.problems {
         found.note("reach", p.says(), p.remedy(&setup.clone));
     }
